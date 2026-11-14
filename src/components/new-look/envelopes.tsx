@@ -550,9 +550,10 @@ export function EnvelopeEditor({
                   </div>
                 </div>
                 {mode === "adjust" && availableAfter < 0 && (
-                  <p className="nl-error">
-                    This adjustment leaves available to save below zero. Review
-                    your recorded balances and commitments before saving.
+                  <p className="nl-notice" role="status">
+                    This adjustment leaves available to save below zero. You can
+                    still save it. Review your recorded balances and commitments
+                    before saving.
                   </p>
                 )}
                 {category.recordMissing && (
