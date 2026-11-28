@@ -1,35 +1,13 @@
-// Service Worker for Push Notifications
-// This file must be in the public directory to be accessible at /sw.js
-
-const CACHE_NAME = 'budget-app-v1';
-const STATIC_ASSETS = [
-  '/',
-  '/icon-192.png',
-  '/icon-512.png',
-];
-
-// Install event - cache static assets
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
-  );
-  self.skipWaiting(); // Activate immediately
+// This worker receives bank and budget alerts. It does not serve offline pages.
+self.addEventListener('install', event => {
+  event.waitUntil(self.skipWaiting());
 });
 
-// Activate event - clean up old caches
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      );
-    })
-  );
-  return self.clients.claim(); // Take control of all pages
+self.addEventListener('activate', event => {
+  event.waitUntil(Promise.all([
+    caches.delete('budget-app-v1'),
+    self.clients.claim(),
+  ]));
 });
 
 // Push event - handle incoming push notifications
@@ -123,4 +101,3 @@ self.addEventListener('sync', (event) => {
     );
   }
 });
-
