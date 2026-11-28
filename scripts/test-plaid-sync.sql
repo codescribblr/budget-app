@@ -1,11 +1,11 @@
 -- Run only in an empty disposable database: psql -X -v ON_ERROR_STOP=1 -f scripts/test-plaid-sync.sql
 CREATE SCHEMA auth;
 CREATE TABLE auth.users(id uuid primary key);
-DO $ BEGIN
+DO $$ BEGIN
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon; END IF;
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated; END IF;
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role BYPASSRLS; END IF;
-END $;
+END $$;
 CREATE TABLE budget_accounts(id bigint primary key,owner_id uuid);
 CREATE TABLE user_subscriptions(account_id bigint,tier text,status text);
 CREATE TABLE automatic_import_setups(id bigserial primary key,account_id bigint,user_id uuid,source_type text,source_identifier text,integration_name text,
