@@ -1,0 +1,321 @@
+import { NotificationService } from "@/lib/notifications/notification-service";
+import {
+  db,
+  pilot,
+  checked,
+  access,
+  listItems,
+  sync,
+  settingsUrl,
+  sealedAccess,
+} from "./service";
+import type { Pilot } from "./service";
+import {
+  seal,
+  unseal,
+  hostedDestination,
+  ProviderError,
+  type Item,
+} from "./provider";
+
+type LinkPhase =
+  "starting" | "open" | "exchanging" | "complete" | "ended" | "uncertain";
+interface Session {
+  id: string;
+  account_id: number;
+  repair_id: string | null;
+  phase: LinkPhase;
+  expires_at: string;
+  hosted_url: string | null;
+  token_secret: string | null;
+  result_id: string | null;
+  message: string | null;
+}
+interface LinkResult {
+  ended_at?: string;
+  events?: {
+    event_name: string;
+    event_metadata?: { exit_status?: string; error_code?: string };
+  }[];
+  results?: {
+    item_add_results?: {
+      public_token: string;
+      institution: { institution_id: string; name: string };
+    }[];
+  };
+}
+const expires = (time: string) => Date.parse(time) <= Date.now();
+export async function session(budget: number): Promise<Session | null> {
+  return checked(
+    await db()
+      .from("plaid_link_sessions")
+      .select("*")
+      .eq("account_id", budget)
+      .maybeSingle(),
+  );
+}
+async function change(s: Session, patch: Partial<Session>) {
+  return checked(
+    await db()
+      .from("plaid_link_sessions")
+      .update(patch)
+      .eq("account_id", s.account_id)
+      .eq("id", s.id)
+      .eq("phase", s.phase)
+      .select("*")
+      .maybeSingle(),
+  ) as Session | null;
+}
+function openUrl(s: Session) {
+  return hostedDestination(
+    unseal<string>("plaid-hosted:" + s.id, s.hosted_url!),
+  );
+}
+export async function start(p: Pilot, item: Item | null) {
+  const old = await session(p.budget);
+  if (old && !["complete", "ended"].includes(old.phase)) {
+    if (
+      old.phase === "open" &&
+      old.repair_id === (item?.id ?? null) &&
+      !expires(old.expires_at)
+    )
+      return { url: openUrl(old) };
+    await finish(p, old);
+    throw Error("Check the current connection before starting another.");
+  }
+  const items = await listItems(p.budget);
+  if (!item && items.length >= 10)
+    throw Error("The ten trial connections are in use.");
+  const id = crypto.randomUUID(),
+    row = {
+      id,
+      account_id: p.budget,
+      repair_id: item?.id ?? null,
+      phase: "starting" as const,
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      token_secret: null,
+      hosted_url: null,
+      result_id: null,
+      message: null,
+    };
+  if (old) {
+    if (!(await change(old, row)))
+      throw Error("Another connection is in progress.");
+  } else checked(await db().from("plaid_link_sessions").insert(row));
+  try {
+    const link = await p.call<{
+      link_token: string;
+      hosted_link_url: string;
+      expiration: string;
+    }>("/link/token/create", {
+      user: { client_user_id: item?.client_user_id || p.owner },
+      client_name: "Every Dollar Budget",
+      webhook: new URL("/api/webhooks/plaid/" + p.budget, settingsUrl()).href,
+      language: "en",
+      country_codes: ["US"],
+      hosted_link: {
+        completion_redirect_uri: settingsUrl() + "?plaidReturn=" + id,
+        url_lifetime_seconds: 1800,
+      },
+      ...(item
+        ? {
+            access_token: access(item),
+            update: { account_selection_enabled: true },
+          }
+        : {
+            products: ["transactions"],
+            account_filters: {
+              depository: { account_subtypes: ["checking", "savings"] },
+              credit: { account_subtypes: ["credit card"] },
+            },
+          }),
+    });
+    const url = hostedDestination(link.hosted_link_url);
+    if (
+      !(await change(row, {
+        phase: "open",
+        token_secret: seal("plaid-link:" + id, link.link_token),
+        hosted_url: seal("plaid-hosted:" + id, url),
+        expires_at: link.expiration,
+      }))
+    )
+      throw Error();
+    return { url };
+  } catch (e) {
+    await change(row, {
+      phase: "ended",
+      message: "Plaid could not open. Try again.",
+    });
+    throw e;
+  }
+}
+export async function finish(p: Pilot, s: Session) {
+  const completed = async (id: string) =>
+    change(s, {
+      phase: "complete",
+      result_id: id,
+      token_secret: null,
+      hosted_url: null,
+      message: null,
+    });
+  if (s.phase === "starting" && expires(s.expires_at))
+    return change(s, {
+      phase: "ended",
+      message: "The connection did not open. Try again.",
+    });
+  if (s.phase === "exchanging") {
+    const saved = checked(
+      await db()
+        .from("plaid_items")
+        .select("id")
+        .eq("account_id", p.budget)
+        .eq("id", s.id)
+        .maybeSingle(),
+    );
+    if (saved) return completed(saved.id);
+    if (expires(s.expires_at))
+      return change(s, {
+        phase: "uncertain",
+        message:
+          "The exchange needs review. Keep this session to protect your trial connection.",
+      });
+  }
+  if (s.phase !== "open") return s;
+  let sessions: LinkResult[];
+  try {
+    const r = await p.call<{ link_sessions: LinkResult[] }>("/link/token/get", {
+      link_token: unseal("plaid-link:" + s.id, s.token_secret!),
+    });
+    sessions = r.link_sessions || [];
+  } catch (e) {
+    if (
+      e instanceof ProviderError &&
+      e.code === "INVALID_LINK_TOKEN" &&
+      expires(s.expires_at)
+    )
+      return change(s, {
+        phase: "ended",
+        message: "This sign-in expired. Start it again.",
+      });
+    throw e;
+  }
+  const results = sessions.flatMap((v) => v.results?.item_add_results || []);
+  const events = sessions.flatMap((v) => v.events || []);
+  if (s.repair_id && events.some((e) => e.event_name === "HANDOFF")) {
+    const item = (await listItems(p.budget)).find((i) => i.id === s.repair_id);
+    if (!item) throw Error("Connection unavailable");
+    const status = await sync(p, item, true, true);
+    if (status.status === "retry" || status.status === "changed") return s;
+    if (status.status === "reconnect")
+      return change(s, {
+        phase: "ended",
+        message:
+          "Your bank still needs verification. Reopen this connection to continue.",
+      });
+    return completed(item.id);
+  }
+  if (!s.repair_id && results.length === 1) {
+    const result = results[0];
+    const existing = (await listItems(p.budget)).find(
+      (v) => v.institution_id === result.institution.institution_id,
+    );
+    if (existing)
+      return change(s, {
+        phase: "ended",
+        message:
+          "This bank already has a connection. Select Reconnect on its existing entry.",
+      });
+    const claimed = await change(s, {
+      phase: "exchanging",
+      expires_at: new Date(Date.now() + 120_000).toISOString(),
+    });
+    if (!claimed) return session(p.budget);
+    const token = await p.call<{ item_id: string; access_token: string }>(
+      "/item/public_token/exchange",
+      { public_token: result.public_token },
+    );
+    const record = {
+      id: s.id,
+      account_id: p.budget,
+      item_id: token.item_id,
+      client_user_id: p.owner,
+      access_secret: sealedAccess(p.budget, token.item_id, token.access_token),
+      institution_id: result.institution.institution_id,
+      institution: result.institution.name,
+    };
+    // Persist the credential before making another bank request.
+    for (let attempt = 0; ; attempt++) {
+      const write = await db()
+        .from("plaid_items")
+        .upsert(record, { onConflict: "id", ignoreDuplicates: true });
+      if (!write.error) break;
+      if (attempt === 2)
+        throw Error("The authorized connection needs recovery.");
+    }
+    return change(claimed, {
+      phase: "complete",
+      result_id: s.id,
+      token_secret: null,
+      hosted_url: null,
+    });
+  }
+  if (
+    expires(s.expires_at) ||
+    sessions.some((v) => v.ended_at) ||
+    events.some((e) => e.event_name === "EXIT")
+  ) {
+    const code = [...events].reverse().find((e) => e.event_name === "EXIT")
+      ?.event_metadata?.error_code;
+    return change(s, {
+      phase: "ended",
+      hosted_url: null,
+      token_secret: null,
+      message: code
+        ? "The bank could not finish verification. Check your sign-in details and try again."
+        : "Sign-in ended before the connection completed. You can try again.",
+    });
+  }
+  return s;
+}
+export async function tick() {
+  const storage = db(),
+    now = new Date().toISOString();
+  const active = checked(
+    await storage
+      .from("plaid_link_sessions")
+      .select("*")
+      .in("phase", ["open", "starting", "exchanging"]),
+  );
+  for (const s of active ?? []) {
+    const p = await pilot(s.account_id);
+    if (p) await finish(p, s).catch(() => {});
+  }
+  const due = checked(
+    await storage
+      .from("plaid_items")
+      .select("*")
+      .lte("next_check", now)
+      .order("next_check")
+      .limit(10),
+  );
+  for (const item of due ?? []) {
+    const p = await pilot(item.account_id);
+    if (!p) continue;
+    // A bounded lease permits recovery after a stopped worker.
+    const leased = checked(
+      await storage
+        .from("plaid_items")
+        .update({
+          next_check: new Date(Date.now() + 300_000).toISOString(),
+          revision: crypto.randomUUID(),
+        })
+        .eq("id", item.id)
+        .eq("revision", item.revision)
+        .lte("next_check", now)
+        .select("*")
+        .maybeSingle(),
+    );
+    if (leased) await sync(p, leased);
+  }
+  await new NotificationService().sendPlaidAlerts();
+}

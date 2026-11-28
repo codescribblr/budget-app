@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Plus, Mail, CreditCard, AlertCircle, RefreshCw } from "lucide-react";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
+import PlaidConnections from "@/components/automatic-imports/PlaidConnections";
 import ImportSetupCard from "@/components/automatic-imports/ImportSetupCard";
 import IntegrationSelector from "@/components/automatic-imports/IntegrationSelector";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -54,7 +55,7 @@ export default function AutomaticImportsPage() {
       if (!response.ok) throw new Error("Could not load import connections.");
       const data = await response.json();
       if (!Array.isArray(data.setups)) throw new Error("Could not read import connections.");
-      if (!controller.signal.aborted) {loaded.current = true; setSetups(data.setups);}
+      if (!controller.signal.aborted) {loaded.current = true; setSetups(data.setups.filter((s: AutomaticImportSetup) => s.source_type !== 'plaid'));}
     } catch (error) {if (!controller.signal.aborted) setLoadError(true);}
     finally {if (!controller.signal.aborted) setLoading(false);}
   };
@@ -139,6 +140,8 @@ export default function AutomaticImportsPage() {
     );
 
   return (
+    <div className="space-y-6">
+    <PlaidConnections />
     <PremiumFeatureGate
       featureName="Automatic Imports"
       featureDescription="Set up automatic transaction imports from your bank accounts. Connect via email forwarding or API integrations like Teller."
@@ -208,5 +211,6 @@ export default function AutomaticImportsPage() {
         />
       </div>
     </PremiumFeatureGate>
+    </div>
   );
 }

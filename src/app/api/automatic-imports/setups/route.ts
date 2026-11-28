@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     }
 
     // Validate source_type
-    const validSourceTypes: ImportSourceType[] = ['email', 'plaid', 'yodlee', 'finicity', 'mx', 'teller'];
+    const validSourceTypes: ImportSourceType[] = ['email', 'yodlee', 'finicity', 'mx', 'teller'];
     if (!validSourceTypes.includes(source_type)) {
       return NextResponse.json(
         { error: `Invalid source_type. Must be one of: ${validSourceTypes.join(', ')}` },
@@ -155,4 +155,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

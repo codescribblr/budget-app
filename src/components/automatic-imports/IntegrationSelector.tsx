@@ -59,6 +59,7 @@ export default function IntegrationSelector({
           </DialogHeader>
 
           <div className="grid gap-4 py-4">
+            <Button variant="outline" onClick={() => { onOpenChange(false); requestAnimationFrame(() => document.getElementById('plaid')?.scrollIntoView()); }}>View Plaid bank connections</Button>
             <Card className="cursor-pointer hover:bg-muted/50 transition-colors" role="button" tabIndex={0} aria-label="Email Import" onClick={handleEmailSelected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleEmailSelected(); } }}>
               <CardHeader>
                 <div className="flex items-center gap-3">
@@ -142,4 +143,3 @@ export default function IntegrationSelector({
     </>
   );
 }
-

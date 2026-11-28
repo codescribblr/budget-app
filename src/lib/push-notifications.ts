@@ -59,8 +59,18 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
       scope: '/',
     });
 
-    console.log('Service Worker registered:', registration);
-    return registration;
+    // register() may resolve while the worker is still installing. Chrome rejects
+    // push subscriptions until a worker actually controls this scope.
+    if (registration.active?.state === 'activated') return registration;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 15000); }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
   } catch (error) {
     console.error('Service Worker registration failed:', error);
     return null;
@@ -257,5 +267,3 @@ export async function initializePushNotifications(): Promise<boolean> {
 
   return saved;
 }
-
-
