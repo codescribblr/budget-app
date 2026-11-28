@@ -643,16 +643,19 @@ export async function importUserDataFromFile(
   );
 
   let backupData = rawBackupData;
-  const selection = isSelectiveImport ? validateImportSelection(rawBackupData, options!.selectedTypes!).resolvedTypes : null;
+  const validation = isSelectiveImport ? validateImportSelection(rawBackupData, options!.selectedTypes!) : null;
+  const selection = validation?.resolvedTypes;
   const needsPlaid = !selection || selection.includes('plaid_connections');
   const capsule = needsPlaid ? rawBackupData.plaid_connections : undefined;
-  const budgetOwner = await supabase.from('budget_accounts').select('owner_id').eq('id',accountId).single();
-  if (budgetOwner.error || !budgetOwner.data) throw Error('Budget ownership could not be verified');
-  // Authenticate the backup before removing any data. Legacy backups retain live authorizations.
-  const recovery = capsule?.length ? openBackup(accountId,budgetOwner.data.owner_id,capsule) : null;
+  let recovery: ReturnType<typeof openBackup> = null;
+  if (capsule?.length) {
+    const owner = await supabase.from('budget_accounts').select('owner_id').eq('id', accountId).single();
+    if (owner.error || !owner.data) throw Error('Budget ownership could not be verified');
+    // Authenticate the envelope before deleting or remapping budget data.
+    recovery = openBackup(accountId, owner.data.owner_id, capsule);
+  }
 
-  if (isSelectiveImport) {
-    const validation = validateImportSelection(rawBackupData, options!.selectedTypes!);
+  if (validation) {
     if (!validation.valid) {
       const labels = validation.missingDependencies
         .map((type) => BACKUP_DATA_TYPE_INFO[type]?.label ?? type)

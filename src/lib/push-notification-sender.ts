@@ -48,16 +48,16 @@ export interface PushNotificationPayload {
 /**
  * Send push notification to a single subscription
  */
-export async function sendPushNotification(
+async function deliverPush(
   subscription: {
     endpoint: string;
     p256dh: string;
     auth: string;
   },
   payload: PushNotificationPayload
-): Promise<boolean> {
+): Promise<'sent' | 'expired' | 'retry'> {
   if (!initializeVAPID()) {
-    return false;
+    return 'retry';
   }
 
   try {
@@ -83,19 +83,25 @@ export async function sendPushNotification(
       })
     );
 
-    return true;
+    return 'sent';
   } catch (error: any) {
     // If subscription is invalid (410 Gone), this is expected - subscription expired
-    if (error.statusCode === 410) {
+    if (error.statusCode === 410 || error.statusCode === 404) {
       // Subscription expired or invalid - will be cleaned up by caller
       // Don't log as error, this is normal behavior
-      return false;
+      return 'expired';
     }
-    
-    // Log other errors
-    console.error('Error sending push notification:', error);
-    return false;
+    // Avoid logging subscription endpoints or keys from provider errors.
+    console.error('Web push delivery deferred', error.statusCode || 'network');
+    return 'retry';
   }
+}
+
+export async function sendPushNotification(
+  subscription: { endpoint: string; p256dh: string; auth: string },
+  payload: PushNotificationPayload
+): Promise<boolean> {
+  return (await deliverPush(subscription,payload)) === 'sent';
 }
 
 /**
@@ -123,7 +129,7 @@ export async function sendPushNotificationToUser(
 
   // Send to all subscriptions
   for (const subscription of subscriptions) {
-    const success = await sendPushNotification(
+    const result = await deliverPush(
       {
         endpoint: subscription.endpoint,
         p256dh: subscription.p256dh,
@@ -132,11 +138,11 @@ export async function sendPushNotificationToUser(
       payload
     );
 
-    if (success) {
+    if (result === 'sent') {
       sent++;
     } else {
       failed++;
-      invalidSubscriptionIds.push(subscription.id);
+      if (result === 'expired') invalidSubscriptionIds.push(subscription.id);
     }
   }
 
@@ -169,5 +175,3 @@ export async function sendPushNotificationToUsers(
 
   return { sent: totalSent, failed: totalFailed };
 }
-
-
