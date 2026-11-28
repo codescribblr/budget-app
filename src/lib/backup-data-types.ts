@@ -23,6 +23,7 @@ export const BACKUP_DATA_TYPES = [
   'user_feature_flags',
   'ai_conversations',
   'duplicate_group_reviews',
+  'plaid_connections',
   'automatic_import_setups',
   'queued_imports',
   'tags',
@@ -199,6 +200,7 @@ export const BACKUP_DATA_TYPE_INFO: Record<BackupDataType, BackupDataTypeInfo> =
     description: 'Saved CSV column mapping templates',
     group: 'Import Automation',
   },
+  plaid_connections: { key: 'plaid_connections', label: 'Plaid connections', description: 'Encrypted bank connections, account mappings and sync progress', group: 'Import Automation' },
   automatic_import_setups: {
     key: 'automatic_import_setups',
     label: 'Automatic Import Setups',
@@ -301,6 +303,7 @@ export const BACKUP_TYPE_DEPENDENCIES: Record<BackupDataType, BackupDataType[]> 
   user_feature_flags: [],
   ai_conversations: [],
   duplicate_group_reviews: ['transactions', 'accounts', 'credit_cards', 'merchant_groups'],
+  plaid_connections: ['queued_imports','automatic_import_setups','accounts','credit_cards'],
   automatic_import_setups: ['accounts', 'credit_cards', 'csv_import_templates'],
   queued_imports: [
     'automatic_import_setups',

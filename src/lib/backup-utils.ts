@@ -13,6 +13,7 @@ import {
   validateImportSelection,
 } from './backup-data-types';
 import { deleteSelectedBackupDataTypes } from './backup-selective-delete';
+import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type { BackupDataType };
@@ -132,6 +133,7 @@ export interface AccountBackupData {
   ai_conversations?: any[];
   duplicate_group_reviews?: any[];
   automatic_import_setups?: any[];
+  plaid_connections?: string[];
   queued_imports?: any[];
   tags?: any[];
   transaction_tags?: any[];
@@ -177,6 +179,7 @@ export interface UserBackupData {
   ai_conversations?: any[];
   duplicate_group_reviews?: any[];
   automatic_import_setups?: any[];
+  plaid_connections?: string[];
   queued_imports?: any[];
   tags?: any[];
   transaction_tags?: any[];
@@ -233,6 +236,9 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
   if (accountError || !account) {
     throw new Error('Account not found');
   }
+
+  // Capture cursors before reading queued rows so a concurrent sync can safely replay.
+  const plaidConnections = await exportPlaid(accountId, account.owner_id);
 
   // Fetch collaborators
   const { data: accountUsers, error: usersError } = await supabase
@@ -470,6 +476,7 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     ai_conversations: ai_conversations,
     duplicate_group_reviews: duplicate_group_reviews,
     automatic_import_setups: automatic_import_setups,
+    plaid_connections: plaidConnections,
     queued_imports: queued_imports,
     tags: tags,
     transaction_tags: transaction_tags,
@@ -531,6 +538,7 @@ export async function exportUserData(): Promise<UserBackupData> {
     ai_conversations: accountData.ai_conversations,
     duplicate_group_reviews: accountData.duplicate_group_reviews,
     automatic_import_setups: accountData.automatic_import_setups,
+    plaid_connections: accountData.plaid_connections,
     queued_imports: accountData.queued_imports,
     tags: accountData.tags,
     transaction_tags: accountData.transaction_tags,
@@ -635,6 +643,13 @@ export async function importUserDataFromFile(
   );
 
   let backupData = rawBackupData;
+  const selection = isSelectiveImport ? validateImportSelection(rawBackupData, options!.selectedTypes!).resolvedTypes : null;
+  const needsPlaid = !selection || selection.includes('plaid_connections');
+  const capsule = needsPlaid ? rawBackupData.plaid_connections : undefined;
+  const budgetOwner = await supabase.from('budget_accounts').select('owner_id').eq('id',accountId).single();
+  if (budgetOwner.error || !budgetOwner.data) throw Error('Budget ownership could not be verified');
+  // Authenticate the backup before removing any data. Legacy backups retain live authorizations.
+  const recovery = capsule?.length ? openBackup(accountId,budgetOwner.data.owner_id,capsule) : null;
 
   if (isSelectiveImport) {
     const validation = validateImportSelection(rawBackupData, options!.selectedTypes!);
@@ -2208,7 +2223,6 @@ export async function importUserDataFromFile(
     }
   }
 
+  if (recovery) await restorePlaid(accountId,recovery,accountIdMap,creditCardIdMap);
   console.log('[Import] Import completed successfully');
 }
-
-

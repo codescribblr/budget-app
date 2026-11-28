@@ -113,6 +113,7 @@ export class NotificationService {
     const { data: scheduledNotifications, error } = await supabase
       .from('notifications')
       .select('id, user_id, notification_type_id')
+      .neq('notification_type_id','plaid_connection_attention')
       .not('scheduled_for', 'is', null)
       .lte('scheduled_for', now)
       .is('sent_at', null);
@@ -136,6 +137,52 @@ export class NotificationService {
         await this.sendNotification(notification.id, preferences);
       } catch (error: any) {
         console.error(`Error sending scheduled notification ${notification.id}:`, error);
+      }
+    }
+  }
+
+  async sendPlaidAlerts(): Promise<void> {
+    const storage = createServiceRoleClient();
+    const now = new Date().toISOString();
+    const due = await storage.from('notifications').select('id,scheduled_for,plaid_attempts')
+      .eq('notification_type_id','plaid_connection_attention').is('sent_at',null).lte('scheduled_for',now).limit(20);
+    if (due.error) throw Error('Bank alert delivery unavailable');
+    for (const row of due.data) {
+      const delayMinutes = Math.min(360, 5 * 2 ** Math.min(row.plaid_attempts,7));
+      const claimed = await storage.from('notifications').update({scheduled_for:new Date(Date.now()+delayMinutes*60_000).toISOString(),plaid_attempts:row.plaid_attempts+1})
+        .eq('id',row.id).eq('scheduled_for',row.scheduled_for).is('sent_at',null).select('*').maybeSingle();
+      if (claimed.error) throw Error('Bank alert delivery claim failed');
+      const n = claimed.data;
+      if (!n) continue;
+      const prefs = await this.getUserPreferences(n.user_id,n.notification_type_id);
+      let mailDone = !prefs.emailEnabled || n.email_sent;
+      let pushDone = !prefs.inAppEnabled || !prefs.pushEnabled || n.plaid_push_done;
+      if (!mailDone) {
+        try {
+          await this.sendEmailNotification(n);
+          const result = await storage.from('notifications').update({email_sent:true,email_sent_at:now}).eq('id',n.id);
+          if (result.error) throw Error();
+          mailDone=true;
+          await this.logDelivery(n.id,'email','sent');
+        } catch { await this.logDelivery(n.id,'email','failed','Will retry email delivery'); }
+      }
+      if (!pushDone) {
+        const subs = await storage.from('push_subscriptions').select('id').eq('user_id',n.user_id).limit(1);
+        if (!subs.error && !subs.data.length) pushDone=true;
+        else if (!subs.error) {
+          try {
+            const result = await sendPushNotificationToUser(n.user_id,{title:n.title,body:n.message,tag:'notification-'+n.id,data:{url:n.action_url,notificationId:n.id}});
+            if (!result.sent) throw Error();
+            const saved = await storage.from('notifications').update({plaid_push_done:true}).eq('id',n.id);
+            if (saved.error) throw Error();
+            pushDone=true;
+            await this.logDelivery(n.id,'push','sent');
+          } catch { await this.logDelivery(n.id,'push','failed','Will retry web notification'); }
+        }
+      }
+      if (mailDone && pushDone) {
+        const done=await storage.from('notifications').update({sent_at:now}).eq('id',n.id);
+        if(done.error) throw Error('Bank alert delivery confirmation unavailable');
       }
     }
   }
@@ -353,7 +400,3 @@ export class NotificationService {
     });
   }
 }
-
-
-
-

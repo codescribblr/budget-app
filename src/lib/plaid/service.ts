@@ -1,0 +1,246 @@
+import { createServiceRoleClient } from "@/lib/supabase/server";
+import { isPremiumUser } from "@/lib/subscription-utils";
+import {
+  provider,
+  seal,
+  unseal,
+  readChanges,
+  reconcileAccounts,
+  needsReconnect,
+  ProviderError,
+  kind,
+} from "./provider";
+import type { Item, Credentials, BankAccount, Mapping } from "./provider";
+
+export const db = createServiceRoleClient;
+export const settingsPath = "/settings/automatic-imports";
+export const settingsUrl = () =>
+  new URL(
+    settingsPath,
+    process.env.NEXT_PUBLIC_APP_URL || "https://everydollarbudget.app",
+  ).href;
+export function checked<T>(r: { data: T; error: unknown }) {
+  if (r.error) throw Error("Connection storage is unavailable");
+  return r.data;
+}
+export async function pilot(budget: number, user?: string) {
+  const storage = db();
+  const pilot = checked(
+    await storage
+      .from("plaid_pilots")
+      .select("*")
+      .eq("account_id", budget)
+      .maybeSingle(),
+  );
+  if (!pilot || (user && user !== pilot.owner_id)) return null;
+  const owner = checked(
+    await storage
+      .from("budget_accounts")
+      .select("owner_id")
+      .eq("id", budget)
+      .single(),
+  );
+  const sub = checked(
+    await storage
+      .from("user_subscriptions")
+      .select("*")
+      .eq("account_id", budget)
+      .maybeSingle(),
+  );
+  if (!owner || owner.owner_id !== pilot.owner_id || !isPremiumUser(sub))
+    return null;
+  const creds = unseal<Credentials>(
+    "plaid-client:" + budget + ":" + owner.owner_id,
+    pilot.credentials,
+  );
+  return { budget, owner: owner.owner_id as string, call: provider(creds) };
+}
+export type Pilot = NonNullable<Awaited<ReturnType<typeof pilot>>>;
+export async function listItems(budget: number): Promise<Item[]> {
+  return (
+    checked(
+      await db().from("plaid_items").select("*").eq("account_id", budget),
+    ) ?? []
+  );
+}
+export function access(item: Item) {
+  return unseal<string>(
+    "plaid-item:" + item.account_id + ":" + item.item_id,
+    item.access_secret,
+  );
+}
+export function sealedAccess(budget: number, id: string, token: string) {
+  return seal("plaid-item:" + budget + ":" + id, token);
+}
+export async function targets(budget: number) {
+  const [cash, cards] = await Promise.all([
+    db()
+      .from("accounts")
+      .select("id,name,account_type")
+      .eq("account_id", budget)
+      .in("account_type", ["checking", "savings"]),
+    db().from("credit_cards").select("id,name").eq("account_id", budget),
+  ]);
+  return [
+    ...(checked(cash) ?? []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      kind: a.account_type,
+    })),
+    ...(checked(cards) ?? []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      kind: "credit_card",
+    })),
+  ];
+}
+export async function sync(p: Pilot, item: Item, force = false) {
+  const token = access(item),
+    observed = new Date();
+  let mappings = item.mappings.map((m) => ({ ...m })),
+    status = "connected",
+    code: string | null = null;
+  const updates: {
+    remote: string;
+    posted: unknown[];
+    removed: string[];
+    current: number | null;
+    available: number | null;
+    limit: number | null;
+  }[] = [];
+  try {
+    const { item: health } = await p.call<{
+      item: {
+        item_id: string;
+        error: { error_code: string } | null;
+        consent_expiration_time: string | null;
+      };
+    }>("/item/get", { access_token: token });
+    if (health.item_id !== item.item_id)
+      throw new ProviderError("ACCOUNT_MISMATCH");
+    if (health.error) throw new ProviderError(health.error.error_code);
+    const refresh =
+      force ||
+      !item.last_success ||
+      Date.now() - Date.parse(item.last_success) >= 23 * 3600_000;
+    const { accounts } = await p.call<{ accounts: BankAccount[] }>(
+      refresh ? "/accounts/balance/get" : "/accounts/get",
+      { access_token: token },
+    );
+    mappings = reconcileAccounts(mappings, accounts);
+    const validTargets = await targets(p.budget);
+    let missing = false;
+    for (const m of mappings) {
+      if (!m.target) continue;
+      const a = accounts.find(
+        (a) =>
+          a.account_id === m.remote &&
+          kind(a) === m.kind &&
+          a.balances.iso_currency_code === "USD",
+      );
+      if (!a) {
+        missing = true;
+        continue;
+      }
+      if (!validTargets.some((t) => t.kind === m.kind && t.id === m.target)) {
+        m.target = null;
+        m.cursor = null;
+        continue;
+      }
+      if (refresh) {
+        const change = await readChanges(p.call, token, item.item_id, m);
+        updates.push({
+          remote: m.remote,
+          posted: change.posted,
+          removed: change.removed,
+          current: m.holdBalance ? null : a.balances.current,
+          available: a.balances.available,
+          limit: a.balances.limit,
+        });
+        m.cursor = change.cursor;
+      }
+    }
+    if (mappings.some((m) => !m.target) || !mappings.length) status = "mapping";
+    if (missing) {
+      status = "reconnect";
+      code = "ACCOUNT_MISSING";
+    }
+    if (
+      health.consent_expiration_time &&
+      Date.parse(health.consent_expiration_time) < Date.now() + 7 * 86400_000
+    ) {
+      status = "reconnect";
+      code = "CONSENT_EXPIRING";
+    }
+  } catch (e) {
+    code = e instanceof ProviderError ? e.code : "PROVIDER_UNAVAILABLE";
+    status = needsReconnect(code) ? "reconnect" : "retry";
+    updates.length = 0;
+    mappings = item.mappings;
+  }
+  const applied = checked(
+    await db().rpc("apply_plaid_sync", {
+      p_id: item.id,
+      p_revision: item.revision,
+      p_updates: updates,
+      p_mappings: mappings,
+      p_observed: observed.toISOString(),
+      p_status: status,
+      p_code: code,
+      p_url: settingsUrl(),
+    }),
+  );
+  return {
+    status: applied ? status : "changed",
+    code: applied ? code : null,
+    posted: applied ? updates.reduce((n, u) => n + u.posted.length, 0) : 0,
+  };
+}
+export async function mapAccounts(
+  p: Pilot,
+  item: Item,
+  choices: { remote: string; target: number | null; holdBalance: boolean }[],
+) {
+  const allowed = await targets(p.budget);
+  if (
+    choices.length !== item.mappings.length ||
+    new Set(choices.map((c) => c.remote)).size !== choices.length
+  )
+    throw Error("Review all accounts before saving");
+  const mappings: Mapping[] = item.mappings.map((m) => {
+    const c = choices.find((c) => c.remote === m.remote);
+    if (
+      !c ||
+      (c.target !== null &&
+        !allowed.some((a) => a.id === c.target && a.kind === m.kind))
+    )
+      throw Error("Choose a matching budget account");
+    return {
+      ...m,
+      target: c.target,
+      cursor: c.target === m.target ? m.cursor : null,
+      holdBalance: c.holdBalance,
+    };
+  });
+  const mapped = mappings
+    .filter((m) => m.target !== null)
+    .map((m) => m.kind + ":" + m.target);
+  if (new Set(mapped).size !== mapped.length)
+    throw Error("Choose a different target for each account");
+  const row = checked(
+    await db()
+      .from("plaid_items")
+      .update({
+        mappings,
+        revision: crypto.randomUUID(),
+        next_check: new Date().toISOString(),
+        last_success: null,
+      })
+      .eq("id", item.id)
+      .eq("account_id", p.budget)
+      .eq("revision", item.revision)
+      .select("id")
+      .maybeSingle(),
+  );
+  if (!row) throw Error("Connection changed. Reload and try again.");
+}

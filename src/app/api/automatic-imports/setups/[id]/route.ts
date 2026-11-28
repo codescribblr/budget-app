@@ -96,7 +96,7 @@ export async function PUT(
     if (body.bank_name !== undefined) updateData.bank_name = body.bank_name;
     if (body.account_numbers !== undefined) updateData.account_numbers = body.account_numbers;
 
-    let query = supabase.from('automatic_import_setups').update(updateData).eq('id', setupId).eq('account_id', accountId);
+    let query = supabase.from('automatic_import_setups').update(updateData).neq('source_type','plaid').eq('id', setupId).eq('account_id', accountId);
     if (guard.revision) query = query.eq('revision', guard.revision);
     const {data,error} = await query.select().maybeSingle();
     if (!error && !data && guard.revision) return staleRowResponse();
@@ -146,7 +146,7 @@ export async function DELETE(
 
     const guard = rowPrecondition(await optionalDeleteBody(request), accountId);
     if (guard.response) return guard.response;
-    let query = supabase.from('automatic_import_setups').delete().eq('id',setupId).eq('account_id',accountId);
+    let query = supabase.from('automatic_import_setups').delete().neq('source_type','plaid').eq('id',setupId).eq('account_id',accountId);
     if (guard.revision) query = query.eq('revision',guard.revision);
     const {data,error} = await query.select('id');
     if (!error && !data?.length && guard.revision) return staleRowResponse();
@@ -165,4 +165,3 @@ export async function DELETE(
     );
   }
 }
-
