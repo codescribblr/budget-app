@@ -15,6 +15,7 @@ CREATE TABLE public.plaid_items (
   revision uuid NOT NULL DEFAULT gen_random_uuid(),
   status text NOT NULL DEFAULT 'mapping',
   error_code text, last_success timestamptz, checked_at timestamptz,
+  last_webhook_at timestamptz, last_webhook_code text,
   incident uuid, next_check timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT plaid_one_institution UNIQUE(account_id, institution_id)
 );

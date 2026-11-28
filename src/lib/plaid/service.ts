@@ -94,7 +94,12 @@ export async function targets(budget: number) {
     })),
   ];
 }
-export async function sync(p: Pilot, item: Item, force = false) {
+export async function sync(
+  p: Pilot,
+  item: Item,
+  force = false,
+  repaired = false,
+) {
   const token = access(item),
     observed = new Date();
   let mappings = item.mappings.map((m) => ({ ...m })),
@@ -161,6 +166,19 @@ export async function sync(p: Pilot, item: Item, force = false) {
       }
     }
     if (mappings.some((m) => !m.target) || !mappings.length) status = "mapping";
+    if (
+      !repaired &&
+      item.status === "reconnect" &&
+      [
+        "PENDING_DISCONNECT",
+        "PENDING_EXPIRATION",
+        "USER_ACCOUNT_REVOKED",
+        "USER_PERMISSION_REVOKED",
+      ].includes(item.error_code || "")
+    ) {
+      status = "reconnect";
+      code = item.error_code;
+    }
     if (missing) {
       status = "reconnect";
       code = "ACCOUNT_MISSING";

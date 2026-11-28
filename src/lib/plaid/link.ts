@@ -110,6 +110,7 @@ export async function start(p: Pilot, item: Item | null) {
     }>("/link/token/create", {
       user: { client_user_id: item?.client_user_id || p.owner },
       client_name: "Every Dollar Budget",
+      webhook: new URL("/api/webhooks/plaid/" + p.budget, settingsUrl()).href,
       language: "en",
       country_codes: ["US"],
       hosted_link: {
@@ -203,7 +204,7 @@ export async function finish(p: Pilot, s: Session) {
   if (s.repair_id && events.some((e) => e.event_name === "HANDOFF")) {
     const item = (await listItems(p.budget)).find((i) => i.id === s.repair_id);
     if (!item) throw Error("Connection unavailable");
-    const status = await sync(p, item, true);
+    const status = await sync(p, item, true, true);
     if (status.status === "retry" || status.status === "changed") return s;
     if (status.status === "reconnect")
       return change(s, {
