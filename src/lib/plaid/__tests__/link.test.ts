@@ -3,6 +3,7 @@ const rows = vi.hoisted(() => ({
   session: null as any,
   items: [] as any[],
   health: "connected",
+  discoveries: [] as string[],
 }));
 vi.mock("../service", async () => {
   const original =
@@ -27,7 +28,7 @@ vi.mock("../service", async () => {
         return { error: null, data: rows.session };
       },
       upsert: (v: any) => {
-        rows.items.push(v);
+        rows.items.push({ mappings: [], ...v });
         return { error: null };
       },
       maybeSingle: async () => {
@@ -44,7 +45,10 @@ vi.mock("../service", async () => {
     ...original,
     db: () => ({ from }),
     listItems: async () => rows.items,
-    sync: async () => ({ status: rows.health }),
+    sync: async (_p: unknown, item: { id: string }) => {
+      rows.discoveries.push(item.id);
+      return { status: rows.health };
+    },
     settingsUrl: () =>
       "https://everydollarbudget.app/settings/automatic-imports",
   };
@@ -62,6 +66,7 @@ beforeEach(() => {
   vi.stubEnv("ENCRYPTION_KEY", "4a".repeat(32));
   rows.session = null;
   rows.items = [];
+  rows.discoveries = [];
   rows.health = "connected";
   call.mockReset();
 });
@@ -99,9 +104,19 @@ describe("hosted bank sign-in", () => {
     expect(rows.items).toHaveLength(1);
     expect(JSON.stringify(rows.items)).not.toContain("secret-token");
     await finish(p, done!);
+    expect(rows.discoveries).toEqual([s.id]);
     expect(
       call.mock.calls.filter((c) => c[0].includes("exchange")),
     ).toHaveLength(1);
+  });
+  it("discovers accounts after a saved exchange even if the browser never returns", async () => {
+    const s = await open();
+    rows.session.phase = "exchanging";
+    rows.items = [{ id: s.id, account_id: p.budget, mappings: [] }];
+    const done = await finish(p, { ...rows.session });
+    expect(done?.phase).toBe("complete");
+    expect(rows.discoveries).toEqual([s.id]);
+    expect(call.mock.calls.some(([path]) => path.includes("exchange"))).toBe(false);
   });
   it.each(["EXIT", "expired"])(
     "handles cancelled, failed MFA or expired sessions (%s)",

@@ -99,16 +99,6 @@ export async function POST(req: Request) {
           409,
         );
       const result = await finish(p, s);
-      if (
-        result?.phase === "complete" &&
-        s.phase !== "complete" &&
-        !s.repair_id
-      ) {
-        const added = (await listItems(p.budget)).find(
-          (i) => i.id === result.result_id,
-        );
-        if (added) await sync(p, added);
-      }
       return response({ phase: result?.phase, message: result?.message });
     }
     const items = await listItems(p.budget);
