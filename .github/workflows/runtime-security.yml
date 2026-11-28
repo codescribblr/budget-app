@@ -32,6 +32,9 @@ on:
       - src/app/auth/callback/**
       - src/app/api/webhooks/**
       - src/lib/webhooks/**
+      - src/lib/plaid/**
+      - src/app/api/automatic-imports/plaid/**
+      - src/components/automatic-imports/PlaidConnections.tsx
       - src/lib/deployment/**
       - src/lib/scheduled-jobs/**
       - src/hooks/use-version-check.ts

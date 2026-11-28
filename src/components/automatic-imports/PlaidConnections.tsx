@@ -84,7 +84,16 @@ export default function PlaidConnections() {
       setError("This sign-in belongs to a different session or budget.");
       return;
     }
-    if (!["open", "exchanging", "starting"].includes(s.phase)) return;
+    const clearReturn = () => {
+      if (!returnId) return;
+      const url = new URL(location.href);
+      url.searchParams.delete("plaidReturn");
+      history.replaceState(null, "", url);
+    };
+    if (!["open", "exchanging", "starting"].includes(s.phase)) {
+      clearReturn();
+      return;
+    }
     const controller = new AbortController();
     const check = async () => {
       try {
@@ -101,11 +110,7 @@ export default function PlaidConnections() {
         if (!r.ok) throw Error();
         const result = await r.json();
         if (["complete", "ended", "uncertain"].includes(result.phase)) {
-          if (returnId) {
-            const url = new URL(location.href);
-            url.searchParams.delete("plaidReturn");
-            history.replaceState(null, "", url);
-          }
+          clearReturn();
           await load(controller.signal);
         }
       } catch {

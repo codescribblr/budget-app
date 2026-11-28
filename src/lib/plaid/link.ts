@@ -150,29 +150,37 @@ export async function start(p: Pilot, item: Item | null) {
   }
 }
 export async function finish(p: Pilot, s: Session) {
-  const completed = async (id: string) =>
-    change(s, {
+  const complete = (active: Session, id: string) =>
+    change(active, {
       phase: "complete",
       result_id: id,
       token_secret: null,
       hosted_url: null,
       message: null,
     });
+  // Link callbacks, browser returns and the scheduled recovery job can each
+  // finish the exchange. Discover the accounts before any of them marks it done.
+  const finishSavedItem = async (active: Session) => {
+    const item = checked(
+      await db()
+        .from("plaid_items")
+        .select("*")
+        .eq("account_id", p.budget)
+        .eq("id", active.id)
+        .maybeSingle(),
+    ) as Item | null;
+    if (!item) return null;
+    if (!item.mappings.length) await sync(p, item, true);
+    return complete(active, item.id);
+  };
   if (s.phase === "starting" && expires(s.expires_at))
     return change(s, {
       phase: "ended",
       message: "The connection did not open. Try again.",
     });
   if (s.phase === "exchanging") {
-    const saved = checked(
-      await db()
-        .from("plaid_items")
-        .select("id")
-        .eq("account_id", p.budget)
-        .eq("id", s.id)
-        .maybeSingle(),
-    );
-    if (saved) return completed(saved.id);
+    const done = await finishSavedItem(s);
+    if (done) return done;
     if (expires(s.expires_at))
       return change(s, {
         phase: "uncertain",
@@ -212,7 +220,7 @@ export async function finish(p: Pilot, s: Session) {
         message:
           "Your bank still needs verification. Reopen this connection to continue.",
       });
-    return completed(item.id);
+    return complete(s, item.id);
   }
   if (!s.repair_id && results.length === 1) {
     const result = results[0];
@@ -252,12 +260,7 @@ export async function finish(p: Pilot, s: Session) {
       if (attempt === 2)
         throw Error("The authorized connection needs recovery.");
     }
-    return change(claimed, {
-      phase: "complete",
-      result_id: s.id,
-      token_secret: null,
-      hosted_url: null,
-    });
+    return finishSavedItem(claimed);
   }
   if (
     expires(s.expires_at) ||
