@@ -127,11 +127,27 @@ export async function sync(
     const refresh =
       force ||
       !item.last_success ||
-      Date.now() - Date.parse(item.last_success) >= 23 * 3600_000;
-    const { accounts } = await p.call<{ accounts: BankAccount[] }>(
-      refresh ? "/accounts/balance/get" : "/accounts/get",
-      { access_token: token },
-    );
+      item.status === "retry" ||
+      observed.toISOString().slice(0, 10) !== item.last_success.slice(0, 10);
+    let accounts: BankAccount[],
+      freshBalances = false;
+    try {
+      ({ accounts } = await p.call<{ accounts: BankAccount[] }>(
+        refresh ? "/accounts/balance/get" : "/accounts/get",
+        { access_token: token },
+      ));
+      freshBalances = refresh;
+    } catch (e) {
+      if (!refresh || (e instanceof ProviderError && needsReconnect(e.code)))
+        throw e;
+      // Keep transactions flowing if only the real-time balance product is unavailable.
+      ({ accounts } = await p.call<{ accounts: BankAccount[] }>(
+        "/accounts/get",
+        { access_token: token },
+      ));
+      status = "retry";
+      code = e instanceof ProviderError ? e.code : "BALANCE_UNAVAILABLE";
+    }
     mappings = reconcileAccounts(mappings, accounts);
     const validTargets = await targets(p.budget);
     let missing = false;
@@ -158,7 +174,7 @@ export async function sync(
           remote: m.remote,
           posted: change.posted,
           removed: change.removed,
-          current: m.holdBalance ? null : a.balances.current,
+          current: m.holdBalance || !freshBalances ? null : a.balances.current,
           available: a.balances.available,
           limit: a.balances.limit,
         });

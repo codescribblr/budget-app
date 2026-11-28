@@ -115,7 +115,8 @@ BEGIN
  END IF;
  UPDATE plaid_items SET mappings=p_mappings,revision=gen_random_uuid(),checked_at=now(),status=p_status,error_code=p_code,incident=signal_id,
    last_success=CASE WHEN jsonb_array_length(p_updates)>0 THEN now() ELSE last_success END,
-   next_check=now()+CASE WHEN p_status='retry' THEN interval '30 minutes' ELSE interval '6 hours' END WHERE id=p_id;
+   next_check=least(now()+CASE WHEN p_status='retry' THEN interval '30 minutes' ELSE interval '6 hours' END,
+     ((now() AT TIME ZONE 'UTC')::date + 1)::timestamp AT TIME ZONE 'UTC') WHERE id=p_id;
  UPDATE automatic_import_setups SET is_active=p_status IN ('connected','retry'),last_fetch_at=now(),last_error=p_code,
     last_successful_fetch_at=CASE WHEN jsonb_array_length(p_updates)>0 THEN now() ELSE last_successful_fetch_at END WHERE id=setup;
  RETURN true;
