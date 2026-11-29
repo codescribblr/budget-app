@@ -35,12 +35,16 @@ export type SkeletonView =
   | "loans"
   | "investments"
   | "holding-detail"
+  | "assistant"
+  | "assistant-report"
   | "reports"
   | "plan-report"
   | "net-worth"
   | "checkin"
   | "settings";
 const headings: Record<SkeletonView, [string, string, string]> = {
+  assistant: ["Your budget", "Budget assistant", ""],
+  "assistant-report": ["Private report", "Saved report", ""],
   envelopes: [
     "Envelopes · your spending money",
     "What’s in your envelopes",
@@ -149,6 +153,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
 };
 export function skeletonViewForPath(path: string): SkeletonView {
   const [, , area, detail] = path.split("/");
+  if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "budget")
     return detail === "organize"
       ? "envelope-organize"
@@ -259,6 +264,10 @@ function ViewContent({
   settingsSection?: string;
 }) {
   switch (view) {
+    case "assistant":
+      return <div className="ba-space"><aside className="ba-shelf"><h2>Your workspace</h2><SkeletonRows count={4} label="Loading your workspace"/></aside><div className="ba-stream"><SkeletonRows count={3} label="Loading assistant"/></div></div>;
+    case "assistant-report":
+      return <><SkeletonToolbar/><SkeletonSummary labels={["Money in","Money out","Net flow"]}/><SkeletonChart title="Report chart"/></>;
     case "envelopes":
       return (
         <>

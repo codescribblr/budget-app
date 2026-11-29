@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { UsageStats } from '@/lib/ai/types';
 
 export function useAIUsage() {
@@ -8,7 +8,7 @@ export function useAIUsage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
-  const fetchUsageStats = async () => {
+  const fetchUsageStats = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -20,20 +20,25 @@ export function useAIUsage() {
       setStats(data);
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Unknown error'));
-      // Set default stats on error
-      setStats({
-        chat: { used: 0, limit: 15 },
-        categorization: { used: 0, limit: 5 },
-        dashboard_insights: { used: 0, limit: 1 },
-      });
+      setStats(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchUsageStats();
-  }, []);
+    void fetchUsageStats();
+    window.addEventListener('focus',fetchUsageStats);
+    return () => window.removeEventListener('focus',fetchUsageStats);
+  }, [fetchUsageStats]);
+
+  useEffect(() => {
+    const windows = Object.values(stats?.chat.allowance?.windows ?? {});
+    const resets = windows.filter(w=>w.limit!==null).map(w=>Date.parse(w.resetAt)).filter(t=>t>Date.now());
+    if (!resets.length) return;
+    const timer = setTimeout(fetchUsageStats,Math.min(2147480000,Math.min(...resets)-Date.now()+250));
+    return () => clearTimeout(timer);
+  }, [stats,fetchUsageStats]);
 
   return {
     stats,

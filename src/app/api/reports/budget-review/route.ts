@@ -2,16 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { getActiveAccountId } from "@/lib/account-context";
 import { getUserSubscription, isPremiumUser } from "@/lib/subscription-utils";
-import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
+import { loadBudgetReviewRows } from "@/lib/budget-review-data";
 import {
   parseReportPeriod,
   comparisonPeriod,
   completedReportMonths,
   summarizeBudgetReview,
   type ReportCategory,
-  type ReportTransaction,
 } from "@/lib/budget-review";
-import { resolveMerchantDisplayName } from "@/lib/merchant-grouping";
 export async function GET(request: NextRequest) {
   let period, months;
   const rawCategory = request.nextUrl.searchParams.get("categoryId");
@@ -73,54 +71,13 @@ export async function GET(request: NextRequest) {
             .slice(0, 10)
         : null,
     ].filter(Boolean) as string[];
-    const [categories, rows] = await Promise.all([
-      fetchAllPages(async (from, to) => {
-        const { data, error } = await supabase
-          .from("categories")
-          .select(
-            "id,name,monthly_amount,current_balance,is_system,is_buffer,is_archived,is_goal,category_type",
-          )
-          .eq("account_id", accountId)
-          .order("id", { ascending: true })
-          .range(from, to);
-        if (error) throw error;
-        return data || [];
-      }),
-      fetchAllPages(async (from, to) => {
-        let query = supabase
-          .from("transactions")
-          .select(
-            "id,date,total_amount,transaction_type,description,merchant_group_id,merchant_override_id,merchant_groups(display_name,global_merchants(display_name,status)),merchant_override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(category_id,amount)",
-          )
-          .eq("budget_account_id", accountId);
-        if (period.start && lower.length)
-          query = query.gte("date", lower.sort()[0]);
-        if (period.end && upper.length)
-          query = query.lte("date", upper.sort().at(-1)!);
-        const { data, error } = await query
-          .order("id", { ascending: true })
-          .range(from, to);
-        if (error) throw error;
-        return data || [];
-      }),
-    ]);
+    const {categories,transactions} = await loadBudgetReviewRows(supabase,accountId,
+      period.start ? lower.sort()[0] : null, period.end ? upper.sort().at(-1)! : null);
     if (categoryId !== null && !categories.some((c) => c.id === categoryId))
       return NextResponse.json(
         { error: "Envelope not found" },
         { status: 404 },
       );
-    const transactions = rows.map((row: any) => ({
-      ...row,
-      merchant_name: resolveMerchantDisplayName(
-        row.description,
-        row.merchant_override?.display_name,
-        row.merchant_groups?.global_merchants?.status === "active"
-          ? row.merchant_groups.global_merchants.display_name
-          : undefined,
-        row.merchant_groups?.display_name,
-      ),
-      splits: row.splits || [],
-    })) as ReportTransaction[];
     return NextResponse.json(
       summarizeBudgetReview(
         transactions,

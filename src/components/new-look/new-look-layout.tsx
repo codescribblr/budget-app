@@ -18,6 +18,7 @@ import {
   Mail,
   Banknote,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
@@ -32,7 +33,9 @@ import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
 import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
+import { FloatingAssistant } from "./assistant/workspace";
 import "./new-look.css";
+import "./assistant/assistant.css";
 import "./planning.css";
 import "./housekeeping.css";
 import "./cash-accounts.css";
@@ -83,7 +86,9 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
         { href: "/new/goals", label: "Goals & buffer", icon: Target },
       ]
     : navigation;
-  const activeLink = links.find(
+  const assistantEnabled = hasPremium && isFeatureEnabled("ai_chat");
+  const visibleLinks = assistantEnabled ? [...links,{href:"/new/assistant",label:"Assistant",icon:Sparkles}] : links;
+  const activeLink = visibleLinks.find(
     (link) =>
       (link.href === "/new/accounts" &&
         (pathname.startsWith("/new/loans") ||
@@ -160,7 +165,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
               </div>
               <p className="nl-eyebrow nl-nav-label">Your budget</p>
               <nav>
-                {links.map(({ href, label, icon: Icon }) => (
+                {visibleLinks.map(({ href, label, icon: Icon }) => (
                   <Link
                     key={href}
                     href={href}
@@ -232,7 +237,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                 <SubscriptionBanner />
                 <BudgetFreshness />
                 <MoneyRecovery />
-                <BudgetScope>{children}</BudgetScope>
+                <BudgetScope>{children}{assistantEnabled && <FloatingAssistant />}</BudgetScope>
               </main>
             </div>
             <FeedbackDialog open={feedback} onOpenChange={setFeedback} />

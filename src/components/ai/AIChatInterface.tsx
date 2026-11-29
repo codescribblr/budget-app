@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -76,7 +77,7 @@ export function AIChatInterface({
       setTimeout(() => setIsCreatingConversation(false), 100);
     },
   });
-  const { stats, refreshStats } = useAIUsage();
+  const { stats, error: usageError, refreshStats } = useAIUsage();
   const loadingMessage = useRotatingLoadingMessage(5000, loading);
 
   // Load personalized quick actions based on income/debt profile
@@ -126,14 +127,17 @@ export function AIChatInterface({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  const remainingQueries = stats ? stats.chat.limit - stats.chat.used : 0;
+  const windows = stats?.chat.allowance?.windows;
+  const remainingQueries = windows
+    ? Math.max(0, Math.min(...Object.values(windows).filter(w => w.limit !== null).map(w => w.remaining!)))
+    : 0;
 
   const sendQuery = async (messageContent: string) => {
     const trimmed = messageContent.trim();
     if (!trimmed) return;
 
     if (remainingQueries === 0) {
-      toast.error('Daily AI query limit reached. Try again tomorrow.');
+      toast.error('No chat messages are available. Open the assistant workspace to see your allowances.');
       return;
     }
 
@@ -179,7 +183,7 @@ export function AIChatInterface({
             AI Financial Assistant
           </CardTitle>
           <Badge variant={remainingQueries > 3 ? 'default' : 'destructive'}>
-            {remainingQueries} queries remaining today
+            {stats ? remainingQueries + ' messages remaining' : usageError ? 'Chat allowance unavailable' : 'Checking chat allowance'}
           </Badge>
         </div>
       </CardHeader>
@@ -213,6 +217,11 @@ export function AIChatInterface({
                         {msg.role === 'assistant' ? (
                           <div className="text-sm">
                             <MarkdownRenderer content={msg.content} />
+                            {msg.reportId && (
+                              <Link className="mt-2 block text-primary underline" href={'/new/assistant/reports/' + encodeURIComponent(msg.reportId)}>
+                                {msg.reportTitle || 'Open saved report'}
+                              </Link>
+                            )}
                           </div>
                         ) : (
                           <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
