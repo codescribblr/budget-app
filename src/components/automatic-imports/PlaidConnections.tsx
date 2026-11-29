@@ -18,6 +18,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { canMatchAccount, type Kind } from "@/lib/plaid/account-types";
 import { Button } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/new-look/skeleton-sections";
 import { useResourceVersion } from "@/components/new-look/use-resource-version";
@@ -27,7 +28,8 @@ type Mapping = {
   target: number | null;
   name: string;
   mask: string | null;
-  kind: string;
+  kind: Kind;
+  sourceKind?: Kind;
   holdBalance?: boolean;
   dateField?: "posted" | "authorized";
   descriptionField?: "bank" | "merchant";
@@ -48,7 +50,7 @@ interface State {
   available: boolean;
   budget: number;
   items: Item[];
-  targets: { id: number; name: string; kind: string }[];
+  targets: { id: number; name: string; kind: Kind }[];
   session: {
     id: string;
     phase: string;
@@ -504,7 +506,9 @@ export default function PlaidConnections() {
                           >
                             <option value="">Leave unmapped</option>
                             {data.targets
-                              .filter((t) => t.kind === m.kind)
+                              .filter((t) =>
+                                canMatchAccount(m.sourceKind ?? m.kind, t.kind),
+                              )
                               .map((t) => (
                                 <option key={t.id} value={t.id}>
                                   {t.name}
