@@ -621,32 +621,7 @@ const run = (command, id = randomUUID()) =>
       ).status,
       "conflict",
     );
-    const teller = JSON.parse(
-      sql(
-        `with r as(insert into automatic_import_setups(account_id,user_id,source_type,source_identifier,source_config) values(${budget},'${owner}','teller','qa-${randomUUID()}','{}') returning *) select row_to_json(r) from r`,
-      ),
-    );
-    const mappings = [
-      {
-        teller_account_id: "qa-connected",
-        enabled: true,
-        auto_create: true,
-        account_name: "QA connected cash",
-        account_type: "checking",
-      },
-    ];
-    const saveMapping = `select save_teller_mapping(${budget},${teller.id},'${teller.revision}','${JSON.stringify(mappings)}')`;
-    assert.equal(JSON.parse(sql(auth(saveMapping))).status, "saved");
-    assert.equal(JSON.parse(sql(auth(saveMapping))).status, "conflict");
-    assert.equal(
-      sql(
-        `select count(*) from accounts where account_id=${budget} and name='QA connected cash'`,
-      ),
-      "1",
-    );
-    console.log(
-      "PASS integration settings CAS and Teller mapping creation cannot duplicate after a stale retry",
-    );
+    console.log("PASS integration settings CAS");
     const settingsRevision = sql(
       `select revision from budget_resource_versions where account_id=${budget} and resource='settings'`,
     );

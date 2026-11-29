@@ -3,7 +3,7 @@ import type { BatchDuplicateSummary } from "../import/batch-duplicates";
  * Types for automatic transaction import system
  */
 
-export type ImportSourceType = 'email' | 'plaid' | 'yodlee' | 'finicity' | 'mx' | 'teller';
+export type ImportSourceType = 'email' | 'plaid' | 'yodlee' | 'finicity' | 'mx' | 'archived';
 
 export interface AutomaticImportSetup {
   id: number;

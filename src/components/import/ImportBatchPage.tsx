@@ -899,7 +899,7 @@ export default function BatchReviewPage() {
                     <>
                       <br /><br />
                       <strong>Important:</strong> These transactions will not be automatically re-imported from{' '}
-                      {batchInfo?.source_type === 'teller' ? 'Teller' :
+                      {batchInfo?.source_type === 'archived' ? 'the archived import' :
                        batchInfo?.source_type === 'email' ? 'Email Import' :
                        batchInfo?.source_type === 'plaid' ? 'Plaid' :
                        batchInfo?.source_type === 'yodlee' ? 'Yodlee' :
@@ -922,7 +922,7 @@ export default function BatchReviewPage() {
                   <strong>Note:</strong> To delete only specific transactions, select them first using the checkboxes.
                   <br /><br />
                   <strong>Important:</strong> These transactions will not be automatically re-imported from{' '}
-                  {batchInfo?.source_type === 'teller' ? 'Teller' :
+                  {batchInfo?.source_type === 'archived' ? 'the archived import' :
                    batchInfo?.source_type === 'email' ? 'Email Import' :
                    batchInfo?.source_type === 'plaid' ? 'Plaid' :
                    batchInfo?.source_type === 'yodlee' ? 'Yodlee' :

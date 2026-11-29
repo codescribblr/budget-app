@@ -32,6 +32,6 @@ describe('functional staging isolation',()=>{
   expect(stagingAccessStatus('/api/transactions','POST',user,{...env,NEXT_PUBLIC_SUPABASE_URL:'https://yhmexgwdytmyqourkivz.supabase.co'})).toBe(503);
  });
  it('prevents provider calls, callbacks, emails, jobs and admin actions even for allowed users',()=>{
-  for(const path of ['/auth/callback','/api/auth/signup-with-invite','/api/webhooks/teller','/api/invitations','/api/cron/run-jobs','/api/automatic-imports/teller/fetch','/api/settings/integrations/rentcast/test','/api/subscription/create-checkout-session','/api/admin/scheduled-jobs','/api/import/process-image','/api/non-cash-assets/1/rentcast/sync'])expect(stagingAccessStatus(path,'POST',user,env),path).toBe(503);
+  for(const path of ['/auth/callback','/api/auth/signup-with-invite','/api/webhooks/plaid/1','/api/invitations','/api/cron/run-jobs','/api/automatic-imports/plaid','/api/settings/integrations/rentcast/test','/api/subscription/create-checkout-session','/api/admin/scheduled-jobs','/api/import/process-image','/api/non-cash-assets/1/rentcast/sync'])expect(stagingAccessStatus(path,'POST',user,env),path).toBe(503);
  });
 });

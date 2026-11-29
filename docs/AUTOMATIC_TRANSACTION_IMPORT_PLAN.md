@@ -139,36 +139,7 @@ This section analyzes multiple integration options that users can enable/disable
 
 ---
 
-### Option 5: Teller Integration
-
-**How it works:**
-- Developer-friendly banking API
-- Uses open banking standards
-- Direct API access to banks
-
-**Pros:**
-- ✅ Very developer-friendly
-- ✅ Transparent pricing
-- ✅ Good for specific banks
-- ✅ Modern API design
-
-**Cons:**
-- ❌ Limited bank coverage (growing)
-- ❌ Newer platform (less mature)
-- ❌ US-only
-
-**Cost Estimate:**
-- Typically $0.10-$0.20 per transaction
-- More affordable than Plaid
-
-**Reliability:** ⭐⭐⭐ (Good, growing)  
-**Bank Coverage:** Growing (100+ institutions)  
-**Regions:** US  
-**Best For:** Users with supported banks who want lower costs
-
----
-
-### Option 6: Automated Email/PDF Collection
+### Option 5: Automated Email/PDF Collection
 
 **How it works:**
 - Users forward bank statement emails to a unique email address
@@ -209,7 +180,6 @@ This section analyzes multiple integration options that users can enable/disable
 | **Yodlee** | $0.25-0.35 | 11,000+ (US) | ⭐⭐⭐⭐ | Plaid alternative, broader bank coverage |
 | **Finicity** | $0.20-0.30 | 10,000+ (US) | ⭐⭐⭐⭐ | Cost savings, credit unions |
 | **MX** | $0.15-0.25 | 16,000+ (US) | ⭐⭐⭐⭐ | Better categorization, competitive pricing |
-| **Teller** | $0.10-0.20 | 100+ (US) | ⭐⭐⭐ | Supported banks, lowest cost API |
 | **Email/PDF** | $0.001 | Any US bank | ⭐⭐⭐ | Cost-conscious, universal compatibility |
 
 ---
@@ -283,7 +253,7 @@ Users can enable/disable multiple integrations simultaneously, allowing them to:
 
 ### Phase 3: Expanded Integration Options
 **Timeline:** 4-6 weeks (after Phase 2)  
-**Integrations:** Teller, Yodlee, and other US-focused providers based on demand  
+**Integrations:** Yodlee and other US-focused providers based on demand
 **Availability:** Premium users based on demand
 
 ---
@@ -306,8 +276,7 @@ CREATE TABLE automatic_import_setups (
     'plaid', 
     'yodlee', 
     'finicity', 
-    'mx', 
-    'teller'
+    'mx'
   )),
   source_identifier TEXT NOT NULL, -- Email address, Plaid item_id, Finicity customer_id, etc.
   
@@ -910,17 +879,7 @@ if (backupData.version >= '2.1') {
 - [ ] Create component: `src/components/automatic-imports/providers/YodleeConnect.tsx`
 - [ ] Webhook handler: `POST /api/webhooks/yodlee`
 
-#### 2.6 Teller Integration (Optional - Low Cost)
-- [ ] Create Teller account and get API keys
-- [ ] Use Teller REST API
-- [ ] Create service: `src/lib/automatic-imports/providers/teller-service.ts`
-  - Connect flow
-  - Fetch transactions
-  - Handle webhooks
-- [ ] Create component: `src/components/automatic-imports/providers/TellerConnect.tsx`
-- [ ] Webhook handler: `POST /api/webhooks/teller`
-
-#### 2.7 UI: Multi-Integration Management
+#### 2.6 UI: Multi-Integration Management
 - [ ] Update: `src/app/(dashboard)/settings/automatic-imports/page.tsx`
   - Show all available integrations
   - Bank compatibility search/filter
@@ -1150,11 +1109,6 @@ Cost varies by integration and transaction volume:
 - For 100 transactions: $15-25/month
 - For 500 transactions: $75-125/month
 
-**Teller:**
-- $0.10-0.20/transaction × transactions
-- For 100 transactions: $10-20/month
-- For 500 transactions: $50-100/month
-
 **Other integrations:** Similar cost structures, varies by provider
 
 **Cost Strategy:**
@@ -1331,7 +1285,6 @@ Cost varies by integration and transaction volume:
 - [Plaid Pricing](https://plaid.com/pricing/)
 - [Finicity Developer Portal](https://developer.finicity.com/)
 - [MX Developer Portal](https://developer.mx.com/)
-- [Teller API Documentation](https://teller.io/docs)
 - [Yodlee Developer Portal](https://developer.yodlee.com/)
 
 ### Email & Infrastructure
@@ -1358,6 +1311,6 @@ See `migrations/046_add_automatic_imports.sql` (to be created)
 **Status:** Draft - Pending Review  
 **Changes:** 
 - Removed non-US integrations (TrueLayer, Salt Edge, Yapily, Flinks) and browser automation (security concerns)
-- Focused on US-only secure integrations: Plaid, Yodlee, Finicity, MX, Teller, Email/PDF
+- Focused on US-only secure integrations: Plaid, Yodlee, Finicity, MX, Email/PDF
 - Added comprehensive backup/restore updates section covering automatic_import_setups and queued_imports tables
 

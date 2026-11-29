@@ -120,7 +120,7 @@ export default function ImportQueueFeaturePage() {
             <div className="p-4 bg-muted/50 rounded-lg border">
               <h4 className="font-semibold mb-2">Automatic Imports</h4>
               <p className="text-sm text-muted-foreground mb-2">
-                When you have automatic import setups configured (like Teller, Plaid, or email imports),
+                When you have automatic import setups configured (like Plaid or email imports),
                 new transactions are automatically fetched and added to the queue for review.
               </p>
               <p className="text-xs text-muted-foreground">
@@ -186,7 +186,7 @@ export default function ImportQueueFeaturePage() {
                 </li>
                 <li className="flex items-start gap-2">
                   <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-                  <span><strong>Source Type:</strong> Teller, Plaid, Email Import, Manual Upload, etc.</span>
+                  <span><strong>Source Type:</strong> Plaid, Email Import, Manual Upload, etc.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
@@ -425,7 +425,7 @@ export default function ImportQueueFeaturePage() {
             </div>
           </div>
           <Callout type="warning" title="Deleting automatic import batches">
-            If you delete a batch from an automatic import setup (like Teller or Plaid), those transactions won't
+            If you delete a batch from an automatic import setup (like Plaid), those transactions won't
             be automatically re-fetched. The system remembers which transactions have been processed to avoid
             re-importing them. If you want to import them later, you'll need to manually upload a CSV or create
             the transactions manually.

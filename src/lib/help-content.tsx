@@ -494,7 +494,7 @@ export const HELP_CONTENT = {
             </p>
             <ul className="list-disc list-inside space-y-1 mt-1">
               <li><strong>Email Forwarding:</strong> Forward bank statements or transaction emails to a special address</li>
-              <li><strong>API Integration:</strong> Connect directly via services like Teller for real-time transaction sync</li>
+              <li><strong>API Integration:</strong> Where available, use Plaid to sync posted transactions and balances</li>
             </ul>
           </>
         ),
@@ -504,7 +504,7 @@ export const HELP_CONTENT = {
         content: (
           <ol className="list-decimal list-inside space-y-2">
             <li>
-              <strong>Set Up Integration:</strong> Choose email forwarding or API integration (like Teller) 
+              <strong>Set Up Integration:</strong> Choose email forwarding or an available bank connection
               and configure which accounts to import from
             </li>
             <li>
@@ -540,29 +540,6 @@ export const HELP_CONTENT = {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               Supported formats: CSV files, PDF statements from major banks, and transaction emails with attachments
-            </p>
-          </div>
-        ),
-      },
-      {
-        title: 'API Integration (Teller)',
-        content: (
-          <div className="space-y-2">
-            <p>
-              <strong>Teller Integration:</strong> Connect your bank accounts directly via Teller's secure API
-            </p>
-            <ul className="list-disc list-inside space-y-1">
-              <li>Real-time transaction sync (no email forwarding needed)</li>
-              <li>Supports 11,000+ banks and credit unions</li>
-              <li>Secure read-only access (we can't move money)</li>
-              <li>Automatic account detection and mapping</li>
-            </ul>
-            <p className="mt-2">
-              <strong>Setup:</strong> Click "Connect Bank Account" and follow the Teller authentication flow. 
-              You'll be redirected to your bank's login page for secure authentication.
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Note: Teller may charge a small fee per account connection. Check their pricing for details.
             </p>
           </div>
         ),

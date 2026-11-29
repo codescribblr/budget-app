@@ -93,7 +93,6 @@
 #### Other Integrations
 - [ ] Finicity integration service and components
 - [ ] MX integration service and components
-- [ ] Teller integration service and components
 - [ ] Yodlee integration service and components
 
 #### Integration Abstraction Layer

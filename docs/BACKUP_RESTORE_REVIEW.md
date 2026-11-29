@@ -87,7 +87,7 @@ When restoring older backups:
 ## Testing Recommendations
 
 1. **Test with new backup** (includes automatic imports)
-   - Create backup with Teller integration and queued imports
+   - Create backup with a bank connection and queued imports
    - Restore backup
    - Verify automatic import setups are restored
    - Verify queued imports are restored with correct mappings

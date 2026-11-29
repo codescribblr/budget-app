@@ -8,7 +8,7 @@ import { analyzeCSV } from '@/lib/column-analyzer';
 /**
  * GET /api/import/queue/[batchId]/remap
  * Get CSV data and analysis for re-mapping a queued import batch
- * Supports both CSV-based imports and API-based imports (Teller, etc.)
+ * Supports both CSV-based imports and API-based imports with saved transaction data
  */
 export async function GET(
   request: NextRequest,

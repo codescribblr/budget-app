@@ -1,5 +1,7 @@
 # Transaction Import Mapping: Account-Tied Template Plan
 
+> Historical design notes. Manage current bank connections in Settings → Automatic Imports.
+
 ## Executive Summary
 
 The current transaction mapping system looks up templates by **fingerprint only** (CSV column structure). This fails when the same file format is used for different account types that need different amount sign conventions—e.g., a Wells Fargo CSV for checking (positive = income) vs. credit card (positive = expense). The columns look identical, but the semantic mapping differs by account.

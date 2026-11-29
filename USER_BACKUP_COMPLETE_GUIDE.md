@@ -25,7 +25,7 @@ The user backup system (accessed from Settings page) allows users to create, man
 13. **`pre_tax_deductions`** - Pre-tax deduction items
 14. **`settings`** - User settings (pay frequency, annual income, etc.)
 15. **`duplicate_group_reviews`** - Reviewed duplicate transaction groups (prevents re-showing reviewed groups)
-16. **`automatic_import_setups`** - Automatic import configurations (Teller, Email, etc.)
+16. **`automatic_import_setups`** - Automatic import configurations (including email imports)
 17. **`queued_imports`** - Transactions queued for review before import
 
 ### ❌ **Not Included (Intentionally)**
@@ -91,7 +91,7 @@ Everything! Including:
 - All settings (pay frequency, annual income, pre-tax deductions)
 - All account balances and credit card limits
 - All budget envelope balances
-- All automatic import setups (Teller, Email integrations)
+- All automatic import setups (including email integrations)
 - All queued imports (transactions pending review)
 
 ### ⚠️ **Backward Compatibility**

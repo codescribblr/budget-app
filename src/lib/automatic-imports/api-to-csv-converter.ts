@@ -1,6 +1,6 @@
 /**
  * API to CSV Converter
- * Converts API transaction data (Teller, Plaid, etc.) to virtual CSV format
+ * Converts API transaction data to virtual CSV format
  * for use with the existing CSV mapping system
  */
 
@@ -8,7 +8,7 @@ export interface ApiTransaction {
   transaction_date: string;
   description: string;
   amount: number;
-  original_data: any; // Original API response (TellerTransaction, etc.)
+  original_data: any; // Original API response
 }
 
 /**
@@ -31,7 +31,7 @@ export function convertApiTransactionsToVirtualCSV(
   }
 
   // Create CSV structure: Date, Amount (signed), Description, Status
-  // Include Status column for API imports (Teller has status: 'posted' | 'pending')
+  // Include Status column for API imports
   const csvData: string[][] = [
     ['Date', 'Amount', 'Description', 'Status'], // Header row
     ...transactions.map(t => {
@@ -46,7 +46,6 @@ export function convertApiTransactionsToVirtualCSV(
           ? JSON.parse(t.original_data) 
           : t.original_data;
         
-        // For Teller: amount field is signed string, status is 'posted' | 'pending'
         if (originalData.amount !== undefined) {
           signedAmount = originalData.amount.toString();
         } else {
@@ -56,7 +55,7 @@ export function convertApiTransactionsToVirtualCSV(
           signedAmount = `${sign}${Math.abs(t.amount)}`;
         }
         
-        // Extract status if available (Teller has status field)
+        // Extract status if available
         if (originalData.status !== undefined) {
           status = originalData.status.toString();
         }
@@ -81,67 +80,3 @@ export function convertApiTransactionsToVirtualCSV(
 
   return { csvData, fingerprint };
 }
-
-/**
- * Generate CSV analysis for virtual CSV data
- * Reuses the existing CSV analysis logic
- */
-export function analyzeVirtualCSV(csvData: string[][]): {
-  fingerprint: string;
-  dateColumn: number | null;
-  amountColumn: number | null;
-  descriptionColumn: number | null;
-  hasHeaders: boolean;
-  dateFormat: string | null;
-} {
-  if (csvData.length === 0) {
-    return {
-      fingerprint: 'empty',
-      dateColumn: null,
-      amountColumn: null,
-      descriptionColumn: null,
-      hasHeaders: false,
-      dateFormat: null,
-    };
-  }
-
-  // Virtual CSV always has headers and standard structure
-  const hasHeaders = true;
-  const dateColumn = 0; // First column
-  const amountColumn = 1; // Second column
-  const descriptionColumn = 2; // Third column
-
-  // Try to detect date format from first few rows
-  let dateFormat: string | null = null;
-  const sampleSize = Math.min(5, csvData.length - 1);
-  for (let i = 1; i <= sampleSize && i < csvData.length; i++) {
-    const dateStr = csvData[i][dateColumn];
-    if (dateStr) {
-      // Try common date formats
-      if (dateStr.match(/^\d{4}-\d{2}-\d{2}/)) {
-        dateFormat = 'YYYY-MM-DD';
-        break;
-      } else if (dateStr.match(/^\d{2}\/\d{2}\/\d{4}/)) {
-        dateFormat = 'MM/DD/YYYY';
-        break;
-      } else if (dateStr.match(/^\d{2}-\d{2}-\d{4}/)) {
-        dateFormat = 'MM-DD-YYYY';
-        break;
-      }
-    }
-  }
-
-  // Generate fingerprint based on structure
-  const fingerprint = `api-standard-${csvData[0].length}`;
-
-  return {
-    fingerprint,
-    dateColumn,
-    amountColumn,
-    descriptionColumn,
-    hasHeaders,
-    dateFormat,
-  };
-}
-
-

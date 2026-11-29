@@ -64,7 +64,7 @@ const settingsItems = [
   { label: "API Keys", path: "/settings/api-keys", icon: Code2, section: null, keywords: "api keys external integration developer" },
   { label: "Password", path: "/settings/password", icon: Key, section: null, keywords: "password change reset security" },
   { label: "Notifications", path: "/settings/notifications", icon: Bell, section: null, keywords: "notifications alerts preferences" },
-  { label: "Automatic Imports", path: "/settings/automatic-imports", icon: RefreshCw, section: null, keywords: "automatic imports teller plaid yodlee email", featureKey: "automatic_imports" },
+  { label: "Automatic Imports", path: "/settings/automatic-imports", icon: RefreshCw, section: null, keywords: "automatic imports plaid yodlee email", featureKey: "automatic_imports" },
   { label: "Import Templates", path: "/settings/import-templates", icon: FileText, section: null, keywords: "import templates csv mapping" },
   { label: "Duplicate Transactions", path: "/settings/duplicates", icon: Copy, section: null, keywords: "duplicate transactions find delete" },
   { label: "Merchant Settings", path: "/settings/merchants", icon: Store, section: null, keywords: "merchant groups manage" },

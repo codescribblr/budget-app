@@ -14,6 +14,7 @@ import {
 } from './backup-data-types';
 import { deleteSelectedBackupDataTypes } from './backup-selective-delete';
 import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
+import { restoreImportSource, archivedImportFileName } from './automatic-imports/archive';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type { BackupDataType };
@@ -1858,8 +1859,10 @@ export async function importUserDataFromFile(
 
   // Insert automatic_import_setups (after accounts, credit_cards, csv_import_templates are inserted)
   const importSetupIdMap = new Map<number, number>();
-  if (backupData.automatic_import_setups && backupData.automatic_import_setups.length > 0) {
-    const setupsToInsert = backupData.automatic_import_setups.map(({ 
+  const savedSetups = (backupData.automatic_import_setups ?? []).map(setup => restoreImportSource(setup));
+  const archivedSetupIds = new Set(savedSetups.filter(setup => setup.source_type === 'archived').map(setup => setup.id));
+  if (savedSetups.length > 0) {
+    const setupsToInsert = savedSetups.map(({
       id, 
       account_id, 
       user_id, 
@@ -1890,7 +1893,7 @@ export async function importUserDataFromFile(
     }
 
     // Create ID mapping for queued_imports foreign key
-    backupData.automatic_import_setups.forEach((oldSetup, index) => {
+    savedSetups.forEach((oldSetup, index) => {
       importSetupIdMap.set(oldSetup.id, data[index].id);
     });
     console.log('[Import] Inserted', data.length, 'automatic import setups');
@@ -1926,6 +1929,7 @@ export async function importUserDataFromFile(
 
         return {
           ...queuedImport,
+          csv_file_name: archivedSetupIds.has(import_setup_id) ? archivedImportFileName(queuedImport.csv_file_name) : queuedImport.csv_file_name,
           account_id: accountId,
           import_setup_id: mappedImportSetupId,
           suggested_category_id: suggested_category_id ? (categoryIdMap.get(suggested_category_id) || null) : null,

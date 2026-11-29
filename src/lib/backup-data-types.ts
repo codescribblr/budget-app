@@ -204,7 +204,7 @@ export const BACKUP_DATA_TYPE_INFO: Record<BackupDataType, BackupDataTypeInfo> =
   automatic_import_setups: {
     key: 'automatic_import_setups',
     label: 'Automatic Import Setups',
-    description: 'Teller, email, and other auto-import configs',
+    description: 'Email and other automatic import settings',
     group: 'Import Automation',
   },
   queued_imports: {

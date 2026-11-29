@@ -6,10 +6,9 @@ import { parseCSVWithMapping } from '@/lib/csv-parser-helpers';
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
 import { resetTasksAfterRemap } from '@/lib/processing-tasks';
 import type { ColumnMapping } from '@/lib/mapping-templates';
-import type { ParsedTransaction } from '@/lib/import-types';
+import { convertApiTransactionsToVirtualCSV } from '@/lib/automatic-imports/api-to-csv-converter';
+import { analyzeCSV } from '@/lib/column-analyzer';
 import { generateAutomaticMappingName } from '@/lib/mapping-name-generator';
-import { convertTellerTransactionToParsed } from '@/lib/automatic-imports/providers/teller-service';
-import type { TellerTransaction } from '@/lib/automatic-imports/providers/teller-service';
 
 /**
  * POST /api/import/queue/[batchId]/apply-remap
@@ -54,7 +53,7 @@ export async function POST(
     const allQueuedImports = await fetchAllPages(async (from, to) => {
       const { data, error } = await supabase
         .from('queued_imports')
-        .select('csv_data, csv_analysis, csv_file_name, csv_mapping_template_id, csv_fingerprint, csv_mapping_name, import_setup_id, target_account_id, target_credit_card_id, is_historical, processing_tasks, original_data, transaction_date, description, amount')
+        .select('status, csv_data, csv_analysis, csv_file_name, csv_mapping_template_id, csv_fingerprint, csv_mapping_name, import_setup_id, target_account_id, target_credit_card_id, is_historical, processing_tasks, original_data, transaction_date, description, amount')
         .eq('account_id', accountId)
         .eq('source_batch_id', batchId)
         .order('id', { ascending: true })
@@ -73,95 +72,34 @@ export async function POST(
     // Find the transaction with CSV data (should be the first one, but check all to be safe)
     const queuedImportWithCsv = allQueuedImports.find(qi => qi.csv_data) || allQueuedImports[0];
     const firstQueuedImport = queuedImportWithCsv;
-    const hasCsvData = !!firstQueuedImport.csv_data;
-    const hasOriginalData = !!firstQueuedImport.original_data;
-    
-    // Get import setup to determine source type first
-    const { data: importSetup } = await supabase
+    const { data: setup, error: setupError } = await supabase
       .from('automatic_import_setups')
       .select('source_type')
+      .eq('account_id', accountId)
       .eq('id', firstQueuedImport.import_setup_id)
       .single();
-    
-    const sourceType = importSetup?.source_type || 'unknown';
-    
-    // Determine if this is an API-based import
-    // Manual imports are always CSV-based, even if they have original_data (which stores filename metadata)
-    // API imports have original_data but no CSV data (or CSV is virtual/converted)
-    const isApiImport = sourceType !== 'manual' && hasOriginalData && (!hasCsvData || firstQueuedImport.csv_file_name?.includes('Teller') || firstQueuedImport.csv_file_name?.includes('Account Transactions'));
-
-    let transactions: ParsedTransaction[];
-    let csvData: string[][];
-    let csvAnalysis: any;
-    let csvFileName: string;
-    const oldTemplateId = firstQueuedImport.csv_mapping_template_id;
-
-    if (isApiImport) {
-      // API-based import: Re-process transactions from original_data using new mapping
-      
-      // Re-process each transaction with new mapping
-      transactions = allQueuedImports.map(qi => {
-        const originalData = typeof qi.original_data === 'string' 
-          ? JSON.parse(qi.original_data) 
-          : qi.original_data;
-        
-        if (sourceType === 'teller') {
-          // Re-convert Teller transaction with new mapping
-          return convertTellerTransactionToParsed(
-            originalData as TellerTransaction,
-            qi.target_account_id || undefined,
-            qi.target_credit_card_id || undefined,
-            mapping // Use new mapping
-          );
-        } else {
-          // For other API sources, use similar logic
-          // For now, fall back to CSV parsing if virtual CSV exists
-          throw new Error(`API import remapping not yet supported for source type: ${sourceType}`);
-        }
-      });
-      
-      // Use virtual CSV data if available, otherwise create it
-      if (firstQueuedImport.csv_data) {
-        csvData = firstQueuedImport.csv_data as string[][];
-        csvAnalysis = firstQueuedImport.csv_analysis;
-      } else {
-        // Create virtual CSV for future remapping
-        const { convertApiTransactionsToVirtualCSV } = await import('@/lib/automatic-imports/api-to-csv-converter');
-        const { analyzeCSV } = await import('@/lib/column-analyzer');
-        const virtualCSV = convertApiTransactionsToVirtualCSV(
-          allQueuedImports.map(qi => ({
-            transaction_date: qi.transaction_date,
-            description: qi.description,
-            amount: qi.amount,
-            original_data: qi.original_data,
-          })),
-          sourceType
-        );
-        csvData = virtualCSV.csvData;
-        csvAnalysis = analyzeCSV(csvData);
-      }
-      
-      csvFileName = `${sourceType.charAt(0).toUpperCase() + sourceType.slice(1)} Account Transactions`;
-    } else {
-      // CSV-based import: Parse CSV with new mapping
-      if (!firstQueuedImport.csv_data) {
-        return NextResponse.json(
-          { error: 'Batch does not have CSV data available for remapping' },
-          { status: 404 }
-        );
-      }
-      
-      csvData = firstQueuedImport.csv_data as string[][];
-      csvAnalysis = firstQueuedImport.csv_analysis as any;
-      csvFileName = firstQueuedImport.csv_file_name || 'unknown.csv';
-
-      // Parse CSV with new mapping
-      transactions = await parseCSVWithMapping(
-        csvData,
-        mapping,
-        csvFileName
-      );
+    if (setupError) throw setupError;
+    const sourceType = setup.source_type;
+    if (sourceType === 'plaid') {
+      return NextResponse.json({ error: 'Use the bank connection mapping to remap this account.' }, { status: 400 });
     }
+    if (sourceType === 'archived' && (!body.expectedRevisions || !('expectedBudgetId' in body) ||
+      allQueuedImports.some(row => row.status === 'imported' || row.status === 'rejected'))) {
+      return NextResponse.json({ error: 'Only unreviewed archived imports can be remapped. Reload the batch to continue.' }, { status: 409 });
+    }
+
+    const oldTemplateId = firstQueuedImport.csv_mapping_template_id;
+    let csvData = firstQueuedImport.csv_data as string[][] | null;
+    if (!csvData && sourceType === 'archived') {
+      csvData = convertApiTransactionsToVirtualCSV(allQueuedImports, sourceType).csvData;
+    }
+    if (!csvData) {
+      return NextResponse.json({ error: 'Batch does not have CSV data available for remapping' }, { status: 404 });
+    }
+    const csvAnalysis = firstQueuedImport.csv_analysis || analyzeCSV(csvData);
+    const csvFileName = firstQueuedImport.csv_file_name ||
+      (sourceType === 'archived' ? 'Archived Account Transactions' : 'unknown.csv');
+    const transactions = await parseCSVWithMapping(csvData, mapping, csvFileName);
 
     if (transactions.length === 0) {
       return NextResponse.json(
@@ -492,74 +430,11 @@ export async function POST(
       processingTasks: resetTasks,
     });
 
-    // Update automatic import setup template if this is an automatic import
-    if (firstQueuedImport.import_setup_id && newTemplateId) {
-      const { data: importSetup } = await supabase
-        .from('automatic_import_setups')
-        .select('id, source_type, source_config')
-        .eq('id', firstQueuedImport.import_setup_id)
-        .single();
-
-      if (importSetup && importSetup.source_type !== 'manual') {
-        // Check if this is a Teller multi-account setup
-        if (importSetup.source_type === 'teller' && importSetup.source_config?.account_mappings) {
-          // Determine which Teller account this batch belongs to
-          // Extract account_id from original_data (Teller transaction format)
-          let tellerAccountId: string | null = null;
-          if (firstQueuedImport.original_data) {
-            try {
-              const originalData = typeof firstQueuedImport.original_data === 'string'
-                ? JSON.parse(firstQueuedImport.original_data)
-                : firstQueuedImport.original_data;
-              tellerAccountId = originalData?.account_id || null;
-            } catch (e) {
-              console.warn('Failed to parse original_data to find Teller account_id:', e);
-            }
-          }
-          
-          // Find the account mapping for this Teller account
-          const accountMappings = importSetup.source_config.account_mappings || [];
-          const accountMappingIndex = tellerAccountId
-            ? accountMappings.findIndex((m: any) => m.teller_account_id === tellerAccountId)
-            : -1;
-          
-          if (tellerAccountId && accountMappingIndex >= 0) {
-            // Update per-account template in source_config
-            const updatedAccountMappings = [...accountMappings];
-            updatedAccountMappings[accountMappingIndex] = {
-              ...updatedAccountMappings[accountMappingIndex],
-              csv_mapping_template_id: newTemplateId,
-            };
-            
-            await supabase
-              .from('automatic_import_setups')
-              .update({
-                source_config: {
-                  ...importSetup.source_config,
-                  account_mappings: updatedAccountMappings,
-                },
-              })
-              .eq('id', importSetup.id);
-            
-            console.log(`Updated per-account template for Teller account ${tellerAccountId} in setup ${importSetup.id} with template ${newTemplateId}`);
-          } else {
-            // Fallback: update global template if we can't determine the account
-            console.warn(`Could not determine Teller account for batch, updating global template instead`);
-            await supabase
-              .from('automatic_import_setups')
-              .update({ csv_mapping_template_id: newTemplateId })
-              .eq('id', importSetup.id);
-            console.log(`Updated global template for setup ${importSetup.id} with template ${newTemplateId}`);
-          }
-        } else {
-          // Update global template for other automatic import types
-          await supabase
-            .from('automatic_import_setups')
-            .update({ csv_mapping_template_id: newTemplateId })
-            .eq('id', importSetup.id);
-          console.log(`Updated global template for setup ${importSetup.id} with template ${newTemplateId}`);
-        }
-      }
+    if (newTemplateId && sourceType !== 'manual' && sourceType !== 'archived') {
+      await supabase.from('automatic_import_setups')
+        .update({ csv_mapping_template_id: newTemplateId })
+        .eq('account_id', accountId)
+        .eq('id', firstQueuedImport.import_setup_id);
     }
 
     return NextResponse.json({
