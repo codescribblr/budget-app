@@ -40,7 +40,12 @@ interface LinkResult {
   ended_at?: string;
   events?: {
     event_name: string;
-    event_metadata?: { exit_status?: string; error_code?: string };
+    timestamp?: string;
+    event_metadata?: {
+      exit_status?: string;
+      error_code?: string;
+      institution_name?: string;
+    };
   }[];
   results?: {
     item_add_results?: {
@@ -48,6 +53,56 @@ interface LinkResult {
       institution: { institution_id: string; name: string };
     }[];
   };
+}
+function endedMessage(events: NonNullable<LinkResult["events"]>) {
+  const issue = events
+    .filter(
+      (event) =>
+        ["ERROR", "EXIT"].includes(event.event_name) &&
+        event.event_metadata?.error_code,
+    )
+    .reverse()
+    .sort(
+      (a, b) =>
+        (Date.parse(b.timestamp || "") || 0) -
+        (Date.parse(a.timestamp || "") || 0),
+    )[0]?.event_metadata;
+  if (!issue)
+    return "Sign-in ended before the connection completed. You can try again.";
+  const bank = issue.institution_name || "The bank";
+  switch (issue.error_code) {
+    case "INSTITUTION_DOWN":
+    case "INSTITUTION_NOT_RESPONDING":
+    case "INSTITUTION_NOT_AVAILABLE":
+      return (
+        bank +
+        " is temporarily unavailable through Plaid. Try connecting again later."
+      );
+    case "INVALID_CREDENTIALS":
+    case "INVALID_UPDATED_USERNAME":
+      return (
+        bank +
+        " rejected the sign-in details. Check your bank username and password before retrying."
+      );
+    case "INVALID_MFA":
+      return (
+        bank +
+        " could not verify your identity. Restart the connection and complete the new verification request."
+      );
+    case "ITEM_LOCKED":
+      return (
+        "Sign in directly with " +
+        (issue.institution_name || "your bank") +
+        " to unlock access before reconnecting."
+      );
+    case "PRODUCTS_NOT_SUPPORTED":
+      return (
+        bank +
+        " does not support the requested budget connection through Plaid."
+      );
+    default:
+      return "Plaid could not finish the bank connection. You can try again.";
+  }
 }
 const expires = (time: string) => Date.parse(time) <= Date.now();
 export async function session(budget: number): Promise<Session | null> {
@@ -281,15 +336,11 @@ export async function finish(p: Pilot, s: Session) {
     sessions.some((v) => v.ended_at) ||
     events.some((e) => e.event_name === "EXIT")
   ) {
-    const code = [...events].reverse().find((e) => e.event_name === "EXIT")
-      ?.event_metadata?.error_code;
     return change(s, {
       phase: "ended",
       hosted_url: null,
       token_secret: null,
-      message: code
-        ? "The bank could not finish verification. Check your sign-in details and try again."
-        : "Sign-in ended before the connection completed. You can try again.",
+      message: endedMessage(events),
     });
   }
   return s;

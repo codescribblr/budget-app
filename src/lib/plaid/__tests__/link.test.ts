@@ -142,6 +142,45 @@ describe("hosted bank sign-in", () => {
       expect(rows.items).toHaveLength(0);
     },
   );
+  it.each([
+    ["INSTITUTION_NOT_RESPONDING", "temporarily unavailable"],
+    ["INVALID_MFA", "new verification request"],
+    ["INVALID_CREDENTIALS", "username and password"],
+    ["ITEM_LOCKED", "unlock access"],
+    ["PRODUCTS_NOT_SUPPORTED", "does not support"],
+    ["INTERNAL_SERVER_ERROR", "could not finish"],
+  ])(
+    "explains %s after a code-less exit without exchanging tokens",
+    async (error_code, expected) => {
+      const s = await open();
+      call.mockResolvedValueOnce({
+        link_sessions: [
+          {
+            events: [
+              {
+                event_name: "ERROR",
+                timestamp: "2026-01-02T12:04:00Z",
+                event_metadata: {
+                  error_code,
+                  institution_name: "Example Bank",
+                },
+              },
+              {
+                event_name: "ERROR",
+                timestamp: "2026-01-02T12:01:00Z",
+                event_metadata: { error_code: "INVALID_UPDATED_USERNAME" },
+              },
+              { event_name: "EXIT", timestamp: "2026-01-02T12:05:00Z" },
+            ],
+          },
+        ],
+      });
+      const result = await finish(p, s);
+      expect(result?.phase).toBe("ended");
+      expect(result?.message).toContain(expected);
+      expect(rows.items).toHaveLength(0);
+    },
+  );
   it("repairs the original item through update mode, including MFA, without exchanging another token", async () => {
     const item = {
       id: "repair-id",
