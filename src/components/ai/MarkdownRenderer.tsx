@@ -15,6 +15,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          img({ alt }) { return <span>{alt}</span>; },
           // Style code blocks
           code({ node, inline, className: codeClassName, children, ...props }: any) {
             if (inline) {

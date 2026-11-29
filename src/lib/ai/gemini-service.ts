@@ -646,7 +646,8 @@ Only return the JSON object, no other text.`;
   async handleChat(
     query: string,
     context: UserContext,
-    conversationHistory: ChatMessage[] = []
+    conversationHistory: ChatMessage[] = [],
+    reportInstructions?: string
   ): Promise<{
     response: string;
     tokensUsed: number;
@@ -966,7 +967,11 @@ Guidelines:
 Respond in a friendly, professional tone.`;
 
     try {
-      const result = await this.proModel.generateContent(prompt);
+      const result = await this.proModel.generateContent(reportInstructions ? {
+        contents: [{role: 'user', parts: [{text: prompt}]}],
+        systemInstruction: {role:'system', parts:[{text:reportInstructions}]},
+        generationConfig: {responseMimeType:'application/json'},
+      } : prompt, {timeout: 90_000});
       const response = await result.response;
       const text = response.text();
 

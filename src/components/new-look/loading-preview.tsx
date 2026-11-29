@@ -25,6 +25,8 @@ const views = [
   ["/new/loans", "Loans"],
   ["/new/investments", "Investments"],
   ["/new/loans/1", "Account details"],
+  ["/new/assistant", "Assistant workspace"],
+  ["/new/assistant/reports/1", "Private report"],
   ["/new/reports", "Reports"],
   ["/new/reports/net-worth", "Net worth"],
   ["/new/check-in/complete", "Check-in summary"],

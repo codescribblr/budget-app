@@ -3,7 +3,7 @@
 export type AIFeatureType = 'chat' | 'categorization' | 'dashboard_insights' | 'prediction';
 
 export interface UsageStats {
-  chat: { used: number; limit: number };
+  chat: { used: number; limit: number; allowance?: import("./report-definition").ChatQuota };
   categorization: { used: number; limit: number };
   dashboard_insights: { used: number; limit: number };
 }
@@ -45,6 +45,8 @@ export interface MonthlyInsights {
 }
 
 export interface ChatMessage {
+  reportId?: string;
+  reportTitle?: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp?: Date;
