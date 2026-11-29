@@ -32,7 +32,7 @@ export async function GET(
     const { data, error } = await supabase
       .from('automatic_import_setups')
       .select('*')
-      .neq('source_type', 'archived')
+      .in('source_type', ['manual', 'email', 'plaid', 'yodlee', 'finicity', 'mx', 'archived'])
       .eq('id', setupId)
       .eq('account_id', accountId)
       .single();

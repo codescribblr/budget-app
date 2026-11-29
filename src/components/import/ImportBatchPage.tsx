@@ -269,7 +269,7 @@ export default function BatchReviewPage() {
         firstImport.csv_fingerprint ||
         firstImport.csv_mapping_template_id
       );
-      setHasCsvData(csvDataExists || setupInfo?.source_type === 'plaid');
+      setHasCsvData(csvDataExists || setupInfo?.source_type === 'plaid' || setupInfo?.source_type === 'archived');
       setMappingTemplateId(firstImport.csv_mapping_template_id || null);
       setImportFileName(firstImport.csv_file_name || null);
 

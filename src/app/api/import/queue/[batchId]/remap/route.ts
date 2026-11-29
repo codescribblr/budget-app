@@ -30,6 +30,9 @@ export async function GET(
     if(revisions.length) {
       const {data:setup,error}=await supabase.from('automatic_import_setups').select('source_type,source_identifier').eq('account_id',accountId).eq('id',revisions[0].import_setup_id).single();
       if(error) throw error;
+      if (setup.source_type === 'archived' && revisions.some(row => row.status === 'rejected')) {
+        return NextResponse.json({ error: 'This archived batch already contains reviewed transactions.' }, { status: 409 });
+      }
       if(setup.source_type==='plaid') {
         const {data:row,error:rowError}=await supabase.from('queued_imports').select('target_account_id,target_credit_card_id').eq('account_id',accountId).eq('id',revisions[0].id).single();
         if(rowError) throw rowError;
