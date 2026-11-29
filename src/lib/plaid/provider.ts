@@ -1,3 +1,4 @@
+import type { Kind } from "./account-types";
 import { createHash } from "node:crypto";
 import { encrypt, decrypt } from "@/lib/encryption";
 
@@ -5,12 +6,13 @@ export interface Credentials {
   client: string;
   secret: string;
 }
-export type Kind = "checking" | "savings" | "credit_card";
+export type { Kind } from "./account-types";
 export interface Mapping {
   remote: string;
   name: string;
   mask: string | null;
   kind: Kind;
+  sourceKind?: Kind;
   target: number | null;
   cursor: string | null;
   holdBalance?: boolean;
@@ -150,7 +152,7 @@ export function reconcileAccounts(
     if (!type || a.balances.iso_currency_code !== "USD") continue;
     const existing = next.find((m) => m.remote === a.account_id);
     if (existing) {
-      if (existing.kind === type) {
+      if ((existing.sourceKind ?? existing.kind) === type) {
         existing.name = a.name;
         existing.mask = a.mask;
       }

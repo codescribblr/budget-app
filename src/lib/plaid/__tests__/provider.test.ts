@@ -8,6 +8,7 @@ import {
   seal,
   unseal,
 } from "../provider";
+import { canMatchAccount } from "../account-types";
 import { openBackup, restoredMappings } from "../backup";
 import type { Item, Mapping, Call, BankAccount } from "../provider";
 const mapping: Mapping = {
@@ -98,6 +99,34 @@ describe("Plaid transaction feed", () => {
       ).rejects.toThrow();
       expect(mapping.cursor).toBe("original");
     }
+  });
+  it("allows a cash account to be saved under either deposit type and keeps the match on refresh", () => {
+    expect(canMatchAccount("checking", "savings")).toBe(true);
+    expect(canMatchAccount("savings", "checking")).toBe(true);
+    expect(canMatchAccount("checking", "credit_card")).toBe(false);
+    expect(canMatchAccount("credit_card", "savings")).toBe(false);
+    const cash = {
+      account_id: mapping.remote,
+      type: "depository",
+      subtype: "checking",
+      name: "Vacation Cash",
+      mask: "1234",
+      balances: { iso_currency_code: "USD" },
+    } as BankAccount;
+    const matched: Mapping = {
+      ...mapping,
+      kind: "savings",
+      sourceKind: "checking",
+    };
+    expect(reconcileAccounts([matched], [cash])).toEqual([
+      { ...matched, name: cash.name },
+    ]);
+    expect(
+      reconcileAccounts(
+        [matched],
+        [{ ...cash, type: "credit", subtype: "credit card" }],
+      ),
+    ).toEqual([matched]);
   });
   it("keeps existing destinations and leaves additional accounts unmapped", () => {
     const accounts = [

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { canMatchAccount, type Kind } from "./account-types";
 import { isPremiumUser } from "@/lib/subscription-utils";
 import {
   provider,
@@ -72,7 +73,9 @@ export function access(item: Item) {
 export function sealedAccess(budget: number, id: string, token: string) {
   return seal("plaid-item:" + budget + ":" + id, token);
 }
-export async function targets(budget: number) {
+export async function targets(
+  budget: number,
+): Promise<{ id: number; name: string; kind: Kind }[]> {
   const [cash, cards] = await Promise.all([
     db()
       .from("accounts")
@@ -90,7 +93,7 @@ export async function targets(budget: number) {
     ...(checked(cards) ?? []).map((a) => ({
       id: a.id,
       name: a.name,
-      kind: "credit_card",
+      kind: "credit_card" as const,
     })),
   ];
 }
@@ -158,7 +161,7 @@ export async function sync(
       const a = accounts.find(
         (a) =>
           a.account_id === m.remote &&
-          kind(a) === m.kind &&
+          kind(a) === (m.sourceKind ?? m.kind) &&
           a.balances.iso_currency_code === "USD",
       );
       if (!a) {
@@ -257,14 +260,16 @@ export async function mapAccounts(
     throw Error("Review all accounts before saving");
   const mappings: Mapping[] = item.mappings.map((m) => {
     const c = choices.find((c) => c.remote === m.remote);
-    if (
-      !c ||
-      (c.target !== null &&
-        !allowed.some((a) => a.id === c.target && a.kind === m.kind))
-    )
+    const sourceKind = m.sourceKind ?? m.kind;
+    const destination = allowed.find(
+      (a) => a.id === c?.target && canMatchAccount(sourceKind, a.kind),
+    );
+    if (!c || (c.target !== null && !destination))
       throw Error("Choose a matching budget account");
     return {
       ...m,
+      sourceKind,
+      kind: destination?.kind ?? sourceKind,
       target: c.target,
       cursor: m.target === null && c.target !== null ? null : m.cursor,
       excluded: c.target === null,
