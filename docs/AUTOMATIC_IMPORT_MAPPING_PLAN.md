@@ -1,5 +1,7 @@
 # Automatic Import Mapping Feature Plan
 
+> Historical design notes. Manage current bank connections in Settings → Automatic Imports.
+
 ## Problem Statement
 
 Currently, automatic imports (especially from Teller) automatically detect transaction types (income vs expense) but sometimes get it wrong. For example:

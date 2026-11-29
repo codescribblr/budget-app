@@ -20,7 +20,7 @@ const PREMIUM_BENEFITS = [
   'Goals & Debt Tracking',
   'Loans Management',
   'Retirement Planning & Net Worth Tracking',
-  'Automatic Transaction Import (powered by Teller IO)',
+  'Automatic transaction imports by email',
   'Advanced Reports',
   'Priority Support',
 ];

@@ -94,7 +94,7 @@ export const settingsSections = [
     detail:
       "Bring transactions into your review queue automatically. You still decide what gets imported.",
     icon: RefreshCw,
-    keywords: "bank teller email sync connections",
+    keywords: "bank plaid email sync connections",
     scope: "Current budget",
   },
   {

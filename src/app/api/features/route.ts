@@ -99,7 +99,7 @@ const FEATURES = {
   },
   automatic_imports: {
     name: 'Automatic Imports',
-    description: 'Set up automatic transaction imports from your bank accounts. Connect via email forwarding or API integrations like Teller. Transactions are queued for review before import.',
+    description: 'Set up automatic transaction imports from your bank accounts. Forward bank emails or use an available bank connection. Transactions are queued for review before import.',
     level: 'intermediate',
     dependencies: [],
     dataLossWarning: false,

@@ -4,7 +4,7 @@ This guide explains how to obtain API credentials for each automatic import inte
 
 ## 🔐 Encryption Key (Required)
 
-**Important:** All API access tokens (like Teller access tokens) are encrypted before storage. You must set up an encryption key before using any integrations that store access tokens.
+**Important:** All API access tokens are encrypted before storage. You must set up an encryption key before using any integrations that store access tokens.
 
 ### Steps to Generate Encryption Key:
 
@@ -219,88 +219,6 @@ Since you're already using Resend for SMTP, this is the easiest option:
 
 ---
 
-## Teller Integration (Premium Feature - Lowest Cost)
-
-**Cost:** $0.10-$0.20 per transaction
-
-### Steps to Get Credentials:
-
-1. **Sign Up**
-   - Go to https://teller.io/
-   - Create a developer account
-
-2. **Create Application**
-   - Go to Dashboard → Applications
-   - Create a new application
-   - Copy your **Application ID**
-
-3. **Get Webhook Secret**
-   - Go to Dashboard → Webhooks
-   - Add webhook URL: `https://yourdomain.com/api/webhooks/teller`
-   - Copy the webhook signing secret
-
-4. **Environment**
-   - Use `sandbox` for testing
-   - Use `production` for live users
-
-5. **Get Client Certificate:**
-   - When you create a Teller project, you'll receive a `teller.zip` file
-   - This contains:
-     - `cert.pem`: Your client certificate
-     - `key.pem`: Your private key
-   - **IMPORTANT:** Keep your private key secure and never commit it to version control
-   - If you lose these files, you can revoke and regenerate them in the Teller Dashboard → Certificates
-
-6. **Add to .env.local:**
-   ```
-   NEXT_PUBLIC_TELLER_APPLICATION_ID=your-application-id
-   NEXT_PUBLIC_TELLER_ENV=sandbox
-   TELLER_WEBHOOK_SECRET=your-webhook-secret
-   TELLER_ENV=sandbox
-   TELLER_CLIENT_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
-   TELLER_CLIENT_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
-   ```
-   
-   **Note:** You need both `NEXT_PUBLIC_TELLER_ENV` (for client-side Teller Connect) and `TELLER_ENV` (for server-side API calls). They should have the same value.
-   
-   **Note:** For the certificate and key:
-   - Copy the entire contents of `cert.pem` and `key.pem` files
-   - Include the `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines
-   - Include the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines
-   - Use `\n` for line breaks in the environment variable (or use a multi-line string)
-   - Alternatively, you can store them as files and reference the paths (requires code changes)
-
-### How It Works:
-
-1. **User Connects Account:**
-   - User clicks "Connect with Teller" button
-   - Teller Connect OAuth flow opens
-   - User authenticates with their bank
-   - `onSuccess` callback receives `accessToken` and enrollment data
-
-2. **Store Connection:**
-   - Access token stored in `source_config` (should be encrypted)
-   - Enrollment ID stored as `source_identifier`
-   - Bank name and account numbers stored for display
-
-3. **Fetch Transactions:**
-   - Transactions fetched via Teller API using access token
-   - Converted to `ParsedTransaction` format
-   - Queued for review (same as email imports)
-
-4. **Webhook Updates:**
-   - Teller sends webhooks for new/updated transactions
-   - Webhook handler verifies signature
-   - Fetches and queues new transactions automatically
-
-### Documentation:
-- API Docs: https://teller.io/docs
-- Teller Connect Guide: https://teller.io/docs/guides/connect
-- React Library: https://github.com/tellerhq/teller-connect-react
-- Dashboard: https://teller.io/dashboard
-
----
-
 ## Yodlee Integration (Premium Feature)
 
 **Cost:** $0.25-$0.35 per transaction
@@ -346,8 +264,7 @@ Since you're already using Resend for SMTP, this is the easiest option:
 3. **MX** - Best categorization, competitive pricing
 
 ### Phase 3 (Cost Optimization):
-1. **Teller** - Lowest cost option
-2. **Yodlee** - Broader bank coverage
+1. **Yodlee** - Broader bank coverage
 
 ---
 
@@ -385,7 +302,6 @@ All providers offer sandbox/test environments:
 | Integration | Cost/Transaction | Free Tier | Best For |
 |------------|------------------|-----------|----------|
 | Email | $0.001 | Unlimited | Cost-conscious users |
-| Teller | $0.10-0.20 | None | Supported banks, low cost |
 | MX | $0.15-0.25 | None | Better categorization |
 | Finicity | $0.20-0.30 | None | Credit unions, cost savings |
 | Plaid | $0.30 | 100 items/mo | Maximum reliability |

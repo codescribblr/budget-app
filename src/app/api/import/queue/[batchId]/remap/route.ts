@@ -8,7 +8,7 @@ import { analyzeCSV } from '@/lib/column-analyzer';
 /**
  * GET /api/import/queue/[batchId]/remap
  * Get CSV data and analysis for re-mapping a queued import batch
- * Supports both CSV-based imports and API-based imports (Teller, etc.)
+ * Supports both CSV-based imports and API-based imports with saved transaction data
  */
 export async function GET(
   request: NextRequest,
@@ -30,6 +30,9 @@ export async function GET(
     if(revisions.length) {
       const {data:setup,error}=await supabase.from('automatic_import_setups').select('source_type,source_identifier').eq('account_id',accountId).eq('id',revisions[0].import_setup_id).single();
       if(error) throw error;
+      if (setup.source_type === 'archived' && revisions.some(row => row.status === 'rejected')) {
+        return NextResponse.json({ error: 'This archived batch already contains reviewed transactions.' }, { status: 409 });
+      }
       if(setup.source_type==='plaid') {
         const {data:row,error:rowError}=await supabase.from('queued_imports').select('target_account_id,target_credit_card_id').eq('account_id',accountId).eq('id',revisions[0].id).single();
         if(rowError) throw rowError;

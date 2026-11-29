@@ -30,7 +30,7 @@ export function validateCloudConfig(config, target) {
       validatePublicKey(env.NEXT_PUBLIC_SUPABASE_ANON_KEY, 'nmqlddimigebtlaophbv');
       check(env.SCHEDULED_JOBS_ENABLED==='false','Scheduled jobs must stay disabled in staging');
       check(env.NEXT_PUBLIC_LOGROCKET_ENABLED==='false','Staging session recording must stay disabled');
-      check(!Object.keys(env).some(key=>/^(?:STRIPE_|SMTP_|RESEND_|GOOGLE_|OPENAI_|TELLER_CLIENT_|VAPID_PRIVATE_KEY|ENCRYPTION_KEY)/.test(key)),'Provider credentials must not enter the staging build');
+      check(!Object.keys(env).some(key=>/^(?:STRIPE_|PLAID_|SMTP_|RESEND_|GOOGLE_|OPENAI_|VAPID_PRIVATE_KEY|ENCRYPTION_KEY)/.test(key)),'Provider credentials must not enter the staging build');
     }
   } else {
     check(env.NEXT_PUBLIC_STAGING_GOOGLE_CHECK !== '1','Production cannot enable staging Google checks');

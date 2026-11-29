@@ -25,7 +25,7 @@ export interface ProcessingTasksStatus {
 
 /**
  * Initialize processing tasks for a new batch
- * @param sourceType - Type of import source ('manual', 'teller', 'email', etc.)
+ * @param sourceType - Type of import source ('manual', 'plaid', 'email', etc.)
  * @param hasCsvData - Whether CSV data exists (indicates CSV file or PDF converted to CSV)
  * @param isPdf - Whether the source is a PDF file
  */

@@ -183,8 +183,8 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                         ? 'Manual upload'
                         : batch.source_type === 'email'
                           ? 'Email import'
-                          : batch.source_type === 'teller'
-                            ? 'Teller'
+                          : batch.source_type === 'archived'
+                            ? 'Archived bank import'
                             : batch.source_type === 'plaid'
                               ? 'Plaid'
                               : batch.source_type === 'yodlee'
@@ -283,8 +283,8 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                   <br /><br />
                   <strong>Important:</strong> These transactions will not be automatically
                   re-imported from{' '}
-                  {batchToDelete?.source_type === 'teller'
-                    ? 'Teller'
+                  {batchToDelete?.source_type === 'archived'
+                    ? 'Archived bank import'
                     : batchToDelete?.source_type === 'email'
                       ? 'Email Import'
                       : batchToDelete?.source_type === 'plaid'

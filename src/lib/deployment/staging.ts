@@ -4,7 +4,7 @@ import { TESTING_SUPABASE_URL } from './staging-project';
 import { isStagingGoogleUser, stagingGoogleCheckEnabled, type GoogleCheckEnv, type GoogleCheckUser } from './staging-google';
 export { TESTING_SUPABASE_URL } from './staging-project';
 const publicPaths = new Set(['/login', '/privacy', '/terms', '/api/health/live', '/api/health/ready', '/api/version', '/version.json', '/manifest.json', '/sw.js']);
-const disabledPrefixes = ['/signup', '/auth', '/invite', '/api/auth', '/api/cron', '/api/webhooks', '/api/push', '/api/ai', '/api/automatic-imports/teller', '/api/automatic-imports/setups', '/api/automatic-imports/email-domain', '/api/integrations', '/api/settings/integrations', '/api/settings/api-keys', '/api/help/feedback', '/api/interface-feedback', '/api/test', '/api/v1', '/api/recurring-transactions/detect'];
+const disabledPrefixes = ['/signup', '/auth', '/invite', '/api/auth', '/api/cron', '/api/webhooks', '/api/push', '/api/ai', '/api/automatic-imports/plaid', '/api/automatic-imports/setups', '/api/automatic-imports/email-domain', '/api/integrations', '/api/settings/integrations', '/api/settings/api-keys', '/api/help/feedback', '/api/interface-feedback', '/api/test', '/api/v1', '/api/recurring-transactions/detect'];
 export function stagingPathDisabled(path: string, method: string): boolean {
   // Import review reads its own setup metadata; this route performs no provider
   // call and still enforces the synthetic allowlist and active-budget ownership.
