@@ -61,7 +61,7 @@ export async function POST(
         return new Response(null, { status: 503 });
       return ack();
     }
-    if (!item) return ack();
+    if (!item || (item.lifecycle && item.lifecycle !== "active")) return ack();
     checked(
       await db()
         .from("plaid_items")

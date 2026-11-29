@@ -265,6 +265,11 @@ export default function MapColumnsPage() {
           }
 
           const remapData = await response.json();
+          if (remapData.plaidItem) {
+            const base = location.pathname.startsWith('/new/') ? '/new/settings/automatic-imports' : '/settings/automatic-imports';
+            router.replace(base+'?'+new URLSearchParams({plaidRemap:remapData.plaidItem,target:remapData.target}));
+            return;
+          }
           setRemapGuard({expectedBudgetId:remapData.expectedBudgetId,expectedRevisions:remapData.expectedRevisions,expectedTemplateRevisions:remapData.expectedTemplateRevisions,expectedSetupRevision:remapData.expectedSetupRevision});
           analysisData = remapData.csvAnalysis;
           csvData = remapData.csvData;

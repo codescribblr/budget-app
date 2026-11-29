@@ -27,6 +27,15 @@ export async function GET(
       const {data,error}=await supabase.from('queued_imports').select('id,revision,import_setup_id,status').eq('account_id',accountId).eq('source_batch_id',batchId).order('id').range(from,to);
       if(error)throw error;return data??[];
     });
+    if(revisions.length) {
+      const {data:setup,error}=await supabase.from('automatic_import_setups').select('source_type,source_identifier').eq('account_id',accountId).eq('id',revisions[0].import_setup_id).single();
+      if(error) throw error;
+      if(setup.source_type==='plaid') {
+        const {data:row,error:rowError}=await supabase.from('queued_imports').select('target_account_id,target_credit_card_id').eq('account_id',accountId).eq('id',revisions[0].id).single();
+        if(rowError) throw rowError;
+        return NextResponse.json({plaidItem:setup.source_identifier,target:row.target_credit_card_id?'card:'+row.target_credit_card_id:'bank:'+row.target_account_id});
+      }
+    }
     if(revisions.some(row=>row.status==='imported')) return NextResponse.json({error:'Part of this batch has already been imported. Upload a new file to change its mapping.'},{status:409});
     const [{data:templates,error:templateError},{data:setup,error:setupError}]=await Promise.all([
       supabase.from('csv_import_templates').select('id,revision').eq('account_id',accountId).eq('user_id',user.id),
@@ -167,4 +176,3 @@ export async function GET(
     );
   }
 }
-

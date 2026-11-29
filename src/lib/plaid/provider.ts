@@ -14,12 +14,17 @@ export interface Mapping {
   target: number | null;
   cursor: string | null;
   holdBalance?: boolean;
+  dateField?: "posted" | "authorized";
+  descriptionField?: "bank" | "merchant";
+  reverseAmounts?: boolean;
+  excluded?: boolean;
 }
 export interface Item {
   id: string;
   account_id: number;
   institution: string;
   institution_id: string;
+  lifecycle?: "active" | "paused" | "disconnecting" | "disconnected";
   item_id: string;
   access_secret: string;
   client_user_id: string;
@@ -46,6 +51,7 @@ interface Transaction {
   account_id: string;
   transaction_id: string;
   pending: boolean;
+  authorized_date?: string | null;
   date: string;
   name: string;
   merchant_name: string | null;
@@ -141,12 +147,15 @@ export function reconcileAccounts(
   const next = mappings.map((m) => ({ ...m }));
   for (const a of accounts) {
     const type = kind(a);
-    if (
-      !type ||
-      a.balances.iso_currency_code !== "USD" ||
-      next.some((m) => m.remote === a.account_id)
-    )
+    if (!type || a.balances.iso_currency_code !== "USD") continue;
+    const existing = next.find((m) => m.remote === a.account_id);
+    if (existing) {
+      if (existing.kind === type) {
+        existing.name = a.name;
+        existing.mask = a.mask;
+      }
       continue;
+    }
     next.push({
       remote: a.account_id,
       name: a.name,
@@ -176,6 +185,7 @@ export async function readChanges(
       {
         hash: string;
         day: string;
+        authorized_day?: string;
         description: string;
         merchant: string;
         amount: number;
@@ -205,6 +215,7 @@ export async function readChanges(
           posted.set(id, {
             hash: id,
             day: t.date,
+            ...(t.authorized_date ? { authorized_day: t.authorized_date } : {}),
             description: t.name,
             merchant: t.merchant_name || t.name,
             amount: t.amount,
@@ -228,11 +239,13 @@ export async function readChanges(
           };
       }
     } catch (e) {
-      if (!(
-        e instanceof ProviderError &&
-        e.code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" &&
-        attempt < 2
-      ))
+      if (
+        !(
+          e instanceof ProviderError &&
+          e.code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" &&
+          attempt < 2
+        )
+      )
         throw e;
     }
   }
