@@ -18,6 +18,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { plaidAccountLabel } from "@/lib/plaid/account-label";
 import { canMatchAccount, type Kind } from "@/lib/plaid/account-types";
 import { Button } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/new-look/skeleton-sections";
@@ -394,8 +395,7 @@ export default function PlaidConnections() {
                   >
                     <div>
                       <div className="font-medium">
-                        {m.name}{" "}
-                        {m.mask && !m.name.endsWith(m.mask) && "••" + m.mask}
+                        {plaidAccountLabel(item.institution, m)}
                       </div>
                       <div className="text-muted-foreground">
                         {data.targets.find(
@@ -410,9 +410,7 @@ export default function PlaidConnections() {
                     <IconAction
                       label={
                         "Re-map transactions for " +
-                        m.name +
-                        " " +
-                        (m.mask ?? "")
+                        plaidAccountLabel(item.institution, m)
                       }
                       icon={SlidersHorizontal}
                       disabled={busy || item.lifecycle === "disconnecting"}
@@ -484,11 +482,14 @@ export default function PlaidConnections() {
                       .map((m) => (
                         <fieldset className="grid gap-1" key={m.remote}>
                           <legend>
-                            {m.name} {m.mask}
+                            {plaidAccountLabel(item.institution, m)}
                           </legend>
                           <select
                             className="rounded border bg-background p-2"
-                            aria-label={"Budget account for " + m.name}
+                            aria-label={
+                              "Budget account for " +
+                              plaidAccountLabel(item.institution, m)
+                            }
                             value={m.target ?? ""}
                             onChange={(e) =>
                               setEdit({
