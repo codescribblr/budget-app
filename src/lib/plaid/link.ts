@@ -19,7 +19,12 @@ import {
 } from "./provider";
 
 type LinkPhase =
-  "starting" | "open" | "exchanging" | "complete" | "ended" | "uncertain";
+  | "starting"
+  | "open"
+  | "exchanging"
+  | "complete"
+  | "ended"
+  | "uncertain";
 interface Session {
   id: string;
   account_id: number;
@@ -71,7 +76,9 @@ function openUrl(s: Session) {
     unseal<string>("plaid-hosted:" + s.id, s.hosted_url!),
   );
 }
-export async function start(p: Pilot, item: Item | null) {
+export async function start(p: Pilot, item: Item | null, modern = false) {
+  if (item?.lifecycle && item.lifecycle !== "active")
+    throw Error("Activate this connection first.");
   const old = await session(p.budget);
   if (old && !["complete", "ended"].includes(old.phase)) {
     if (
@@ -114,7 +121,12 @@ export async function start(p: Pilot, item: Item | null) {
       language: "en",
       country_codes: ["US"],
       hosted_link: {
-        completion_redirect_uri: settingsUrl() + "?plaidReturn=" + id,
+        completion_redirect_uri: new URL(
+          (modern ? "/new" : "") +
+            "/settings/automatic-imports?plaidReturn=" +
+            id,
+          settingsUrl(),
+        ).href,
         url_lifetime_seconds: 1800,
       },
       ...(item
@@ -225,7 +237,9 @@ export async function finish(p: Pilot, s: Session) {
   if (!s.repair_id && results.length === 1) {
     const result = results[0];
     const existing = (await listItems(p.budget)).find(
-      (v) => v.institution_id === result.institution.institution_id,
+      (v) =>
+        v.lifecycle !== "disconnected" &&
+        v.institution_id === result.institution.institution_id,
     );
     if (existing)
       return change(s, {
@@ -297,6 +311,7 @@ export async function tick() {
     await storage
       .from("plaid_items")
       .select("*")
+      .eq("lifecycle", "active")
       .lte("next_check", now)
       .order("next_check")
       .limit(10),

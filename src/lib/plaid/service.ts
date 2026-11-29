@@ -100,6 +100,8 @@ export async function sync(
   force = false,
   repaired = false,
 ) {
+  if (item.lifecycle && item.lifecycle !== "active")
+    return { status: item.lifecycle, code: null, posted: 0 };
   const token = access(item),
     observed = new Date();
   let mappings = item.mappings.map((m) => ({ ...m })),
@@ -181,7 +183,11 @@ export async function sync(
         m.cursor = change.cursor;
       }
     }
-    if (mappings.some((m) => !m.target) || !mappings.length) status = "mapping";
+    if (
+      mappings.some((m) => !m.target && !m.excluded) ||
+      !mappings.some((m) => m.target)
+    )
+      status = "mapping";
     if (
       !repaired &&
       item.status === "reconnect" &&
@@ -233,7 +239,15 @@ export async function sync(
 export async function mapAccounts(
   p: Pilot,
   item: Item,
-  choices: { remote: string; target: number | null; holdBalance: boolean }[],
+  choices: Pick<
+    Mapping,
+    | "remote"
+    | "target"
+    | "holdBalance"
+    | "dateField"
+    | "descriptionField"
+    | "reverseAmounts"
+  >[],
 ) {
   const allowed = await targets(p.budget);
   if (
@@ -252,7 +266,11 @@ export async function mapAccounts(
     return {
       ...m,
       target: c.target,
-      cursor: c.target === m.target ? m.cursor : null,
+      cursor: m.target === null && c.target !== null ? null : m.cursor,
+      excluded: c.target === null,
+      dateField: c.dateField ?? m.dateField,
+      descriptionField: c.descriptionField ?? m.descriptionField,
+      reverseAmounts: c.reverseAmounts ?? m.reverseAmounts,
       holdBalance: c.holdBalance,
     };
   });
@@ -261,20 +279,44 @@ export async function mapAccounts(
     .map((m) => m.kind + ":" + m.target);
   if (new Set(mapped).size !== mapped.length)
     throw Error("Choose a different target for each account");
-  const row = checked(
-    await db()
-      .from("plaid_items")
-      .update({
-        mappings,
-        revision: crypto.randomUUID(),
-        next_check: new Date().toISOString(),
-        last_success: null,
-      })
-      .eq("id", item.id)
-      .eq("account_id", p.budget)
-      .eq("revision", item.revision)
-      .select("id")
-      .maybeSingle(),
+  await editItem(p, item, item.lifecycle ?? "active", mappings);
+}
+export async function editItem(
+  p: Pilot,
+  item: Item,
+  lifecycle: NonNullable<Item["lifecycle"]>,
+  mappings: Mapping[] | null = null,
+) {
+  const applied = checked(
+    await db().rpc("edit_plaid_item", {
+      p_budget: p.budget,
+      p_id: item.id,
+      p_revision: item.revision,
+      p_lifecycle: lifecycle,
+      p_mappings: mappings,
+    }),
   );
-  if (!row) throw Error("Connection changed. Reload and try again.");
+  if (!applied) throw Error("Connection changed. Reload and try again.");
+}
+export async function refreshAccounts(p: Pilot, item: Item) {
+  const result = await p.call<{ accounts: BankAccount[] }>("/accounts/get", {
+    access_token: access(item),
+  });
+  const mappings = reconcileAccounts(item.mappings, result.accounts);
+  await editItem(p, item, item.lifecycle ?? "active", mappings);
+}
+export async function disconnect(p: Pilot, item: Item) {
+  if (item.lifecycle === "disconnected") return;
+  if (item.lifecycle !== "disconnecting")
+    await editItem(p, item, "disconnecting");
+  const fresh = (await listItems(p.budget)).find((i) => i.id === item.id);
+  if (!fresh || fresh.lifecycle === "disconnected") return;
+  if (fresh.lifecycle !== "disconnecting")
+    throw Error("Connection changed. Reload and try again.");
+  try {
+    await p.call("/item/remove", { access_token: access(fresh) });
+  } catch (e) {
+    if (!(e instanceof ProviderError && e.code === "ITEM_NOT_FOUND")) throw e;
+  }
+  await editItem(p, fresh, "disconnected");
 }

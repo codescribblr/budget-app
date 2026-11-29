@@ -4,6 +4,9 @@ import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { getActiveAccountId } from "@/lib/account-context";
 import {
   listItems,
+  editItem,
+  refreshAccounts,
+  disconnect,
   mapAccounts,
   pilot,
   sync,
@@ -35,15 +38,18 @@ export async function GET() {
       available: true,
       budget: p.budget,
       targets: choices,
-      items: items.map((i) => ({
-        id: i.id,
-        institution: i.institution,
-        revision: i.revision,
-        status: i.status,
-        code: i.error_code,
-        lastSuccess: i.last_success,
-        mappings: i.mappings.map(({ cursor, ...m }) => m),
-      })),
+      items: items
+        .filter((i) => i.lifecycle !== "disconnected")
+        .map((i) => ({
+          lifecycle: i.lifecycle ?? "active",
+          id: i.id,
+          institution: i.institution,
+          revision: i.revision,
+          status: i.status,
+          code: i.error_code,
+          lastSuccess: i.last_success,
+          mappings: i.mappings.map(({ cursor, ...m }) => m),
+        })),
       session: s
         ? { id: s.id, phase: s.phase, repair: s.repair_id, message: s.message }
         : null,
@@ -56,9 +62,21 @@ export async function GET() {
   }
 }
 const command = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("open"), item: z.uuid().nullable() }),
+  z.object({
+    action: z.literal("open"),
+    item: z.uuid().nullable(),
+    modern: z.boolean().optional(),
+  }),
   z.object({ action: z.literal("finish"), session: z.uuid() }),
   z.object({ action: z.literal("sync"), item: z.uuid() }),
+  ...(["activate", "deactivate", "refresh", "disconnect"] as const).map(
+    (action) =>
+      z.object({
+        action: z.literal(action),
+        item: z.uuid(),
+        revision: z.uuid(),
+      }),
+  ),
   z.object({
     action: z.literal("map"),
     item: z.uuid(),
@@ -69,6 +87,9 @@ const command = z.discriminatedUnion("action", [
           remote: z.string().min(1),
           target: z.number().int().positive().nullable(),
           holdBalance: z.boolean(),
+          dateField: z.enum(["posted", "authorized"]).optional(),
+          descriptionField: z.enum(["bank", "merchant"]).optional(),
+          reverseAmounts: z.boolean().optional(),
         }),
       )
       .max(100),
@@ -105,8 +126,39 @@ export async function POST(req: Request) {
     const item = items.find((i) => i.id === c.item);
     if (c.item && !item)
       return response({ error: "Connection not found." }, 404);
-    if (c.action === "open") return response(await start(p, item ?? null));
+    if (c.action === "open")
+      return response(await start(p, item ?? null, c.modern));
     if (!item) return response({ error: "Select a bank connection." }, 400);
+    if (item.lifecycle === "disconnected")
+      return response({ error: "Connection was disconnected." }, 410);
+    if ("revision" in c && c.revision !== item.revision)
+      return response(
+        { error: "Connection changed. Reload and try again." },
+        409,
+      );
+    if (c.action === "disconnect") {
+      const active = await session(p.budget);
+      if (
+        active?.repair_id === item.id &&
+        ["starting", "open", "exchanging", "uncertain"].includes(active.phase)
+      )
+        return response(
+          { error: "Finish or exit the current bank sign-in first." },
+          409,
+        );
+      await disconnect(p, item);
+      return response({ disconnected: true });
+    }
+    if (item.lifecycle === "disconnecting")
+      return response({ error: "Finish disconnecting this bank first." }, 409);
+    if (c.action === "activate" || c.action === "deactivate") {
+      await editItem(p, item, c.action === "activate" ? "active" : "paused");
+      return response({ saved: true });
+    }
+    if (c.action === "refresh") {
+      await refreshAccounts(p, item);
+      return response({ refreshed: true });
+    }
     if (c.action === "map") {
       if (c.revision !== item.revision)
         return response(
@@ -120,6 +172,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const known = [
       "Another connection is in progress.",
+      "Activate this connection first.",
       "Check the current connection before starting another.",
       "The ten trial connections are in use.",
       "Choose a matching budget account",

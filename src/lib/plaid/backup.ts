@@ -71,7 +71,17 @@ export async function restorePlaid(
       { onConflict: "account_id", ignoreDuplicates: true },
     ),
   );
+  const existing = await listItems(budget);
   for (const item of saved.items) {
+    // A saved token cannot restore authorization after a deliberate revocation.
+    if (
+      existing.some(
+        (i) =>
+          i.item_id === item.item_id &&
+          ["disconnected", "disconnecting"].includes(i.lifecycle || ""),
+      )
+    )
+      continue;
     const mappings = restoredMappings(item, cash, cards);
     checked(
       await db()
