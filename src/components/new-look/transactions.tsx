@@ -448,6 +448,9 @@ function TransactionReview() {
         description="Find a purchase, see where it belongs, and make the details right."
       >
         <div className="nl-tx-heading-actions">
+          <Link className="nl-secondary" href="/new/transactions/duplicates">
+            <Copy size={15} /> Find duplicates
+          </Link>
           <button
             className="nl-secondary"
             disabled={!canEdit}
@@ -701,12 +704,6 @@ function TransactionReview() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild>
-                  <Link href="/new/settings/duplicates">
-                    <Copy size={15} />
-                    Find duplicates
-                  </Link>
-                </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={!canEdit}
                   onSelect={() => {
