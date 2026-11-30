@@ -15,6 +15,7 @@ const views = [
   ["/new/credit-cards/1", "Credit card details"],
   ["/new/pending-checks", "Pending checks & deposits"],
   ["/new/transactions", "Transactions"],
+  ["/new/transactions/duplicates", "Find duplicates"],
   ["/new/imports", "Imports"],
   ["/new/imports/preview", "Import review"],
   ["/new/imports/map-columns", "Column mapping"],
