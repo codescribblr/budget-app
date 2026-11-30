@@ -3,6 +3,7 @@ BEGIN;
 DO $$
 DECLARE
   owner uuid := gen_random_uuid(); budget bigint; bank bigint; env_id bigint;
+  gifts bigint; audit_rows jsonb;
   a public.transactions; b public.transactions; amount_before numeric; source_id bigint; tag bigint;
   details jsonb; custom_op uuid:=gen_random_uuid(); op uuid := gen_random_uuid(); r jsonb; patch jsonb;
 BEGIN
@@ -40,6 +41,28 @@ BEGIN
     r:=public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,details);
     IF r->>'status'<>'saved' THEN RAISE EXCEPTION 'Replay failed'; END IF;
     -- Restore these fixtures for the ordinary removal tests below.
+    RAISE EXCEPTION USING ERRCODE='Z1001';
+  EXCEPTION WHEN SQLSTATE 'Z1001' THEN NULL;
+  END;
+  -- Moving the survivor to another envelope records each balance change once, even on retry.
+  BEGIN
+    INSERT INTO public.categories(user_id,account_id,name,monthly_amount,current_balance)
+      VALUES(owner,budget,'Gifts',100,100) RETURNING id INTO gifts;
+    details:=details||jsonb_build_object('is_historical',false,'splits',
+      jsonb_build_array(jsonb_build_object('category_id',gifts,'amount',21)));
+    PERFORM public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,details);
+    PERFORM public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,details);
+    SELECT jsonb_agg(jsonb_build_array(category_id,change_type,old_balance,new_balance) ORDER BY id)
+      INTO audit_rows FROM public.category_balance_audit WHERE account_id=budget
+      AND change_type IN ('transaction_delete','transaction_update');
+    IF audit_rows IS DISTINCT FROM jsonb_build_array(
+        jsonb_build_array(env_id,'transaction_delete',58,79),
+        jsonb_build_array(env_id,'transaction_update',79,100),
+        jsonb_build_array(gifts,'transaction_update',100,79))
+      OR (SELECT current_balance FROM public.categories WHERE id=env_id)<>100
+      OR (SELECT current_balance FROM public.categories WHERE id=gifts)<>79 THEN
+      RAISE EXCEPTION 'Incorrect envelope balances or audit trail after merge and retry';
+    END IF;
     RAISE EXCEPTION USING ERRCODE='Z1001';
   EXCEPTION WHEN SQLSTATE 'Z1001' THEN NULL;
   END;
