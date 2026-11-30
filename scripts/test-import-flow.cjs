@@ -179,6 +179,8 @@ const stubs = {
    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
    if(scenario.possible){
     const dialog=page.getByRole('dialog',{name:'Review possible duplicate'});
+    await page.getByText('Strong match · Compare with saved transaction',{exact:true}).waitFor();
+    await page.getByText('Possible match · Compare with saved transaction',{exact:true}).first().waitFor();
     await page.getByRole('button',{name:'Review matches',exact:true}).click();
     await dialog.getByText('Already in your budget').waitFor();
     await dialog.getByRole('button',{name:'These are separate'}).click();
@@ -188,15 +190,33 @@ const stubs = {
     await dialog.getByRole('button',{name:'Skip queued duplicate'}).click();
     await dialog.waitFor({state:'hidden'});
     await page.getByText('1 queued entry may match a saved transaction.',{exact:false}).waitFor();
+    const separateId=calls.find(c=>c.body?.action==='separate').body.queueId;
+    const skippedId=calls.find(c=>c.body?.action==='skip').body.queueId;
+    assert.notEqual(separateId,skippedId);
+    const remaining=rows.slice(0,3).find(r=>r.id!==separateId&&r.id!==skippedId);
     await page.getByRole('button',{name:'Review matches',exact:true}).click();
+    await dialog.getByText(remaining.description,{exact:true}).waitFor();
     await dialog.getByRole('button',{name:'Merge details…'}).click();
     await dialog.getByRole('button',{name:'Use queued description'}).click();
-    assert.equal(await dialog.getByLabel('Description',{exact:true}).inputValue(),rows[2].description);
+    assert.equal(await dialog.getByLabel('Description',{exact:true}).inputValue(),remaining.description);
     assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await dialog.getByRole('button',{name:'Save merged transaction'}).click();
     await dialog.waitFor({state:'hidden'});
-    assert.deepEqual(rows.slice(0,3).map(r=>r.status),['pending','rejected','imported']);
+    assert.equal(rows.find(r=>r.id===separateId).status,'pending');
+    assert.equal(rows.find(r=>r.id===skippedId).status,'rejected');
+    assert.equal(remaining.status,'imported');
     const merged=calls.find(c=>c.body?.action==='merge');assert.equal(merged.body.patch.date,'2026-09-30');
+    assert.equal(merged.body.patch.description,remaining.description);
+    await page.reload();
+    await page.getByRole('button',{name:'Needs review 8',exact:true}).waitFor();
+    await page.locator('[data-review-id="queued-'+separateId+'"]').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Review matches',exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    assert.equal(calls.filter(c=>c.path.endsWith('/approve-batch')).length,0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('PASS:',scenario.name);
+    continue;
    }else if(scenario.settings){
     await page.getByRole('button',{name:'Select all 126 in batch'}).waitFor();
     assert.equal(await page.locator('[data-review-id]').count(),30);
