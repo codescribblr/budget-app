@@ -497,6 +497,7 @@ function ViewContent({
               </p>
             </div>
           </div>
+          <div className="nl-import-duplicate-status"><SkeletonLine width="10em" /></div>
           <SkeletonToolbar />
           <SkeletonRows kind="transactions" count={6} />
           <SkeletonLine width="100%" height={72} />

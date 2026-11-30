@@ -72,6 +72,9 @@ const stubs = {
    if(process.env.IMPORT_FLOW_SCENARIO&&!scenario.name.includes(process.env.IMPORT_FLOW_SCENARIO))continue;
    let tasks={csv_mapping:!scenario.remap,duplicate_detection:false,categorization:false,import_defaults_assignment:false};
    let rows=[],revisions=0,queuedBody=null,failed=false,preparedReads=0,bulkFailed=false;
+   let releaseScan, scanGate, scanFails=false, hideMatches=false;
+   const pauseScan=()=>{scanGate=new Promise(resolve=>{releaseScan=resolve})};
+   if(scenario.possible)pauseScan();
    const calls=[],errors=[];let releaseBulkSave;
    const bulkSaveGate=new Promise(resolve=>{releaseBulkSave=resolve});
    function seed(transactions,isHistorical=false){rows=transactions.map((t,i)=>({id:i+1,revision:'r'+(++revisions),account_id:27,source_batch_id:'flow-batch',import_setup_id:1,transaction_date:t.date,description:t.description,merchant:t.merchant,amount:t.amount,transaction_type:t.transaction_type,hash:t.hash,original_data:{},target_account_id:10,target_credit_card_id:null,is_historical:isHistorical,tag_ids:[],suggested_category_id:null,status:'pending',csv_file_name:'checking-flow.csv',csv_fingerprint:'5-648d3d59',csv_mapping_name:'Checking mapping'}))}
@@ -100,8 +103,10 @@ const stubs = {
     if(pathname==='/api/categories')data=[category,transport];
     else if(pathname==='/api/import/duplicate-review'){
      if(req.method()==='GET'){
+      await scanGate;
+      if(scanFails)return route.fulfill({status:503,json:{error:'Test scan unavailable'}});
       data={};
-      if(scenario.possible)for(const r of rows.slice(0,3).filter(r=>r.status==='pending'&&!r.separate)){
+      if(scenario.possible&&!hideMatches)for(const r of rows.slice(0,3).filter(r=>r.status==='pending'&&!r.separate)){
        data['queued-'+r.id]={revision:r.revision,matches:[{strength:r.id===1?'Strong match':'Possible match',reason:'Matching merchant and pending authorization.',entry:{id:r.id,revision:'posted-'+r.id,date:'2026-09-30',description:'Pending '+r.description,total_amount:r.amount,transaction_type:r.transaction_type,account:'Checking test',sources:[],envelopes:['Groceries'],splits:[{category_id:1,name:'Groceries',amount:r.amount}],tags:[],is_historical:false}}]};
       }
      }else{
@@ -179,17 +184,47 @@ const stubs = {
    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
    if(scenario.possible){
     const dialog=page.getByRole('dialog',{name:'Review possible duplicate'});
-    await page.getByText('Strong match · Compare with saved transaction',{exact:true}).waitFor();
-    await page.getByText('Possible match · Compare with saved transaction',{exact:true}).first().waitFor();
+    const tab=page.getByRole('button',{name:'Needs review 10',exact:true});
+    const positions=()=>page.locator('.nl-category-tabs, [data-review-id] button.nl-category-merchant').evaluateAll(els=>els.map(el=>{
+     const box=el.getBoundingClientRect();return [box.left+scrollX,box.top+scrollY,box.width,box.height];
+    }));
+    await tab.waitFor();
+    await page.locator('[data-review-id]').first().waitFor();
+    await page.getByText('Checking for duplicates…',{exact:true}).waitFor();
+    const initial=await positions();
+    await tab.focus();
+    releaseScan();
+    await page.getByText('3 possible duplicates',{exact:true}).waitFor();
+    assert.deepEqual(await positions(),initial,'The first scan keeps the controls in place');
+    pauseScan();scanFails=true;
+    const refresh=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/import/duplicate-review');
+    await page.evaluate(()=>window.refreshImportTest());await refresh;
+    await page.getByText('3 possible duplicates',{exact:true}).waitFor();
+    releaseScan();
+    await page.getByRole('button',{name:'Retry check'}).waitFor();
+    assert.deepEqual(await positions(),initial,'Scan errors keep the controls in place');
+    assert.equal(await tab.evaluate(el=>el===document.activeElement),true);
+    scanFails=false;hideMatches=true;
+    await page.getByRole('button',{name:'Retry check'}).click();
+    await page.getByText('No possible duplicates found',{exact:true}).waitFor();
+    assert.deepEqual(await positions(),initial,'An empty scan keeps the controls in place');
+    hideMatches=false;pauseScan();
+    const recheck=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/import/duplicate-review');
+    await page.evaluate(()=>window.refreshImportTest());await recheck;
+    await page.getByText('No possible duplicates found',{exact:true}).waitFor();
+    assert.deepEqual(await positions(),initial,'An empty result stays in place during a recheck');
+    releaseScan();
+    await page.getByText('Strong match · Compare',{exact:true}).waitFor();
+    await page.getByText('Possible match · Compare',{exact:true}).first().waitFor();
     await page.getByRole('button',{name:'Review matches',exact:true}).click();
     await dialog.getByText('Already in your budget').waitFor();
     await dialog.getByRole('button',{name:'These are separate'}).click();
     await dialog.waitFor({state:'hidden'});
-    await page.getByText('2 queued entries may match saved transactions.',{exact:false}).waitFor();
+    await page.getByText('2 possible duplicates',{exact:false}).waitFor();
     await page.getByRole('button',{name:/^Review possible duplicate for/}).first().click();
     await dialog.getByRole('button',{name:'Skip queued duplicate'}).click();
     await dialog.waitFor({state:'hidden'});
-    await page.getByText('1 queued entry may match a saved transaction.',{exact:false}).waitFor();
+    await page.getByText('1 possible duplicate',{exact:false}).waitFor();
     const separateId=calls.find(c=>c.body?.action==='separate').body.queueId;
     const skippedId=calls.find(c=>c.body?.action==='skip').body.queueId;
     assert.notEqual(separateId,skippedId);
