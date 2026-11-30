@@ -59,6 +59,7 @@ const stubs = {
    {name:'incomplete mapping resumes through remap',remap:true,width:1280},
    {name:'remap saves template without a second prompt',remap:true,saveRemap:true,width:1280},
    {name:'prepared review load failure can retry',queue:true,failReview:true,width:1280},
+   {name:'select all saves account and history across a large batch',queue:true,settings:true,width:390,dark:true},
    {name:'bulk category applies to mixed suggestions and unassigned rows',queue:true,bulk:'mixed',width:1280},
    {name:'bulk confirms unchanged suggested categories',queue:true,bulk:'unchanged',width:1280},
    {name:'bulk retry preserves changes through refresh',queue:true,bulk:'retry',width:1280},
@@ -73,6 +74,15 @@ const stubs = {
    const bulkSaveGate=new Promise(resolve=>{releaseBulkSave=resolve});
    function seed(transactions,isHistorical=false){rows=transactions.map((t,i)=>({id:i+1,revision:'r'+(++revisions),account_id:27,source_batch_id:'flow-batch',import_setup_id:1,transaction_date:t.date,description:t.description,merchant:t.merchant,amount:t.amount,transaction_type:t.transaction_type,hash:t.hash,original_data:{},target_account_id:10,target_credit_card_id:null,is_historical:isHistorical,tag_ids:[],suggested_category_id:null,status:'pending',csv_file_name:'checking-flow.csv',csv_fingerprint:'5-648d3d59',csv_mapping_name:'Checking mapping'}))}
    if(scenario.queue||scenario.remap)seed(parsed);
+   if(scenario.settings){
+    seed(Array.from({length:126},(_,i)=>({...parsed[i%parsed.length],merchant:'Test merchant '+(i+1)})));
+    for(const row of rows){
+     row.is_historical=row.id%2===0;
+     row.original_data={isDuplicate:row.id===126,duplicateType:row.id===126?'database':null};
+     row.suggested_category_id=row.id===1?category.id:null;
+    }
+    tasks={csv_mapping:true,duplicate_detection:true,categorization:true,import_defaults_assignment:true};
+   }
    const page=await browser.newPage({viewport:{width:scenario.width,height:1000},colorScheme:scenario.dark?'dark':'light',reducedMotion:scenario.dark?'reduce':'no-preference'});
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
@@ -88,7 +98,9 @@ const stubs = {
     if(pathname==='/api/categories')data=[category,transport];
     else if(pathname==='/api/accounts')data=[{id:10,name:'Checking test'}];
     else if(pathname==='/api/accounts/10')data={id:10,name:'Checking test'};
-    else if(pathname==='/api/credit-cards'||pathname==='/api/tags')data=[];
+    else if(pathname==='/api/credit-cards')data=scenario.settings?[{id:11,name:'Test card'}]:[];
+    else if(pathname==='/api/credit-cards/11')data={id:11,name:'Test card'};
+    else if(pathname==='/api/tags')data=[];
     else if(pathname==='/api/automatic-imports/setups/1')data={setup:{source_type:'manual',integration_name:'Manual import'}};
     else if(pathname==='/api/import/templates')data={id:20,fingerprint:'5-648d3d59',column_count:5,date_column:0,description_column:scenario.broken?2:1,amount_column:scenario.broken?5:2,amount_sign_convention:'positive_is_income',date_format:'MM/dd/yyyy',has_headers:true};
     else if(pathname==='/api/import/queue-manual'){queuedBody=body;seed(body.transactions,body.isHistorical);data={success:true,batchId:'flow-batch',queuedCount:rows.length}}
@@ -111,7 +123,18 @@ const stubs = {
       if(scenario.bulk==='slow')await bulkSaveGate;
       if(scenario.bulk==='retry'&&!bulkFailed){bulkFailed=true;return route.fulfill({status:503,json:{error:'Bulk save interrupted. Please retry.'}})}
       if(body.rows.some(input=>input.revision!==rows.find(r=>r.id===input.id).revision))return route.fulfill({status:409,json:{error:'These transactions changed elsewhere. Close this editor and reopen the latest saved version.'}});
-      const saved=body.rows.map(input=>{const row=rows.find(r=>r.id===input.id);assert.equal(input.revision,row.revision);row.revision='r'+(++revisions);row.category_review={state:input.state,patch:input.patch,merchant:input.merchant,forceImport:input.forceImport};return row});data={rows:saved};
+      assert.ok(body.rows.length<=100);
+      const saved=body.rows.map(input=>{
+       const row=rows.find(r=>r.id===input.id);
+       assert.equal(input.revision,row.revision);
+       row.revision='r'+(++revisions);
+       row.target_account_id=input.patch.account_id;
+       row.target_credit_card_id=input.patch.credit_card_id;
+       row.is_historical=input.patch.is_historical;
+       row.category_review=input.state==='unreviewed'?null:{state:input.state,patch:input.patch,merchant:input.merchant,forceImport:input.forceImport};
+       return row;
+      });
+      data={rows:saved};
      }else throw new Error('Unexpected review action '+body.action);
     }else if(pathname.endsWith('/mark-task-complete')){tasks[body.task]=true;rows[0].revision='r'+(++revisions);data={success:true}}
     else if(pathname.endsWith('/remap'))data={csvAnalysis:analyzeCSV(raw),csvData:raw,csvFileName:'checking-flow.csv',currentMapping:mapping,currentTemplateId:null,currentTemplateName:null,targetAccountId:10,targetCreditCardId:null,expectedBudgetId:27,expectedTemplateRevisions:{},expectedSetupRevision:'setup-1',expectedRevisions:Object.fromEntries(rows.map(r=>[r.id,r.revision]))};
@@ -140,6 +163,34 @@ const stubs = {
    await page.waitForURL(/imports\/flow-batch/);
    if(scenario.failHistory||scenario.failReview){await page.getByRole('button',{name:'Retry processing'}).click()}
    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
+   if(scenario.settings){
+    await page.getByRole('button',{name:'Select all 126 in batch'}).waitFor();
+    assert.equal(await page.locator('[data-review-id]').count(),30);
+    await page.getByRole('textbox',{name:'Search this import'}).fill('Test merchant 125');
+    await page.getByRole('button',{name:'Select 1 in this view'}).click();
+    assert.equal(await page.getByText('1 selected',{exact:true}).count(),1);
+    await page.getByRole('button',{name:'Select all 126 in batch'}).click();
+    assert.equal(await page.getByText('126 selected',{exact:true}).count(),1);
+    await page.getByRole('button',{name:'Set account & history'}).click();
+    const dialog=page.getByRole('dialog');
+    await dialog.getByLabel('Account',{exact:true}).click();
+    await page.getByRole('option',{name:'Test card'}).click();
+    await dialog.getByLabel('Historical status').click();
+    await page.getByRole('option',{name:'Historical',exact:true}).click();
+    await dialog.getByRole('button',{name:'Save Changes'}).click();
+    await dialog.waitFor({state:'hidden'});
+    const saves=calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='save');
+    assert.deepEqual(saves.map(c=>c.body.rows.length),[100,26]);
+    assert.ok(rows.every(r=>r.target_credit_card_id===11 && r.target_account_id===null && r.is_historical && r.category_review===null));
+    await page.reload();
+    await page.getByRole('button',{name:'Duplicates 1',exact:true}).click();
+    assert.match(await page.locator('[data-review-id="queued-126"]').innerText(),/Test card · Historical/);
+    assert.equal(calls.filter(c=>c.path.endsWith('/approve-batch')).length,0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('PASS',scenario.name);
+    continue;
+   }
    assert.equal(await page.locator('[data-review-id]').count(),scenario.allDuplicates?26:10);
    assert.equal(await page.getByRole('button',{name:scenario.allDuplicates?'Duplicates 26':'Needs review 10',exact:true}).getAttribute('aria-pressed'),'true');
    if(scenario.allDuplicates)assert.equal(await page.getByRole('button',{name:'Import 0 transactions',exact:true}).isDisabled(),true);
