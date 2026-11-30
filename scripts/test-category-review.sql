@@ -134,4 +134,44 @@ BEGIN
  IF (result->>'skipped')::int<>2 OR (SELECT current_balance FROM public.categories WHERE id=cat)<>60 THEN RAISE EXCEPTION 'bulk retry changed balances twice %',result; END IF;
  RAISE NOTICE 'PASS bulk history/AI confirmation, fresh revisions, confirmed evidence and retry-safe import';
 END $$;
+-- A settings-only save can mix ready, skipped, duplicate and uncategorized rows.
+DO $$
+DECLARE owner uuid; budget bigint; bank bigint; cat bigint; setup bigint; decisions jsonb; result jsonb; refs jsonb;
+BEGIN
+ SELECT owner_id INTO owner FROM public.budget_accounts WHERE id=27;
+ PERFORM set_config('request.jwt.claim.sub',owner::text,true);
+ INSERT INTO public.budget_accounts(name,owner_id) VALUES('Bulk settings rollback',owner) RETURNING id INTO budget;
+ INSERT INTO public.accounts(user_id,account_id,name,account_type) VALUES(owner,budget,'Historical checking','checking') RETURNING id INTO bank;
+ INSERT INTO public.categories(user_id,account_id,name,monthly_amount,current_balance) VALUES(owner,budget,'Food',100,100) RETURNING id INTO cat;
+ INSERT INTO public.automatic_import_setups(account_id,user_id,source_type,source_identifier) VALUES(budget,owner,'manual','bulk-settings-test') RETURNING id INTO setup;
+ INSERT INTO public.queued_imports(account_id,import_setup_id,transaction_date,description,merchant,amount,transaction_type,hash,source_batch_id,status,is_historical,original_data)
+ SELECT budget,setup,current_date,kind,'Test merchant',20,'expense','settings-'||budget||kind,'settings-test','reviewing',kind='skipped',
+   jsonb_build_object('isDuplicate',kind='duplicate')
+ FROM unnest(ARRAY['reviewed','skipped','missing','duplicate']) kind;
+ SELECT jsonb_agg(jsonb_build_object('id',q.id,'revision',q.revision,'merchant',q.merchant,'forceImport',false,
+   'state',CASE WHEN q.description IN ('reviewed','skipped') THEN q.description ELSE 'unreviewed' END,
+   'patch',jsonb_build_object('date',current_date::text,'description',q.description,'total_amount',q.amount,'transaction_type','expense',
+     'account_id',null,'credit_card_id',null,'is_historical',q.is_historical,'tag_ids','[]'::jsonb,
+     'splits',CASE WHEN q.description='reviewed' THEN jsonb_build_array(jsonb_build_object('category_id',cat,'amount',20)) ELSE '[]'::jsonb END)))
+ INTO decisions FROM public.queued_imports q WHERE q.account_id=budget;
+ result:=public.save_category_review(budget,'settings-test',decisions);
+ IF result->>'status' IS DISTINCT FROM 'saved' THEN RAISE EXCEPTION 'failed to seed settings reviews'; END IF;
+ SELECT jsonb_agg(d||jsonb_build_object('revision',q.revision,
+   'patch',(d->'patch')||jsonb_build_object('account_id',bank,'credit_card_id',null,'is_historical',true)))
+ INTO decisions FROM jsonb_array_elements(decisions) d JOIN public.queued_imports q ON q.id=(d->>'id')::bigint;
+ result:=public.save_category_review(budget,'settings-test',decisions);
+ IF result->>'status' IS DISTINCT FROM 'saved' OR jsonb_array_length(result->'rows')<>4 OR EXISTS(
+   SELECT 1 FROM public.queued_imports q WHERE q.account_id=budget AND
+     (q.target_account_id IS DISTINCT FROM bank OR q.target_credit_card_id IS NOT NULL OR q.is_historical IS DISTINCT FROM true OR
+      q.category_review->>'state' IS DISTINCT FROM CASE WHEN q.description IN ('reviewed','skipped') THEN q.description ELSE null END OR
+      (q.original_data->>'isDuplicate')::boolean IS DISTINCT FROM (q.description='duplicate'))) THEN
+   RAISE EXCEPTION 'settings or review decisions did not persist'; END IF;
+ SELECT jsonb_agg(jsonb_build_object('id','queued-'||q.id,'queuedId',q.id,'expectedRevision',q.revision,'requireCategoryReview',true,'patch','{}'::jsonb))
+ INTO refs FROM public.queued_imports q WHERE q.account_id=budget AND description='reviewed';
+ result:=public.approve_import_chunk(budget,'settings-test',refs);
+ IF (result->>'imported')::int<>1 OR NOT EXISTS(SELECT 1 FROM public.transactions WHERE budget_account_id=budget AND account_id=bank AND is_historical)
+   OR (SELECT current_balance FROM public.categories WHERE id=cat)<>100 THEN
+   RAISE EXCEPTION 'historical import did not preserve account and envelope balance: %',result; END IF;
+ RAISE NOTICE 'PASS bulk settings, persisted decisions, historical import account and unchanged envelope balance';
+END $$;
 ROLLBACK;

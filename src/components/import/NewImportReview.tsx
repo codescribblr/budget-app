@@ -118,7 +118,10 @@ export default function NewImportReview({
   const [confirmImport, setConfirmImport] = useState<
     ParsedTransaction[] | null
   >(null);
-  const [bulk, setBulk] = useState<ParsedTransaction[] | null>(null);
+  const [bulk, setBulk] = useState<{
+    mode: "confirm" | "account-history";
+    rows: ParsedTransaction[];
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [undo, setUndo] = useState<{
@@ -136,6 +139,13 @@ export default function NewImportReview({
       }),
     );
   }, [transactions]);
+  useEffect(() => {
+    const liveIds = new Set(items.map((t) => t.id));
+    setSelected((previous) => {
+      const remaining = new Set([...previous].filter((id) => liveIds.has(id)));
+      return remaining.size === previous.size ? previous : remaining;
+    });
+  }, [items]);
   useEffect(() => {
     onSelectionChange?.(selected);
   }, [selected, onSelectionChange]);
@@ -197,19 +207,34 @@ export default function NewImportReview({
       previous.map((t) => next.find((n) => n.id === t.id) ?? t),
     );
   }
-  async function persistReview(itemsToSave: ParsedTransaction[]) {
+  async function persistReview(itemsToSave: ParsedTransaction[], preserveReview = false) {
+    const decisions = itemsToSave.map((t) => {
+      const decision = categoryReviewSaveRow(t);
+      if (preserveReview) decision.state = t.categoryReview?.state ?? "unreviewed";
+      return decision;
+    });
     const data = await request({
       action: "save",
-      rows: itemsToSave.map(categoryReviewSaveRow),
+      rows: decisions,
     });
-    const saved = itemsToSave.map((t) => {
+    const saved = itemsToSave.map((t, index) => {
       const row = data.rows.find((r: any) => `queued-${r.id}` === t.id);
-      if (!row?.revision || row.category_review?.state !== (t.reviewSkipped ? "skipped" : "reviewed"))
+      if (!row?.revision || (row.category_review?.state ?? "unreviewed") !== decisions[index].state)
         throw new Error(
           "Could not save every review choice. Refresh before continuing.",
         );
+      // Account changes invalidate account-specific suggestions. Rebuild the
+      // base allocation from the durable queue row before applying its review.
+      const base = { ...t, revision: row.revision };
+      if (preserveReview && !row.category_review) {
+        base.splits = row.suggested_category_id ? [{
+          categoryId: row.suggested_category_id,
+          categoryName: categories.find((c) => c.id === row.suggested_category_id)?.name ?? "",
+          amount: t.amount,
+        }] : [];
+      }
       return hydrateCategoryReview(
-        { ...t, revision: row.revision },
+        base,
         row,
         categories,
       );
@@ -315,6 +340,9 @@ export default function NewImportReview({
       ids: reviewViewIds(items, nextFilter, nextSearch),
     });
     setLimit(30);
+  }
+  function openBulk(mode: "confirm" | "account-history") {
+    setBulk({ mode, rows: items.filter((t) => selected.has(t.id)) });
   }
   const aiTargets = items.filter(
     (t) =>
@@ -528,9 +556,10 @@ export default function NewImportReview({
   }
   async function bulkSave(updates: BulkEditUpdates) {
     // Use the rows and revisions shown when the editor opened, not a live rebase.
-    const rows = bulk ?? [];
+    const rows = bulk?.rows ?? [];
+    const settingsOnly = bulk?.mode === "account-history";
     if (!rows.length) throw new Error("Select transactions before editing them.");
-    if (rows.some((t) => categorizationBucket(t) === "duplicates"))
+    if (!settingsOnly && rows.some((t) => categorizationBucket(t) === "duplicates"))
       throw new Error("Review duplicates individually before including them.");
     const next = rows.map((t) => ({
       ...t,
@@ -544,7 +573,7 @@ export default function NewImportReview({
       is_historical: updates.isHistorical ?? t.is_historical,
       tag_ids: updates.tagIds ?? t.tag_ids,
       transaction_type: updates.transactionType ?? t.transaction_type,
-      reviewSkipped: false,
+      reviewSkipped: settingsOnly ? t.reviewSkipped : false,
       splits: updates.categoryId
         ? [
             {
@@ -560,14 +589,44 @@ export default function NewImportReview({
       throw new Error(
         "Choose an envelope before marking selected transactions ready.",
       );
-    for (const row of next) {
-      const error = reviewValidation(row);
-      if (error) throw new Error(`${row.merchant}: ${error}`);
+    if (!settingsOnly) {
+      for (const row of next) {
+        const error = reviewValidation(row);
+        if (error) throw new Error(`${row.merchant}: ${error}`);
+      }
     }
-    await save(next, false);
+    if (saving.current || running.current) throw new Error("Another review action is in progress.");
+    saving.current = true;
+    setBusy(true);
+    setUndo(null);
+    let saved = 0;
+    try {
+      while (saved < next.length) {
+        const chunk = next.slice(saved, saved + 100);
+        await persistReview(chunk, settingsOnly);
+        saved += chunk.length;
+        setAnnouncement(`${saved} of ${next.length} saved.`);
+      }
+    } catch (error) {
+      await onRefresh?.();
+      if (!saved) throw error;
+      setSelected(new Set(next.slice(saved).map((t) => t.id)));
+      const reason = error instanceof Error ? error.message : "The request was interrupted.";
+      const notice = `${saved} of ${next.length} saves confirmed. ${reason} Check the remaining selection before retrying.`;
+      setMessage(notice);
+      toast.error(notice);
+      setBulk(null);
+      return;
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
     setBulk(null);
     setSelected(new Set());
-    toast.success(`${next.length} transactions updated and marked ready`);
+    const notice = settingsOnly ? `Account and history settings saved for ${saved} transactions.` : `${saved} transactions updated and marked ready`;
+    setMessage(notice);
+    toast.success(notice);
+    await onRefresh?.();
   }
   const currentEditor = session
     ? items.find((t) => t.id === session.snapshot.id)
@@ -691,9 +750,16 @@ export default function NewImportReview({
           <strong>{selected.size} selected</strong>
           <div>
             <button
+              className="nl-secondary"
+              disabled={busy || aiBusy || metadata !== "ready"}
+              onClick={() => openBulk("account-history")}
+            >
+              Set account &amp; history
+            </button>
+            <button
               className="nl-primary"
-              onClick={() => setBulk(items.filter((t) => selected.has(t.id)))}
-              disabled={busy || selected.size > 100 || metadata !== "ready"}
+              onClick={() => openBulk("confirm")}
+              disabled={busy || aiBusy || metadata !== "ready"}
             >
               <Pencil size={16} aria-hidden="true" />
               Edit & confirm selected
@@ -702,7 +768,6 @@ export default function NewImportReview({
               Clear selection
             </button>
           </div>
-          {selected.size > 100 && <p>Choose up to 100 transactions at a time.</p>}
         </div>
       )}
       {metadata === "loading" ? (
@@ -731,6 +796,27 @@ export default function NewImportReview({
                 ? `${visibleAttention} left to review · ${visibleReady} ready`
                 : `${filtered.length} transactions`}
             </span>
+            <div className="nl-batch-selection-tools">
+              {visibleIds.length > 0 && visibleIds.length < items.length && (
+                <button
+                  type="button" className="nl-text-action"
+                  disabled={busy || aiBusy}
+                  onClick={() => setSelected(new Set(visibleIds))}
+                >
+                  Select {visibleIds.length} in this view
+                </button>
+              )}
+              <button
+                type="button" className="nl-text-action"
+                disabled={busy || aiBusy || !items.length}
+                onClick={() => {
+                  changeView("all", "");
+                  setSelected(new Set(items.map((t) => t.id)));
+                }}
+              >
+                Select all {items.length} in batch
+              </button>
+            </div>
             <button
               className="nl-text-action"
               disabled={
@@ -831,6 +917,7 @@ export default function NewImportReview({
                             cards.find((c) => c.id === t.credit_card_id)
                               ?.name ??
                             "No account assigned"}
+                          {t.is_historical && " · Historical"}
                         </span>
                         <span className="nl-category-details-link">
                           Details & split
@@ -1089,13 +1176,13 @@ export default function NewImportReview({
       {bulk && (
         <BulkEditDialog
           open
-          transactions={bulk}
+          transactions={bulk.rows}
           categories={categories}
           accounts={accounts}
           creditCards={cards}
           onClose={() => setBulk(null)}
           onSave={bulkSave}
-          confirmOnSave
+          mode={bulk.mode}
         />
       )}
     </section>

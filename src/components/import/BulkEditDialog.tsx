@@ -20,7 +20,7 @@ interface BulkEditDialogProps {
   open: boolean;
   onClose: () => void;
   onSave: (updates: BulkEditUpdates) => Promise<void>;
-  confirmOnSave?: boolean;
+  mode?: 'edit' | 'confirm' | 'account-history';
 }
 
 export interface BulkEditUpdates {
@@ -46,8 +46,10 @@ function BulkEditForm({
   open,
   onClose,
   onSave,
-  confirmOnSave = false,
+  mode = 'edit',
 }: BulkEditDialogProps) {
+  const confirmOnSave = mode === 'confirm';
+  const settingsOnly = mode === 'account-history';
   const [transactions] = useState(initialTransactions);
   // Calculate initial values - show "Various" if different
   const getInitialDate = (): Date | null => {
@@ -196,70 +198,73 @@ function BulkEditForm({
     <Dialog open={open} onOpenChange={(next) => { if (!next && !saving.current) onClose(); }}>
       <DialogContent className="sm:max-w-[500px]" showCloseButton={!isSaving} onPointerDownOutside={(event) => event.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Bulk Edit {transactions.length} Transaction{transactions.length !== 1 ? 's' : ''}</DialogTitle>
+          <DialogTitle>{settingsOnly ? 'Account & history for' : 'Bulk Edit'} {transactions.length} Transaction{transactions.length !== 1 ? 's' : ''}</DialogTitle>
           <DialogDescription>
             {confirmOnSave
               ? 'Changes apply to every selected transaction. Saving confirms their envelopes and marks them ready to import.'
+              : settingsOnly ? 'Apply these settings and continue reviewing envelopes when you’re ready.'
               : 'Change the fields you want to apply to every selected transaction.'}
           </DialogDescription>
         </DialogHeader>
 
         <fieldset className="space-y-4 py-4 min-w-0" disabled={isSaving}>
-          {/* Date */}
-          <div className="space-y-2">
-            <Label htmlFor="bulk-date">Date</Label>
-            <DatePicker
-              id="bulk-date"
-              date={date || undefined}
-              onDateChange={(newDate) => setDate(newDate || null)}
-            />
-            {date === null && (
-              <p className="text-sm text-muted-foreground">Various dates selected</p>
-            )}
-          </div>
+          {!settingsOnly && <>
+            {/* Date */}
+            <div className="space-y-2">
+              <Label htmlFor="bulk-date">Date</Label>
+              <DatePicker
+                id="bulk-date"
+                date={date || undefined}
+                onDateChange={(newDate) => setDate(newDate || null)}
+              />
+              {date === null && (
+                <p className="text-sm text-muted-foreground">Various dates selected</p>
+              )}
+            </div>
 
-          {/* Category */}
-          <div className="space-y-2">
-            <Label htmlFor="bulk-category">Category</Label>
-            <Select
-              value={categoryId === 'various' ? 'various' : categoryId?.toString() || 'none'}
-              onValueChange={(value) => {
-                if (value === 'various' || value === 'none') {
-                  setCategoryId(value === 'none' ? null : 'various');
-                } else {
-                  setCategoryId(parseInt(value));
-                }
-              }}
-            >
-              <SelectTrigger id="bulk-category">
-                <SelectValue placeholder="Select category">
-                  {categoryId === 'various' ? 'Various' : categoryId ? categories.find(c => c.id === categoryId)?.name || 'None' : 'None'}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None</SelectItem>
-                {categories.map((category) => (
-                  <SelectItem key={category.id} value={category.id.toString()}>
-                    <div className="flex items-center gap-2">
-                      {category.name}
-                      {category.is_system && (
-                        <span className="text-muted-foreground" title="System category">⚙️</span>
-                      )}
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {categoryId === 'various' && (
-              <p className="text-sm text-muted-foreground">Various categories selected</p>
-            )}
-          </div>
+            {/* Category */}
+            <div className="space-y-2">
+              <Label htmlFor="bulk-category">Category</Label>
+              <Select
+                value={categoryId === 'various' ? 'various' : categoryId?.toString() || 'none'}
+                onValueChange={(value) => {
+                  if (value === 'various' || value === 'none') {
+                    setCategoryId(value === 'none' ? null : 'various');
+                  } else {
+                    setCategoryId(parseInt(value));
+                  }
+                }}
+              >
+                <SelectTrigger id="bulk-category">
+                  <SelectValue placeholder="Select category">
+                    {categoryId === 'various' ? 'Various' : categoryId ? categories.find(c => c.id === categoryId)?.name || 'None' : 'None'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id.toString()}>
+                      <div className="flex items-center gap-2">
+                        {category.name}
+                        {category.is_system && (
+                          <span className="text-muted-foreground" title="System category">⚙️</span>
+                        )}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {categoryId === 'various' && (
+                <p className="text-sm text-muted-foreground">Various categories selected</p>
+              )}
+            </div>
+          </>}
 
           {/* Account */}
           <div className="space-y-2">
             <Label htmlFor="bulk-account">Account</Label>
             <Select
-              value={accountValue === 'various' ? 'none' : (accountValue || 'none')}
+              value={accountValue}
               onValueChange={(value) => {
                 // If current value is "various", allow selecting a new value
                 setAccountValue(value);
@@ -276,6 +281,7 @@ function BulkEditForm({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                {getInitialAccount() === 'various' && <SelectItem value="various">Keep mixed accounts</SelectItem>}
                 <SelectItem value="none">None</SelectItem>
                 {accounts.map((account) => (
                   <SelectItem key={account.id} value={`account-${account.id}`}>
@@ -294,60 +300,70 @@ function BulkEditForm({
             )}
           </div>
 
-          {/* Tags */}
-          <div>
-            <TagSelector
-              selectedTagIds={selectedTagIds}
-              onChange={setSelectedTagIds}
-              placeholder="Select tags to assign..."
-            />
-          </div>
+          {!settingsOnly && <>
+            {/* Tags */}
+            <div>
+              <TagSelector
+                selectedTagIds={selectedTagIds}
+                onChange={setSelectedTagIds}
+                placeholder="Select tags to assign..."
+              />
+            </div>
 
-          {/* Transaction Type */}
-          <div className="space-y-2">
-            <Label htmlFor="bulk-transaction-type">Transaction Type</Label>
-            <Select
-              value={transactionType === 'various' ? 'various' : transactionType}
-              onValueChange={(value) => {
-                if (value === 'various') {
-                  setTransactionType('various');
-                } else {
-                  setTransactionType(value as 'income' | 'expense');
-                }
-              }}
-            >
-              <SelectTrigger id="bulk-transaction-type">
-                <SelectValue placeholder="Select type">
-                  {transactionType === 'various' ? 'Various' : transactionType === 'income' ? 'Income' : 'Expense'}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="income">Income</SelectItem>
-                <SelectItem value="expense">Expense</SelectItem>
-              </SelectContent>
-            </Select>
-            {transactionType === 'various' && (
-              <p className="text-sm text-muted-foreground">Various types selected</p>
-            )}
-          </div>
+            {/* Transaction Type */}
+            <div className="space-y-2">
+              <Label htmlFor="bulk-transaction-type">Transaction Type</Label>
+              <Select
+                value={transactionType === 'various' ? 'various' : transactionType}
+                onValueChange={(value) => {
+                  if (value === 'various') {
+                    setTransactionType('various');
+                  } else {
+                    setTransactionType(value as 'income' | 'expense');
+                  }
+                }}
+              >
+                <SelectTrigger id="bulk-transaction-type">
+                  <SelectValue placeholder="Select type">
+                    {transactionType === 'various' ? 'Various' : transactionType === 'income' ? 'Income' : 'Expense'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="income">Income</SelectItem>
+                  <SelectItem value="expense">Expense</SelectItem>
+                </SelectContent>
+              </Select>
+              {transactionType === 'various' && (
+                <p className="text-sm text-muted-foreground">Various types selected</p>
+              )}
+            </div>
+          </>}
 
           {/* Historical */}
-          <div className="flex items-center space-x-2">
-            <OptionToggle
-              id="bulk-historical"
-              checked={isHistorical === true}
-              onCheckedChange={(checked) => {
-                setIsHistorical(checked === true);
-              }}
-              disabled={isHistorical === 'various'}
-            />
-            <Label htmlFor="bulk-historical" className="cursor-pointer">
-              Historical (won't affect current budget)
-            </Label>
-            {isHistorical === 'various' && (
-              <span className="text-sm text-muted-foreground ml-2">(Various)</span>
-            )}
-          </div>
+          {settingsOnly || getInitialHistorical() === 'various' ? (
+            <div className="space-y-2">
+              <Label htmlFor="bulk-historical">Historical status</Label>
+              <Select
+                value={isHistorical === 'various' ? 'mixed' : isHistorical ? 'historical' : 'current'}
+                onValueChange={(value) => setIsHistorical(value === 'mixed' ? 'various' : value === 'historical')}
+              >
+                <SelectTrigger id="bulk-historical"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {getInitialHistorical() === 'various' && <SelectItem value="mixed">Keep mixed status</SelectItem>}
+                  <SelectItem value="historical">Historical</SelectItem>
+                  <SelectItem value="current">Current</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-sm text-muted-foreground">Historical transactions don’t affect your current budget.</p>
+            </div>
+          ) : (
+            <div className="flex items-center space-x-2">
+              <OptionToggle id="bulk-historical" checked={isHistorical === true} onCheckedChange={setIsHistorical} />
+              <Label htmlFor="bulk-historical" className="cursor-pointer">
+                Historical (won't affect current budget)
+              </Label>
+            </div>
+          )}
         </fieldset>
 
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
