@@ -12,7 +12,7 @@ export function safeReturnPath(value: string | null, fallback = "/dashboard") {
 const routes = [
   ["/new/assistant", "/dashboard/ai-assistant"],
   ["/new/reports/net-worth", "/net-worth"],
-  ["/new/settings/duplicates", "/transactions/duplicates"],
+  ["/new/transactions/duplicates", "/transactions/duplicates"],
   ["/new/loans", "/loans"],
   ["/new/investments", "/non-cash-assets"],
   ["/new/accounts", "/accounts"],

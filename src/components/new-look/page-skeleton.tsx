@@ -24,6 +24,7 @@ export type SkeletonView =
   | "card-detail"
   | "pending-checks"
   | "account-setup"
+  | "duplicates"
   | "transactions"
   | "imports"
   | "import-review"
@@ -86,6 +87,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Choose what belongs in your budget",
     "Add your bank accounts and cards, keep their details current, and decide which balances count toward available to save.",
   ],
+  duplicates: ["Transactions", "Find duplicates", "Compare entries that may represent the same purchase or deposit."],
   transactions: [
     "Your spending history",
     "Transactions",
@@ -153,6 +155,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
 };
 export function skeletonViewForPath(path: string): SkeletonView {
   const [, , area, detail] = path.split("/");
+  if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "budget")
     return detail === "organize"
@@ -454,6 +457,8 @@ function ViewContent({
           />
         </>
       );
+    case "duplicates":
+      return <Panel><SkeletonRows kind="transactions" count={2} label="Scanning for duplicate transactions" /></Panel>;
     case "transactions":
       return (
         <>
