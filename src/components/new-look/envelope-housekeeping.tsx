@@ -162,10 +162,14 @@ function Organizer() {
         </div>
       )}
       {tab === "system" && (
-        <p className="nl-footnote">
-          System categories organize transactions without an envelope funding
-          target. The income buffer is managed separately.
-        </p>
+        <div className="nl-housekeeping-selection">
+          <span>System categories group transactions for reports without changing envelope balances.</span>
+          {canEdit && (
+            <Link className="nl-secondary" href="/new/budget/manage?edit=new&purpose=system">
+              Add system category
+            </Link>
+          )}
+        </div>
       )}
       {error && (
         <p className="nl-notice" role="alert">
