@@ -1,5 +1,10 @@
 "use client";
-import { importInBatches } from '@/lib/import/import-batches';
+import {
+  QueuedDuplicateReview,
+  useQueuedMatches,
+} from "./QueuedDuplicateReview";
+import type { QueuedMatch } from "@/lib/duplicate-review";
+import { importInBatches } from "@/lib/import/import-batches";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
@@ -128,6 +133,38 @@ export default function NewImportReview({
     before: ParsedTransaction;
     after: ParsedTransaction;
   } | null>(null);
+  const scan = useQueuedMatches(budgetId, batchId, items);
+  const [comparison, compare] = useState<{
+    row: ParsedTransaction;
+    matches: QueuedMatch[];
+    batch: string;
+  } | null>(null);
+  const findMatches = (t: ParsedTransaction) => {
+    const record = scan.matches[t.id];
+    return record && record.revision === t.revision ? record.matches : [];
+  };
+  const flagged = items.filter((t) => findMatches(t).length);
+  const showComparison = (row: ParsedTransaction) =>
+    compare({ row, matches: findMatches(row), batch: batchId });
+  function finishComparison(action: string) {
+    const row = comparison?.row;
+    if (!row) return;
+    compare(null);
+    setUndo(null);
+    const closed = action !== "separate";
+    if (closed) setItems((list) => list.filter((t) => t.id !== row.id));
+    const note =
+      action === "merge"
+        ? "Merged into the saved transaction."
+        : action === "skip"
+          ? "Queued duplicate skipped."
+          : "Kept for normal import review.";
+    toast.success(note);
+    setAnnouncement(note);
+    scan.refresh();
+    if (closed && current.current.length === 1) onImportComplete();
+    else void onRefresh?.();
+  }
   const [preferences, setPreferences] = useState<any[]>([]);
   useEffect(() => {
     setItems(
@@ -652,6 +689,33 @@ export default function NewImportReview({
           <Check size={15} /> Saved across devices
         </span>
       </div>
+      {scan.error ? (
+        <p className="nl-notice" role="alert">
+          Possible duplicate check unavailable.{" "}
+          <button className="nl-text-action" onClick={scan.refresh}>
+            Retry check
+          </button>
+        </p>
+      ) : flagged.length > 0 ? (
+        <p className="nl-notice">
+          {flagged.length} queued{" "}
+          {flagged.length === 1
+            ? "entry may match a saved transaction"
+            : "entries may match saved transactions"}
+          .{" "}
+          <button
+            disabled={busy}
+            className="nl-text-action"
+            onClick={() => showComparison(flagged[0])}
+          >
+            Review matches
+          </button>
+        </p>
+      ) : scan.loading ? (
+        <p role="status" className="nl-footnote">
+          Checking against saved transactions…
+        </p>
+      ) : null}
       <div
         className="nl-category-tabs"
         role="group"
@@ -906,8 +970,11 @@ export default function NewImportReview({
                       <button
                         type="button"
                         className="nl-category-merchant"
-                        onClick={() => open(t)}
-                        aria-label={`Details and split for ${t.merchant || t.description}`}
+                        disabled={busy}
+                        onClick={() =>
+                          findMatches(t).length ? showComparison(t) : open(t)
+                        }
+                        aria-label={`${findMatches(t).length ? "Review possible duplicate" : "Details and split"} for ${t.merchant || t.description}`}
                       >
                         <strong>{t.merchant || t.description}</strong>
                         <small>{t.description}</small>
@@ -920,7 +987,10 @@ export default function NewImportReview({
                           {t.is_historical && " · Historical"}
                         </span>
                         <span className="nl-category-details-link">
-                          Details & split
+                          {findMatches(t)[0]
+                            ? findMatches(t)[0].strength +
+                              " · Compare with saved transaction"
+                            : "Details & split"}
                         </span>
                       </button>
                       <div className="nl-category-envelope">
@@ -1030,10 +1100,22 @@ export default function NewImportReview({
         </div>
         <button
           className="nl-primary"
-          disabled={!importableCount || busy || aiBusy || metadata !== "ready"}
+          disabled={
+            !importableCount ||
+            busy ||
+            aiBusy ||
+            scan.loading ||
+            metadata !== "ready"
+          }
           onClick={() => {
             const snapshot = current.current;
-            if (snapshot.some(needsCategoryConfirmation))
+            if (
+              scan.error ||
+              snapshot.some(
+                (t) => canImportTransaction(t) && findMatches(t).length,
+              ) ||
+              snapshot.some(needsCategoryConfirmation)
+            )
               setConfirmImport(snapshot);
             else void importReady(snapshot);
           }}
@@ -1044,6 +1126,24 @@ export default function NewImportReview({
           <ArrowRight size={16} />
         </button>
       </div>
+      {comparison &&
+        comparison.batch === batchId &&
+        comparison.row.budgetId === budgetId && (
+          <QueuedDuplicateReview
+            row={comparison.row}
+            matches={comparison.matches}
+            batchId={batchId}
+            categories={categories}
+            onClose={() => compare(null)}
+            onSaved={finishComparison}
+            onStale={() => {
+              compare(null);
+              toast.error("This pair changed. Review the refreshed batch.");
+              scan.refresh();
+              void onRefresh?.();
+            }}
+          />
+        )}
       {session && metadata === "ready" && (
         <MobileTransactionReview
           key={session.snapshot.id}
@@ -1133,11 +1233,15 @@ export default function NewImportReview({
               {importRows.length === 1 ? "transaction" : "transactions"}?
             </DialogTitle>
             <DialogDescription>
-              {unconfirmed.length}{" "}
-              {unconfirmed.length === 1
-                ? "envelope suggestion"
-                : "envelope suggestions"}{" "}
-              will be confirmed automatically when you import.
+              {unconfirmed.length > 0 &&
+                `${unconfirmed.length} envelope ${unconfirmed.length === 1 ? "suggestion" : "suggestions"} will be confirmed automatically when you import. `}
+              {importRows.some((t) => findMatches(t).length) &&
+                "Possible duplicates in this selection will be imported as separate transactions. "}
+              {scan.error && "Possible duplicates could not be checked. "}
+              {!scan.error &&
+                !unconfirmed.length &&
+                !importRows.some((t) => findMatches(t).length) &&
+                "These transactions will be added to your budget."}
             </DialogDescription>
           </DialogHeader>
           {(confirmImport?.length ?? 0) > importRows.length && (
@@ -1155,6 +1259,11 @@ export default function NewImportReview({
               disabled={busy}
               onClick={() => {
                 setConfirmImport(null);
+                const match = importRows.find((t) => findMatches(t).length);
+                if (match) {
+                  showComparison(match);
+                  return;
+                }
                 changeView("attention", "");
                 if (unconfirmed[0]) restoreEnvelopeFocus(unconfirmed[0].id);
               }}

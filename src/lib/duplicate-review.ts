@@ -206,6 +206,14 @@ function publicEntry(t: ScanEntry): ReviewEntry {
   } = t;
   return entry;
 }
+function matchBucket(row: ScanEntry) {
+  return [
+    row.account_id == null ? "card" : "bank",
+    row.account_id ?? row.credit_card_id,
+    row.transaction_type,
+    Math.round(row.total_amount * 100),
+  ].join(":");
+}
 export function scanDuplicates(
   rows: ScanEntry[],
   reviews: number[][],
@@ -224,12 +232,7 @@ export function scanDuplicates(
       unassigned++;
       continue;
     }
-    const key = [
-      row.account_id == null ? "card" : "bank",
-      row.account_id ?? row.credit_card_id,
-      row.transaction_type,
-      Math.round(row.total_amount * 100),
-    ].join(":");
+    const key = matchBucket(row);
     if (!buckets.has(key)) buckets.set(key, []);
     const e = evidence(row);
     if (Number.isInteger(e.day)) buckets.get(key)!.push(e);
@@ -297,4 +300,61 @@ export function scanDuplicates(
     });
   }
   return { scanned: rows.length, unassigned, pairs };
+}
+
+export type QueuedMatch = {
+  entry: ReviewEntry;
+  strength: DuplicatePair["strength"];
+  reason: string;
+};
+export type QueuedMatches = Record<
+  string,
+  { revision: string; matches: QueuedMatch[] }
+>;
+/** Compare only across the queue/ledger boundary. Queue and ledger IDs are independent. */
+export function queuedDuplicateMatches(
+  queue: (ScanEntry & { ignored: number[] })[],
+  ledger: ScanEntry[],
+): QueuedMatches {
+  const buckets = new Map<string, Evidence[]>();
+  for (const row of ledger) {
+    const key = matchBucket(row);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push(evidence(row));
+  }
+  const result: QueuedMatches = {};
+  for (const q of queue) {
+    if ((q.account_id == null) === (q.credit_card_id == null)) continue;
+    const a = evidence(q);
+    const candidates = (buckets.get(matchBucket(q)) ?? [])
+      .flatMap((b) => {
+        if (
+          q.ignored.includes(b.t.id) ||
+          !Number.isInteger(a.day) ||
+          !Number.isInteger(b.day) ||
+          Math.abs(a.day - b.day) > 5
+        )
+          return [];
+        if (
+          b.t.imports.some((i) =>
+            q.imports.some((j) => i.hash && i.hash === j.hash),
+          )
+        )
+          return [];
+        const match = a.day <= b.day ? compare(a, b) : compare(b, a);
+        return match ? [{ b, ...match }] : [];
+      })
+      .sort((l, r) => r.score - l.score || l.b.t.id - r.b.t.id);
+    const best = candidates.filter((c) => c.score === candidates[0]?.score);
+    if (!best.length || (best.length > 1 && best[0].score < 3)) continue;
+    result["queued-" + q.id] = {
+      revision: q.revision,
+      matches: best.map((c) => ({
+        entry: publicEntry(c.b.t),
+        reason: c.reason,
+        strength: c.score >= 3 ? "Strong match" : "Possible match",
+      })),
+    };
+  }
+  return result;
 }

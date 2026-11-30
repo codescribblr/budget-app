@@ -52,6 +52,8 @@ const stubs = {
  try{
   for(const scenario of [
    {name:'mapping fallback and final bulk confirmation',broken:true,width:1280,weekly:true,finish:true},
+   {name:'queued duplicate comparison desktop',queue:true,possible:true,width:1280},
+   {name:'queued duplicate comparison phone',queue:true,possible:true,width:390,dark:true},
    {name:'valid template direct review',broken:false,width:1280},
    {name:'duplicate-only import opens duplicate review',broken:false,allDuplicates:true,width:1280},
    {name:'mobile mapping fallback (dark, reduced motion)',broken:true,width:390,dark:true},
@@ -96,6 +98,18 @@ const stubs = {
     calls.push({path:pathname,method:req.method(),body});
     let data;
     if(pathname==='/api/categories')data=[category,transport];
+    else if(pathname==='/api/import/duplicate-review'){
+     if(req.method()==='GET'){
+      data={};
+      if(scenario.possible)for(const r of rows.slice(0,3).filter(r=>r.status==='pending'&&!r.separate)){
+       data['queued-'+r.id]={revision:r.revision,matches:[{strength:r.id===1?'Strong match':'Possible match',reason:'Matching merchant and pending authorization.',entry:{id:r.id,revision:'posted-'+r.id,date:'2026-09-30',description:'Pending '+r.description,total_amount:r.amount,transaction_type:r.transaction_type,account:'Checking test',sources:[],envelopes:['Groceries'],splits:[{category_id:1,name:'Groceries',amount:r.amount}],tags:[],is_historical:false}}]};
+      }
+     }else{
+      const row=rows.find(r=>r.id===body.queueId);assert.equal(body.queueRevision,row.revision);
+      if(body.action==='separate')row.separate=true;else row.status=body.action==='skip'?'rejected':'imported';
+      row.revision='r'+(++revisions);data={status:'saved',action:body.action};
+     }
+    }
     else if(pathname==='/api/accounts')data=[{id:10,name:'Checking test'}];
     else if(pathname==='/api/accounts/10')data={id:10,name:'Checking test'};
     else if(pathname==='/api/credit-cards')data=scenario.settings?[{id:11,name:'Test card'}]:[];
@@ -163,7 +177,27 @@ const stubs = {
    await page.waitForURL(/imports\/flow-batch/);
    if(scenario.failHistory||scenario.failReview){await page.getByRole('button',{name:'Retry processing'}).click()}
    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
-   if(scenario.settings){
+   if(scenario.possible){
+    const dialog=page.getByRole('dialog',{name:'Review possible duplicate'});
+    await page.getByRole('button',{name:'Review matches',exact:true}).click();
+    await dialog.getByText('Already in your budget').waitFor();
+    await dialog.getByRole('button',{name:'These are separate'}).click();
+    await dialog.waitFor({state:'hidden'});
+    await page.getByText('2 queued entries may match saved transactions.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:/^Review possible duplicate for/}).first().click();
+    await dialog.getByRole('button',{name:'Skip queued duplicate'}).click();
+    await dialog.waitFor({state:'hidden'});
+    await page.getByText('1 queued entry may match a saved transaction.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Review matches',exact:true}).click();
+    await dialog.getByRole('button',{name:'Merge details…'}).click();
+    await dialog.getByRole('button',{name:'Use queued description'}).click();
+    assert.equal(await dialog.getByLabel('Description',{exact:true}).inputValue(),rows[2].description);
+    assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await dialog.getByRole('button',{name:'Save merged transaction'}).click();
+    await dialog.waitFor({state:'hidden'});
+    assert.deepEqual(rows.slice(0,3).map(r=>r.status),['pending','rejected','imported']);
+    const merged=calls.find(c=>c.body?.action==='merge');assert.equal(merged.body.patch.date,'2026-09-30');
+   }else if(scenario.settings){
     await page.getByRole('button',{name:'Select all 126 in batch'}).waitFor();
     assert.equal(await page.locator('[data-review-id]').count(),30);
     await page.getByRole('textbox',{name:'Search this import'}).fill('Test merchant 125');

@@ -9,20 +9,33 @@ import { money } from "@/lib/new-look";
 import { NativeSelect } from "./native-select";
 import { useBudget } from "./budget-context";
 
-export function DuplicateMergeEditor({
-  pair,
-  base,
-  disabled,
-  onCancel,
-  onSave,
-}: {
+type MergeProps = {
   pair: DuplicatePair;
   base: ReviewEntry;
   disabled: boolean;
   onCancel: () => void;
   onSave: (details: MergeDetails) => void;
-}) {
+};
+export function DuplicateMergeEditor(props: MergeProps) {
   const { data } = useBudget();
+  return (
+    <MergeEntryForm {...props} availableCategories={data?.categories ?? []} />
+  );
+}
+export function MergeEntryForm({
+  pair,
+  base,
+  disabled,
+  onCancel,
+  onSave,
+  availableCategories,
+  queued = false,
+}: MergeProps & {
+  availableCategories: { id: number; name: string; is_archived?: boolean }[];
+  queued?: boolean;
+}) {
+  const entryLabel = (i: number) =>
+    queued ? (i === 0 ? "saved" : "queued") : "entry " + (i + 1);
   const [description, setDescription] = useState(base.description);
   const [date, setDate] = useState(base.date);
   const [historical, setHistorical] = useState(base.is_historical);
@@ -36,7 +49,7 @@ export function DuplicateMergeEditor({
   const categories = new Map<number, string>();
   for (const e of pair.entries)
     for (const s of e.splits ?? []) categories.set(s.category_id, s.name);
-  for (const c of data?.categories ?? [])
+  for (const c of availableCategories)
     if (!c.is_archived) categories.set(c.id, c.name);
   const splits = rows.map((r) => ({ ...r, amount: Number(r.amount) }));
   const total = splits.reduce((n, r) => n + Math.round(r.amount * 100), 0);
@@ -65,7 +78,10 @@ export function DuplicateMergeEditor({
       <fieldset disabled={disabled}>
         <legend>Customize merged transaction</legend>
         <p>
-          Start with entry {pair.entries.findIndex((e) => e.id === base.id) + 1}
+          Start with{" "}
+          {queued
+            ? "the saved transaction"
+            : "entry " + (pair.entries.findIndex((e) => e.id === base.id) + 1)}
           . Choose details from either copy or type a correction.
         </p>
         <label>
@@ -86,7 +102,7 @@ export function DuplicateMergeEditor({
                 type="button"
                 onClick={() => setDescription(e.description)}
               >
-                Use entry {i + 1} description
+                Use {entryLabel(i)} description
               </button>
             ))}
           </div>
@@ -114,21 +130,23 @@ export function DuplicateMergeEditor({
             ))}
           </div>
         )}
-        <label>
-          Merchant
-          <NativeSelect
-            className="nl-select"
-            aria-label="Merchant"
-            value={merchant}
-            onChange={(e) => setMerchant(Number(e.target.value))}
-          >
-            {pair.entries.map((e, i) => (
-              <option value={e.id} key={e.id}>
-                Entry {i + 1} · {e.merchant ?? "No assigned merchant"}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+        {!queued && (
+          <label>
+            Merchant
+            <NativeSelect
+              className="nl-select"
+              aria-label="Merchant"
+              value={merchant}
+              onChange={(e) => setMerchant(Number(e.target.value))}
+            >
+              {pair.entries.map((e, i) => (
+                <option value={e.id} key={e.id}>
+                  Entry {i + 1} · {e.merchant ?? "No assigned merchant"}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
         <label>
           <span>
             <input
@@ -148,7 +166,7 @@ export function DuplicateMergeEditor({
               key={e.id}
               onClick={() => setRows(copySplits(e))}
             >
-              Use entry {i + 1} envelopes
+              Use {entryLabel(i)} envelopes
             </button>
           ))}
         </div>
@@ -232,7 +250,8 @@ export function DuplicateMergeEditor({
         </p>
         <p>
           Save one {money(base.total_amount)} {base.transaction_type} in{" "}
-          {base.account}. Both entries’ tags and import links will be kept.
+          {base.account}. Both entries’ tags and import links will be kept.{" "}
+          {queued && "The queued copy will leave the batch."}
         </p>
         <div className="nl-dupe-actions">
           <button className="nl-primary" disabled={!valid} type="submit">
