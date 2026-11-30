@@ -28,7 +28,13 @@ type DbRow = Pick<
 > & {
   accounts: { name: string } | null;
   credit_cards: { name: string } | null;
-  splits: { amount: number; categories: { name: string } | null }[];
+  merchant_groups: { display_name: string } | null;
+  override: { display_name: string } | null;
+  splits: {
+    category_id: number;
+    amount: number;
+    categories: { name: string } | null;
+  }[];
   transaction_tags: { tags: { name: string } | null }[];
   links: { imported_transactions: ImportEvidence | null }[];
 };
@@ -53,7 +59,7 @@ export async function GET(request: Request) {
           .select(
             `
           id,revision,created_at,date,description,total_amount,transaction_type,is_historical,merchant_group_id,merchant_override_id,
-          account_id,credit_card_id,accounts(name),credit_cards(name),splits:transaction_splits(amount,categories(name)),
+          account_id,credit_card_id,accounts(name),credit_cards(name),merchant_groups(display_name),override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(category_id,amount,categories(name)),
           transaction_tags(tags(name)),links:imported_transaction_links(imported_transactions(hash,merchant,source_identifier,originalRow:metadata->originalRow))`,
           )
           .eq("budget_account_id", budget)
@@ -63,6 +69,8 @@ export async function GET(request: Request) {
         if (error) throw error;
         return (data ?? []).map(
           ({
+            merchant_groups,
+            override,
             accounts,
             credit_cards,
             splits,
@@ -73,6 +81,15 @@ export async function GET(request: Request) {
             ...row,
             account: accounts?.name ?? credit_cards?.name ?? "Unassigned",
             total_amount: Number(row.total_amount),
+            splits: splits.map((s) => ({
+              category_id: s.category_id,
+              amount: Number(s.amount),
+              name: s.categories?.name ?? "Unknown envelope",
+            })),
+            merchant:
+              override?.display_name ??
+              merchant_groups?.display_name ??
+              "No assigned merchant",
             envelopes: splits.map(
               (s) =>
                 `${s.categories?.name ?? "Unknown envelope"} · ${money(Number(s.amount))}`,
@@ -122,7 +139,19 @@ const record = z.object({ id, revision: z.uuid() });
 const decision = z.object({
   expectedBudgetId: id,
   operationId: z.uuid(),
-  action: z.enum(["both", "remove"]),
+  action: z.enum(["both", "remove", "merge"]),
+  details: z
+    .object({
+      description: z.string().trim().min(1).max(10000),
+      date: z.iso.date(),
+      merchantEntry: id,
+      is_historical: z.boolean(),
+      splits: z
+        .array(z.object({ category_id: id, amount: z.number().positive() }))
+        .max(1000),
+    })
+    .strict()
+    .optional(),
   keep: record,
   other: record,
 });
@@ -136,23 +165,40 @@ export async function POST(request: Request) {
         { error: "Select two different entries." },
         { status: 400 },
       );
-    const { expectedBudgetId, operationId, action, keep, other } = parsed.data;
+    const { expectedBudgetId, operationId, action, keep, other, details } =
+      parsed.data;
     if ((await getActiveAccountId()) !== expectedBudgetId)
       return changedBudget();
     const { supabase } = await getAuthenticatedUser();
-    const { data, error } = await supabase.rpc("resolve_duplicate_pair", {
-      p_budget_id: expectedBudgetId,
-      p_operation_id: operationId,
-      p_action: action,
-      p_keep: keep.id,
-      p_keep_revision: keep.revision,
-      p_other: other.id,
-      p_other_revision: other.revision,
-    });
+    if ((action === "merge") !== Boolean(details))
+      return NextResponse.json(
+        { error: "Check the merge details." },
+        { status: 400 },
+      );
+    const { data, error } = await supabase.rpc(
+      action === "merge" ? "merge_duplicate_pair" : "resolve_duplicate_pair",
+      {
+        p_budget_id: expectedBudgetId,
+        p_operation_id: operationId,
+        ...(action === "merge" ? { p_details: details } : { p_action: action }),
+        p_keep: keep.id,
+        p_keep_revision: keep.revision,
+        p_other: other.id,
+        p_other_revision: other.revision,
+      },
+    );
     if (error?.code === "42501")
       return NextResponse.json(
         { error: "You need edit access to resolve this pair." },
         { status: 403 },
+      );
+    if (
+      action === "merge" &&
+      ["22023", "22007", "22008", "22P02"].includes(error?.code ?? "")
+    )
+      return NextResponse.json(
+        { error: "Check the description, date and envelope split totals." },
+        { status: 400 },
       );
     if (error?.code === "22023" || data?.status === "conflict")
       return NextResponse.json(
@@ -164,7 +210,13 @@ export async function POST(request: Request) {
       );
     if (error || data?.status !== "saved")
       throw error ?? new Error("Missing save receipt");
-    return NextResponse.json({ saved: true, action });
+    return NextResponse.json({
+      saved: true,
+      action,
+      ...(details
+        ? { description: details.description, date: details.date }
+        : {}),
+    });
   } catch (error) {
     console.error("Duplicate review save failed", error);
     return NextResponse.json(
