@@ -118,9 +118,10 @@ export default function BatchReviewPage() {
       const data = await response.json();
       if (!isCurrentRequest()) return;
       // Rejected rows are closed and the revision-checked review command cannot edit them.
+      const batchRows = data.imports || [];
       const queuedImports = modern
-        ? (data.imports || []).filter((row: { status: string }) => row.status !== 'rejected')
-        : data.imports || [];
+        ? batchRows.filter((row: { status: string }) => row.status !== 'rejected')
+        : batchRows;
 
       if (queuedImports.length === 0) {
         if (requirePrepared) throw new Error('This batch is no longer queued. It may have been imported or deleted on another device.');
@@ -130,7 +131,8 @@ export default function BatchReviewPage() {
         return;
       }
 
-      const firstImport = queuedImports[0];
+      const firstImport = batchRows[0];
+      const firstActive = queuedImports[0];
 
       // Fetch metadata in parallel (categories, setup, template, account name)
       const [
@@ -152,12 +154,12 @@ export default function BatchReviewPage() {
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
           : Promise.resolve(null),
-        firstImport.target_account_id
-          ? fetch(`/api/accounts/${firstImport.target_account_id}`)
+        firstActive.target_account_id
+          ? fetch(`/api/accounts/${firstActive.target_account_id}`)
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
-          : firstImport.target_credit_card_id
-          ? fetch(`/api/credit-cards/${firstImport.target_credit_card_id}`)
+          : firstActive.target_credit_card_id
+          ? fetch(`/api/credit-cards/${firstActive.target_credit_card_id}`)
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
           : Promise.resolve(null),
@@ -258,10 +260,10 @@ export default function BatchReviewPage() {
         setup_name: setupInfo?.integration_name || 'Unknown',
         source_type: setupInfo?.source_type || 'unknown',
         target_account_name: modern && queuedImports.some((row: any) =>
-          row.target_account_id !== firstImport.target_account_id || row.target_credit_card_id !== firstImport.target_credit_card_id)
+          row.target_account_id !== firstActive.target_account_id || row.target_credit_card_id !== firstActive.target_credit_card_id)
           ? 'Multiple accounts'
           : (accountResult?.name as string | null) ?? null,
-        is_credit_card: !!firstImport.target_credit_card_id,
+        is_credit_card: !!firstActive.target_credit_card_id,
         is_historical: (queuedImports.every((qi: any) => qi.is_historical === true)
           ? true
           : queuedImports.some((qi: any) => qi.is_historical === true)

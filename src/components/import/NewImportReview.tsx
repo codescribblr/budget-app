@@ -626,7 +626,7 @@ export default function NewImportReview({
     const notice = settingsOnly ? `Account and history settings saved for ${saved} transactions.` : `${saved} transactions updated and marked ready`;
     setMessage(notice);
     toast.success(notice);
-    await onRefresh?.();
+    void onRefresh?.();
   }
   const currentEditor = session
     ? items.find((t) => t.id === session.snapshot.id)
