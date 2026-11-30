@@ -689,33 +689,22 @@ export default function NewImportReview({
           <Check size={15} /> Saved across devices
         </span>
       </div>
-      {scan.error ? (
-        <p className="nl-notice" role="alert">
-          Possible duplicate check unavailable.{" "}
-          <button className="nl-text-action" onClick={scan.refresh}>
-            Retry check
-          </button>
-        </p>
-      ) : flagged.length > 0 ? (
-        <p className="nl-notice">
-          {flagged.length} queued{" "}
-          {flagged.length === 1
-            ? "entry may match a saved transaction"
-            : "entries may match saved transactions"}
-          .{" "}
-          <button
-            disabled={busy}
-            className="nl-text-action"
-            onClick={() => showComparison(flagged[0])}
-          >
-            Review matches
-          </button>
-        </p>
-      ) : scan.loading ? (
-        <p role="status" className="nl-footnote">
-          Checking against saved transactions…
-        </p>
-      ) : null}
+      <div className="nl-import-duplicate-status">
+        <span role="status">
+          {scan.error
+            ? "Duplicate check unavailable"
+            : scan.initial
+              ? "Checking for duplicates…"
+              : flagged.length
+                ? `${flagged.length} possible ${flagged.length === 1 ? "duplicate" : "duplicates"}`
+                : "No possible duplicates found"}
+        </span>
+        {scan.error ? (
+          <button type="button" disabled={scan.loading} onClick={scan.refresh}>Retry check</button>
+        ) : flagged.length > 0 && (
+          <button type="button" disabled={busy} onClick={() => showComparison(flagged[0])}>Review matches</button>
+        )}
+      </div>
       <div
         className="nl-category-tabs"
         role="group"
@@ -988,8 +977,7 @@ export default function NewImportReview({
                         </span>
                         <span className="nl-category-details-link">
                           {findMatches(t)[0]
-                            ? findMatches(t)[0].strength +
-                              " · Compare with saved transaction"
+                            ? findMatches(t)[0].strength + " · Compare"
                             : "Details & split"}
                         </span>
                       </button>

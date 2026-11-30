@@ -33,10 +33,10 @@ export function useQueuedMatches(
   const scope = budgetId + ":" + batchId;
   const [state, setState] = useState<{
     scope: string;
-    matches: QueuedMatches;
+    matches: QueuedMatches | null;
     error: boolean;
     loading: boolean;
-  }>({ scope: "", matches: {}, error: false, loading: true });
+  }>({ scope: "", matches: null, error: false, loading: true });
   useEffect(() => {
     let active = true;
     if (!budgetId || !batchId || !revisions) {
@@ -45,8 +45,8 @@ export function useQueuedMatches(
     }
     setState((s) => ({
       scope,
-      matches: s.scope === scope ? s.matches : {},
-      error: false,
+      matches: s.scope === scope ? s.matches : null,
+      error: s.scope === scope && s.error,
       loading: true,
     }));
     budgetRequest<QueuedMatches>(
@@ -57,14 +57,15 @@ export function useQueuedMatches(
       })
       .catch(() => {
         if (active)
-          setState({ scope, matches: {}, error: true, loading: false });
+          setState((s) => ({ ...s, error: true, loading: false }));
       });
     return () => {
       active = false;
     };
   }, [scope, budgetId, batchId, revisions, version, attempt]);
   return {
-    matches: state.scope === scope ? state.matches : {},
+    matches: state.scope === scope ? state.matches ?? {} : {},
+    initial: state.scope !== scope || state.matches === null,
     loading: state.loading || state.scope !== scope,
     error: state.error && state.scope === scope,
     refresh: () => retry((x) => x + 1),
