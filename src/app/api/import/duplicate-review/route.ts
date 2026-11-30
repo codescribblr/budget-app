@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       const { data, error } = await supabase
         .from("queued_imports")
         .select(
-          "id,revision,transaction_date,description,amount,transaction_type,merchant,target_account_id,target_credit_card_id,is_historical,original_data,hash,duplicate_review_exclusions,category_review,csv_file_name",
+          "id,revision,transaction_date,description,amount,transaction_type,merchant,target_account_id,target_credit_card_id,is_historical,original_data,hash,duplicate_review_exclusions,category_review",
         )
         .eq("account_id", budget)
         .eq("source_batch_id", batch)
@@ -82,8 +82,7 @@ export async function GET(req: Request) {
         imports: [
           {
             hash: row.hash,
-            source_identifier:
-              row.csv_file_name || "Automatic Import - Batch " + batch,
+            source_identifier: "Automatic Import - Batch " + batch,
             merchant: row.merchant,
             originalRow: raw,
           },
