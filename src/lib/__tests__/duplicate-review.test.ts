@@ -184,6 +184,7 @@ describe("queue versus ledger", () => {
         [q],
         [
           { ...posted, account_id: 2 },
+          { ...posted, credit_card_id: 2 },
           { ...posted, transaction_type: "income" },
           { ...posted, account_id: null, credit_card_id: 1 },
         ],

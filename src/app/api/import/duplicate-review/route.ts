@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     if (!batch)
       return NextResponse.json({ error: "Choose a batch." }, { status: 400 });
     const { supabase } = await getAuthenticatedUser();
-    const queue = await fetchAllPages(async (from, to) => {
+    const rows = await fetchAllPages(async (from, to) => {
       const { data, error } = await supabase
         .from("queued_imports")
         .select(
@@ -49,47 +49,48 @@ export async function GET(req: Request) {
         .order("id")
         .range(from, to);
       if (error) throw error;
-      return (data ?? []).flatMap((row) => {
-        const raw = original(row.original_data);
-        if (
-          raw.isDuplicate === true ||
-          raw.duplicateType ||
-          row.category_review?.forceImport ||
-          (!row.target_account_id && !row.target_credit_card_id) ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(row.transaction_date) ||
-          !Number.isFinite(Date.parse(row.transaction_date))
-        )
-          return [];
-        const entry: ScanEntry & { ignored: number[] } = {
-          id: row.id,
-          revision: row.revision,
-          date: row.transaction_date,
-          created_at: "",
-          description: row.description,
-          total_amount: Number(row.amount),
-          transaction_type: row.transaction_type,
-          is_historical: row.is_historical,
-          account_id: row.target_account_id,
-          credit_card_id: row.target_credit_card_id,
-          account: "",
-          merchant_group_id: null,
-          merchant_override_id: null,
-          envelopes: [],
-          sources: [],
-          tags: [],
-          imports: [
-            {
-              hash: row.hash,
-              source_identifier:
-                row.csv_file_name || "Automatic Import - Batch " + batch,
-              merchant: row.merchant,
-              originalRow: raw,
-            },
-          ],
-          ignored: row.duplicate_review_exclusions ?? [],
-        };
-        return [entry];
-      });
+      return data ?? [];
+    });
+    const queue = rows.flatMap((row) => {
+      const raw = original(row.original_data);
+      if (
+        raw.isDuplicate === true ||
+        raw.duplicateType ||
+        row.category_review?.forceImport ||
+        (!row.target_account_id && !row.target_credit_card_id) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(row.transaction_date) ||
+        !Number.isFinite(Date.parse(row.transaction_date))
+      )
+        return [];
+      const entry: ScanEntry & { ignored: number[] } = {
+        id: row.id,
+        revision: row.revision,
+        date: row.transaction_date,
+        created_at: "",
+        description: row.description,
+        total_amount: Number(row.amount),
+        transaction_type: row.transaction_type,
+        is_historical: row.is_historical,
+        account_id: row.target_account_id,
+        credit_card_id: row.target_credit_card_id,
+        account: "",
+        merchant_group_id: null,
+        merchant_override_id: null,
+        envelopes: [],
+        sources: [],
+        tags: [],
+        imports: [
+          {
+            hash: row.hash,
+            source_identifier:
+              row.csv_file_name || "Automatic Import - Batch " + batch,
+            merchant: row.merchant,
+            originalRow: raw,
+          },
+        ],
+        ignored: row.duplicate_review_exclusions ?? [],
+      };
+      return [entry];
     });
     if (!queue.length) return NextResponse.json({});
     const dates = queue.map((q) => q.date).sort();

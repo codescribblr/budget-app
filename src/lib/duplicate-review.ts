@@ -318,6 +318,7 @@ export function queuedDuplicateMatches(
 ): QueuedMatches {
   const buckets = new Map<string, Evidence[]>();
   for (const row of ledger) {
+    if ((row.account_id == null) === (row.credit_card_id == null)) continue;
     const key = matchBucket(row);
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key)!.push(evidence(row));
