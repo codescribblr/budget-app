@@ -110,7 +110,7 @@ export function prepareAccountSetup(
   };
 }
 
-export type EnvelopePurpose = NonNullable<Category["category_type"]>;
+export type EnvelopePurpose = NonNullable<Category["category_type"]> | "system";
 export const envelopePurposes = [
   {
     value: "monthly_expense",
@@ -127,8 +127,15 @@ export const envelopePurposes = [
     label: "Build a reserve",
     description: "Work toward a balance you want to keep on hand.",
   },
+  {
+    value: "system",
+    label: "System category (reports only)",
+    description:
+      "Group transactions such as paychecks for reports. Money assigned here leaves your budget envelope balances unchanged.",
+  },
 ] as const;
 export function envelopePurposeLabel(category: Category) {
+  if (category.is_system) return "System category · Reports only";
   if (category.is_goal) return "Linked to a goal";
   return (
     envelopePurposes.find(
@@ -160,6 +167,13 @@ export function prepareEnvelopeSetup(
     name,
     notes: draft.notes.trim(),
   };
+  if (draft.purpose === "system") {
+    if (existing)
+      throw new Error("Create a new system category for reporting.");
+    if (draft.notes.length > 2000)
+      throw new Error("Keep system category notes under 2,000 characters.");
+    return { ...payload, is_system: true, monthly_amount: 0 };
+  }
   if (draft.notes.length > 5000)
     throw new Error("Keep your notes under 5,000 characters.");
   // A disabled optional feature must not silently convert an existing envelope.

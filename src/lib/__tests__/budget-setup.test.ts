@@ -169,6 +169,37 @@ describe("envelope setup changes plans, never balances", () => {
       priority: 4,
     });
   });
+  it.each([true, false])(
+    "creates a report-only category independent of funding features (%s)",
+    (enabled) => {
+      const draft = {
+        ...envelopeDraft,
+        name: " Paychecks ",
+        purpose: "system" as const,
+        notes: "Income from work",
+        monthly: "",
+        annual: "1200",
+        target: "3000",
+      };
+      expect(prepareEnvelopeSetup(draft, null, enabled, enabled)).toEqual({
+        name: "Paychecks",
+        notes: "Income from work",
+        is_system: true,
+        monthly_amount: 0,
+      });
+      expect(() =>
+        prepareEnvelopeSetup(draft, envelope, enabled, enabled),
+      ).toThrow("Create a new system category");
+      expect(() =>
+        prepareEnvelopeSetup(
+          { ...draft, notes: "x".repeat(2001) },
+          null,
+          enabled,
+          enabled,
+        ),
+      ).toThrow("2,000");
+    },
+  );
   it("keeps annual targets exact, letting the shared API derive the monthly equivalent", () => {
     const payload = prepareEnvelopeSetup(
       { ...envelopeDraft, purpose: "accumulation", annual: "1000" },

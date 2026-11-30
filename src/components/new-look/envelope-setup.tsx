@@ -26,7 +26,6 @@ import {
   prepareEnvelopeSetup,
   setupReturnTarget,
   type EnvelopeSetupDraft,
-  type EnvelopePurpose,
 } from "@/lib/budget-setup";
 import { budgetRequest, DataBoundary, useBudget } from "./budget-context";
 import { PageHeading, ReadOnlyNotice } from "./common";
@@ -93,6 +92,9 @@ function EnvelopeSetupContent() {
   }, [loadArchived, data?.identity.activeAccountId, resourceVersion]);
   if (!data) return null;
   const active = ordinaryEnvelopes(data.categories);
+  const system = data.categories.filter(
+    (c) => c.is_system && !c.is_buffer && !c.is_archived,
+  );
   const all = [...active, ...archived];
   const editParam = params.get("edit");
   const currentEditing = all.find((c) => String(c.id) === editParam);
@@ -107,7 +109,9 @@ function EnvelopeSetupContent() {
           ? { ...remembered.current, recordMissing: true }
           : undefined));
   const editable = canEdit && !featuresLoading && !featureError;
-  const shown = (filter === "archived" ? archived : active).filter((c) =>
+  const list =
+    filter === "system" ? system : filter === "archived" ? archived : active;
+  const shown = list.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase()),
   );
   const monthlyTotal = active.reduce((sum, c) => sum + c.monthly_amount, 0);
@@ -115,6 +119,7 @@ function EnvelopeSetupContent() {
     const next = new URLSearchParams(params.toString());
     if (value === null) next.delete("edit");
     else next.set("edit", value);
+    next.delete("purpose");
     router.replace(`/new/budget/manage${next.size ? `?${next}` : ""}`, {
       scroll: false,
     });
@@ -149,19 +154,27 @@ function EnvelopeSetupContent() {
             onClick={() => openEditor("new")}
           >
             <Plus size={16} aria-hidden="true" />
-            Add envelope
+            {filter === "system" ? "Add system category" : "Add envelope"}
           </button>
         </div>
       </PageHeading>
       <ReadOnlyNotice />
       <div className="nl-setup-intro">
         <Mail size={20} aria-hidden="true" />
-        <p>
-          <strong>A funding target is a plan for future money.</strong>
-          <br />
-          New envelopes start at $0. Add money from Allocate paycheck, or move
-          existing money during your envelope review.
-        </p>
+        {filter === "system" ? (
+          <p>
+            Assign income or expenses to a system category to track them in
+            reports. Those amounts leave your budget envelope balances
+            unchanged.
+          </p>
+        ) : (
+          <p>
+            <strong>A funding target is a plan for future money.</strong>
+            <br />
+            New envelopes start at $0. Add money from Allocate paycheck, or move
+            existing money during your envelope review.
+          </p>
+        )}
       </div>
       {featureError && (
         <p className="nl-notice" role="alert">
@@ -177,6 +190,13 @@ function EnvelopeSetupContent() {
             onClick={() => setFilter("active")}
           >
             Active <span className="nl-muted">{active.length}</span>
+          </button>
+          <button
+            className={filter === "system" ? "active" : ""}
+            aria-pressed={filter === "system"}
+            onClick={() => setFilter("system")}
+          >
+            System <span className="nl-muted">{system.length}</span>
           </button>
           <button
             className={filter === "archived" ? "active" : ""}
@@ -215,29 +235,40 @@ function EnvelopeSetupContent() {
                   {envelopePurposeLabel(category)}
                   {category.is_archived ? " · Archived" : ""}
                 </p>
-                {category.category_type === "target_balance" && (
-                  <span className="nl-subtext">
-                    Balance target {money(category.target_balance || 0)}
-                  </span>
-                )}
-                {category.category_type === "accumulation" && (
-                  <span className="nl-subtext">
-                    {money(
-                      category.annual_target ?? category.monthly_amount * 12,
-                    )}{" "}
-                    per year
-                  </span>
-                )}
+                {!category.is_system &&
+                  category.category_type === "target_balance" && (
+                    <span className="nl-subtext">
+                      Balance target {money(category.target_balance || 0)}
+                    </span>
+                  )}
+                {!category.is_system &&
+                  category.category_type === "accumulation" && (
+                    <span className="nl-subtext">
+                      {money(
+                        category.annual_target ?? category.monthly_amount * 12,
+                      )}{" "}
+                      per year
+                    </span>
+                  )}
               </div>
-              <div className="nl-setup-amount">
-                <strong>
-                  {money(category.monthly_amount)}
-                  <small> / month</small>
-                </strong>
-                <span>Balance {money(category.current_balance)}</span>
-              </div>
+              {!category.is_system && (
+                <div className="nl-setup-amount">
+                  <strong>
+                    {money(category.monthly_amount)}
+                    <small> / month</small>
+                  </strong>
+                  <span>Balance {money(category.current_balance)}</span>
+                </div>
+              )}
               <div className="nl-setup-row-actions">
-                {category.is_goal ? (
+                {category.is_system ? (
+                  <Link
+                    className="nl-secondary"
+                    href={`/new/reports?includeSystem=true&categoryId=${category.id}`}
+                  >
+                    View report →
+                  </Link>
+                ) : category.is_goal ? (
                   <Link
                     className="nl-secondary"
                     href={`/new/goals?category=${category.id}`}
@@ -290,16 +321,20 @@ function EnvelopeSetupContent() {
               <h3>
                 {search
                   ? "No matching envelopes"
-                  : filter === "archived"
-                    ? "Nothing archived"
-                    : "Start with the things you spend on"}
+                  : filter === "system"
+                    ? "No system categories yet"
+                    : filter === "archived"
+                      ? "Nothing archived"
+                      : "Start with the things you spend on"}
               </h3>
               <p>
                 {search
                   ? "Try a different name."
-                  : filter === "archived"
-                    ? "When an envelope is no longer useful, archive it here. Its transaction history stays available."
-                    : "Try groceries, housing, and transportation. Add more as your plan takes shape."}
+                  : filter === "system"
+                    ? "Add a system category to track income or expenses in reports."
+                    : filter === "archived"
+                      ? "When an envelope is no longer useful, archive it here. Its transaction history stays available."
+                      : "Try groceries, housing, and transportation. Add more as your plan takes shape."}
               </p>
               {!search && filter === "active" && (
                 <button
@@ -336,6 +371,9 @@ function EnvelopeSetupContent() {
         <EnvelopeSetupEditor
           key={editParam}
           category={editing}
+          startAsSystem={
+            filter === "system" || params.get("purpose") === "system"
+          }
           advanced={advanced}
           priorityEnabled={priorityEnabled}
           canEdit={!!editable}
@@ -348,10 +386,16 @@ function EnvelopeSetupContent() {
               payload,
               editing ? "PATCH" : "POST",
             );
+            if (!editing) {
+              setFilter(payload.is_system ? "system" : "active");
+              setSearch("");
+            }
             toast.success(
-              editing
-                ? "Envelope plan saved. No money was moved."
-                : "Envelope created. Ready to fund when you are.",
+              payload.is_system
+                ? "System category created."
+                : editing
+                  ? "Envelope plan saved. No money was moved."
+                  : "Envelope created. Ready to fund when you are.",
             );
             await refreshAfterWrite();
           }}
@@ -391,6 +435,7 @@ function EnvelopeSetupContent() {
 
 export function EnvelopeSetupEditor({
   category,
+  startAsSystem = false,
   advanced,
   priorityEnabled,
   canEdit,
@@ -400,6 +445,7 @@ export function EnvelopeSetupEditor({
   onClose,
 }: {
   category: Category | null;
+  startAsSystem?: boolean;
   advanced: boolean;
   priorityEnabled: boolean;
   canEdit: boolean;
@@ -411,7 +457,10 @@ export function EnvelopeSetupEditor({
   const guard = useRecordGuard(category);
   const [initial] = useState<EnvelopeSetupDraft>(() => ({
     name: category?.name || "",
-    purpose: category?.category_type || "monthly_expense",
+    purpose:
+      !category && startAsSystem
+        ? "system"
+        : category?.category_type || "monthly_expense",
     monthly: category ? String(category.monthly_amount) : "",
     annual: category
       ? (category.annual_target ?? category.monthly_amount * 12).toFixed(2)
@@ -430,7 +479,11 @@ export function EnvelopeSetupEditor({
     !advanced &&
     category?.category_type &&
     category.category_type !== "monthly_expense";
+  const reporting = !category && draft.purpose === "system";
   const purpose = advanced || lockedPlan ? draft.purpose : "monthly_expense";
+  const options = envelopePurposes.filter(({ value }) =>
+    value === "system" ? !category : advanced || value === "monthly_expense",
+  );
   let preview: ReturnType<typeof prepareEnvelopeSetup> | null = null;
   try {
     preview = prepareEnvelopeSetup(draft, category, advanced, priorityEnabled);
@@ -448,13 +501,21 @@ export function EnvelopeSetupEditor({
         : monthlyTotal - (category?.monthly_amount || 0) + monthly;
   return (
     <SetupDialog
-      title={
-        category ? `Plan for ${category.name}` : "Give your money a new job"
+      title={category ? `Plan for ${category.name}` : "Add envelope"}
+      description={
+        category
+          ? "Set the purpose and funding target for this envelope."
+          : "Choose how you want to use this envelope."
       }
-      description="Set the purpose and funding target. Saving this plan won’t change any envelope balances."
       dirty={dirty}
       canEdit={canEdit}
-      saveLabel={category ? "Save envelope plan" : "Create envelope"}
+      saveLabel={
+        reporting
+          ? "Create system category"
+          : category
+            ? "Save envelope plan"
+            : "Create envelope"
+      }
       onClose={onClose}
       onSave={() =>
         guard.save(
@@ -470,19 +531,23 @@ export function EnvelopeSetupEditor({
     >
       {guard.notice}
       <label>
-        Envelope name
+        {reporting ? "Category name" : "Envelope name"}
         <input
           autoFocus
           maxLength={100}
           value={draft.name}
           onChange={(e) => change("name", e.target.value)}
-          placeholder="e.g., Groceries, car insurance, emergency reserve"
+          placeholder={
+            reporting
+              ? "e.g., Paychecks"
+              : "e.g., Groceries, car insurance, emergency reserve"
+          }
         />
       </label>
-      {advanced && (
+      {options.length > 1 && (
         <fieldset className="nl-purpose-picker">
-          <legend>What is this money for?</legend>
-          {envelopePurposes.map((option) => (
+          <legend>Envelope purpose</legend>
+          {options.map((option) => (
             <label
               key={option.value}
               className="nl-purpose-option"
@@ -493,9 +558,7 @@ export function EnvelopeSetupEditor({
                 name="envelope-purpose"
                 value={option.value}
                 checked={draft.purpose === option.value}
-                onChange={() =>
-                  change("purpose", option.value as EnvelopePurpose)
-                }
+                onChange={() => change("purpose", option.value)}
               />
               <span>
                 <strong>{option.label}</strong>
@@ -505,67 +568,68 @@ export function EnvelopeSetupEditor({
           ))}
         </fieldset>
       )}
-      {lockedPlan ? (
-        <p className="nl-notice">
-          This envelope uses {envelopePurposeLabel(category).toLowerCase()}. Its
-          existing targets will be kept. Enable category types in settings to
-          change its plan.
-        </p>
-      ) : (
-        <div className="nl-setup-field-grid">
-          {purpose === "target_balance" && (
-            <label>
-              Balance to build toward
-              <input
-                inputMode="decimal"
-                value={draft.target}
-                placeholder="0.00"
-                onChange={(e) => change("target", e.target.value)}
-              />
-              <small>The amount you want to keep in reserve.</small>
-            </label>
-          )}
-          {purpose === "accumulation" ? (
-            <label>
-              Amount needed per year
-              <input
-                inputMode="decimal"
-                value={draft.annual}
-                placeholder="0.00"
-                onChange={(e) => change("annual", e.target.value)}
-              />
-              <small>We divide this by 12 to plan monthly funding.</small>
-            </label>
-          ) : (
-            <label>
-              {purpose === "target_balance"
-                ? "Planned monthly contribution"
-                : "Monthly funding target"}
-              <input
-                inputMode="decimal"
-                value={draft.monthly}
-                placeholder="0.00"
-                onChange={(e) => change("monthly", e.target.value)}
-              />
-              <small>
+      {!reporting &&
+        (lockedPlan ? (
+          <p className="nl-notice">
+            This envelope uses {envelopePurposeLabel(category).toLowerCase()}.
+            Its existing targets will be kept. Enable category types in settings
+            to change its plan.
+          </p>
+        ) : (
+          <div className="nl-setup-field-grid">
+            {purpose === "target_balance" && (
+              <label>
+                Balance to build toward
+                <input
+                  inputMode="decimal"
+                  value={draft.target}
+                  placeholder="0.00"
+                  onChange={(e) => change("target", e.target.value)}
+                />
+                <small>The amount you want to keep in reserve.</small>
+              </label>
+            )}
+            {purpose === "accumulation" ? (
+              <label>
+                Amount needed per year
+                <input
+                  inputMode="decimal"
+                  value={draft.annual}
+                  placeholder="0.00"
+                  onChange={(e) => change("annual", e.target.value)}
+                />
+                <small>We divide this by 12 to plan monthly funding.</small>
+              </label>
+            ) : (
+              <label>
                 {purpose === "target_balance"
-                  ? "Use $0 if you prefer to add money as it becomes available."
-                  : "How much you want to set aside each month."}
-              </small>
-            </label>
-          )}
-          {purpose === "accumulation" && (
-            <div className="nl-setup-readout">
-              <span>Monthly equivalent</span>
-              <strong>{monthly === null ? "—" : money(monthly)}</strong>
-              <small>Balances can build up between expenses.</small>
-            </div>
-          )}
-        </div>
-      )}
+                  ? "Planned monthly contribution"
+                  : "Monthly funding target"}
+                <input
+                  inputMode="decimal"
+                  value={draft.monthly}
+                  placeholder="0.00"
+                  onChange={(e) => change("monthly", e.target.value)}
+                />
+                <small>
+                  {purpose === "target_balance"
+                    ? "Use $0 if you prefer to add money as it becomes available."
+                    : "How much you want to set aside each month."}
+                </small>
+              </label>
+            )}
+            {purpose === "accumulation" && (
+              <div className="nl-setup-readout">
+                <span>Monthly equivalent</span>
+                <strong>{monthly === null ? "—" : money(monthly)}</strong>
+                <small>Balances can build up between expenses.</small>
+              </div>
+            )}
+          </div>
+        ))}
       <details className="nl-setup-details">
         <summary>
-          Notes{priorityEnabled ? " & funding priority" : ""}{" "}
+          Notes{!reporting && priorityEnabled ? " & funding priority" : ""}{" "}
           <span>· Optional</span>
         </summary>
         <div className="nl-form">
@@ -573,13 +637,17 @@ export function EnvelopeSetupEditor({
             Notes
             <textarea
               rows={3}
-              maxLength={5000}
+              maxLength={reporting ? 2000 : 5000}
               value={draft.notes}
               onChange={(e) => change("notes", e.target.value)}
-              placeholder="What this covers, how you estimated the target, or a reminder for next month."
+              placeholder={
+                reporting
+                  ? "What transactions belong here?"
+                  : "What this covers, how you estimated the target, or a reminder for next month."
+              }
             />
           </label>
-          {priorityEnabled && (
+          {!reporting && priorityEnabled && (
             <label>
               Funding priority
               <NativeSelect
@@ -600,23 +668,25 @@ export function EnvelopeSetupEditor({
           )}
         </div>
       </details>
-      <div className="nl-setup-preview" aria-live="polite">
-        <span>
-          {category?.is_archived
-            ? "Monthly plan while archived"
-            : "Your monthly plan after saving"}
-        </span>
-        <strong>{nextTotal === null ? "—" : money(nextTotal)}</strong>
-        <small>
-          {category?.is_archived
-            ? "This envelope won’t be included until you restore it."
-            : nextTotal !== null && cents(nextTotal) > cents(netIncome)
-              ? `${money(nextTotal - netIncome)} above your planned net income. You can adjust the rest of your monthly plan.`
-              : nextTotal !== null
-                ? `${money(netIncome - nextTotal)} of planned net income remains unassigned.`
-                : "Complete the target to see how it fits your income."}
-        </small>
-      </div>
+      {!reporting && (
+        <div className="nl-setup-preview" aria-live="polite">
+          <span>
+            {category?.is_archived
+              ? "Monthly plan while archived"
+              : "Your monthly plan after saving"}
+          </span>
+          <strong>{nextTotal === null ? "—" : money(nextTotal)}</strong>
+          <small>
+            {category?.is_archived
+              ? "This envelope won’t be included until you restore it."
+              : nextTotal !== null && cents(nextTotal) > cents(netIncome)
+                ? `${money(nextTotal - netIncome)} above your planned net income. You can adjust the rest of your monthly plan.`
+                : nextTotal !== null
+                  ? `${money(netIncome - nextTotal)} of planned net income remains unassigned.`
+                  : "Complete the target to see how it fits your income."}
+          </small>
+        </div>
+      )}
     </SetupDialog>
   );
 }

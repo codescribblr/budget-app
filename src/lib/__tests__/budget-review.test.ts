@@ -115,6 +115,30 @@ describe("report meaning and money accuracy", () => {
     });
     expect(result.merchants[0].expenses).toBe(80);
   });
+  it("reports income assigned to a selected system category independently of funded spending", () => {
+    const records = [
+      row(1, "2026-10-08", 1250, [{ category_id: 2, amount: 1250 }], true),
+      row(2, "2026-10-09", 45, [{ category_id: 1, amount: 45 }]),
+    ];
+    const report = summarizeBudgetReview(
+      records,
+      categories,
+      period,
+      null,
+      [],
+      true,
+      2,
+    );
+    expect(report.totals).toMatchObject({
+      incoming: 1250,
+      expenses: 0,
+      count: 1,
+    });
+    expect(report.categories).toMatchObject([{ id: 2, incoming: 1250 }]);
+    expect(
+      summarizeBudgetReview(records, categories, period, null, []).totals,
+    ).toMatchObject({ incoming: 0, expenses: 45 });
+  });
   it("category filters use the matching split for all totals and merchants", () => {
     const result = summarizeBudgetReview(
       [
