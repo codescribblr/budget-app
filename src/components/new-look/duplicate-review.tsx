@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import type {
+  MergeDetails,
   DuplicatePair,
   DuplicateScan,
   ReviewEntry,
@@ -14,6 +15,7 @@ import { PageHeading, ReadOnlyNotice } from "./common";
 import { SkeletonRows } from "./skeleton-sections";
 import { useMoneyCommand } from "./use-money-command";
 import { useResourceVersion } from "./use-resource-version";
+import { DuplicateMergeEditor } from "./duplicate-merge-editor";
 import "./duplicate-review.css";
 
 const api = "/api/transactions/duplicate-review";
@@ -81,7 +83,11 @@ function Finder({ budgetId }: { budgetId: number }) {
   }, [scanNow, version, saving, uncertain]);
   const position = Math.min(index, (scan?.pairs.length ?? 1) - 1);
   const pair = scan?.pairs[position];
-  async function resolve(action: "both" | "remove", keepId: number) {
+  async function resolve(
+    action: "both" | "remove" | "merge",
+    keepId: number,
+    details?: MergeDetails,
+  ) {
     if (!pair || saving) return;
     const keep = pair.entries.find((t) => t.id === keepId)!;
     const other = pair.entries.find((t) => t.id !== keepId)!;
@@ -90,22 +96,28 @@ function Finder({ budgetId }: { budgetId: number }) {
     setSaveError("");
     try {
       const result = uncertain
-        ? await retry<{ action: string }>()
-        : await run<{ action: string }>(api, {
-            action,
-            keep: { id: keep.id, revision: keep.revision },
-            other: { id: other.id, revision: other.revision },
-          });
+        ? await retry<{ action: string; description?: string; date?: string }>()
+        : await run<{ action: string; description?: string; date?: string }>(
+            api,
+            {
+              action,
+              details,
+              keep: { id: keep.id, revision: keep.revision },
+              other: { id: other.id, revision: other.revision },
+            },
+          );
       setNotice(
         result.action === "both"
           ? "Both entries kept. This pair has been reviewed."
-          : "Duplicate removed. The kept entry retains both import histories.",
+          : result.action === "merge"
+            ? `Merged transaction saved: ${result.description} · ${result.date}.`
+            : "Duplicate removed. The kept entry retains both import histories.",
       );
       setScan(
         (previous) =>
           previous && {
             ...previous,
-            scanned: previous.scanned - (result.action === "remove" ? 1 : 0),
+            scanned: previous.scanned - (result.action === "both" ? 0 : 1),
             pairs: previous.pairs.filter((p) => pairKey(p) !== pairKey(pair)),
           },
       );
@@ -274,15 +286,23 @@ function PairDecision({
   pair: DuplicatePair;
   disabled: boolean;
   saving: boolean;
-  onResolve: (action: "remove" | "both", keepId: number) => Promise<void>;
+  onResolve: (
+    action: "remove" | "both" | "merge",
+    keepId: number,
+    details?: MergeDetails,
+  ) => Promise<void>;
 }) {
   const [selected, choose] = useState<number | null>(pair.suggestedId);
+  const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const keep = pair.entries.find((t) => t.id === selected);
   const other = pair.entries.find((t) => t.id !== selected)!;
   return (
     <>
-      <fieldset className="nl-dupe-choices" disabled={disabled || confirm}>
+      <fieldset
+        className="nl-dupe-choices"
+        disabled={disabled || confirm || editing}
+      >
         <legend>Which entry would you keep?</legend>
         <div>
           {pair.entries.map((entry, i) => (
@@ -328,7 +348,15 @@ function PairDecision({
           ))}
         </div>
       </fieldset>
-      {confirm && keep ? (
+      {editing && keep ? (
+        <DuplicateMergeEditor
+          pair={pair}
+          base={keep}
+          disabled={disabled}
+          onCancel={() => setEditing(false)}
+          onSave={(details) => void onResolve("merge", keep.id, details)}
+        />
+      ) : confirm && keep ? (
         <div
           className="nl-dupe-confirm"
           role="group"
@@ -367,6 +395,16 @@ function PairDecision({
             onClick={() => setConfirm(true)}
           >
             Remove duplicate…
+          </button>
+          <button
+            className="nl-secondary"
+            disabled={disabled}
+            onClick={() => {
+              choose(selected ?? pair.entries[0].id);
+              setEditing(true);
+            }}
+          >
+            Customize merge…
           </button>
           <button
             className="nl-secondary"

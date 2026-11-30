@@ -4,7 +4,7 @@ DO $$
 DECLARE
   owner uuid := gen_random_uuid(); budget bigint; bank bigint; env_id bigint;
   a public.transactions; b public.transactions; amount_before numeric; source_id bigint; tag bigint;
-  op uuid := gen_random_uuid(); r jsonb; patch jsonb;
+  details jsonb; custom_op uuid:=gen_random_uuid(); op uuid := gen_random_uuid(); r jsonb; patch jsonb;
 BEGIN
   INSERT INTO auth.users(id) VALUES(owner);
   INSERT INTO public.budget_accounts(owner_id,name) VALUES(owner,'Duplicate review regression') RETURNING id INTO budget;
@@ -24,6 +24,25 @@ BEGIN
     VALUES(owner,budget,now()::text,'CSV Import','books.csv',b.date,b.description,b.description,21,'fixture-books') RETURNING id INTO source_id;
   INSERT INTO public.imported_transaction_links(transaction_id,imported_transaction_id) VALUES(b.id,source_id);
   SELECT current_balance INTO amount_before FROM public.categories WHERE id=env_id;
+  details:=jsonb_build_object('description','Edited book purchase','date',b.date,'merchantEntry',b.id,'is_historical',true,'splits',patch->'splits');
+  BEGIN
+    PERFORM public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,jsonb_set(details,'{splits,0,amount}','12'));
+    RAISE EXCEPTION 'Invalid split total accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  IF NOT EXISTS(SELECT 1 FROM public.transactions WHERE id=b.id) THEN RAISE EXCEPTION 'Partial removal'; END IF;
+  BEGIN
+    r:=public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,details);
+    IF r->>'status'<>'saved' OR NOT EXISTS(SELECT 1 FROM public.transactions WHERE id=a.id AND date=b.date AND description='Edited book purchase' AND is_historical)
+      OR EXISTS(SELECT 1 FROM public.transactions WHERE id=b.id) OR (SELECT current_balance FROM public.categories WHERE id=env_id)<>amount_before+42
+      OR NOT EXISTS(SELECT 1 FROM public.transaction_tags WHERE transaction_id=a.id AND tag_id=tag)
+      OR NOT EXISTS(SELECT 1 FROM public.imported_transaction_links WHERE transaction_id=a.id AND imported_transaction_id=source_id) THEN RAISE EXCEPTION 'Custom merge incorrect'; END IF;
+    r:=public.merge_duplicate_pair(budget,custom_op,a.id,a.revision,b.id,b.revision,details);
+    IF r->>'status'<>'saved' THEN RAISE EXCEPTION 'Replay failed'; END IF;
+    -- Restore these fixtures for the ordinary removal tests below.
+    RAISE EXCEPTION USING ERRCODE='Z1001';
+  EXCEPTION WHEN SQLSTATE 'Z1001' THEN NULL;
+  END;
   r:=public.resolve_duplicate_pair(budget,gen_random_uuid(),'remove',a.id,gen_random_uuid(),b.id,b.revision);
   IF r->>'status'<>'conflict' OR NOT EXISTS(SELECT 1 FROM public.transactions WHERE id=b.id) THEN RAISE EXCEPTION 'Stale decision applied'; END IF;
   r:=public.resolve_duplicate_pair(budget,op,'remove',a.id,a.revision,b.id,b.revision);

@@ -5,7 +5,16 @@ export type ImportEvidence = {
   source_identifier: string | null;
   originalRow: Record<string, unknown> | null;
 };
+export type MergeDetails = {
+  description: string;
+  date: string;
+  merchantEntry: number;
+  is_historical: boolean;
+  splits: { category_id: number; amount: number }[];
+};
 export type ReviewEntry = {
+  splits?: { category_id: number; amount: number; name: string }[];
+  merchant?: string;
   id: number;
   revision: string;
   created_at: string;
