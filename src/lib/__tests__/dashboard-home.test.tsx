@@ -174,6 +174,15 @@ describe("new dashboard", () => {
       expect(render()).not.toContain("Allocate this paycheck");
     }
   });
+  it.each([0, 1, 2])("shows the compact daily labels with %i completed steps", count => {
+    query.set("checkin", "daily");
+    const items = Object.fromEntries(["accounts", "budget"].slice(0, count).map(key => [key, "2026-12-05T09:00:00Z"]));
+    progress.mockReturnValue({ ...due, items });
+    const steps = render().match(/<ol class="nl-home-checkin-steps"[^>]*>(.*?)<\/ol>/)?.[1] ?? "";
+    const visible = steps.replace(/<span class="sr-only">.*?<\/span>/g, "").replace(/<svg.*?<\/svg>/g, "✓").replace(/<[^>]*>/g, "");
+    expect(visible).toBe((count >= 1 ? "✓" : "") + "Balances•" + (count === 2 ? "✓" : "") + "Envelopes");
+  });
+
   it("moves past a completed daily check-in and resumes the next unfinished weekly step", () => {
     expect(render()).toContain('href="/new/accounts?checkin=daily"');
     const done = { ...due, completedAt: "2026-12-05T09:00:00Z" };
@@ -185,10 +194,10 @@ describe("new dashboard", () => {
           : due,
     );
     const page = render();
-    expect(page.match(/lucide-circle-check\b/g)).toHaveLength(1);
-    expect(page).toContain('Catch up on where your money went<span class="sr-only">, completed');
-    expect(page).toContain('Look at your spending<span class="sr-only">, pending');
-    expect(page).toContain('Bring your envelopes back into balance<span class="sr-only">, pending');
+
+    expect(page).toContain('Imports<span class="sr-only">, completed');
+    expect(page).toContain('Spending<span class="sr-only">, pending');
+    expect(page).toContain('Envelopes<span class="sr-only">, pending');
     expect(page).not.toMatch(/Step \d+ of \d+/);
     expect(page).toContain("Continue check-in");
     expect(page).toContain('href="/new/reports?checkin=weekly"');
@@ -196,8 +205,8 @@ describe("new dashboard", () => {
     expect(render()).toContain('href="/new/reports?checkin=monthly"');
     progress.mockReturnValue({ ...done, items: { reports: done.completedAt, plan: done.completedAt } });
     const completedMonth = render();
-    expect(completedMonth).toContain('Reflect on the month<span class="sr-only">, completed');
-    expect(completedMonth).toContain('Make a realistic monthly plan<span class="sr-only">, completed');
+    expect(completedMonth).toContain('Review<span class="sr-only">, completed');
+    expect(completedMonth).toContain('Plan<span class="sr-only">, completed');
     expect(completedMonth).not.toMatch(/Start check-in|Continue check-in/);
   });
   it("keeps negative balances visible during loading and retry, and shows the empty state only after a successful read", () => {

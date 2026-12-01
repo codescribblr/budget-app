@@ -40,16 +40,17 @@ export function HomeRowsSkeleton({ label }: { label: string }) {
   );
 }
 
-export function CheckinStepsSkeleton({ count = 2 }: { count?: number }) {
+export function CheckinStepsSkeleton() {
   return (
-    <div role="status" aria-label="Loading check-in progress">
-      <div className="nl-home-checkin-steps">
-        {Array.from({ length: count }, (_, index) => (
-          <div key={index}>
-            <SkeletonLine width={16} height={16} />
-            <SkeletonLine width="65%" />
-          </div>
-        ))}
+    <div
+      className="nl-home-checkin-status"
+      role="status"
+      aria-label="Loading check-in progress"
+    >
+      <div>
+        <SkeletonLine width={95} height={14} />
+        <br />
+        <SkeletonLine width={135} height={10} />
       </div>
       <SkeletonLine width={120} height={36} />
     </div>
