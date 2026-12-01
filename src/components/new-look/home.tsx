@@ -1,7 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, CalendarDays } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Wallet,
+  Banknote,
+  PiggyBank,
+  CreditCard as CardIcon,
+} from "lucide-react";
 import { cents, money } from "@/lib/new-look";
 import type { Account, CreditCard } from "@/lib/types";
 import type { DashboardActivity } from "@/lib/dashboard-activity";
@@ -123,7 +130,11 @@ function HomeContent({ requested }: { requested: string | null }) {
         error={activity.error}
         retry={activity.retry}
       />
-      <HomeAccounts accounts={data.accounts} cards={data.cards} />
+      <HomeAccounts
+        accounts={data.accounts}
+        cards={data.cards}
+        counts={activity.data?.accountCounts}
+      />
       <div className="nl-home-plan">
         <section className="nl-panel">
           <h2 className="nl-icon-heading">
@@ -151,43 +162,67 @@ function HomeContent({ requested }: { requested: string | null }) {
 function HomeAccounts({
   accounts,
   cards,
+  counts = {},
 }: {
   accounts: Account[];
   cards: CreditCard[];
+  counts?: DashboardActivity["accountCounts"];
 }) {
-  const cash = accounts.filter((account) => account.include_in_totals === true);
-  const credit = cards.filter((card) => card.include_in_totals === true);
+  const icons = { checking: Wallet, savings: PiggyBank, cash: Banknote };
+  const rows = [...accounts, ...cards]
+    .filter((account) => account.include_in_totals)
+    .map((account) => {
+      const card = "available_credit" in account;
+      const key = `${card ? "card" : "account"}-${account.id}`;
+      return {
+        key,
+        name: account.name,
+        count: counts[key] ?? 0,
+        href: `/new/${card ? "credit-cards" : "accounts"}/${account.id}`,
+        Icon: card ? CardIcon : (icons[account.account_type] ?? Wallet),
+        type: card ? "Credit card" : (account.account_type ?? "checking"),
+        balance: card
+          ? `${money(account.available_credit)} available`
+          : money(account.balance),
+        owed: card ? getCreditCardBalanceOwed(account) : null,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.name.localeCompare(b.name) ||
+        a.key.localeCompare(b.key),
+    );
   return (
     <section
       className="nl-panel nl-home-accounts"
       aria-labelledby="home-accounts-title"
     >
       <div className="nl-section-title">
-        <h2 id="home-accounts-title">Accounts in Available to save</h2>
+        <h2 id="home-accounts-title">Account balances</h2>
         <Link href="/new/accounts">All accounts →</Link>
       </div>
-      {cash.length + credit.length === 0 ? (
+      {rows.length === 0 ? (
         <p>No accounts are included in this total.</p>
       ) : (
         <ul className="nl-home-rows">
-          {cash.map((account) => (
-            <li key={`cash-${account.id}`}>
-              <Link href={`/new/accounts/${account.id}`}>
-                <span>{account.name}</span>
-                <strong>{money(account.balance)}</strong>
-              </Link>
-            </li>
-          ))}
-          {credit.map((card) => (
-            <li key={`card-${card.id}`}>
-              <Link href={`/new/credit-cards/${card.id}`}>
-                <span>
-                  {card.name}
-                  <small>Credit card</small>
+          {rows.map(({ key, href, Icon, type, name, balance, owed }) => (
+            <li key={key}>
+              <Link href={href}>
+                <span className="flex items-center gap-2">
+                  <Icon
+                    size={17}
+                    className="shrink-0 nl-accent"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {name}
+                    <span className="sr-only"> ({type})</span>
+                  </span>
                 </span>
                 <span className="nl-home-card-balance">
-                  <strong>{money(card.available_credit)} available</strong>
-                  <small>{money(getCreditCardBalanceOwed(card))} owed</small>
+                  <strong>{balance}</strong>
+                  {owed !== null && <small>{money(owed)} owed</small>}
                 </span>
               </Link>
             </li>

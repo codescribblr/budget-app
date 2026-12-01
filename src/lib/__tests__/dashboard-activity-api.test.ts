@@ -24,6 +24,7 @@ it("bounds the ledger query to this budget and calendar window and reads the las
     date: "2026-11-20",
     description: "Gas",
     total_amount: 20,
+    account_id: 4,
     credit_card_id: null,
     transaction_type: "expense",
     splits: [],
@@ -45,6 +46,7 @@ it("bounds the ledger query to this budget and calendar window and reads the las
   expect(await response.json()).toEqual({
     paycheckDate: "2026-12-01",
     expectedSpending: {},
+    accountCounts: { "account-4": 1001 },
   });
   const urls = fetchRows.mock.calls.map(([url]) => new URL(url));
   expect(urls).toHaveLength(2);

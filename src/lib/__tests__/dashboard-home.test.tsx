@@ -70,6 +70,7 @@ function fixture() {
   };
 }
 const spending: DashboardActivity = {
+  accountCounts: { "card-1": 3, "account-1": 1 },
   paycheckDate: null,
   expectedSpending: { 1: { purchasesLeft: 1, amount: 40 } },
 };
@@ -97,6 +98,10 @@ describe("new dashboard", () => {
       expect(page).toContain(text);
     }
     expect(page).not.toContain("Excluded");
+    expect(page).toContain("Account balances");
+    expect(page.indexOf("Everyday card")).toBeLessThan(page.indexOf("Checking"));
+    expect(page).toContain("lucide-credit-card");
+    expect(page).toContain("lucide-wallet");
   });
   it("offers monthly funding through day five, only while there is money and funding left", () => {
     expect(render()).toContain("Fund this month’s envelopes");

@@ -8,6 +8,7 @@ export interface ActivityTransaction {
   description: string;
   total_amount: number;
   transaction_type: string | null;
+  account_id: number | null;
   credit_card_id: number | null;
   splits: {
     category_id: number;
@@ -22,6 +23,7 @@ interface ExpectedSpending {
 }
 
 export interface DashboardActivity {
+  accountCounts: Record<string, number>;
   paycheckDate: string | null;
   expectedSpending: Record<number, ExpectedSpending>;
 }
@@ -49,11 +51,24 @@ export function summarizeDashboardActivity(
   firstPayday.setUTCDate(firstPayday.getUTCDate() - 6);
   const paycheckStart = firstPayday.toISOString().slice(0, 10);
   let paycheckDate: string | null = null;
+  const firstActivityDay = new Date(today);
+  firstActivityDay.setUTCDate(firstActivityDay.getUTCDate() - 89);
+  const activityStart = firstActivityDay.toISOString().slice(0, 10);
+  const accountCounts: DashboardActivity["accountCounts"] = {};
   const recordedMonths = new Set<string>();
   const purchases = new Map<number, Map<string, number[]>>();
 
   for (const row of rows) {
     if (row.date > today) continue;
+    if (row.date >= activityStart) {
+      const key =
+        row.credit_card_id != null
+          ? `card-${row.credit_card_id}`
+          : row.account_id != null
+            ? `account-${row.account_id}`
+            : null;
+      if (key) accountCounts[key] = (accountCounts[key] ?? 0) + 1;
+    }
     if (row.transaction_type === "income") {
       if (
         row.date >= paycheckStart &&
@@ -101,7 +116,7 @@ export function summarizeDashboardActivity(
       };
     }
   }
-  return { paycheckDate, expectedSpending };
+  return { paycheckDate, expectedSpending, accountCounts };
 }
 
 export function envelopesNeedingAttention(
