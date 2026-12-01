@@ -3,6 +3,7 @@ import {
   QueuedDuplicateReview,
   useQueuedMatches,
 } from "./QueuedDuplicateReview";
+import { useShiftClickSelection } from "@/hooks/useShiftClickSelection";
 import type { QueuedMatch } from "@/lib/duplicate-review";
 import { importInBatches } from "@/lib/import/import-batches";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -364,6 +365,11 @@ export default function NewImportReview({
     const byId = new Map(items.map((t) => [t.id, t]));
     return visibleIds.map((id) => byId.get(id)!);
   }, [items, visibleIds]);
+  const shown = filtered.slice(0, limit);
+  const selectRow = useShiftClickSelection(
+    shown, (row) => row.id, selected, setSelected,
+    JSON.stringify([budgetId, batchId, filter, search]),
+  );
   const visibleReady = filtered.filter(
     (t) => categorizationBucket(t) === "ready",
   ).length;
@@ -850,13 +856,20 @@ export default function NewImportReview({
                 : `${filtered.length} transactions`}
             </span>
             <div className="nl-batch-selection-tools">
-              {visibleIds.length > 0 && visibleIds.length < items.length && (
+              <button
+                type="button" className="nl-text-action"
+                disabled={busy || aiBusy || !shown.length}
+                onClick={() => setSelected(new Set(shown.map((row) => row.id)))}
+              >
+                Select all visible ({shown.length})
+              </button>
+              {shown.length < filtered.length && filtered.length < items.length && (
                 <button
                   type="button" className="nl-text-action"
                   disabled={busy || aiBusy}
                   onClick={() => setSelected(new Set(visibleIds))}
                 >
-                  Select {visibleIds.length} in this view
+                  Select all {visibleIds.length} matching
                 </button>
               )}
               <button
@@ -915,7 +928,7 @@ export default function NewImportReview({
             </div>
           ) : (
             <ul className="nl-category-list">
-              {filtered.slice(0, limit).map((t) => {
+              {shown.map((t) => {
                 const bucket = categorizationBucket(t);
                 const unconfirmedChoice = needsCategoryConfirmation(t);
                 const source =
@@ -946,14 +959,7 @@ export default function NewImportReview({
                       aria-label={`Select ${t.merchant}, ${formatCurrency(t.amount)} money ${t.transaction_type === "income" ? "in" : "out"}`}
                       checked={selected.has(t.id)}
                       disabled={busy}
-                      onCheckedChange={() =>
-                        setSelected((p) => {
-                          const n = new Set(p);
-                          if (n.has(t.id)) n.delete(t.id);
-                          else n.add(t.id);
-                          return n;
-                        })
-                      }
+                      onClick={(event) => selectRow(t.id, event, !selected.has(t.id))}
                     />
                     <div className="nl-category-row">
                       <button
