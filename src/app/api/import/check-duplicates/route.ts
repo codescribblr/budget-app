@@ -218,7 +218,8 @@ async function fetchImportedHashes(
 ) {
   const rows: Array<{ id: number; hash: string; account_id: number | null }> = [];
 
-  for (const hashChunk of chunkValues(hashes, 500)) {
+  // PostgREST puts the hashes in the URL. Fifty encoded Plaid hashes take about 3.8 KB.
+  for (const hashChunk of chunkValues([...new Set(hashes)], 50)) {
     const page = await fetchAllPages(async (from, to) => {
       const { data, error } = await supabase
         .from('imported_transactions')
