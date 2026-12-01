@@ -2874,3 +2874,43 @@ button.nl-activity-link {
 .nl-funding-section-title { flex-wrap: wrap; }
 .nl-funding-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 540px) { .nl-funding-actions { width: 100%; } .nl-funding-actions > button { flex: 1 1 auto; } }
+
+.nl-home-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-areas: "available checkins" "attention plan" "accounts plan";
+  align-items: start;
+  gap: 18px;
+}
+.nl-home-layout .nl-section-title { flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
+.nl-home-available { grid-area: available; background: var(--secondary); }
+.nl-home-checkins { grid-area: checkins; }
+.nl-home-attention { grid-area: attention; }
+.nl-home-accounts { grid-area: accounts; }
+.nl-home-plan { grid-area: plan; display: grid; gap: 18px; }
+.nl-home-available .nl-big-number { margin: 0; overflow-wrap: anywhere; }
+.nl-home-buffer { margin-top: 10px; font-size: 12px; }
+.nl-home-buffer summary { cursor: pointer; }
+.nl-home-buffer summary strong { margin-left: 4px; }
+.nl-home-fund { margin-top: 15px; border-top: 1px solid var(--border); padding-top: 12px; }
+.nl-home-fund p, .nl-home-read-error { font-size: 12px; color: var(--muted-foreground); }
+.nl-home-fund a { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-weight: 650; }
+.nl-home-checkins .nl-routine-tabs { width: 100%; display: flex; margin-bottom: 12px; }
+.nl-home-checkins .nl-routine-tabs > * { flex: 1; min-width: 0; }
+.nl-home-checkin-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.nl-home-rows { list-style: none; padding: 0; margin: 0; }
+.nl-home-rows li + li, .nl-home-placeholder-row + .nl-home-placeholder-row { border-top: 1px solid var(--border); }
+.nl-home-rows li > a, .nl-home-placeholder-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 11px 0;
+}
+.nl-home-rows li > a { color: var(--foreground); }
+.nl-home-rows li > a:hover > span:first-child { text-decoration: underline; }
+.nl-home-rows li > a > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.nl-home-rows strong, .nl-home-card-balance { font-variant-numeric: tabular-nums; }
+.nl-home-rows li > a > :last-child { flex-shrink: 0; text-align: right; }
+.nl-home-checkin-status small, .nl-home-rows small { display: block; color: var(--muted-foreground); font-size: 12px; }
+.nl-home-read-error button { color: var(--primary); text-decoration: underline; cursor: pointer; }
+@media (max-width: 950px) {
+  .nl-home-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "available" "checkins" "attention" "accounts" "plan"; gap: 14px; }
+  .nl-home-plan { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 14px; }
+}

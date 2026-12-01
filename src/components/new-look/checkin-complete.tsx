@@ -155,7 +155,7 @@ function CompletionContent() {
             <ArrowRight size={16} />
           </Link>
         ) : (
-          <Link className="nl-primary" href={`/new?checkin=${cadence}`}>
+          <Link className="nl-primary" href="/new">
             Done · back to overview <Check size={16} />
           </Link>
         )}

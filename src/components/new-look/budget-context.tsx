@@ -41,7 +41,7 @@ export interface BudgetData {
   cards: CreditCard[];
   categories: Category[];
   summary: DashboardSummary;
-  funding: { categories: Funding[] };
+  funding: { month: string; categories: Funding[] };
   spending: Record<number, number>;
   identity: Identity;
   userId: string;
