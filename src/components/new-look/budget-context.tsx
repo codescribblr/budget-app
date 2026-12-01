@@ -23,6 +23,7 @@ import type {
   DashboardSummary,
 } from "@/lib/types";
 import { localDate, type Cadence, type Funding } from "@/lib/new-look";
+import { connectBudgetTabs } from "@/lib/budget-tab-refresh";
 import { useBudgetLive } from "./use-budget-live";
 import { useCheckinProgress } from "./checkin-progress";
 import { checkinWindow } from "@/lib/checkins";
@@ -203,7 +204,15 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       authListener.subscription.unsubscribe();
     };
   }, [refresh]);
-  useBudgetLive(data?.identity.activeAccountId, data?.userId, refresh);
+  const accountId = data?.identity.activeAccountId;
+  const userId = data?.userId;
+  useEffect(() => {
+    if (!accountId || !userId) return;
+    return connectBudgetTabs(userId, accountId, window, () => {
+      void refresh().catch(() => {});
+    });
+  }, [accountId, userId, refresh]);
+  useBudgetLive(accountId, userId, refresh);
   const role = data?.identity.accounts.find(
     (a) => a.accountId === data.identity.activeAccountId,
   )?.role;

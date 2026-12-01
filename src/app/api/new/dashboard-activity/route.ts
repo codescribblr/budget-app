@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       const { data, error } = await supabase
         .from("transactions")
         .select(
-          "date,description,total_amount,transaction_type,credit_card_id,splits:transaction_splits(category_id,amount,categories(name))",
+          "date,description,total_amount,transaction_type,account_id,credit_card_id,splits:transaction_splits(category_id,amount,categories(name))",
         )
         .eq("budget_account_id", accountId)
         .gte("date", start)

@@ -10,6 +10,14 @@ describe("envelope review navigation", () => {
     expect(params.get("filter")).toBe("negative");
   });
 
+  it.each<EnvelopeTab>(["activity", "transfer", "adjust"])("keeps the %s popup on the dashboard, including after close", tab => {
+    const href = envelopeReviewHref(42, tab, "checkin=weekly", "/new");
+    const url = new URL(href, "https://example.test");
+    expect(url.pathname).toBe("/new");
+    expect(envelopeReviewTarget(url.searchParams)).toEqual({ categoryId: 42, tab });
+    expect(envelopeReviewHref(null, tab, url.search, "/new")).toBe("/new?checkin=weekly");
+  });
+
   it("defaults new, old, and unknown-tab review links to set balance", () => {
     expect(envelopeReviewHref(42)).toBe("/new/budget?envelope=42&tab=adjust");
     expect(envelopeReviewTarget(new URLSearchParams("envelope=42"))).toEqual({ categoryId: 42, tab: "adjust" });

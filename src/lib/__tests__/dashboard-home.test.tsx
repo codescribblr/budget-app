@@ -11,6 +11,7 @@ const progress = vi.hoisted(() => vi.fn());
 const query = vi.hoisted(() => new URLSearchParams());
 vi.mock("next/navigation", () => ({
   useSearchParams: () => query,
+  usePathname: () => "/new",
   useRouter: () => ({}),
 }));
 vi.mock("@/components/new-look/budget-context", () => ({
@@ -27,6 +28,11 @@ vi.mock("@/contexts/FeatureContext", () => ({
 vi.mock("@/components/new-look/home-net-worth", () => ({
   HomeNetWorth: () => <h2>Your net worth</h2>,
 }));
+// Render the portal contents inline so server-rendered tests can inspect the real editor.
+vi.mock("@/components/ui/dialog", async (load) => ({
+  ...await load<typeof import("@/components/ui/dialog")>(),
+  DialogContent: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
+}));
 const render = () => renderToStaticMarkup(<GuidedHome />);
 function fixture() {
   return {
@@ -39,6 +45,7 @@ function fixture() {
         total_monthly_budget: 300,
         monthly_net_income: 500,
       },
+      spending: {},
       categories: [
         { id: 1, name: "Gas", monthly_amount: 300, current_balance: 20 },
       ],
@@ -70,12 +77,15 @@ function fixture() {
   };
 }
 const spending: DashboardActivity = {
+  accountCounts: { "card-1": 3, "account-1": 1 },
   paycheckDate: null,
   expectedSpending: { 1: { purchasesLeft: 1, amount: 40 } },
 };
 const due = { ready: true, items: {}, completedAt: null };
 beforeEach(() => {
   query.delete("checkin");
+  query.delete("envelope");
+  query.delete("tab");
   budget.mockReturnValue(fixture());
   activity.mockReturnValue({ data: spending, error: null });
   progress.mockReturnValue(due);
@@ -97,7 +107,36 @@ describe("new dashboard", () => {
       expect(page).toContain(text);
     }
     expect(page).not.toContain("Excluded");
+    expect(page).toContain("Account balances");
+    expect(page.indexOf("Everyday card")).toBeLessThan(page.indexOf("Checking"));
+    expect(page).toContain("lucide-credit-card");
+    expect(page).toContain("lucide-wallet");
   });
+  it("opens dashboard envelope reviews in place and preserves the selected check-in", () => {
+    query.set("checkin", "weekly");
+    const context = fixture();
+    context.data.categories.push({ id: 4, name: "Repairs", current_balance: -20, monthly_amount: 100 });
+    budget.mockReturnValue(context);
+    const page = render();
+    expect(page).toContain('href="/new?checkin=weekly&amp;envelope=1&amp;tab=activity"');
+    expect(page).toContain('href="/new?checkin=weekly&amp;envelope=4&amp;tab=adjust"');
+    expect(page).toContain('href="/new/budget"');
+  });
+
+  it("keeps the full editor open when a refreshed balance clears the dashboard alert", () => {
+    query.set("envelope", "1");
+    query.set("tab", "adjust");
+    const context = fixture();
+    context.data.categories[0].current_balance = 200;
+    budget.mockReturnValue(context);
+    const page = render();
+    expect(page).toContain("No envelopes need attention");
+    expect(page).toContain('role="dialog"');
+    for (const label of ["Activity", "Move money", "Set balance", "Save balance adjustment"]) {
+      expect(page).toContain(label);
+    }
+  });
+
   it("offers monthly funding through day five, only while there is money and funding left", () => {
     expect(render()).toContain("Fund this month’s envelopes");
     const context = fixture();

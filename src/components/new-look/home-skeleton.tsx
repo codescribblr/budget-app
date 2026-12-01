@@ -85,7 +85,7 @@ export function HomeSkeletonContent({
           <HomeRowsSkeleton label="Loading spending patterns" />
         </section>
         <section className="nl-panel nl-home-accounts">
-          <h2>Accounts in Available to save</h2>
+          <h2>Account balances</h2>
           <HomeRowsSkeleton label="Loading included balances" />
         </section>
         <div className="nl-home-plan">

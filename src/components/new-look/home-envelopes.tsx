@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { EnvelopeReviewPopup } from "./envelopes";
 import { money } from "@/lib/new-look";
 import {
   envelopesNeedingAttention,
@@ -20,6 +22,7 @@ export function HomeEnvelopes({
   error: string | null;
   retry: () => void;
 }) {
+  const params = useSearchParams();
   const shown = envelopesNeedingAttention(categories, activity);
   return (
     <section
@@ -38,9 +41,12 @@ export function HomeEnvelopes({
             return (
               <li key={category.id}>
                 <Link
+                  scroll={false}
                   href={envelopeReviewHref(
                     category.id,
                     negative ? "adjust" : "activity",
+                    params.toString(),
+                    "/new",
                   )}
                 >
                   <span>
@@ -73,6 +79,7 @@ export function HomeEnvelopes({
       ) : (
         shown.length === 0 && <p>No envelopes need attention right now.</p>
       )}
+      <EnvelopeReviewPopup path="/new" />
     </section>
   );
 }

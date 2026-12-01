@@ -16,6 +16,7 @@ function expense(
     transaction_type: "expense",
     description: "Gas",
     total_amount: amount,
+    account_id: null,
     credit_card_id: null,
     splits: [{ category_id, amount, categories: null }],
   };
@@ -147,5 +148,23 @@ describe("dashboard paycheck activity", () => {
     { description: "Transfer from payroll account" },
   ])("ignores ineligible activity %j", (override) => {
     expect(summarize([{ ...deposit, ...override }]).paycheckDate).toBeNull();
+  });
+});
+
+it("counts individual transactions across 90 calendar days for each bank account and card", () => {
+  const bank = { ...expense("2026-09-07"), account_id: 1 };
+  bank.splits.push(bank.splits[0]);
+  const card = { ...bank, account_id: null, credit_card_id: 1 };
+  const rows = [
+    bank,
+    card,
+    { ...card, date: "2026-12-05", transaction_type: "income" },
+    { ...bank, date: "2026-09-06" },
+    { ...card, date: "2026-12-06" },
+    expense("2026-11-11"),
+  ];
+  expect(summarize(rows).accountCounts).toEqual({
+    "account-1": 1,
+    "card-1": 2,
   });
 });

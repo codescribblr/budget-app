@@ -43,15 +43,13 @@ export function GuidedEnvelopes() {
 function EnvelopesContent() {
   const checkin = useTaskCheckin("budget");
   const { data } = useBudget();
-  const router = useRouter();
   const params = useSearchParams();
-  const { categoryId: selected, tab } = envelopeReviewTarget(params);
+  const { categoryId: selected } = envelopeReviewTarget(params);
   const [filter, setFilter] = useState(
     params.get("filter") === "negative" ? "negative" : "all",
   );
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("envelope");
-  const remembered = useRef<Category | undefined>(undefined);
   if (!data) return null;
   const envelopes = ordinaryEnvelopes(data.categories);
   const rows = envelopes.map((category) => ({
@@ -91,14 +89,6 @@ function EnvelopesContent() {
     month: "long",
     year: "numeric",
   });
-  const currentCategory = envelopes.find((c) => c.id === selected);
-  if (currentCategory) remembered.current = currentCategory;
-  if (remembered.current?.id !== selected) remembered.current = undefined;
-  const category =
-    currentCategory ??
-    (remembered.current
-      ? { ...remembered.current, recordMissing: true }
-      : undefined);
   return (
     <>
       <TaskReturn task="budget" cadence="daily" />
@@ -246,28 +236,44 @@ function EnvelopesContent() {
         cadence="daily"
         title="Envelopes reviewed?"
         description="Cover any overages you choose to, and check for money that could be more useful elsewhere. You can finish without moving money."
-        disabled={!!category}
+        disabled={!!selected && envelopes.some(category => category.id === selected)}
       />
-      {category && (
-        <EnvelopeEditor
-          key={`${data.identity.activeAccountId}:${category.id}`}
-          category={category}
-          mode={tab}
-          onTabChange={(nextTab) =>
-            router.replace(
-              envelopeReviewHref(category.id, nextTab, params.toString()),
-              { scroll: false },
-            )
-          }
-          onClose={() =>
-            router.replace(
-              envelopeReviewHref(null, "activity", params.toString()),
-              { scroll: false },
-            )
-          }
-        />
-      )}
+      <EnvelopeReviewPopup path="/new/budget" />
     </>
+  );
+}
+
+export function EnvelopeReviewPopup({ path }: { path: "/new" | "/new/budget" }) {
+  const { data } = useBudget();
+  const router = useRouter();
+  const params = useSearchParams();
+  const { categoryId: selected, tab } = envelopeReviewTarget(params);
+  const remembered = useRef<Category | undefined>(undefined);
+  if (!data || !selected) {
+    remembered.current = undefined;
+    return null;
+  }
+  const envelopes = ordinaryEnvelopes(data.categories);
+  const currentCategory = envelopes.find((c) => c.id === selected);
+  if (currentCategory) remembered.current = currentCategory;
+  if (remembered.current?.id !== selected) remembered.current = undefined;
+  const category =
+    currentCategory ??
+    (remembered.current
+      ? { ...remembered.current, recordMissing: true }
+      : undefined);
+  if (!category) return null;
+  function navigate(id: number | null, nextTab: EnvelopeTab) {
+    router.replace(envelopeReviewHref(id, nextTab, params.toString(), path), { scroll: false });
+  }
+  return (
+    <EnvelopeEditor
+      key={`${data.identity.activeAccountId}:${category.id}`}
+      category={category}
+      mode={tab}
+      onTabChange={nextTab => navigate(category.id, nextTab)}
+      onClose={() => navigate(null, tab)}
+    />
   );
 }
 
