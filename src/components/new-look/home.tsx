@@ -1,296 +1,199 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, CalendarDays } from "lucide-react";
-import { useCheckinSteps, CheckinLoadError } from "./checkin-flow";
-import {
-  money,
-  ordinaryEnvelopes,
-  hasMoneyToAllocate,
-  type Cadence,
-} from "@/lib/new-look";
+import { ArrowRight, CalendarDays } from "lucide-react";
+import { cents, money } from "@/lib/new-look";
+import type { Account, CreditCard } from "@/lib/types";
+import type { DashboardActivity } from "@/lib/dashboard-activity";
+import { monthlyFundingSuggestion } from "@/lib/payday-funding";
+import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
+import { useFeatures } from "@/contexts/FeatureContext";
 import { AvailableBuffer } from "./available-buffer";
 import { HomeNetWorth } from "./home-net-worth";
 import { HomeEnvelopes } from "./home-envelopes";
-import { useBudget, useCheckins, DataBoundary } from "./budget-context";
+import { useBudget, DataBoundary } from "./budget-context";
 import { AvailableCalculation } from "./common";
-import { useFeatures } from "@/contexts/FeatureContext";
 import {
   HomeHeading,
   HomeSkeleton,
   HomeSkeletonContent,
-  HomeNextSkeleton,
-  HomeTasksSkeleton,
-  SkeletonLine,
 } from "./home-skeleton";
 import { CheckinRoutines } from "./checkin-routines";
-import {
-  checkinStatus,
-  checkinStatusLabel,
-  checkinCompletedLabel,
-} from "@/lib/checkins";
+import { useBudgetResource } from "./use-budget-resource";
 
 export function GuidedHome() {
   const query = useSearchParams();
-  const value = query.get("checkin");
-  const cadence: Cadence =
-    value === "weekly" || value === "monthly" ? value : "daily";
   const features = useFeatures();
-  const showBuffer =
-    !features.error &&
-    features.hasPremium &&
-    features.isFeatureEnabled("income_buffer");
   const showNetWorth =
     !features.error &&
     features.hasPremium &&
     features.isFeatureEnabled("retirement_planning");
-  const planning =
-    showBuffer ||
-    (!features.error &&
-      features.hasPremium &&
-      features.isFeatureEnabled("goals"));
-  // A local-only, persistent preview makes a brief loading state easy to review.
   if (
     process.env.NODE_ENV === "development" &&
     query.get("preview") === "loading"
   ) {
     return (
       <>
-        <div className="nl-notice nl-loading-preview">
-          <span>Loading preview · actual dashboard placeholders</span>
-          <Link className="nl-secondary" href={`/new?checkin=${cadence}`}>
-            Show loaded dashboard →
-          </Link>
-        </div>
-        <HomeSkeleton
-          cadence={cadence}
-          showBuffer={showBuffer}
-          showNetWorth={showNetWorth}
-          planning={planning}
-        />
+        <Link href="/new">Show loaded dashboard →</Link>
+        <HomeSkeleton showNetWorth={showNetWorth} />
       </>
     );
   }
   return (
     <>
-      <HomeHeading cadence={cadence} />
-      <CheckinRoutines selected={cadence} />
+      <HomeHeading />
       <DataBoundary
-        fallback={
-          <HomeSkeletonContent
-            cadence={cadence}
-            showBuffer={showBuffer}
-            showNetWorth={showNetWorth}
-            planning={planning}
-          />
-        }
+        fallback={<HomeSkeletonContent showNetWorth={showNetWorth} />}
       >
-        <HomeContent cadence={cadence} />
+        <HomeContent requested={query.get("checkin")} />
       </DataBoundary>
     </>
   );
 }
-function HomeContent({ cadence }: { cadence: Cadence }) {
-  const { data } = useBudget();
-  const {
-    items,
-    ready,
-    period,
-    completedAt,
-    error: progressError,
-    retry: retryProgress,
-  } = useCheckins(cadence);
-  const {
-    steps,
-    loading,
-    error: stepsError,
-    retry: retrySteps,
-  } = useCheckinSteps(cadence);
-  const error = progressError || stepsError;
-  const retry = async () => {
-    await Promise.all([retryProgress(), retrySteps()]);
-  };
+
+function HomeContent({ requested }: { requested: string | null }) {
+  const { data, today, canEdit } = useBudget();
+  const features = useFeatures();
+  const activity = useBudgetResource<DashboardActivity>(
+    `/api/new/dashboard-activity?accountId=${data?.identity.activeAccountId}&today=${today}`,
+    ["transactions"],
+  );
   if (!data) return null;
-  const envelopes = ordinaryEnvelopes(data.categories);
-  const negative = envelopes.filter((c) => c.current_balance < 0);
-  const tasks = steps.map((step) => ({
-    ...step,
-    detail:
-      cadence === "daily" && step.key === "accounts"
-        ? `${data.accounts.length + data.cards.length} accounts and cards to check. Update bank balances and available credit, then review your envelopes.`
-        : cadence === "daily" && step.key === "budget" && negative.length
-          ? `${negative.length} negative ${negative.length === 1 ? "balance" : "balances"} to consider. Scan the rest before deciding what you can spend.`
-          : step.detail,
-  }));
-  const status = checkinStatus(tasks, items, completedAt);
-  const known = ready && !loading && !error;
-  const complete = known && status.state === "complete";
-  const next = complete ? undefined : tasks.find((t) => !items[t.key]);
-  const periodWord =
-    cadence === "daily"
-      ? "today"
-      : cadence === "weekly"
-        ? "this week"
-        : "this month";
+  const { summary, categories } = data;
+  const available = summary.current_savings;
+  const buffer =
+    !features.loading &&
+    !features.error &&
+    features.hasPremium &&
+    features.isFeatureEnabled("income_buffer")
+      ? categories.find((category) => category.is_buffer)
+      : undefined;
+  const earlyMonth =
+    Number(today.slice(-2)) <= 5 &&
+    data.funding.month === today.slice(0, 7) + "-01";
+  const monthly =
+    earlyMonth && canEdit
+      ? monthlyFundingSuggestion(
+          categories,
+          data.funding.categories,
+          available,
+          buffer?.current_balance ?? 0,
+        )
+      : null;
+  const fundMonth = available >= 0 && monthly && monthly.amount > 0;
+  const paycheck =
+    canEdit && cents(available) > 0 && activity.data?.paycheckDate;
   return (
-    <>
-      <section className="nl-hero">
-        <div className="nl-hero-money">
-          <p className="nl-eyebrow">Available to save</p>
-          <div
-            className={`nl-big-number ${data.summary.current_savings < 0 ? "nl-negative" : ""}`}
-          >
-            {money(data.summary.current_savings)}
-          </div>
-          <p>Unallocated funds · based on recorded balances</p>
-          <AvailableCalculation />
-          <Link className="nl-pending-home-link" href="/new/pending-checks">Review pending checks & deposits →</Link>
-          <AvailableBuffer key={data.identity.activeAccountId} />
+    <div className="nl-home-layout">
+      <section className="nl-panel nl-home-available">
+        <h2>Available to save</h2>
+        <div className={`nl-big-number ${available < 0 ? "nl-negative" : ""}`}>
+          {money(available)}
         </div>
-        <div className="nl-hero-next">
-          <p className="nl-eyebrow">
-            {complete ? "Check-in complete" : "Your next step"}
-          </p>
-          {!known && !error ? (
-            <HomeNextSkeleton />
-          ) : (
-            <h2>
-              {complete
-                ? `You’re all set for ${periodWord}`
-                : next?.title || "Your check-in"}
-            </h2>
-          )}
-          {known && (
+        <AvailableCalculation />
+        {buffer && (
+          <details className="nl-home-buffer">
+            <summary>
+              Income buffer <strong>{money(buffer.current_balance)}</strong>
+            </summary>
+            <AvailableBuffer key={data.identity.activeAccountId} />
+          </details>
+        )}
+        {(paycheck || fundMonth) && (
+          <div className="nl-home-fund">
             <p>
-              {complete
-                ? "You’ve finished this review. Use your budget whenever you need it; your next check-in will be ready automatically."
-                : next?.detail}
+              {paycheck &&
+                `Likely paycheck received ${new Date(paycheck + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}. `}
+              {fundMonth &&
+                `${money(monthly.remaining)} left to fund this month.`}
             </p>
-          )}
-          {complete && status.completedAt && (
-            <div className="nl-routine-receipt" role="status">
-              <span>
-                <Check size={16} aria-hidden="true" />{" "}
-                {checkinCompletedLabel(status.completedAt)}
-              </span>
-              <span>
-                Next {cadence} check-in: {period.nextLabel}
-              </span>
-            </div>
-          )}
-          {error ? (
-            <CheckinLoadError retry={retry} />
-          ) : !known ? null : next ? (
-            <Link
-              className="nl-primary"
-              href={`${next.href}?checkin=${cadence}`}
-            >
-              {status.done ? "Continue check-in" : "Start check-in"}
-              <ArrowRight size={16} />
+            <Link href="/new/payday">
+              {paycheck
+                ? "Allocate this paycheck"
+                : "Fund this month’s envelopes"}{" "}
+              <ArrowRight size={15} aria-hidden="true" />
             </Link>
-          ) : (
-            <Link
-              className="nl-secondary"
-              href={`/new/check-in/complete?checkin=${cadence}`}
-            >
-              View check-in summary
-              <ArrowRight size={16} />
-            </Link>
-          )}
-        </div>
-      </section>
-      <div className="nl-two-column">
-        <div>
-          <div className="nl-section-title">
-            <h2>{cadence[0].toUpperCase() + cadence.slice(1)} check-in</h2>
-            <span className="nl-tag">
-              {known ? (
-                complete ? (
-                  checkinStatusLabel(cadence, status.state)
-                ) : (
-                  `${status.done} of ${tasks.length} reviewed`
-                )
-              ) : error ? (
-                "Status unavailable"
-              ) : (
-                <SkeletonLine width={80} />
-              )}
-            </span>
           </div>
-          {!known && !error ? (
-            <HomeTasksSkeleton count={tasks.length} />
-          ) : (
-            <div className="nl-task-list">
-              {tasks.map((t, i) => (
-                <Link
-                  className="nl-task"
-                  key={t.key}
-                  href={complete ? t.href : `${t.href}?checkin=${cadence}`}
-                >
-                  <span className={`nl-step ${items[t.key] ? "is-done" : ""}`}>
-                    {items[t.key] ? <Check size={16} /> : i + 1}
-                  </span>
-                  <div>
-                    <h3>{t.title}</h3>
-                    <p>{t.detail}</p>
-                  </div>
-                  <ArrowRight size={18} />
-                </Link>
-              ))}
+        )}
+      </section>
+      <CheckinRoutines requested={requested} />
+      <HomeEnvelopes
+        categories={categories}
+        activity={activity.data}
+        error={activity.error}
+        retry={activity.retry}
+      />
+      <HomeAccounts accounts={data.accounts} cards={data.cards} />
+      <div className="nl-home-plan">
+        <section className="nl-panel">
+          <h2 className="nl-icon-heading">
+            <CalendarDays className="nl-accent" size={21} aria-hidden="true" />
+            Your monthly plan
+          </h2>
+          <dl className="nl-metrics">
+            <div>
+              <dt>Planned monthly funding</dt>
+              <dd>{money(summary.total_monthly_budget)}</dd>
             </div>
-          )}
-          <p className="nl-footnote">
-            {complete
-              ? "Your review is saved. You can revisit any page without clearing this check-in."
-              : "Finish each step to complete this check-in. Reviewing is enough; you don’t need to change anything."}{" "}
-            Progress is saved to your account for this budget.
-          </p>
-          <HomeEnvelopes />
-        </div>
-        <aside className="nl-aside-stack">
-          {hasMoneyToAllocate(data.summary) && (
-            <section className="nl-panel">
-              <p className="nl-eyebrow">When you get paid</p>
-              <h2>Give this paycheck a job</h2>
-              <p>
-                Use what has arrived. What you already funded this month stays
-                visible.
-              </p>
-              <Link className="nl-primary" href="/new/payday">
-                Allocate this paycheck
-                <ArrowRight size={16} />
-              </Link>
-            </section>
-          )}
-          <section className="nl-panel">
-            <h2 className="nl-icon-heading">
-              <CalendarDays
-                className="nl-accent"
-                size={21}
-                aria-hidden="true"
-              />
-              <span>Your monthly plan</span>
-            </h2>
-            <dl className="nl-metrics">
-              <div>
-                <dt>Planned monthly funding</dt>
-                <dd>{money(data.summary.total_monthly_budget)}</dd>
-              </div>
-              <div>
-                <dt>Monthly net income</dt>
-                <dd>{money(data.summary.monthly_net_income)}</dd>
-              </div>
-            </dl>
-            <Link href="/new/plan">Review the plan →</Link>
-          </section>
-          <HomeNetWorth />
-          <p className="nl-footnote">
-            Balance checks and CSV imports do different jobs. Keep balances
-            current daily; import spending as often as you need to trust your
-            envelopes.
-          </p>
-        </aside>
+            <div>
+              <dt>Monthly net income</dt>
+              <dd>{money(summary.monthly_net_income)}</dd>
+            </div>
+          </dl>
+          <Link href="/new/plan">Review the plan →</Link>
+        </section>
+        <HomeNetWorth />
       </div>
-    </>
+    </div>
+  );
+}
+
+function HomeAccounts({
+  accounts,
+  cards,
+}: {
+  accounts: Account[];
+  cards: CreditCard[];
+}) {
+  const cash = accounts.filter((account) => account.include_in_totals === true);
+  const credit = cards.filter((card) => card.include_in_totals === true);
+  return (
+    <section
+      className="nl-panel nl-home-accounts"
+      aria-labelledby="home-accounts-title"
+    >
+      <div className="nl-section-title">
+        <h2 id="home-accounts-title">Accounts in Available to save</h2>
+        <Link href="/new/accounts">All accounts →</Link>
+      </div>
+      {cash.length + credit.length === 0 ? (
+        <p>No accounts are included in this total.</p>
+      ) : (
+        <ul className="nl-home-rows">
+          {cash.map((account) => (
+            <li key={`cash-${account.id}`}>
+              <Link href={`/new/accounts/${account.id}`}>
+                <span>{account.name}</span>
+                <strong>{money(account.balance)}</strong>
+              </Link>
+            </li>
+          ))}
+          {credit.map((card) => (
+            <li key={`card-${card.id}`}>
+              <Link href={`/new/credit-cards/${card.id}`}>
+                <span>
+                  {card.name}
+                  <small>Credit card</small>
+                </span>
+                <span className="nl-home-card-balance">
+                  <strong>{money(card.available_credit)} available</strong>
+                  <small>{money(getCreditCardBalanceOwed(card))} owed</small>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
