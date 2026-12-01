@@ -8,10 +8,11 @@ import { useImportPaths } from './use-import-paths';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
-import { Wallet, CreditCard, Clock, Trash2, CalendarClock } from 'lucide-react';
+import { Wallet, CreditCard, Clock, Trash2, CalendarClock, ListChecks } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -242,11 +243,11 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                     </div>
                     <div className="mt-3"><BatchDuplicateStatus summary={batch.duplicates} count={batch.count} /></div>
                   </div>
-                  <div className="nl-batch-actions flex flex-wrap gap-2 shrink-0">
+                  <div className="nl-batch-actions flex flex-wrap items-center gap-2 shrink-0 [&>button]:h-11 sm:[&>button]:h-9">
                     <Button
                       variant="outline"
                       size={batch.duplicates?.all_duplicates ? "sm" : "icon"}
-                      className={batch.duplicates?.all_duplicates ? "nl-batch-delete" : undefined}
+                      className={batch.duplicates?.all_duplicates ? "nl-batch-delete" : "w-11 sm:w-9"}
                       aria-label={`Delete import batch ${batch.file_name || batch.setup_name || ''}`.trim()}
                       onClick={() => {
                         setBatchToDelete(batch);
@@ -256,9 +257,22 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                       <Trash2 className="h-4 w-4" />
                       {batch.duplicates?.all_duplicates && "Delete batch"}
                     </Button>
-                    <Button size="sm" variant="outline" disabled={!batch.budget_id || !!processing} onClick={() => runChecks(batch)}>
-                      {batch.needs_mapping ? 'Map fields' : batch.checks_complete ? 'Rerun checks' : 'Run checks'}
-                    </Button>
+                    {batch.needs_mapping ? (
+                      <Button size="sm" variant="outline" disabled={!batch.budget_id || !!processing} onClick={() => runChecks(batch)}>
+                        Map fields
+                      </Button>
+                    ) : (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button size="icon" variant="outline" className="w-11 sm:w-9"
+                            aria-label={batch.checks_complete ? 'Rerun checks' : 'Run checks'}
+                            disabled={!batch.budget_id || !!processing} onClick={() => runChecks(batch)}>
+                            <ListChecks aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{batch.checks_complete ? 'Rerun checks' : 'Run checks'}</TooltipContent>
+                      </Tooltip>
+                    )}
                     <Button size="sm" variant={batch.duplicates?.all_duplicates ? "ghost" : "default"} onClick={() => handleReviewBatch(batch.batch_id)}>
                       Review
                     </Button>

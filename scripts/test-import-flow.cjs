@@ -182,7 +182,19 @@ const stubs = {
    const duplicateRuns=()=>calls.filter(c=>c.path==='/api/import/check-duplicates').length;
    const historyRuns=()=>calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='history').length;
    if(scenario.manualChecks){
-    await page.getByRole('button',{name:'Run checks',exact:true}).click();
+    const checks=page.getByRole('button',{name:'Run checks',exact:true});
+    await checks.waitFor();
+    assert.equal(await checks.innerText(),'');
+    await checks.focus();
+    await page.getByRole('tooltip',{name:'Run checks'}).waitFor();
+    const boxes=await page.locator('.nl-batch-actions > button').evaluateAll(buttons=>buttons.map(button=>{
+     const {top,width,height}=button.getBoundingClientRect();return {top,width,height};
+    }));
+    assert.equal(boxes.length,3);
+    assert.ok(boxes.every(box=>box.height===boxes[0].height && box.top===boxes[0].top));
+    assert.equal(boxes[1].width,boxes[1].height);
+    assert.equal(boxes[1].height,scenario.width<640?44:36);
+    await checks.click();
     await page.getByRole('button',{name:'Rerun checks',exact:true}).waitFor();
     assert.equal(new URL(page.url()).pathname,'/new/imports');
     assert.equal(duplicateRuns(),1);assert.equal(historyRuns(),1);

@@ -2507,9 +2507,8 @@ button.nl-activity-link {
 .new-look .nl-batch-delete:hover { background: color-mix(in srgb, var(--destructive) 8%, var(--card)); }
 @media (max-width: 639px) {
   .new-look .nl-batch-actions { width: 100%; justify-content: flex-end; }
-  .new-look .nl-batch-actions button { min-height: 44px; }
   .new-look .nl-batch-actions .nl-batch-delete { flex: 1; }
-  .new-look .nl-batch-actions .nl-batch-delete + button { flex: 1; }
+  .new-look .nl-batch-actions .nl-batch-delete ~ button:last-child { flex: 1; }
 }
 
 /* A quiet long-term balance alongside the monthly plan. */
