@@ -18,6 +18,7 @@ import type {
 } from "@/lib/processing-tasks";
 import {
   prepareQueuedImport,
+  type CheckRequest,
   type ProcessingProgress,
 } from "@/lib/import/queued-import-processing";
 
@@ -26,6 +27,7 @@ interface QueuedImportProcessingDialogProps {
   progress: number;
   stage: string;
   batchId?: string;
+  restart?: CheckRequest;
   onComplete?: () => void | Promise<void>;
   onCancel?: () => void;
 }
@@ -42,6 +44,7 @@ export default function QueuedImportProcessingDialog({
   progress,
   stage,
   batchId,
+  restart,
   onComplete,
   onCancel,
 }: QueuedImportProcessingDialogProps) {
@@ -70,11 +73,11 @@ export default function QueuedImportProcessingDialog({
       if (!active) return;
       setCurrent(update);
       if (update.tasks) setTasks(update.tasks);
-    })
+    }, restart)
       .then(async () => {
         if (!active) return;
         setPhase("ready");
-        setCurrent({ progress: 100, stage: "Opening your transaction review…" });
+        setCurrent({ progress: 100, stage: "Checks complete" });
         await onCompleteRef.current?.();
       })
       .catch((err) => {
@@ -87,7 +90,7 @@ export default function QueuedImportProcessingDialog({
     return () => {
       active = false;
     };
-  }, [open, batchId, attempt]);
+  }, [open, batchId, attempt, restart]);
 
   const busy = phase !== "error";
   const shownProgress = batchId ? current.progress : progress;
@@ -124,7 +127,7 @@ export default function QueuedImportProcessingDialog({
           </DialogTitle>
           <DialogDescription>
             {phase === "ready" && batchId
-              ? "Your transactions are prepared. Opening your review now."
+              ? "Your transactions are ready to review."
               : "Check duplicates and apply category rules. Completed steps are saved so you can resume if interrupted."}
           </DialogDescription>
         </DialogHeader>

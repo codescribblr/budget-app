@@ -8,7 +8,7 @@ import { getActiveAccountId } from '../account-context';
 import type { ParsedTransaction } from '../import-types';
 import { generateTransactionHash } from '../csv-parser';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ProcessingTasksStatus } from '../processing-tasks';
+import { getIncompleteTasks, type ProcessingTasksStatus } from '../processing-tasks';
 import {
   descriptionsMatchForDuplicate,
   getMerchantNameFromTransactionRow,
@@ -587,6 +587,8 @@ export async function getQueuedImportBatches() {
   // Convert to batch format
   const batchList = Array.from(batches.entries()).map(([batchId, items]) => {
     const firstItem = items[0];
+    const checkpoints = items.reduce((first, row) => row.id < first.id ? row : first).processing_tasks;
+    const pending = getIncompleteTasks(checkpoints);
     const dates = items.map(i => i.transaction_date).sort();
 
     // Determine account name (from target_account_id or target_credit_card_id)
@@ -643,6 +645,9 @@ export async function getQueuedImportBatches() {
     return {
       batch_id: batchId,
       budget_id: firstItem.account_id,
+      needs_mapping: pending.includes('csv_mapping'),
+      checks_complete: !pending.length && checkpoints?.duplicate_detection === true && checkpoints?.categorization === true,
+      needs_processing: pending.length > 0,
       revisions: Object.fromEntries(items.map(item => [item.id, item.revision])),
       import_setup_id: firstItem.import_setup_id,
       setup_name: firstItem.automatic_import_setups?.integration_name || 'Unknown',

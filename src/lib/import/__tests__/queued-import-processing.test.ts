@@ -3,6 +3,7 @@ import { prepareQueuedImport } from "../queued-import-processing";
 import type { ProcessingTasksStatus } from "../../processing-tasks";
 
 let tasks: ProcessingTasksStatus | null;
+let recheckSince: string | undefined;
 let rows: Record<string, any>[];
 let duplicateHashes: string[];
 let failedPath: string | null;
@@ -12,6 +13,7 @@ const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status });
 
 beforeEach(() => {
+  recheckSince = undefined;
   tasks = {
     csv_mapping: true,
     duplicate_detection: false,
@@ -43,6 +45,7 @@ beforeEach(() => {
       if (url.includes("processing-status"))
         return response({
           processingTasks: tasks,
+          recheckSince,
           defaultAccountId: null,
           defaultCreditCardId: null,
           isHistorical: false,
@@ -229,4 +232,24 @@ it("uses the new history service once during new-interface preparation and resum
   const loaded = await run();
   expect(count("/api/import/review")).toBe(1);
   expect(loaded.transactions[0].categorization?.outcome).toBe("ask");
+});
+
+it("resumes an explicit rerun with fresh suggestions and saved decisions intact", async () => {
+  vi.stubGlobal("window", { location: { pathname: "/new/imports", search: "" } });
+  await run();
+  tasks!.categorization = false;
+  recheckSince = "2026-12-01T15:00:00.000Z";
+  const old = { ...rows[0].category_suggestion, generatedAt: "2026-11-30T15:00:00.000Z" };
+  rows[0].category_suggestion = old;
+  rows.push(
+    { ...rows[0], id: 2, category_suggestion: { ...old, generatedAt: recheckSince } },
+    { ...rows[0], id: 3, status: "rejected" },
+    { ...rows[0], id: 4, status: "approved" },
+    { ...rows[0], id: 5, category_review: { state: "reviewed", patch: { splits: [] } } },
+  );
+  vi.mocked(fetch).mockClear();
+  await run();
+  const history = vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/import/review");
+  expect(JSON.parse(String(history?.[1]?.body)).rows).toEqual([{ id: 1 }]);
+  expect(count("/api/import/check-duplicates")).toBe(1);
 });

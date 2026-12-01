@@ -6,10 +6,15 @@ import type { ProcessingTasksStatus } from "../processing-tasks";
 
 export interface QueuedProcessingStatus {
   processingTasks: ProcessingTasksStatus | null;
+  recheckSince?: string | null;
   needsProcessing: boolean;
   defaultAccountId: number | null;
   defaultCreditCardId: number | null;
   isHistorical: boolean;
+}
+export interface CheckRequest {
+  budgetId: number;
+  requestId?: string;
 }
 export interface ProcessingProgress {
   progress: number;
@@ -44,6 +49,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 
 export async function loadQueuedImport(
   batchId: string,
+  expectedBudgetId?: number,
 ): Promise<PreparedImport> {
   const [status, data] = await Promise.all([
     request<QueuedProcessingStatus>(
@@ -53,14 +59,17 @@ export async function loadQueuedImport(
       `/api/automatic-imports/queue?batchId=${encodeURIComponent(batchId)}&forReview=true`,
     ),
   ]);
-  if (!data.imports.length)
-    throw new Error("No transactions found for this batch.");
+  const openRows = data.imports.filter(row => !["rejected", "imported", "approved"].includes(row.status));
+  if (!openRows.length)
+    throw new Error("No transactions left to prepare in this batch.");
   const first = data.imports[0];
+  if (expectedBudgetId !== undefined && first.account_id !== expectedBudgetId)
+    throw new Error("The active budget changed. Reload this batch.");
   return {
     status,
     fileName: first.csv_file_name || "Import batch",
     mappingName: first.csv_mapping_name || null,
-    transactions: data.imports.map((qi) => {
+    transactions: openRows.map((qi) => {
       let original: Record<string, unknown> = {};
       try {
         original =
@@ -120,6 +129,7 @@ const runs = new Map<
 export function prepareQueuedImport(
   batchId: string,
   onProgress: Listener,
+  restart?: CheckRequest,
 ): Promise<PreparedImport> {
   const existing = runs.get(batchId);
   if (existing) {
@@ -142,7 +152,9 @@ export function prepareQueuedImport(
     run.listeners.forEach((listener) => listener(progress));
   };
   const process = async () => {
-    const batch = await loadQueuedImport(batchId);
+    if (restart?.requestId) await request(`/api/import/queue/${encodeURIComponent(batchId)}/processing-status`, restart);
+    const batch = await loadQueuedImport(batchId, restart?.budgetId);
+    const expectedBudgetId = batch.transactions[0].budgetId;
     const tasks = { ...batch.status.processingTasks };
     const modern =
       typeof window !== "undefined" &&
@@ -156,11 +168,11 @@ export function prepareQueuedImport(
     if (tasks.pdf_to_csv === false) {
       await request(
         `/api/import/queue/${encodeURIComponent(batchId)}/mark-task-complete`,
-        { task: "pdf_to_csv" },
+        { task: "pdf_to_csv", expectedBudgetId },
       );
       tasks.pdf_to_csv = true;
       // Completing a checkpoint also advances the first queue row revision.
-      batch.transactions = (await loadQueuedImport(batchId)).transactions;
+      batch.transactions = (await loadQueuedImport(batchId, expectedBudgetId)).transactions;
     }
     if (tasks.csv_mapping === false) {
       throw new Error(
@@ -202,9 +214,9 @@ export function prepareQueuedImport(
                 expectedBudgetId: batch.transactions[0]?.budgetId,
               },
             );
-            for (const transaction of transactions)
-              transaction.revision =
-                saved.revisions?.[transaction.id] ?? transaction.revision;
+            // The next step derives fresh result objects from the original input rows.
+            for (const transaction of batch.transactions)
+              transaction.revision = saved.revisions?.[transaction.id] ?? transaction.revision;
             tasks[task] = true;
             report({
               progress: task === "duplicate_detection" ? 50 : 95,
@@ -221,11 +233,12 @@ export function prepareQueuedImport(
         stage: "Suggesting envelopes from your history…",
         tasks: { ...tasks },
       });
-      const fresh = await loadQueuedImport(batchId);
+      const fresh = await loadQueuedImport(batchId, expectedBudgetId);
       for (let offset = 0; offset < fresh.transactions.length; offset += 100) {
         const rows = fresh.transactions
           .slice(offset, offset + 100)
-          .filter((t) => !t.categorization && !t.categoryReview);
+          .filter((t) => !t.categoryReview && (!t.categorization ||
+            (!!fresh.status.recheckSince && (t.categorization.generatedAt || "") < fresh.status.recheckSince)));
         if (!rows.length) continue;
         const result = await request<{ results: { status: string }[] }>(
           "/api/import/review",
@@ -246,7 +259,7 @@ export function prepareQueuedImport(
       }
       await request(
         `/api/import/queue/${encodeURIComponent(batchId)}/mark-task-complete`,
-        { task: "categorization" },
+        { task: "categorization", expectedBudgetId },
       );
       tasks.categorization = true;
     }
@@ -257,13 +270,13 @@ export function prepareQueuedImport(
       report({ progress: 98, stage: "Keeping your import settings…", tasks: { ...tasks } });
       await request(
         `/api/import/queue/${encodeURIComponent(batchId)}/mark-task-complete`,
-        { task: "import_defaults_assignment" },
+        { task: "import_defaults_assignment", expectedBudgetId },
       );
       tasks.import_defaults_assignment = true;
     }
     batch.status = { ...batch.status, processingTasks: tasks };
     report({ progress: 100, stage: "Ready to review", tasks: { ...tasks } });
-    return await loadQueuedImport(batchId);
+    return await loadQueuedImport(batchId, expectedBudgetId);
   };
   // Web Locks also serialize this batch across tabs. Read checkpoints inside the lock.
   run.promise = Promise.resolve()
