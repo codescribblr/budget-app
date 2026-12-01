@@ -8,12 +8,12 @@ import { getActiveAccountId } from '../account-context';
 import type { ParsedTransaction } from '../import-types';
 import { generateTransactionHash } from '../csv-parser';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ProcessingTasksStatus } from '../processing-tasks';
+import { getIncompleteTasks, type ProcessingTasksStatus } from '../processing-tasks';
 import {
   descriptionsMatchForDuplicate,
   getMerchantNameFromTransactionRow,
 } from '../duplicate-matching';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { chunkValues, fetchAllPages } from '../supabase/fetch-all-pages';
 import { summarizeBatchDuplicates } from '../import/batch-duplicates';
 
 /**
@@ -584,9 +584,28 @@ export async function getQueuedImportBatches() {
     batches.get(batchId)!.push(importItem);
   });
 
+  // Checkpoints belong to the lowest ID, even after that transaction leaves the queue.
+  const headers = new Map(Array.from(batches, ([id, items]) =>
+    [id, items.reduce((first, row) => row.id < first.id ? row : first)] as const));
+  for (const ids of chunkValues([...batches.keys()], 10)) {
+    const lastHeaderId = Math.max(...ids.map(id => headers.get(id).id));
+    const closedRows = await fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase.from('queued_imports').select('id, source_batch_id, processing_tasks')
+        .eq('account_id', accountId).in('source_batch_id', ids).in('status', ['approved', 'rejected', 'imported'])
+        .lt('id', lastHeaderId).order('id').range(from, to);
+      if (error) throw error;
+      return data || [];
+    });
+    for (const row of closedRows) {
+      if (row.id < headers.get(row.source_batch_id).id) headers.set(row.source_batch_id, row);
+    }
+  }
+
   // Convert to batch format
   const batchList = Array.from(batches.entries()).map(([batchId, items]) => {
     const firstItem = items[0];
+    const checkpoints = headers.get(batchId).processing_tasks;
+    const pending = getIncompleteTasks(checkpoints);
     const dates = items.map(i => i.transaction_date).sort();
 
     // Determine account name (from target_account_id or target_credit_card_id)
@@ -643,6 +662,9 @@ export async function getQueuedImportBatches() {
     return {
       batch_id: batchId,
       budget_id: firstItem.account_id,
+      needs_mapping: pending.includes('csv_mapping'),
+      checks_complete: !pending.length && checkpoints?.duplicate_detection === true && checkpoints?.categorization === true,
+      needs_processing: pending.length > 0,
       revisions: Object.fromEntries(items.map(item => [item.id, item.revision])),
       import_setup_id: firstItem.import_setup_id,
       setup_name: firstItem.automatic_import_setups?.integration_name || 'Unknown',

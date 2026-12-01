@@ -16,6 +16,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { ArrowLeft, Wallet, CreditCard, Clock, Trash2, RefreshCw, Search, Tag, MoreVertical } from 'lucide-react';
 import type { ParsedTransaction } from '@/lib/import-types';
 import { getIncompleteTasks, type ProcessingTask } from '@/lib/processing-tasks';
+import type { CheckRequest, QueuedProcessingStatus } from '@/lib/import/queued-import-processing';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +65,7 @@ export default function BatchReviewPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showProcessingDialog, setShowProcessingDialog] = useState(false);
+  const [restart, setRestart] = useState<CheckRequest>();
   const [isRerunningDuplicates, setIsRerunningDuplicates] = useState(false);
   const [isRerunningCategorization, setIsRerunningCategorization] = useState(false);
   const [selectedTransactionIds, setSelectedTransactionIds] = useState<Set<string>>(new Set());
@@ -80,6 +82,7 @@ export default function BatchReviewPage() {
     setPendingTasks([]);
     setLoading(true);
     setShowProcessingDialog(false);
+    setRestart(undefined);
   }, [batchId]);
 
   useEffect(() => {
@@ -91,10 +94,10 @@ export default function BatchReviewPage() {
   }, [batchId, permissionsLoading, isEditor]);
 
   useEffect(() => {
-    if (permissionsLoading || !isEditor || !batchId) return;
+    if (permissionsLoading || !isEditor || !batchId || showProcessingDialog) return;
     void loadFromDatabase();
     return () => { loadId.current++; };
-  }, [permissionsLoading, isEditor, batchId, resourceVersion]);
+  }, [permissionsLoading, isEditor, batchId, resourceVersion, showProcessingDialog]);
 
   const loadFromDatabase = async (requirePrepared = false) => {
     const requestId = ++loadId.current;
@@ -140,6 +143,7 @@ export default function BatchReviewPage() {
         setupResult,
         templateResult,
         accountResult,
+        processingStatus,
       ] = await Promise.all([
         fetch('/api/categories?excludeGoals=false&includeArchived=all')
           .then((r) => (r.ok ? r.json() : []))
@@ -163,6 +167,12 @@ export default function BatchReviewPage() {
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
           : Promise.resolve(null),
+        // A partially imported batch may keep its checkpoints on a row outside the review list.
+        fetch(`/api/import/queue/${encodeURIComponent(batchId)}/processing-status`, { cache: 'no-store' })
+          .then(async r => {
+            if (!r.ok) throw new Error('Could not load saved import progress.');
+            return await r.json() as QueuedProcessingStatus;
+          }),
       ]);
 
       if (!isCurrentRequest()) return;
@@ -237,8 +247,7 @@ export default function BatchReviewPage() {
       });
 
       // Check if processing is needed
-      const tasks = (firstImport?.processing_tasks as any) || null;
-      const incompleteTasks = tasks ? getIncompleteTasks(tasks) : [];
+      const incompleteTasks = getIncompleteTasks(processingStatus.processingTasks);
       if (requirePrepared && incompleteTasks.length) {
         throw new Error('This import still needs preparation. Retry to continue from your saved progress.');
       }
@@ -310,7 +319,7 @@ export default function BatchReviewPage() {
       const withinFileDups = sortedTransactions.filter(t => t.isDuplicate && t.duplicateType === 'within-file').length;
       setDuplicateCounts({ database: databaseDups, withinFile: withinFileDups });
 
-      if (!incompleteTasks.length) setShowProcessingDialog(false);
+      if (requirePrepared) setShowProcessingDialog(false);
       setLoading(false);
     } catch (err: any) {
       // Keep the processing dialog open with its retry action if review could
@@ -453,6 +462,16 @@ export default function BatchReviewPage() {
   const handleProcessingComplete = async () => {
     // Load the saved results before revealing review; do not flash stale rows.
     await loadFromDatabase(true);
+  };
+
+  const canRerunChecks = !pendingTasks.length && !!transactions[0]?.budgetId &&
+    !isRerunningDuplicates && !isRerunningCategorization && !showProcessingDialog;
+  const rerunChecks = () => {
+    const budgetId = transactions[0]?.budgetId;
+    if (!canRerunChecks || !budgetId) return;
+    preparationStarted.current = batchId;
+    setRestart({ budgetId, requestId: crypto.randomUUID() });
+    setShowProcessingDialog(true);
   };
 
   const handleRerunDuplicateCheck = async () => {
@@ -660,6 +679,7 @@ export default function BatchReviewPage() {
         progress={0}
         stage=""
         batchId={batchId}
+        restart={restart}
         onComplete={handleProcessingComplete}
         onCancel={() => router.push(importPath())}
       />
@@ -671,6 +691,7 @@ export default function BatchReviewPage() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button className="nl-mobile-icon-action" aria-label="Import batch actions"><MoreVertical size={20} /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {pendingTasks.length === 0 && <DropdownMenuItem onClick={rerunChecks} disabled={!canRerunChecks}>Rerun checks</DropdownMenuItem>}
                 {hasCsvData && <DropdownMenuItem onClick={() => router.push(importPath(`/map-columns?remap=true&batchId=${encodeURIComponent(batchId)}`))}>Re-map fields</DropdownMenuItem>}
                 <DropdownMenuItem disabled={pendingTasks.length > 0 || isRerunningDuplicates || isRerunningCategorization || !transactions.length} onClick={handleRerunDuplicateCheck}>{isRerunningDuplicates ? 'Checking…' : 'Re-check duplicates'}</DropdownMenuItem>
                 <DropdownMenuItem className={modern ? "hidden" : undefined} disabled={pendingTasks.length > 0 || isRerunningDuplicates || isRerunningCategorization || !transactions.length} onClick={handleRerunCategorization}>{isRerunningCategorization ? 'Categorizing…' : 'Re-run categorization'}</DropdownMenuItem>
@@ -767,7 +788,10 @@ export default function BatchReviewPage() {
           )}
         </div>
         {/* Desktop: Show individual buttons */}
-        <div className="hidden md:flex items-center gap-2">
+        <div className="hidden md:flex flex-wrap items-center gap-2">
+          {pendingTasks.length === 0 && <Button variant="outline" onClick={rerunChecks} disabled={!canRerunChecks}>
+            <RefreshCw className="h-4 w-4" />Rerun checks
+          </Button>}
           {/* Re-map button - show for manual imports (CSV or PDF) with CSV data */}
           {hasCsvData && (
             <Button
@@ -841,6 +865,7 @@ export default function BatchReviewPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
+            {pendingTasks.length === 0 && <DropdownMenuItem onClick={rerunChecks} disabled={!canRerunChecks}>Rerun checks</DropdownMenuItem>}
             {/* Re-map option - show for any import with CSV data (includes virtual CSV for API imports) */}
             {hasCsvData && (
               <DropdownMenuItem

@@ -25,11 +25,16 @@ import {
 import { toast } from 'sonner';
 import { parseLocalDate } from '@/lib/date-utils';
 import BatchDuplicateStatus from './BatchDuplicateStatus';
+import QueuedImportProcessingDialog from './QueuedImportProcessingDialog';
+import type { CheckRequest } from '@/lib/import/queued-import-processing';
 import type { BatchDuplicateSummary } from '@/lib/import/batch-duplicates';
 
 export interface QueuedImportBatch {
   batch_id: string;
   budget_id?: number;
+  needs_mapping?: boolean;
+  checks_complete?: boolean;
+  needs_processing?: boolean;
   revisions?: Record<number,string>;
   import_setup_id: number;
   setup_name: string;
@@ -61,6 +66,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [batchToDelete, setBatchToDelete] = useState<QueuedImportBatch | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [processing, setProcessing] = useState<{ batchId: string; restart: CheckRequest } | null>(null);
 
   const request = useRef<AbortController | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -92,6 +98,18 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
   const handleReviewBatch = (batchId: string) => {
     sessionStorage.setItem('queuedBatchId', batchId);
     router.push(importPath(`/${encodeURIComponent(batchId)}`));
+  };
+
+  const runChecks = (batch: QueuedImportBatch) => {
+    if (!batch.budget_id) return;
+    if (batch.needs_mapping) {
+      router.push(importPath(`/map-columns?remap=true&batchId=${encodeURIComponent(batch.batch_id)}`));
+      return;
+    }
+    setProcessing({
+      batchId: batch.batch_id,
+      restart: { budgetId: batch.budget_id, requestId: batch.needs_processing ? undefined : crypto.randomUUID() },
+    });
   };
 
   const handleDeleteBatch = async () => {
@@ -224,7 +242,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                     </div>
                     <div className="mt-3"><BatchDuplicateStatus summary={batch.duplicates} count={batch.count} /></div>
                   </div>
-                  <div className="nl-batch-actions flex gap-2 shrink-0">
+                  <div className="nl-batch-actions flex flex-wrap gap-2 shrink-0">
                     <Button
                       variant="outline"
                       size={batch.duplicates?.all_duplicates ? "sm" : "icon"}
@@ -237,6 +255,9 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                     >
                       <Trash2 className="h-4 w-4" />
                       {batch.duplicates?.all_duplicates && "Delete batch"}
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={!batch.budget_id || !!processing} onClick={() => runChecks(batch)}>
+                      {batch.needs_mapping ? 'Map fields' : batch.checks_complete ? 'Rerun checks' : 'Run checks'}
                     </Button>
                     <Button size="sm" variant={batch.duplicates?.all_duplicates ? "ghost" : "default"} onClick={() => handleReviewBatch(batch.batch_id)}>
                       Review
@@ -263,6 +284,15 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
         </div>
       )}
 
+      {processing && <QueuedImportProcessingDialog open progress={0} stage="" batchId={processing.batchId}
+        restart={processing.restart}
+        onComplete={() => {
+          setProcessing(null);
+          toast.success('Checks complete. This batch is ready to review.');
+          void fetchBatches();
+        }}
+        onCancel={() => { setProcessing(null); void fetchBatches(); }}
+      />}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

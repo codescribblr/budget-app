@@ -5,6 +5,7 @@ const mock = vi.hoisted(() => ({
   select: vi.fn(),
   eq: vi.fn(),
   in: vi.fn(),
+  lt: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
 }));
@@ -18,10 +19,11 @@ beforeEach(() => {
     select: mock.select,
     eq: mock.eq,
     in: mock.in,
+    lt: mock.lt,
     order: mock.order,
     range: mock.range,
   };
-  for (const fn of [mock.select, mock.eq, mock.in, mock.order])
+  for (const fn of [mock.select, mock.eq, mock.in, mock.lt, mock.order])
     fn.mockReturnValue(query);
   mock.auth.mockResolvedValue({ supabase: { from: () => query } });
   mock.account.mockResolvedValue(27);
@@ -50,13 +52,14 @@ describe("batch list duplicate counts", () => {
           { ...row(1001, "mixed"), original_data: { isDuplicate: false } },
           row(1002, "mixed"),
         ],
-      });
+      }).mockResolvedValueOnce({ data: [] });
     const batches = await getQueuedImportBatches();
     expect(mock.eq).toHaveBeenCalledWith("account_id", 27);
     expect(mock.in).toHaveBeenCalledWith("status", ["pending", "reviewing"]);
     expect(mock.range.mock.calls).toEqual([
       [0, 999],
       [1000, 1999],
+      [0, 999],
     ]);
     expect(batches.find((b) => b.batch_id === "large")).toMatchObject({
       count: 1001,
@@ -66,6 +69,11 @@ describe("batch list duplicate counts", () => {
       count: 2,
       duplicates: { total: 1, all_duplicates: false },
     });
+  });
+  it("keeps a partially imported batch ready when its checkpoint row has left the queue", async () => {
+    mock.range.mockResolvedValueOnce({ data: [{ ...row(9), processing_tasks: { duplicate_detection: false, categorization: false } }] })
+      .mockResolvedValueOnce({ data: [{ id: 1, source_batch_id: 'large', processing_tasks: { duplicate_detection: true, categorization: true } }] });
+    expect((await getQueuedImportBatches())[0]).toMatchObject({ count: 1, checks_complete: true, needs_processing: false });
   });
   it("keeps the stored filename even if the batch's metadata row is not first", async () => {
     mock.range.mockResolvedValue({

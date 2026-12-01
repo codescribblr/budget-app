@@ -57,6 +57,8 @@ const stubs = {
    {name:'valid template direct review',broken:false,width:1280},
    {name:'duplicate-only import opens duplicate review',broken:false,allDuplicates:true,width:1280},
    {name:'mobile mapping fallback (dark, reduced motion)',broken:true,width:390,dark:true},
+   {name:'queue checks and explicit rerun on desktop',queue:true,manualChecks:true,width:1280},
+   {name:'queue checks and explicit rerun on phone',queue:true,manualChecks:true,width:390,dark:true},
    {name:'queued import direct review and retry',queue:true,failHistory:true,width:1280},
    {name:'incomplete mapping resumes through remap',remap:true,width:1280},
    {name:'remap saves template without a second prompt',remap:true,saveRemap:true,width:1280},
@@ -73,6 +75,7 @@ const stubs = {
    if(process.env.IMPORT_FLOW_SCENARIO&&!scenario.name.includes(process.env.IMPORT_FLOW_SCENARIO))continue;
    let tasks={csv_mapping:!scenario.remap,duplicate_detection:false,categorization:false,import_defaults_assignment:false};
    let rows=[],revisions=0,queuedBody=null,failed=false,preparedReads=0,bulkFailed=false;
+   let recheckSince, lastRequest;
    let releaseScan, scanGate, scanFails=false, hideMatches=false;
    const pauseScan=()=>{scanGate=new Promise(resolve=>{releaseScan=resolve})};
    if(scenario.possible)pauseScan();
@@ -126,8 +129,16 @@ const stubs = {
     else if(pathname==='/api/import/queue-manual'){queuedBody=body;seed(body.transactions,body.isHistorical);data={success:true,batchId:'flow-batch',queuedCount:rows.length}}
     else if(pathname==='/api/automatic-imports/queue'){
      if(scenario.failReview&&!Object.values(tasks).includes(false)&&++preparedReads===2){return route.fulfill({status:503,json:{error:'Test loading interrupted'}})}
-     data=url.searchParams.has('batches')?{batches:rows.length?[{batch_id:'flow-batch',budget_id:27,source_type:'manual',setup_name:'Manual import',file_name:'checking-flow.csv',count:rows.length,date_range:{start:'2026-10-01',end:'2026-11-04'},target_account_name:'Checking test'}]:[]}:{imports:rows.filter(r=>r.status==='pending').map(r=>({...r,processing_tasks:tasks}))};
-    }else if(pathname.endsWith('/processing-status'))data={processingTasks:tasks,needsProcessing:Object.values(tasks).includes(false),defaultAccountId:10,defaultCreditCardId:null,isHistorical:rows[0]?.is_historical};
+     data=url.searchParams.has('batches')?{batches:rows.length?[{batch_id:'flow-batch',budget_id:27,needs_processing:Object.values(tasks).includes(false),checks_complete:!Object.values(tasks).includes(false),source_type:'manual',setup_name:'Manual import',file_name:'checking-flow.csv',count:rows.length,date_range:{start:'2026-10-01',end:'2026-11-04'},target_account_name:'Checking test'}]:[]}:{imports:rows.filter(r=>r.status==='pending').map(r=>({...r,processing_tasks:tasks}))};
+    }else if(pathname.endsWith('/processing-status')){
+     if(req.method()==='POST'){
+      assert.equal(body.budgetId,27);
+      if(body.requestId!==lastRequest && !Object.values(tasks).includes(false)){
+       lastRequest=body.requestId;recheckSince=new Date().toISOString();tasks.duplicate_detection=false;tasks.categorization=false;
+      }
+     }
+     data={processingTasks:tasks,recheckSince,needsProcessing:Object.values(tasks).includes(false),defaultAccountId:10,defaultCreditCardId:null,isHistorical:rows[0]?.is_historical};
+    }
     else if(pathname==='/api/import/check-duplicates')data={duplicates:(scenario.allDuplicates?rows:rows.slice(10)).map(r=>r.hash)};
     else if(pathname==='/api/import/link-merchants')data={linked:10};
     else if(pathname==='/api/automatic-imports/queue/update-categorization'){
@@ -137,7 +148,7 @@ const stubs = {
     }else if(pathname==='/api/import/review'){
      if(body.action==='history'){
       if(scenario.failHistory&&!failed){failed=true;return route.fulfill({status:503,json:{error:'Test preparation interrupted'}})}
-      for(const input of body.rows){const row=rows.find(r=>r.id===input.id);row.revision='r'+(++revisions);row.category_suggestion={version:1,fingerprint:'test',merchantId:null,merchantName:row.merchant,historyVersion:'v1',generatedAt:'now',alwaysAsk:false,history:{candidates:row.id<=4?[{categoryId:1,categoryName:'Groceries',count:3,reason:'History'}]:[],confirmedCount:3,otherCount:0,splitCount:0,recent:[],eligible:false,reason:'Review this suggestion'},outcome:row.id<=4?'suggest':'ask',source:row.id<=4?'history':null,categoryId:row.id<=4?1:null,reason:'Review this suggestion'}}
+      for(const input of body.rows){const row=rows.find(r=>r.id===input.id);row.revision='r'+(++revisions);row.category_suggestion={version:1,fingerprint:'test',merchantId:null,merchantName:row.merchant,historyVersion:'v1',generatedAt:new Date().toISOString(),alwaysAsk:false,history:{candidates:row.id<=4?[{categoryId:1,categoryName:'Groceries',count:3,reason:'History'}]:[],confirmedCount:3,otherCount:0,splitCount:0,recent:[],eligible:false,reason:'Review this suggestion'},outcome:row.id<=4?'suggest':'ask',source:row.id<=4?'history':null,categoryId:row.id<=4?1:null,reason:'Review this suggestion'}}
       data={results:body.rows.map(t=>({id:t.id,status:'saved'}))};
      }else if(body.action==='save'){
       if(scenario.bulk==='slow')await bulkSaveGate;
@@ -168,6 +179,14 @@ const stubs = {
    const start=scenario.remap?'/new/imports/flow-batch':'/new/imports';
    await page.goto('https://import-flow.test'+start+(scenario.weekly?'?checkin=weekly':''));
    if(scenario.dark)await page.evaluate(()=>document.documentElement.classList.add('dark'));
+   const duplicateRuns=()=>calls.filter(c=>c.path==='/api/import/check-duplicates').length;
+   const historyRuns=()=>calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='history').length;
+   if(scenario.manualChecks){
+    await page.getByRole('button',{name:'Run checks',exact:true}).click();
+    await page.getByRole('button',{name:'Rerun checks',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).pathname,'/new/imports');
+    assert.equal(duplicateRuns(),1);assert.equal(historyRuns(),1);
+   }
    if(scenario.queue){await page.getByRole('button',{name:'Review',exact:true}).click()}
    else if(!scenario.remap){
     await page.locator('input[type=file]').setInputFiles({name:'checking-flow.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
@@ -183,7 +202,20 @@ const stubs = {
    await page.waitForURL(/imports\/flow-batch/);
    if(scenario.failHistory||scenario.failReview){await page.getByRole('button',{name:'Retry processing'}).click()}
    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
-   if(scenario.possible){
+   if(scenario.manualChecks){
+    assert.equal(duplicateRuns(),1);assert.equal(historyRuns(),1);
+    if(scenario.width<768){
+     await page.getByRole('button',{name:'Import batch actions'}).click();
+     await page.getByRole('menuitem',{name:'Rerun checks',exact:true}).click();
+    }else await page.getByRole('button',{name:'Rerun checks',exact:true}).click();
+    await page.getByRole('dialog').waitFor({state:'hidden'});
+    await page.reload();
+    await page.getByRole('heading',{name:'A place for every purchase'}).waitFor();
+    assert.equal(duplicateRuns(),2);assert.equal(historyRuns(),2);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    assert.equal(calls.filter(c=>c.path.endsWith('/approve-batch')).length,0);
+    assert.deepEqual(errors,[]);await page.close();console.log('PASS:',scenario.name);continue;
+   }else if(scenario.possible){
     const dialog=page.getByRole('dialog',{name:'Review possible duplicate'});
     const tab=page.getByRole('button',{name:'Needs review 10',exact:true});
     const positions=()=>page.locator('.nl-category-tabs, [data-review-id] button.nl-category-merchant').evaluateAll(els=>els.map(el=>{

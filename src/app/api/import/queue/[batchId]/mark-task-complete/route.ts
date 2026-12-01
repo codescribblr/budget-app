@@ -26,6 +26,8 @@ export async function POST(
 
     const { batchId } = await params;
     const body = await request.json();
+    if (body.expectedBudgetId !== undefined && body.expectedBudgetId !== accountId)
+      return NextResponse.json({ error: 'The active budget changed. Reload this batch.' }, { status: 409 });
     const { task } = body as {
       task: keyof ProcessingTasksStatus;
     };
