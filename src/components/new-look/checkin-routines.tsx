@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, Circle, CircleCheck } from "lucide-react";
 import type { Cadence } from "@/lib/new-look";
 import { checkinStatus, checkinStatusLabel } from "@/lib/checkins";
 import { useCheckins } from "./budget-context";
 import { useCheckinSteps, CheckinLoadError } from "./checkin-flow";
-import { SkeletonLine } from "./home-skeleton";
+import { CheckinStepsSkeleton } from "./home-skeleton";
 
 function useRoutine(cadence: Cadence) {
   const progress = useCheckins(cadence);
@@ -21,6 +21,8 @@ function useRoutine(cadence: Cadence) {
     cadence,
     status,
     next,
+    steps: definition.steps,
+    items: progress.items,
     label: cadence[0].toUpperCase() + cadence.slice(1),
     error: progress.error || definition.error,
     ready: progress.ready && !definition.loading,
@@ -77,34 +79,54 @@ export function CheckinRoutines({ requested }: { requested: string | null }) {
       {error ? (
         <CheckinLoadError retry={selected.retry} />
       ) : !ready ? (
-        <div role="status" aria-label="Loading check-in progress">
-          <SkeletonLine width="70%" />
-        </div>
-      ) : status.state === "complete" ? (
-        <div className="nl-home-checkin-status">
-          <span>{checkinStatusLabel(cadence, status.state)}</span>
-          <Link href={`/new/check-in/complete?checkin=${cadence}`}>
-            View summary →
-          </Link>
-        </div>
+        <CheckinStepsSkeleton count={selected.steps.length} />
       ) : (
-        next && (
+        <>
+          <ol
+            className="nl-home-checkin-steps"
+            aria-label={`${label} check-in steps`}
+          >
+            {selected.steps.map((step) => {
+              const complete = Boolean(selected.items[step.key]);
+              const Icon = complete ? CircleCheck : Circle;
+              return (
+                <li key={step.key}>
+                  <Icon
+                    size={16}
+                    className={complete ? "nl-accent" : "nl-muted"}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {step.title}
+                    <span className="sr-only">
+                      {complete ? ", completed" : ", pending"}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
           <div className="nl-home-checkin-status">
-            <span>
-              <strong>{label} check-in</strong>
-              <small>
-                {next.label} · Step {status.done + 1} of {status.total}
-              </small>
-            </span>
-            <Link
-              className="nl-primary"
-              href={`${next.href}?checkin=${cadence}`}
-            >
-              {status.done ? "Continue check-in" : "Start check-in"}{" "}
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
+            {status.state === "complete" ? (
+              <>
+                <span>{checkinStatusLabel(cadence, status.state)}</span>
+                <Link href={`/new/check-in/complete?checkin=${cadence}`}>
+                  View summary →
+                </Link>
+              </>
+            ) : (
+              next && (
+                <Link
+                  className="nl-primary"
+                  href={`${next.href}?checkin=${cadence}`}
+                >
+                  {status.done ? "Continue check-in" : "Start check-in"}{" "}
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              )
+            )}
           </div>
-        )
+        </>
       )}
     </section>
   );

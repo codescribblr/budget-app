@@ -40,6 +40,22 @@ export function HomeRowsSkeleton({ label }: { label: string }) {
   );
 }
 
+export function CheckinStepsSkeleton({ count = 2 }: { count?: number }) {
+  return (
+    <div role="status" aria-label="Loading check-in progress">
+      <div className="nl-home-checkin-steps">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index}>
+            <SkeletonLine width={16} height={16} />
+            <SkeletonLine width="65%" />
+          </div>
+        ))}
+      </div>
+      <SkeletonLine width={120} height={36} />
+    </div>
+  );
+}
+
 export function HomeWorthSkeleton() {
   return (
     <div
@@ -75,10 +91,7 @@ export function HomeSkeletonContent({
             <span>Weekly</span>
             <span>Monthly</span>
           </div>
-          <div className="nl-home-checkin-status">
-            <SkeletonLine width="45%" />
-            <SkeletonLine width={100} height={32} />
-          </div>
+          <CheckinStepsSkeleton />
         </section>
         <section className="nl-panel nl-home-attention">
           <h2>Envelopes needing attention</h2>

@@ -185,12 +185,20 @@ describe("new dashboard", () => {
           : due,
     );
     const page = render();
+    expect(page.match(/lucide-circle-check\b/g)).toHaveLength(1);
+    expect(page).toContain('Catch up on where your money went<span class="sr-only">, completed');
+    expect(page).toContain('Look at your spending<span class="sr-only">, pending');
+    expect(page).toContain('Bring your envelopes back into balance<span class="sr-only">, pending');
+    expect(page).not.toMatch(/Step \d+ of \d+/);
     expect(page).toContain("Continue check-in");
     expect(page).toContain('href="/new/reports?checkin=weekly"');
     query.set("checkin", "monthly");
     expect(render()).toContain('href="/new/reports?checkin=monthly"');
-    progress.mockReturnValue(done);
-    expect(render()).not.toMatch(/Start check-in|Continue check-in/);
+    progress.mockReturnValue({ ...done, items: { reports: done.completedAt, plan: done.completedAt } });
+    const completedMonth = render();
+    expect(completedMonth).toContain('Reflect on the month<span class="sr-only">, completed');
+    expect(completedMonth).toContain('Make a realistic monthly plan<span class="sr-only">, completed');
+    expect(completedMonth).not.toMatch(/Start check-in|Continue check-in/);
   });
   it("keeps negative balances visible during loading and retry, and shows the empty state only after a successful read", () => {
     const context = fixture();
