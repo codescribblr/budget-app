@@ -16,6 +16,7 @@ export function envelopeReviewHref(
   categoryId: number | null,
   tab: EnvelopeTab = "adjust",
   search = "",
+  path: "/new" | "/new/budget" = "/new/budget",
 ) {
   const params = new URLSearchParams(search);
   if (categoryId === null) {
@@ -26,7 +27,7 @@ export function envelopeReviewHref(
     params.set("tab", tab);
   }
   const query = params.toString();
-  return `/new/budget${query ? `?${query}` : ""}`;
+  return `${path}${query ? `?${query}` : ""}`;
 }
 
 /** Detail pages retain check-in context without carrying popup state with them. */
