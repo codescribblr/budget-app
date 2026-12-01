@@ -2897,6 +2897,9 @@ button.nl-activity-link {
 .nl-home-fund a { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-weight: 650; }
 .nl-home-checkins .nl-routine-tabs { width: 100%; display: flex; margin-bottom: 12px; }
 .nl-home-checkins .nl-routine-tabs > * { flex: 1; min-width: 0; }
+.nl-home-checkin-steps { display: grid; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; }
+.nl-home-checkin-steps > * { display: flex; gap: 8px; align-items: baseline; }
+.nl-home-checkin-steps svg { flex: none; align-self: flex-start; margin-top: 3px; }
 .nl-home-checkin-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .nl-home-rows { list-style: none; padding: 0; margin: 0; }
 .nl-home-rows li + li, .nl-home-placeholder-row + .nl-home-placeholder-row { border-top: 1px solid var(--border); }
