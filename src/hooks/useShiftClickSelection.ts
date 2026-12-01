@@ -32,69 +32,33 @@ export function useShiftClickSelection<T, TId extends number | string>(
   items: T[],
   getItemId: (item: T) => TId,
   selectedIds: Set<TId>,
-  onSelectionChange: (newSelectedIds: Set<TId>) => void
+  onSelectionChange: (newSelectedIds: Set<TId>) => void,
+  selectionScope?: string
 ) {
-  const lastClickedIndexRef = useRef<number | null>(null);
+  const anchor = useRef<TId | null>(null);
 
-  // Reset last clicked index when selection is cleared
+  useEffect(() => { anchor.current = null; }, [selectionScope]);
   useEffect(() => {
-    if (selectedIds.size === 0) {
-      lastClickedIndexRef.current = null;
-    }
+    if (selectedIds.size === 0) anchor.current = null;
   }, [selectedIds.size]);
 
-  const handleCheckboxClick = (
-    itemId: TId,
-    event: React.MouseEvent | React.ChangeEvent,
-    checked: boolean
-  ) => {
-    // Find the current item's index
-    const currentIndex = items.findIndex(item => getItemId(item) === itemId);
-    
-    // Check if shift key is held and we have a previous click
-    // ChangeEvent doesn't have shiftKey, so we check if it's a MouseEvent
-    const isShiftClick = 'shiftKey' in event && event.shiftKey && lastClickedIndexRef.current !== null && currentIndex !== -1;
-
-    if (isShiftClick) {
-      const startIndex = Math.min(lastClickedIndexRef.current!, currentIndex);
-      const endIndex = Math.max(lastClickedIndexRef.current!, currentIndex);
-
-      // Get all IDs in the range
-      const rangeIds = items
-        .slice(startIndex, endIndex + 1)
-        .map(item => getItemId(item));
-
-      // Determine the target state based on the clicked checkbox
-      // If clicking a checked box, deselect the range; if clicking unchecked, select the range
-      const newSelected = new Set(selectedIds);
-
-      if (checked) {
-        // Select all in range
-        rangeIds.forEach(id => newSelected.add(id));
-      } else {
-        // Deselect all in range
-        rangeIds.forEach(id => newSelected.delete(id));
+  return (itemId: TId, event: React.MouseEvent | React.ChangeEvent, checked: boolean) => {
+    let range = [itemId];
+    if ('shiftKey' in event && event.shiftKey && anchor.current !== null) {
+      const ids = items.map(getItemId);
+      const start = ids.indexOf(anchor.current);
+      const end = ids.indexOf(itemId);
+      if (start >= 0 && end >= 0) {
+        range = ids.slice(Math.min(start, end), Math.max(start, end) + 1);
       }
-
-      onSelectionChange(newSelected);
-    } else {
-      // Normal click - just toggle this item
-      const newSelected = new Set(selectedIds);
-      if (checked) {
-        newSelected.add(itemId);
-      } else {
-        newSelected.delete(itemId);
-      }
-      onSelectionChange(newSelected);
     }
 
-    // Update the last clicked index
-    if (currentIndex !== -1) {
-      lastClickedIndexRef.current = currentIndex;
+    const next = new Set(selectedIds);
+    for (const id of range) {
+      if (checked) next.add(id);
+      else next.delete(id);
     }
+    anchor.current = itemId;
+    onSelectionChange(next);
   };
-
-  return handleCheckboxClick;
 }
-
-

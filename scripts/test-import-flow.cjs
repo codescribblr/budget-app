@@ -61,6 +61,7 @@ const stubs = {
    {name:'incomplete mapping resumes through remap',remap:true,width:1280},
    {name:'remap saves template without a second prompt',remap:true,saveRemap:true,width:1280},
    {name:'prepared review load failure can retry',queue:true,failReview:true,width:1280},
+   {name:'visible and range selection desktop',queue:true,settings:true,width:1280},
    {name:'select all saves account and history across a large batch',queue:true,settings:true,width:390,dark:true},
    {name:'bulk category applies to mixed suggestions and unassigned rows',queue:true,bulk:'mixed',width:1280},
    {name:'bulk confirms unchanged suggested categories',queue:true,bulk:'unchanged',width:1280},
@@ -255,8 +256,34 @@ const stubs = {
    }else if(scenario.settings){
     await page.getByRole('button',{name:'Select all 126 in batch'}).waitFor();
     assert.equal(await page.locator('[data-review-id]').count(),30);
-    await page.getByRole('textbox',{name:'Search this import'}).fill('Test merchant 125');
-    await page.getByRole('button',{name:'Select 1 in this view'}).click();
+    const search=page.getByRole('textbox',{name:'Search this import'});
+    const boxes=page.locator('[data-review-id]').getByRole('checkbox');
+    const selectedCount=n=>page.getByText(n+' selected',{exact:true}).waitFor();
+    await boxes.nth(2).click();
+    await boxes.nth(6).click({modifiers:['Shift']});
+    await selectedCount(5);
+    await boxes.nth(4).click({modifiers:['Shift']});
+    await selectedCount(2);
+    await boxes.nth(0).click({modifiers:['Shift']});
+    await selectedCount(5);
+    await search.fill('Test merchant 1');
+    await page.getByRole('button',{name:'Select all visible (30)',exact:true}).click();
+    await selectedCount(30);
+    const visibleIds=await page.locator('[data-review-id]').evaluateAll(els=>els.map(el=>Number(el.dataset.reviewId.slice(7))));
+    await page.getByRole('button',{name:'Show 30 more'}).click();
+    assert.ok(await boxes.count()>30);
+    assert.equal(await boxes.nth(30).isChecked(),false);
+    await page.getByRole('button',{name:'Set account & history'}).click();
+    const subsetDialog=page.getByRole('dialog');
+    await subsetDialog.getByLabel('Historical status').click();
+    await page.getByRole('option',{name:'Historical',exact:true}).click();
+    await subsetDialog.getByRole('button',{name:'Save Changes'}).click();
+    await subsetDialog.waitFor({state:'hidden'});
+    const subsetSave=calls.find(c=>c.path==='/api/import/review'&&c.body.action==='save');
+    assert.deepEqual(subsetSave.body.rows.map(r=>r.id).sort((a,b)=>a-b),visibleIds.sort((a,b)=>a-b));
+    assert.equal(await search.inputValue(),'Test merchant 1');
+    await search.fill('Test merchant 125');
+    await page.getByRole('button',{name:'Select all visible (1)'}).click();
     assert.equal(await page.getByText('1 selected',{exact:true}).count(),1);
     await page.getByRole('button',{name:'Select all 126 in batch'}).click();
     assert.equal(await page.getByText('126 selected',{exact:true}).count(),1);
@@ -269,7 +296,7 @@ const stubs = {
     await dialog.getByRole('button',{name:'Save Changes'}).click();
     await dialog.waitFor({state:'hidden'});
     const saves=calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='save');
-    assert.deepEqual(saves.map(c=>c.body.rows.length),[100,26]);
+    assert.deepEqual(saves.slice(1).map(c=>c.body.rows.length),[100,26]);
     assert.ok(rows.every(r=>r.target_credit_card_id===11 && r.target_account_id===null && r.is_historical && r.category_review===null));
     await page.reload();
     await page.getByRole('button',{name:'Duplicates 1',exact:true}).click();
