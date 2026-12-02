@@ -24,7 +24,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import type { Category } from "@/lib/types";
-import { money, parseMoney, ordinaryEnvelopes, cents } from "@/lib/new-look";
+import { money, parseMoney, ordinaryEnvelopes, remainingFunding, cents } from "@/lib/new-look";
 import { budgetRequest, useBudget, DataBoundary } from "./budget-context";
 import {
   PageHeading,
@@ -60,6 +60,9 @@ function EnvelopesContent() {
         ?.fundedAmount || 0,
     ),
   }));
+  const needsFunding = rows.some(
+    ({ category, overview }) => remainingFunding(category, overview.funding) > 0,
+  );
   const counts = {
     all: rows.length,
     negative: rows.filter((r) => r.overview.negative).length,
@@ -115,29 +118,31 @@ function EnvelopesContent() {
         </Link>
       </PageHeading>
       <ReadOnlyNotice />
-      <section className="nl-envelope-overview" aria-label="Envelope overview">
-        <div>
-          <h2>{month}</h2>
-          <p>Your budget and funding for this month.</p>
-        </div>
-        <div className="nl-envelope-fund-action">
-          <dl>
-            <div>
-              <dt>Available to save</dt>
-              <dd
-                className={
-                  data.summary.current_savings < 0 ? "nl-negative" : ""
-                }
-              >
-                {money(data.summary.current_savings)}
-              </dd>
-            </div>
-          </dl>
-          <Link href="/new/payday" className="nl-primary">
-            Fund envelopes →
-          </Link>
-        </div>
-      </section>
+      {needsFunding && (
+        <section className="nl-envelope-overview" aria-label="Envelope overview">
+          <div>
+            <h2>{month}</h2>
+            <p>Your budget and funding for this month.</p>
+          </div>
+          <div className="nl-envelope-fund-action">
+            <dl>
+              <div>
+                <dt>Available to save</dt>
+                <dd
+                  className={
+                    data.summary.current_savings < 0 ? "nl-negative" : ""
+                  }
+                >
+                  {money(data.summary.current_savings)}
+                </dd>
+              </div>
+            </dl>
+            <Link href="/new/payday" className="nl-primary">
+              Fund envelopes →
+            </Link>
+          </div>
+        </section>
+      )}
       <div className="nl-toolbar">
         <div className="nl-filters">
           {(
