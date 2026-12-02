@@ -6,7 +6,7 @@
 import type { ParsedTransaction } from './import-types';
 import type { ProcessingTasksStatus, ProcessingTask } from './processing-tasks';
 import type { ColumnMapping } from './mapping-templates';
-import { fuzzyMatchHeader } from './fuzzy-matching';
+import { FIELD_SYNONYMS } from './fuzzy-matching';
 import { parseDate, normalizeDate } from './date-parser';
 import { format } from 'date-fns';
 import { parseLocalDate, formatLocalDate } from './date-utils';
@@ -97,105 +97,33 @@ export function isPendingTransaction(statusValue: string | null | undefined): bo
   return shouldExcludeTransactionByStatus(statusValue);
 }
 
-const KNOWN_STATUS_VALUES = new Set([
-  'pending',
-  'processing',
-  'authorized',
-  'hold',
-  'on hold',
-  'temporary',
-  'temp',
-  'declined',
-  'denied',
-  'rejected',
-  'failed',
-  'void',
-  'voided',
-  'cancelled',
-  'canceled',
-  'not approved',
-  'unsuccessful',
-  'posted',
-  'cleared',
-  'completed',
-  'complete',
-  'settled',
-  'settlement',
-  'final',
-  'confirmed',
-  'approved',
-]);
+const statusHeaders = new Set([...FIELD_SYNONYMS.status, 'payment status', 'transaction state', 'settlement status']);
 
-/**
- * Detect a dedicated status column from CSV headers and sample row values.
- * Returns null when no status-like column is found.
- */
+function normalizeHeader(header: string): string {
+  return header.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+}
+
 export function detectStatusColumnIndex(
   data: string[][],
   hasHeaders: boolean,
   excludeColumns: Set<number> = new Set()
 ): number | null {
-  if (data.length === 0) return null;
-
-  const headers = hasHeaders ? data[0] : data[0].map((_, i) => `Column ${i + 1}`);
-  const startRow = hasHeaders ? 1 : 0;
-  const sampleSize = Math.min(30, data.length - startRow);
-
-  let bestMatch: { columnIndex: number; score: number } | null = null;
-
-  for (let columnIndex = 0; columnIndex < headers.length; columnIndex++) {
-    if (excludeColumns.has(columnIndex)) continue;
-
-    const header = headers[columnIndex] || '';
-    const headerScore = fuzzyMatchHeader(header, 'status');
-
-    let matchCount = 0;
-    let validValues = 0;
-
-    for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-      const row = data[i];
-      if (!row || row.length <= columnIndex) continue;
-
-      const value = row[columnIndex]?.trim();
-      if (!value) continue;
-
-      validValues++;
-      if (KNOWN_STATUS_VALUES.has(value.toLowerCase())) {
-        matchCount++;
-      }
-    }
-
-    const contentScore = validValues >= 3 ? matchCount / validValues : 0;
-    const combinedScore = Math.max(headerScore, headerScore * 0.6 + contentScore * 0.4);
-
-    if (headerScore >= 0.85 || (headerScore >= 0.5 && contentScore >= 0.5) || contentScore >= 0.7) {
-      const score = headerScore >= 0.85 ? headerScore : Math.max(combinedScore, contentScore);
-      if (!bestMatch || score > bestMatch.score) {
-        bestMatch = { columnIndex, score };
-      }
-    }
-  }
-
-  return bestMatch && bestMatch.score >= 0.5 ? bestMatch.columnIndex : null;
+  if (!hasHeaders || !data[0]) return null;
+  const matches = data[0].map((name, index) =>
+    !excludeColumns.has(index) && statusHeaders.has(normalizeHeader(name)) ? index : -1
+  ).filter(index => index >= 0);
+  return matches.length === 1 ? matches[0] : null;
 }
 
-function resolveStatusColumnIndex(
-  data: string[][],
-  mapping: ColumnMapping
-): number | null {
-  if (mapping.statusColumn !== null && mapping.statusColumn !== undefined) {
-    return mapping.statusColumn;
+export function resolveStatusColumnIndex(data: string[][], mapping: ColumnMapping): number | null {
+  const used = new Set([mapping.dateColumn, mapping.amountColumn, mapping.descriptionColumn,
+    mapping.debitColumn, mapping.creditColumn, mapping.transactionTypeColumn].filter((i): i is number => i != null));
+  const mapped = mapping.statusColumn;
+  if (mapped != null && !used.has(mapped) && mapped >= 0 && mapped < (data[0]?.length ?? 0)) {
+    const header = mapping.hasHeaders ? normalizeHeader(data[0][mapped]) : '';
+    if (!FIELD_SYNONYMS.description.includes(header) && !/\b(merchant|description|memo|payee|notes?)\b/.test(header)) return mapped;
   }
-
-  const excludeColumns = new Set<number>();
-  if (mapping.dateColumn !== null) excludeColumns.add(mapping.dateColumn);
-  if (mapping.amountColumn !== null) excludeColumns.add(mapping.amountColumn);
-  if (mapping.descriptionColumn !== null) excludeColumns.add(mapping.descriptionColumn);
-  if (mapping.debitColumn !== null) excludeColumns.add(mapping.debitColumn);
-  if (mapping.creditColumn !== null) excludeColumns.add(mapping.creditColumn);
-  if (mapping.transactionTypeColumn !== null) excludeColumns.add(mapping.transactionTypeColumn);
-
-  return detectStatusColumnIndex(data, mapping.hasHeaders, excludeColumns);
+  return detectStatusColumnIndex(data, mapping.hasHeaders, used);
 }
 
 /**
@@ -269,6 +197,7 @@ export async function parseCSVWithMapping(
 ): Promise<ParsedTransaction[]> {
   const startRow = mapping.hasHeaders ? 1 : 0;
   const transactions: ParsedTransaction[] = [];
+  const statusColumnIndex = resolveStatusColumnIndex(data, mapping);
 
   for (let i = startRow; i < data.length; i++) {
     const row = data[i];
@@ -370,7 +299,6 @@ export async function parseCSVWithMapping(
       }
 
       // Filter out pending/declined transactions using dedicated status column only
-      const statusColumnIndex = resolveStatusColumnIndex(data, mapping);
       if (statusColumnIndex !== null) {
         const statusValue = row[statusColumnIndex]?.trim() || null;
         const shouldExclude = shouldExcludeTransactionByStatus(statusValue);

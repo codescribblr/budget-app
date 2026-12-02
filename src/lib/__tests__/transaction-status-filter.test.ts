@@ -122,3 +122,24 @@ describe('parseCSVWithMapping upload path', () => {
     );
   });
 });
+
+it('requires a status header or explicit mapping, even when every memo looks like a status', () => {
+  const rows = [['Declined'], ['Declined'], ['Posted']];
+  assert.equal(detectStatusColumnIndex([['Memo'], ...rows], true), null);
+  assert.equal(detectStatusColumnIndex(rows, false), null);
+  assert.equal(detectStatusColumnIndex([['Merchant Status Notes'], ...rows], true), null);
+});
+
+it('uses the issuer status when an old template points at the merchant column', async () => {
+  const rows = [
+    ['Date', 'Amount', 'Merchant', 'Description', 'Transaction Status'],
+    ['2025-10-07', '1', 'Qt 1113 Outside', 'Gas', ' Declined '],
+    ['2025-10-07', '5', 'Declined', 'Declined', 'Posted'],
+  ];
+  const result = await parseCSVWithMapping(rows, {
+    dateColumn: 0, amountColumn: 1, descriptionColumn: 3, statusColumn: 2,
+    debitColumn: null, creditColumn: null, transactionTypeColumn: null,
+    amountSignConvention: 'positive_is_expense', dateFormat: 'yyyy-MM-dd', hasHeaders: true,
+  }, 'card.csv');
+  assert.deepEqual(result.map(t => t.description), ['Declined']);
+});

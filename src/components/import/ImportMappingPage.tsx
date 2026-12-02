@@ -25,7 +25,7 @@ import type { CSVAnalysisResult, ColumnAnalysis } from '@/lib/column-analyzer';
 import type { ColumnMapping } from '@/lib/mapping-templates';
 import { CheckCircle2, AlertCircle, XCircle, ArrowLeft, Info } from 'lucide-react';
 import { saveTemplate } from '@/lib/mapping-templates';
-import { parseCSVWithMapping, detectStatusColumnIndex, shouldExcludeTransactionByStatus } from '@/lib/csv-parser-helpers';
+import { parseCSVWithMapping, detectStatusColumnIndex, resolveStatusColumnIndex, shouldExcludeTransactionByStatus } from '@/lib/csv-parser-helpers';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/lib/utils';
@@ -334,23 +334,9 @@ export default function MapColumnsPage() {
           if (currentMapping.creditColumn !== null) initialMappings[currentMapping.creditColumn] = 'credit';
           setAmountSignConvention(currentMapping.amountSignConvention);
           setTransactionTypeColumn(currentMapping.transactionTypeColumn);
-          if (currentMapping.statusColumn !== null) {
-            setStatusColumn(currentMapping.statusColumn);
-            initialMappings[currentMapping.statusColumn] = 'status';
-          } else {
-            const mappedColumns = new Set(
-              Object.keys(initialMappings).map((key) => parseInt(key, 10))
-            );
-            const detectedStatusColumn = detectStatusColumnIndex(
-              csvData,
-              analysisData.hasHeaders,
-              mappedColumns
-            );
-            if (detectedStatusColumn !== null) {
-              setStatusColumn(detectedStatusColumn);
-              initialMappings[detectedStatusColumn] = 'status';
-            }
-          }
+          const savedStatus = resolveStatusColumnIndex(csvData, currentMapping);
+          setStatusColumn(savedStatus);
+          if (savedStatus !== null) initialMappings[savedStatus] = 'status';
         } else {
           // Initialize from analysis - only use the best match for each field type
           // The analysis already finds the highest confidence column for each type
@@ -715,6 +701,8 @@ export default function MapColumnsPage() {
       isValid: boolean;
     }> = [];
 
+    const effectiveStatusColumn = resolveStatusColumnIndex(sampleData, mapping);
+
     // Helper function to parse a single row
     const parseRow = (dataRow: string[]) => {
       const dateValue = mapping.dateColumn !== null ? dataRow[mapping.dateColumn] : null;
@@ -774,7 +762,6 @@ export default function MapColumnsPage() {
         }
       }
 
-      const effectiveStatusColumn = mapping.statusColumn;
       if (effectiveStatusColumn !== null) {
         const statusValue = dataRow[effectiveStatusColumn]?.trim() || null;
         if (shouldExcludeTransactionByStatus(statusValue) === true) {
