@@ -58,6 +58,7 @@ function PaydayContent() {
   const [bufferText, setBufferText] = useState("");
   const [coverShortfall, setCoverShortfall] = useState(false);
   const suggestionsEnabled = hasPremium && isFeatureEnabled("smart_allocation");
+  const [fullyFund, setFullyFund] = useState(false);
   const [limit, setLimit] = useState("");
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [preview, setPreview] = useState<{
@@ -105,6 +106,7 @@ function PaydayContent() {
     useBuffer,
     bufferText,
     total,
+    allowShortfall: fullyFund,
   });
   const exceedsAvailable = cap !== null && cents(cap) > cents(funding.capacity);
   const reviewChanged =
@@ -133,6 +135,7 @@ function PaydayContent() {
   );
   if (!data) return null;
   function useMonthlySuggestion() {
+    setFullyFund(false);
     setLimit(monthly.amount.toFixed(2));
     setDraft(monthly.allocations);
     setUseBuffer(monthly.buffer > 0);
@@ -160,6 +163,7 @@ function PaydayContent() {
         })),
         month: preview?.month,
         expectedAvailable: preview?.available,
+        ...(fullyFund ? { allowShortfall: true } : {}),
         ...(preview && preview.withdrawal > 0
           ? {
               bufferWithdrawAmount: preview.withdrawal,
@@ -172,6 +176,7 @@ function PaydayContent() {
         tracked: result.fundingTracked,
         bufferWithdrawn: result.bufferWithdrawn ?? 0,
       });
+      setFullyFund(false);
       setDraft({});
       setPreview(null);
       setLimit("");
@@ -321,13 +326,14 @@ function PaydayContent() {
                 aria-describedby="payday-amount-help"
                 disabled={!canEdit || saving}
                 onChange={(e) => {
+                  setFullyFund(false);
                   setLimit(e.target.value);
                   setReceipt(null);
                 }}
               />
             </label>
             <div id="payday-amount-help" aria-live="polite">
-              {exceedsAvailable ? (
+              {fullyFund ? null : exceedsAvailable ? (
                 <p className="nl-notice">
                   You have {money(funding.capacity)} available for this
                   allocation.{" "}
@@ -374,8 +380,7 @@ function PaydayContent() {
                   ) : available < 0 ? (
                     <>
                       <p>
-                        Cover the {money(-available)} shortfall in Available to
-                        save before funding envelopes.
+                        Available to save is {money(available)}.
                       </p>
                       <button
                         className="nl-secondary"
@@ -404,6 +409,7 @@ function PaydayContent() {
                               (bufferBalance <= 0 || !!featureError))
                           }
                           onCheckedChange={(checked) => {
+                            setFullyFund(false);
                             setUseBuffer(checked);
                             if (checked)
                               setBufferText(bufferSuggestion.toFixed(2));
@@ -542,13 +548,20 @@ function PaydayContent() {
         >
           <h2>2. Choose what to fund</h2>
           <div className="nl-funding-actions">
-            {monthly.canFundAll && (
+            {monthly.remaining > 0 && (
               <button
                 className="nl-primary"
                 disabled={!canEdit || saving || refreshing}
-                onClick={useMonthlySuggestion}
+                onClick={() => {
+                  setFullyFund(true);
+                  setLimit(monthly.remaining.toFixed(2));
+                  setDraft(suggestAllocation(data.categories, data.funding.categories, monthly.remaining, false, true));
+                  setUseBuffer(false);
+                  setBufferText("");
+                  setReceipt(null);
+                }}
               >
-                Fund all remaining
+                Fully Fund
               </button>
             )}
             {suggestionsEnabled && (
@@ -556,6 +569,7 @@ function PaydayContent() {
                 className="nl-secondary"
                 disabled={!canEdit || saving || cap === null || cap <= 0}
                 onClick={() => {
+                  setFullyFund(false);
                   setDraft(
                     suggestAllocation(
                       data.categories,
@@ -633,6 +647,7 @@ function PaydayContent() {
                         value={draft[c.id] ?? "0.00"}
                         disabled={!canEdit || saving}
                         onChange={(e) => {
+                          setFullyFund(false);
                           setDraft({ ...draft, [c.id]: e.target.value });
                           setReceipt(null);
                         }}
@@ -661,7 +676,7 @@ function PaydayContent() {
                   ? "This is more than the amount you chose to work with."
                   : funding.error
                     ? funding.error
-                    : total > funding.capacity
+                    : !fullyFund && total > funding.capacity
                       ? bufferEnabled && bufferBalance > 0
                         ? "Choose a buffer contribution or reduce the amounts to match your available money."
                         : "Reduce the amounts to match your Available to save."
@@ -674,7 +689,10 @@ function PaydayContent() {
             <button
               className="nl-secondary"
               disabled={saving}
-              onClick={() => setDraft({})}
+              onClick={() => {
+                setFullyFund(false);
+                setDraft({});
+              }}
             >
               Clear amounts
             </button>

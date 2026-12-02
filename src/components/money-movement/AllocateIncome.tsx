@@ -27,11 +27,12 @@ interface AllocateIncomeProps {
 export default function AllocateIncome({ categories, currentSavings, onSuccess }: AllocateIncomeProps) {
   const router = useRouter();
   const { isEditor, isLoading: permissionsLoading } = useAccountPermissions();
+  const [fullyFund, setFullyFund] = useState(false);
   const [allocations, setAllocations] = useState<{ [key: number]: number }>({});
   const [goalAllocations, setGoalAllocations] = useState<{ [key: number]: number }>({});
   const [allGoals, setAllGoals] = useState<GoalWithDetails[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [monthlyFunding, setMonthlyFunding] = useState<{ [key: number]: number }>({});
+  const [monthlyFunding, setMonthlyFunding] = useState<Record<number, number> | null>(null);
   const [isSmartAllocationOpen, setIsSmartAllocationOpen] = useState(false);
   const [isAddToBufferOpen, setIsAddToBufferOpen] = useState(false);
   const [isBufferWithdrawOpen, setIsBufferWithdrawOpen] = useState(false);
@@ -62,7 +63,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
       if (fundingResponse.ok) {
         const fundingData = await fundingResponse.json();
         const fundingMap: { [key: number]: number } = {};
-        fundingData.categories?.forEach((cat: any) => {
+        fundingData.categories.forEach((cat: { categoryId: number; fundedAmount: number }) => {
           fundingMap[cat.categoryId] = cat.fundedAmount || 0;
         });
         setMonthlyFunding(fundingMap);
@@ -130,17 +131,17 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
   );
   const bufferBalance = bufferCategory?.current_balance ?? 0;
 
-  const handleUseMonthlyAmounts = () => {
+  const fillBudgetedAmounts = (amountFor: (categoryId: number, budget: number) => number) => {
     const newAllocations: { [key: number]: number } = {};
     const newGoalAllocations: { [key: number]: number } = {};
     
     envelopeCategories.forEach(cat => {
-      newAllocations[cat.id] = cat.monthly_amount;
+      newAllocations[cat.id] = amountFor(cat.id, cat.monthly_amount);
     });
     
     envelopeGoals.forEach(goal => {
       if (goal.linked_category_id) {
-        newGoalAllocations[goal.linked_category_id] = goal.monthly_contribution;
+        newGoalAllocations[goal.linked_category_id] = amountFor(goal.linked_category_id, goal.monthly_contribution);
       }
     });
     
@@ -148,7 +149,17 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
     setGoalAllocations(newGoalAllocations);
   };
 
+  const handleFullyFund = () => {
+    if (!monthlyFunding) return;
+    setFullyFund(true);
+    fillBudgetedAmounts((categoryId, budget) => {
+      const funded = monthlyFunding[categoryId] ?? 0;
+      return Math.max(0, Math.round(budget * 100) - Math.round(funded * 100)) / 100;
+    });
+  };
+
   const handleUseProportional = () => {
+    setFullyFund(false);
     if (availableToAllocate <= 0) {
       toast.error('No funds available', {
         description: 'Please update your account balances to allocate funds.',
@@ -180,6 +191,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
   };
 
   const handleAllocateAll = () => {
+    setFullyFund(false);
     if (availableToAllocate <= 0) {
       toast.error('No funds available', {
         description: 'Please update your account balances to allocate funds.',
@@ -207,11 +219,13 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
   };
 
   const handleClearAllocations = () => {
+    setFullyFund(false);
     setAllocations({});
     setGoalAllocations({});
   };
 
   const handleAllocationChange = (categoryId: number, value: string) => {
+    setFullyFund(false);
     const newAllocations = { ...allocations };
     const numValue = parseFloat(value);
     if (!isNaN(numValue) && numValue >= 0) {
@@ -229,6 +243,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
   };
   
   const handleGoalAllocationChange = (categoryId: number, value: string) => {
+    setFullyFund(false);
     const newGoalAllocations = { ...goalAllocations };
     const numValue = parseFloat(value);
     if (!isNaN(numValue) && numValue >= 0) {
@@ -298,6 +313,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           allocations: batchAllocations,
+          ...(fullyFund ? { allowShortfall: true, expectedAvailable: availableToAllocate } : {}),
           ...(bufferWithdrawAmount > 0 ? { bufferWithdrawAmount } : {}),
         }),
       });
@@ -307,6 +323,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
         throw new Error('Failed to allocate funds');
       }
 
+      setFullyFund(false);
       setAllocations({});
       setGoalAllocations({});
       setIsBufferWithdrawOpen(false);
@@ -382,14 +399,6 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
         </div>
       </div>
 
-      {availableToAllocate <= 0 && envelopeCategories.length > 0 && (
-        <Alert>
-          <AlertDescription>
-            Add income or update account balances on the dashboard, then come back to allocate to your categories.
-          </AlertDescription>
-        </Alert>
-      )}
-
       <div className="flex flex-wrap gap-2">
         {smartAllocationEnabled && (
           <Button
@@ -413,9 +422,19 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
             Add to Income Buffer
           </Button>
         )}
+        <Button
+          variant="outline"
+          onClick={handleFullyFund}
+          disabled={!isEditor || permissionsLoading || isSubmitting || !monthlyFunding}
+        >
+          Fully Fund
+        </Button>
         <Button 
           variant="outline" 
-          onClick={handleUseMonthlyAmounts}
+          onClick={() => {
+            setFullyFund(false);
+            fillBudgetedAmounts((_id, budget) => budget);
+          }}
           disabled={!isEditor || permissionsLoading}
         >
           Use Monthly Amounts
@@ -449,7 +468,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
         <div className="md:hidden space-y-3 p-3">
           {envelopeCategories.map((category) => {
             const allocation = allocations[category.id] || 0;
-            const fundedThisMonth = monthlyFunding[category.id] || 0;
+            const fundedThisMonth = monthlyFunding?.[category.id] || 0;
             const newBalance = category.current_balance + allocation;
 
             return (
@@ -526,7 +545,7 @@ export default function AllocateIncome({ categories, currentSavings, onSuccess }
             <TableBody>
               {envelopeCategories.map((category) => {
                 const allocation = allocations[category.id] || 0;
-                const fundedThisMonth = monthlyFunding[category.id] || 0;
+                const fundedThisMonth = monthlyFunding?.[category.id] || 0;
                 const newBalance = category.current_balance + allocation;
 
                 return (

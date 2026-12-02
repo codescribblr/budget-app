@@ -43,6 +43,15 @@ describe("monthly funding sources", () => {
     });
     expect(paydayFunding({ ...base, useBuffer: false }).canFund).toBe(false);
   });
+  it.each([5, 0, -20])("can fully fund ahead of a deposit with %s available", (available) => {
+    const draft = { ...base, useBuffer: false, available };
+    expect(paydayFunding(draft).canFund).toBe(false);
+    expect(paydayFunding({ ...draft, allowShortfall: true })).toMatchObject({
+      canFund: true,
+      availableAfter: available - draft.total,
+      withdrawal: 0,
+    });
+  });
   it("permits deliberately funding from the buffer while preserving available money", () => {
     expect(paydayFunding({ ...base, total: 150 })).toMatchObject({
       fromAvailable: 0,
