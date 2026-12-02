@@ -132,3 +132,28 @@ BEGIN
 END $$;
 """)
 print('PASS: negative balance, crossing zero, reductions, audit, safe replay, revision/access/amount guards, unchanged transfer/funding rules')
+
+sql((root / 'migrations/166_allow_fully_funded_shortfall.sql').read_text())
+sql(auth + """
+DO $$
+DECLARE command jsonb := '{"kind":"allocate","month":"2026-12-01","expectedAvailable":-50,"allocations":[{"categoryId":2,"amount":25}]}';
+        op uuid := gen_random_uuid(); saved jsonb;
+BEGIN
+ BEGIN
+  PERFORM public.run_envelope_command(1, op, command);
+  RAISE EXCEPTION 'Ordinary funding accepted a shortfall';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM <> 'Amount exceeds available to save.' THEN RAISE; END IF;
+ END;
+ command := command || '{"allowShortfall":true}';
+ saved := public.run_envelope_command(1, op, command);
+ IF saved->>'status' <> 'saved' OR public.budget_available_money(1) <> -75
+    OR (SELECT funded_amount FROM category_monthly_funding WHERE category_id=2) IS DISTINCT FROM 25
+ THEN RAISE EXCEPTION 'Fully Fund failed'; END IF;
+ IF public.run_envelope_command(1, op, command) <> saved OR public.budget_available_money(1) <> -75
+ THEN RAISE EXCEPTION 'Fully Fund replay changed balances'; END IF;
+ IF public.run_envelope_command(1, gen_random_uuid(), command)->>'status' <> 'conflict'
+ THEN RAISE EXCEPTION 'Stale Fully Fund accepted'; END IF;
+END $$;
+""")
+print('PASS: explicit Fully Fund records monthly funding below zero, with stale balance and retry protection')

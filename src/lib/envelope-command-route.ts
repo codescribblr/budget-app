@@ -85,6 +85,8 @@ export async function executeEnvelopeCommand(
       { categoryId: body.categoryId, amount: body.amount },
     ];
     command.month = body.month ?? `${new Date().toISOString().slice(0, 7)}-01`;
+    if (Array.isArray(body.allocations) && body.allowShortfall === true)
+      command.allowShortfall = true;
     if (!body.allocations) command.source = "manual";
     if (body.bufferWithdrawAmount != null)
       command.bufferWithdrawAmount = body.bufferWithdrawAmount;

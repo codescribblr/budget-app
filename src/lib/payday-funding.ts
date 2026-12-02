@@ -70,6 +70,7 @@ export function paydayFunding({
   useBuffer,
   bufferText,
   total,
+  allowShortfall = false,
 }: {
   available: number;
   bufferBalance: number;
@@ -77,6 +78,7 @@ export function paydayFunding({
   useBuffer: boolean;
   bufferText: string;
   total: number;
+  allowShortfall?: boolean;
 }) {
   const parsed = useBuffer ? parseMoney(bufferText) : 0;
   const withdrawal = parsed !== null && parsed > 0 ? parsed : 0;
@@ -114,6 +116,6 @@ export function paydayFunding({
       !error &&
       total > 0 &&
       cents(withdrawal) <= cents(total) &&
-      cents(total) <= cents(capacity),
+      ((allowShortfall && !useBuffer) || cents(total) <= cents(capacity)),
   };
 }
