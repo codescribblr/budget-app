@@ -274,19 +274,6 @@ function ViewContent({
     case "envelopes":
       return (
         <>
-          <section className="nl-envelope-overview">
-            <div className="nl-skeleton-copy">
-              <SkeletonLine width={150} height={22} />
-              <p>Your budget and funding for this month.</p>
-            </div>
-            <div className="nl-envelope-fund-action">
-              <div className="nl-skeleton-copy">
-                <span>Available to save</span>
-                <SkeletonLine width={110} height={26} />
-              </div>
-              <SkeletonLine width={150} height={40} />
-            </div>
-          </section>
           <SkeletonToolbar />
           <div className="nl-envelope-list">
             <SkeletonRows kind="envelopes" count={6} />
