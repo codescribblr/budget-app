@@ -59,9 +59,18 @@ async function request(path, method = "GET", body, headers = {}) {
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) {
-    const error = Error(
-      `Panel ${method} ${path.split("?")[0]} failed (HTTP ${response.status}); inspect the panel release history`,
-    );
+    let reason = "inspect the panel release history";
+    if (path.endsWith("/promote")) {
+      const type = response.headers.get("content-type") || "";
+      const body = type.startsWith("application/json")
+        ? (await response.json().catch(() => null))?.reason
+        : type.startsWith("text/plain") ? await response.text().catch(() => "") : "";
+      if (typeof body === "string" && body.trim()) {
+        reason = body.replaceAll(required("CLOUD_PANEL_DEPLOY_TOKEN"), "[redacted]")
+          .replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim().slice(0, 512);
+      }
+    }
+    const error = Error(`Panel ${method} ${path.split("?")[0]} failed (HTTP ${response.status}): ${reason}`);
     error.status = response.status;
     throw error;
   }
@@ -108,6 +117,30 @@ async function poll(id, wanted) {
   throw Error(
     "Release wait timed out; its deployment lock remains held for reconciliation",
   );
+}
+async function promote(id) {
+  const path = `/releases/${id}`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await request(`${path}/promote`, "POST", {});
+      break;
+    } catch (error) {
+      const transient = [408, 502, 503, 504].includes(error.status) ||
+        error.name === "TimeoutError" ||
+        ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_SOCKET",
+         "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"].includes(error.cause?.code);
+      if (!transient) throw error;
+      console.warn(`${error.message}; checking release state in 5 seconds`);
+      await sleep(5000);
+      const release = await request(path);
+      if (release.id !== id) throw Error("Release identity changed during promotion");
+      if (["promoting", "active_pending_finalize", "active"].includes(release.status)) break;
+      if (release.status !== "ready") throw Error(`Cannot retry promotion for ${id} in state ${release.status}`);
+      if (attempt === 2) throw error;
+      console.warn(`Retrying promotion once for ${id}`);
+    }
+  }
+  await poll(id, ["active_pending_finalize", "active"]);
 }
 async function run() {
   if (command === "ci-report") {
@@ -321,8 +354,7 @@ async function run() {
     return;
   }
   if (command === "promote") {
-    await request(`/releases/${id}/promote`, "POST", {});
-    await poll(id, ["active_pending_finalize", "active"]);
+    await promote(id);
     return;
   }
   if (command === "finalize") {
