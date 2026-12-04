@@ -53,3 +53,52 @@ test('failed-upload cleanup is limited to its own untouched reservation', async(
   }finally{await rm(dir,{recursive:true,force:true})}
  });
 });
+
+test('promotion diagnostics and bounded retry', async (t) => {
+  const id = 'release-test123';
+  const cases = [
+    { name: '400 with a legacy reason', status: 400, plain: true, calls: ['POST'], exit: 1 },
+    { name: '409 with a gate reason', status: 409, calls: ['POST'], exit: 1 },
+    { name: '503 before queueing', status: 503, state: 'ready', calls: ['POST', 'GET', 'POST', 'GET'] },
+    { name: 'lost acceptance response', network: true, state: 'promoting', calls: ['POST', 'GET', 'GET'] },
+    { name: 'recovery required', status: 502, state: 'recovery_required', calls: ['POST', 'GET'], exit: 1 },
+    { name: 'second rejection stops retries', status: 503, state: 'ready', twice: true, calls: ['POST', 'GET', 'POST', 'GET'], exit: 1 },
+  ];
+  for (const scenario of cases) await t.test(scenario.name, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cloud-promote-'));
+    try {
+      await writeFile(join(dir, '.cloud-release.json'), JSON.stringify({id}));
+      const fixture = join(dir, 'transport.mjs');
+      await writeFile(fixture, `
+        import { appendFileSync } from 'node:fs';
+        const scenario = JSON.parse(process.env.SCENARIO);
+        let posts = 0, reads = 0;
+        globalThis.setTimeout = (done) => queueMicrotask(done);
+        globalThis.fetch = async (url, options) => {
+          appendFileSync('calls', options.method + '\\n');
+          if (options.method === 'GET') return Response.json({
+            id: 'release-test123', status: ++reads === 1 || scenario.twice ? scenario.state : 'active_pending_finalize'
+          });
+          if (++posts === 1 && scenario.network)
+            throw new TypeError('fetch failed', {cause: {code: 'ECONNRESET'}});
+          if (posts === 1 || scenario.twice) {
+            const reason = 'test rejection: synthetic-secret';
+            return scenario.plain ? new Response(reason, {status: scenario.status})
+              : Response.json({reason}, {status: scenario.status});
+          }
+          return Response.json({taskId: 42});
+        };
+      `);
+      const env = {...process.env, SCENARIO: JSON.stringify(scenario), CLOUD_PANEL_URL: 'https://panel.example',
+        CLOUD_PANEL_APP_ID: '19', CLOUD_PANEL_DEPLOY_TOKEN: 'synthetic-secret'};
+      const result = spawnSync(process.execPath, ['--import', fixture, script, 'promote'],
+        {cwd: dir, env, encoding: 'utf8', timeout: 10000});
+      assert.equal(result.status, scenario.exit || 0, result.stderr);
+      assert.deepEqual((await readFile(join(dir, 'calls'), 'utf8')).trim().split('\n'), scenario.calls);
+      if (!scenario.network) assert.match(result.stderr, /test rejection: \[redacted\]/);
+      assert.ok(!result.stderr.includes('synthetic-secret'));
+    } finally {
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+});
