@@ -124,13 +124,13 @@ export function HoldingEditor({
         </label>
       )}
       {field("amount", loan ? "Current amount owed" : "Current value", "0.00")}
-      <div className="nl-setup-preview">
+      <div className="nl-setup-preview nl-holding-value-preview">
         <strong>
           {number === null
             ? "Enter the current amount above"
             : `${money(number)} ${loan ? "owed" : "recorded value"}`}
         </strong>
-        <p>
+        <p className="nl-muted">
           {loan
             ? "Loan balances track debt separately from your everyday budget. Record loan payments in the appropriate envelope when you import spending."
             : draft.type === "real_estate"

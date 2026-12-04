@@ -1494,6 +1494,10 @@
 .nl-setup-preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 18px; padding: 16px; border-radius: 8px; background: var(--muted); font-size: 13px; }
 .nl-setup-preview > strong { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .nl-setup-preview > small { grid-column: 1 / -1; line-height: 1.6; }
+.nl-holding-value-preview {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
 .nl-setup-footer { border-top: 1px solid var(--border); padding: 16px 24px 20px; flex-shrink: 0; }
 .nl-setup-footer .nl-form-actions { margin-top: 0; }
 .nl-setup-footer .nl-error { margin-bottom: 12px; }
