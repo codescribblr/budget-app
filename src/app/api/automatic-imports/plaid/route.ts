@@ -37,7 +37,7 @@ export async function GET() {
     return response({
       available: true,
       budget: p.budget,
-      targets: choices,
+      targets: choices.map(({ id, name, kind }) => ({ id, name, kind })),
       items: items
         .filter((i) => i.lifecycle !== "disconnected")
         .map((i) => ({
@@ -69,13 +69,20 @@ const command = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("finish"), session: z.uuid() }),
   z.object({ action: z.literal("sync"), item: z.uuid() }),
-  ...(["activate", "deactivate", "refresh", "disconnect"] as const).map(
-    (action) =>
-      z.object({
-        action: z.literal(action),
-        item: z.uuid(),
-        revision: z.uuid(),
-      }),
+  ...(
+    [
+      "activate",
+      "deactivate",
+      "refresh",
+      "disconnect",
+      "refreshBalance",
+    ] as const
+  ).map((action) =>
+    z.object({
+      action: z.literal(action),
+      item: z.uuid(),
+      revision: z.uuid(),
+    }),
   ),
   z.object({
     action: z.literal("map"),
@@ -168,7 +175,12 @@ export async function POST(req: Request) {
       await mapAccounts(p, item, c.choices);
       return response({ saved: true });
     }
-    return response(await sync(p, item, true));
+    return response(
+      await sync(p, item, {
+        force: true,
+        liveBalance: c.action === "refreshBalance",
+      }),
+    );
   } catch (e) {
     const known = [
       "Another connection is in progress.",
