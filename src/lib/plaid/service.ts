@@ -6,6 +6,7 @@ import {
   seal,
   unseal,
   readChanges,
+  budgetBalance,
   reconcileAccounts,
   needsReconnect,
   ProviderError,
@@ -179,7 +180,10 @@ export async function sync(
           remote: m.remote,
           posted: change.posted,
           removed: change.removed,
-          current: m.holdBalance || !freshBalances ? null : a.balances.current,
+          current:
+            m.holdBalance || !freshBalances
+              ? null
+              : budgetBalance(m.kind, a.balances),
           available: a.balances.available,
           limit: a.balances.limit,
         });
