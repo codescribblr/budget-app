@@ -142,6 +142,13 @@ export function kind(a: BankAccount): Kind | null {
     return a.subtype;
   return null;
 }
+export function budgetBalance(
+  accountKind: Kind,
+  { current, available }: BankAccount["balances"],
+) {
+  // A card's available credit is separate from the amount owed.
+  return accountKind === "credit_card" ? current : (available ?? current);
+}
 export function reconcileAccounts(
   mappings: Mapping[],
   accounts: BankAccount[],

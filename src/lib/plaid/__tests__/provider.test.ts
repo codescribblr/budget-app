@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   readChanges,
+  budgetBalance,
   reconcileAccounts,
   needsReconnect,
   ProviderError,
@@ -38,6 +39,24 @@ const page = (fields: Record<string, unknown> = {}) => ({
 });
 beforeEach(() => vi.stubEnv("ENCRYPTION_KEY", "4a".repeat(32)));
 afterEach(() => vi.unstubAllEnvs());
+describe("Plaid budget balance", () => {
+  it.each([
+    ["checking", 100, 150, 150],
+    ["savings", 100, 80, 80],
+    ["checking", 100, 0, 0],
+    ["checking", 100, null, 100],
+    ["checking", null, 20, 20],
+    ["savings", null, null, null],
+    ["credit_card", 100, 900, 100],
+    ["credit_card", null, 900, null],
+  ] as const)(
+    "uses the right %s balance with current %s and available %s",
+    (kind, current, available, expected) => {
+      const balances = { current, available, limit: null, iso_currency_code: "USD" };
+      expect(budgetBalance(kind, balances)).toBe(expected);
+    },
+  );
+});
 describe("Plaid transaction feed", () => {
   it("restarts the entire pagination window after a mutation and discards partial results", async () => {
     const call = vi
