@@ -209,6 +209,13 @@ export default function PlaidConnections() {
           "Saved. Unreviewed transactions and future syncs use these settings.",
         );
       }
+      if (fields.action === "refreshBalance")
+        setNotice(
+          result.status === "connected"
+            ? "Bank balances refreshed."
+            : statusText[result.status] ||
+                "Connection changed. Check the latest balances.",
+        );
       if (fields.action === "sync")
         setNotice(statusText[result.status] || "Connection checked.");
       await load();
@@ -462,6 +469,24 @@ export default function PlaidConnections() {
                           Choose Reconnect to verify your bank sign-in.
                         </p>
                       )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="mb-2"
+                        disabled={
+                          busy || item.lifecycle !== "active" || matched === 0
+                        }
+                        onClick={() =>
+                          act({
+                            action: "refreshBalance",
+                            item: item.id,
+                            revision: item.revision,
+                          })
+                        }
+                      >
+                        Refresh balance
+                      </Button>
                       {item.lastSuccess && (
                         <p className="pb-2 text-xs text-muted-foreground">
                           Last synced{" "}
@@ -497,6 +522,33 @@ export default function PlaidConnections() {
                                     : m.excluded
                                       ? "Excluded from sync"
                                       : "Choose a budget account"}
+                                  {destination && m.balanceSnapshot && (
+                                    <span className="block text-xs">
+                                      Bank balance{" "}
+                                      {m.balanceSnapshot.amount.toLocaleString(
+                                        undefined,
+                                        { style: "currency", currency: "USD" },
+                                      )}
+                                      {m.balanceSnapshot.asOf ? (
+                                        <>
+                                          {" "}
+                                          · As of{" "}
+                                          <time
+                                            dateTime={m.balanceSnapshot.asOf}
+                                          >
+                                            {new Date(
+                                              m.balanceSnapshot.asOf,
+                                            ).toLocaleString(undefined, {
+                                              dateStyle: "medium",
+                                              timeStyle: "short",
+                                            })}
+                                          </time>
+                                        </>
+                                      ) : (
+                                        " · Bank update time unavailable"
+                                      )}
+                                    </span>
+                                  )}
                                   {m.holdBalance && destination && (
                                     <span className="block text-xs">
                                       Balance updates paused

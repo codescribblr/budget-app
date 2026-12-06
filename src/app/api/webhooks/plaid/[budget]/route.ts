@@ -101,12 +101,10 @@ export async function POST(
           event.webhook_code,
         ))
     ) {
-      const result = await sync(
-        p,
-        item,
-        true,
-        event.webhook_code === "LOGIN_REPAIRED",
-      );
+      const result = await sync(p, item, {
+        force: true,
+        repaired: event.webhook_code === "LOGIN_REPAIRED",
+      });
       if (["changed", "retry"].includes(result.status))
         return new Response(null, { status: 503 });
     } else return ack();

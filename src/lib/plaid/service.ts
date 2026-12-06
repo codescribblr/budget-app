@@ -76,24 +76,29 @@ export function sealedAccess(budget: number, id: string, token: string) {
 }
 export async function targets(
   budget: number,
-): Promise<{ id: number; name: string; kind: Kind }[]> {
+): Promise<{ id: number; name: string; kind: Kind; updatedAt: string }[]> {
   const [cash, cards] = await Promise.all([
     db()
       .from("accounts")
-      .select("id,name,account_type")
+      .select("id,name,account_type,updated_at")
       .eq("account_id", budget)
       .in("account_type", ["checking", "savings"]),
-    db().from("credit_cards").select("id,name").eq("account_id", budget),
+    db()
+      .from("credit_cards")
+      .select("id,name,updated_at")
+      .eq("account_id", budget),
   ]);
   return [
     ...(checked(cash) ?? []).map((a) => ({
       id: a.id,
       name: a.name,
+      updatedAt: a.updated_at,
       kind: a.account_type,
     })),
     ...(checked(cards) ?? []).map((a) => ({
       id: a.id,
       name: a.name,
+      updatedAt: a.updated_at,
       kind: "credit_card" as const,
     })),
   ];
@@ -101,8 +106,11 @@ export async function targets(
 export async function sync(
   p: Pilot,
   item: Item,
-  force = false,
-  repaired = false,
+  {
+    force = false,
+    repaired = false,
+    liveBalance = false,
+  }: { force?: boolean; repaired?: boolean; liveBalance?: boolean } = {},
 ) {
   if (item.lifecycle && item.lifecycle !== "active")
     return { status: item.lifecycle, code: null, posted: 0 };
@@ -120,7 +128,10 @@ export async function sync(
     limit: number | null;
   }[] = [];
   try {
-    const { item: health } = await p.call<{
+    const { item: health, status: bankStatus } = await p.call<{
+      status?: {
+        transactions?: { last_successful_update?: string | null } | null;
+      } | null;
       item: {
         item_id: string;
         error: { error_code: string } | null;
@@ -131,29 +142,15 @@ export async function sync(
       throw new ProviderError("ACCOUNT_MISMATCH");
     if (health.error) throw new ProviderError(health.error.error_code);
     const refresh =
+      liveBalance ||
       force ||
       !item.last_success ||
       item.status === "retry" ||
       observed.toISOString().slice(0, 10) !== item.last_success.slice(0, 10);
-    let accounts: BankAccount[],
-      freshBalances = false;
-    try {
-      ({ accounts } = await p.call<{ accounts: BankAccount[] }>(
-        refresh ? "/accounts/balance/get" : "/accounts/get",
-        { access_token: token },
-      ));
-      freshBalances = refresh;
-    } catch (e) {
-      if (!refresh || (e instanceof ProviderError && needsReconnect(e.code)))
-        throw e;
-      // Keep transactions flowing if only the real-time balance product is unavailable.
-      ({ accounts } = await p.call<{ accounts: BankAccount[] }>(
-        "/accounts/get",
-        { access_token: token },
-      ));
-      status = "retry";
-      code = e instanceof ProviderError ? e.code : "BALANCE_UNAVAILABLE";
-    }
+    const { accounts } = await p.call<{ accounts: BankAccount[] }>(
+      liveBalance ? "/accounts/balance/get" : "/accounts/get",
+      { access_token: token },
+    );
     mappings = reconcileAccounts(mappings, accounts);
     const validTargets = await targets(p.budget);
     let missing = false;
@@ -169,21 +166,39 @@ export async function sync(
         missing = true;
         continue;
       }
-      if (!validTargets.some((t) => t.kind === m.kind && t.id === m.target)) {
+      const target = validTargets.find(
+        (t) => t.kind === m.kind && t.id === m.target,
+      );
+      if (!target) {
         m.target = null;
         m.cursor = null;
         continue;
       }
       if (refresh) {
         const change = await readChanges(p.call, token, item.item_id, m);
+        const amount = budgetBalance(m.kind, a.balances);
+        const sourceTime =
+          a.balances.last_updated_datetime ??
+          (liveBalance
+            ? observed.toISOString()
+            : bankStatus?.transactions?.last_successful_update);
+        const time = sourceTime ? Date.parse(sourceTime) : NaN;
+        const previousTime = Date.parse(m.balanceSnapshot?.asOf ?? "");
+        const newer = !Number.isFinite(previousTime) || time >= previousTime;
+        if (amount !== null && newer) {
+          m.balanceSnapshot = {
+            amount,
+            asOf: Number.isFinite(time) ? new Date(time).toISOString() : null,
+          };
+        }
         updates.push({
           remote: m.remote,
           posted: change.posted,
           removed: change.removed,
           current:
-            m.holdBalance || !freshBalances
-              ? null
-              : budgetBalance(m.kind, a.balances),
+            !m.holdBalance && newer && time >= Date.parse(target.updatedAt)
+              ? amount
+              : null,
           available: a.balances.available,
           limit: a.balances.limit,
         });

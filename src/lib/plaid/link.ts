@@ -237,7 +237,7 @@ export async function finish(p: Pilot, s: Session) {
         .maybeSingle(),
     ) as Item | null;
     if (!item) return null;
-    if (!item.mappings.length) await sync(p, item, true);
+    if (!item.mappings.length) await sync(p, item, { force: true });
     return complete(active, item.id);
   };
   if (s.phase === "starting" && expires(s.expires_at))
@@ -279,7 +279,7 @@ export async function finish(p: Pilot, s: Session) {
   if (s.repair_id && events.some((e) => e.event_name === "HANDOFF")) {
     const item = (await listItems(p.budget)).find((i) => i.id === s.repair_id);
     if (!item) throw Error("Connection unavailable");
-    const status = await sync(p, item, true, true);
+    const status = await sync(p, item, { force: true, repaired: true });
     if (status.status === "retry" || status.status === "changed") return s;
     if (status.status === "reconnect")
       return change(s, {

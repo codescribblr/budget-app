@@ -16,6 +16,7 @@ export interface Mapping {
   target: number | null;
   cursor: string | null;
   holdBalance?: boolean;
+  balanceSnapshot?: { amount: number; asOf: string | null };
   dateField?: "posted" | "authorized";
   descriptionField?: "bank" | "merchant";
   reverseAmounts?: boolean;
@@ -43,6 +44,7 @@ export interface BankAccount {
   type: string;
   subtype: string;
   balances: {
+    last_updated_datetime?: string | null;
     current: number | null;
     limit: number | null;
     available: number | null;
