@@ -77,7 +77,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     const controller = new AbortController(); request.current = controller;
 
     try {
-      const response = await fetch('/api/automatic-imports/queue?batches=true', {signal:controller.signal,cache:'no-store'});
+      const response = await fetch('/api/automatic-imports/queue?batches=true', {method:'POST',signal:controller.signal,cache:'no-store'});
       if (!response.ok) throw new Error('Failed to fetch batches');
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -118,10 +118,16 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
 
     setIsDeleting(true);
     try {
-      if (modern && (!batchToDelete.budget_id || !batchToDelete.revisions || Object.keys(batchToDelete.revisions).length !== batchToDelete.count)) throw new Error("Reload the imports list before deleting safely.");
+      if (!batchToDelete.budget_id || !batchToDelete.revisions || Object.keys(batchToDelete.revisions).length !== batchToDelete.count) {
+        throw new Error("Reload the imports list before deleting safely.");
+      }
       const response = await fetch(
         `/api/automatic-imports/queue/batch/${encodeURIComponent(batchToDelete.batch_id)}/delete`,
-        { method: 'DELETE', ...(modern ? { headers: {'Content-Type':'application/json'}, body: JSON.stringify({expectedBudgetId:batchToDelete.budget_id,expectedRevisions:batchToDelete.revisions}) } : {}) }
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expectedBudgetId: batchToDelete.budget_id, expectedRevisions: batchToDelete.revisions }),
+        }
       );
 
       if (!response.ok) {

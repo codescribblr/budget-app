@@ -51,14 +51,12 @@ export async function loadQueuedImport(
   batchId: string,
   expectedBudgetId?: number,
 ): Promise<PreparedImport> {
-  const [status, data] = await Promise.all([
-    request<QueuedProcessingStatus>(
-      `/api/import/queue/${encodeURIComponent(batchId)}/processing-status`,
-    ),
-    request<{ imports: Array<Record<string, any>> }>(
-      `/api/automatic-imports/queue?batchId=${encodeURIComponent(batchId)}&forReview=true`,
-    ),
-  ]);
+  const data = await request<{ imports: Array<Record<string, any>> }>(
+    `/api/automatic-imports/queue?batchId=${encodeURIComponent(batchId)}&forReview=true`, { expectedBudgetId },
+  );
+  const status = await request<QueuedProcessingStatus>(
+    `/api/import/queue/${encodeURIComponent(batchId)}/processing-status`,
+  );
   const openRows = data.imports.filter(row => !["rejected", "imported", "approved"].includes(row.status));
   if (!openRows.length)
     throw new Error("No transactions left to prepare in this batch.");

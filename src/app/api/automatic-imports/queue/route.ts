@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getQueuedImports, getQueuedImportBatches } from '@/lib/automatic-imports/queue-manager';
+import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
 
 /**
@@ -76,3 +77,29 @@ export async function GET(request: Request) {
   }
 }
 
+
+/** Open the current queue or start reviewing a batch before reading its rows. */
+export async function POST(request: Request) {
+  try {
+    const access = await checkWriteAccess();
+    if (access) return access;
+    const params = new URL(request.url).searchParams;
+    if (params.get('batches') === 'true') {
+      return NextResponse.json({ batches: await getQueuedImportBatches(true) });
+    }
+    const batchId = params.get('batchId');
+    if (batchId && params.get('forReview') === 'true') {
+      if (request.body) {
+        const { expectedBudgetId } = await request.json();
+        if (expectedBudgetId !== undefined && expectedBudgetId !== await getActiveAccountId()) {
+          return NextResponse.json({ error: 'The active budget changed. Reload this batch.' }, { status: 409 });
+        }
+      }
+      return NextResponse.json({ imports: await getQueuedImports({ batchId, forReview: true, startReview: true }) });
+    }
+    return NextResponse.json({ error: 'Choose the queue or a batch to review.' }, { status: 400 });
+  } catch (error) {
+    console.error('Could not open the import queue:', error);
+    return NextResponse.json({ error: 'Could not open the import queue. Please retry.' }, { status: 500 });
+  }
+}
