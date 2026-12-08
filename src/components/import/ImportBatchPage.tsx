@@ -112,7 +112,7 @@ export default function BatchReviewPage() {
 
       // Fetch queued imports (lean payload — no heavy csv_data blobs)
       const response = await fetch(
-        `/api/automatic-imports/queue?batchId=${encodeURIComponent(batchId)}&forReview=true`
+        `/api/automatic-imports/queue?batchId=${encodeURIComponent(batchId)}&forReview=true`, { method: 'POST' }
       );
       if (!response.ok) {
         throw new Error('Failed to fetch batch transactions');
@@ -127,9 +127,9 @@ export default function BatchReviewPage() {
         : batchRows;
 
       if (queuedImports.length === 0) {
-        if (requirePrepared) throw new Error('This batch is no longer queued. It may have been imported or deleted on another device.');
+        if (requirePrepared) throw new Error('This batch is no longer queued separately. Open Imports to see the current batches.');
         setTransactions([]);setPendingTasks([]);
-        setError('This batch is no longer queued. It may have been imported or deleted on another device.');
+        setError('This batch is no longer queued separately. Open Imports to see the current batches.');
         setLoading(false);
         return;
       }
@@ -265,9 +265,10 @@ export default function BatchReviewPage() {
       const processedTransactions = initialTransactions;
 
 
+      const multipleSources = batchRows.some((row: { import_setup_id: number }) => row.import_setup_id !== firstImport.import_setup_id);
       let batchInfo = {
-        setup_name: setupInfo?.integration_name || 'Unknown',
-        source_type: setupInfo?.source_type || 'unknown',
+        setup_name: multipleSources ? 'Automatic imports' : setupInfo?.integration_name || 'Unknown',
+        source_type: multipleSources ? 'Multiple sources' : setupInfo?.source_type || 'unknown',
         target_account_name: modern && queuedImports.some((row: any) =>
           row.target_account_id !== firstActive.target_account_id || row.target_credit_card_id !== firstActive.target_credit_card_id)
           ? 'Multiple accounts'
@@ -286,7 +287,7 @@ export default function BatchReviewPage() {
         firstImport.csv_fingerprint ||
         firstImport.csv_mapping_template_id
       );
-      setHasCsvData(csvDataExists || setupInfo?.source_type === 'plaid' || setupInfo?.source_type === 'archived');
+      setHasCsvData(!multipleSources && (csvDataExists || setupInfo?.source_type === 'plaid' || setupInfo?.source_type === 'archived'));
       setMappingTemplateId(firstImport.csv_mapping_template_id || null);
       setImportFileName(firstImport.csv_file_name || null);
 

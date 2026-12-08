@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   auth: vi.fn(),
+  rpc: vi.fn(),
   account: vi.fn(),
   select: vi.fn(),
   eq: vi.fn(),
@@ -25,7 +26,7 @@ beforeEach(() => {
   };
   for (const fn of [mock.select, mock.eq, mock.in, mock.lt, mock.order])
     fn.mockReturnValue(query);
-  mock.auth.mockResolvedValue({ supabase: { from: () => query } });
+  mock.auth.mockResolvedValue({ supabase: { from: () => query, rpc: mock.rpc } });
   mock.account.mockResolvedValue(27);
 });
 const row = (id: number, batch = "large") => ({
@@ -82,6 +83,13 @@ describe("batch list duplicate counts", () => {
     expect((await getQueuedImportBatches())[0].file_name).toBe(
       "actual-bank-statement.csv",
     );
+  });
+  it("consolidates waiting jobs for the active budget before listing them", async () => {
+    mock.rpc.mockResolvedValue({ data: 2 });
+    mock.range.mockResolvedValue({ data: [] });
+    await getQueuedImportBatches(true);
+    expect(mock.rpc).toHaveBeenCalledWith("merge_waiting_automatic_imports", { p_budget_id: 27 });
+    expect(mock.rpc.mock.invocationCallOrder[0]).toBeLessThan(mock.range.mock.invocationCallOrder[0]);
   });
   it("does not query without an active budget account", async () => {
     mock.account.mockResolvedValue(null);

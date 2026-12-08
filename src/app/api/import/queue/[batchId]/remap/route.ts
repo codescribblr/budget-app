@@ -27,6 +27,9 @@ export async function GET(
       const {data,error}=await supabase.from('queued_imports').select('id,revision,import_setup_id,status').eq('account_id',accountId).eq('source_batch_id',batchId).order('id').range(from,to);
       if(error)throw error;return data??[];
     });
+    if (revisions.some(row => row.import_setup_id !== revisions[0]?.import_setup_id)) {
+      return NextResponse.json({ error: 'This batch combines several import sources. Change each source in Automatic Imports.' }, { status: 409 });
+    }
     if(revisions.length) {
       const {data:setup,error}=await supabase.from('automatic_import_setups').select('source_type,source_identifier').eq('account_id',accountId).eq('id',revisions[0].import_setup_id).single();
       if(error) throw error;
@@ -48,14 +51,15 @@ export async function GET(
 
 
     // Get all queued imports from batch to check for CSV data or API data
-    const { data: queuedImports, error: fetchError } = await supabase
-      .from('queued_imports')
-      .select('csv_data, csv_analysis, csv_file_name, csv_mapping_template_id, csv_fingerprint, csv_mapping_name, original_data, transaction_date, description, amount, import_setup_id, target_account_id, target_credit_card_id')
-      .eq('account_id', accountId)
-      .eq('source_batch_id', batchId)
-      .limit(100); // Get enough to check for CSV data
+    const queuedImports = await fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase.from('queued_imports')
+        .select('csv_data, csv_analysis, csv_file_name, csv_mapping_template_id, csv_fingerprint, csv_mapping_name, original_data, transaction_date, description, amount, import_setup_id, target_account_id, target_credit_card_id')
+        .eq('account_id', accountId).eq('source_batch_id', batchId).order('id').range(from, to);
+      if (error) throw error;
+      return data || [];
+    });
 
-    if (fetchError || !queuedImports || queuedImports.length === 0) {
+    if (queuedImports.length === 0) {
       return NextResponse.json(
         { error: 'Batch not found' },
         { status: 404 }

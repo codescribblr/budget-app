@@ -69,6 +69,9 @@ export async function POST(
       );
     }
 
+    if (allQueuedImports.some(row => row.import_setup_id !== allQueuedImports[0]?.import_setup_id)) {
+      return NextResponse.json({ error: 'This batch combines several import sources. Change each source in Automatic Imports.' }, { status: 409 });
+    }
     // Find the transaction with CSV data (should be the first one, but check all to be safe)
     const queuedImportWithCsv = allQueuedImports.find(qi => qi.csv_data) || allQueuedImports[0];
     const firstQueuedImport = queuedImportWithCsv;

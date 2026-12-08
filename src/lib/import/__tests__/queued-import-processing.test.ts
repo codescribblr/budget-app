@@ -50,7 +50,10 @@ beforeEach(() => {
           defaultCreditCardId: null,
           isHistorical: false,
         });
-      if (url.includes("/queue?")) return response({ imports: rows });
+      if (url.includes("/queue?")) {
+        expect(options?.method).toBe("POST");
+        return response({ imports: rows });
+      }
       events.push(url);
       if (url === failedPath) return response({ error: "Unavailable" }, 503);
       if (url === "/api/import/check-duplicates") {

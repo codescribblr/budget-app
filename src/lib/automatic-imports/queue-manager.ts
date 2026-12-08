@@ -195,7 +195,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   // This prevents unique constraint violations when appending to existing batches or refetching
   const { data: existingQueued } = await supabase
     .from('queued_imports')
-    .select('hash, source_batch_id, status, transaction_type')
+    .select('hash, source_batch_id, automatic_import_origin_batch, status, transaction_type')
     .eq('account_id', accountId)
     .in('hash', Array.from(seenInBatch))
     .neq('status', 'imported'); // Exclude already-imported transactions
@@ -277,7 +277,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   const otherBatchHashInfo = new Map<string, { status: string; transaction_type: string }>(); // Hashes in other batches
   
   existingQueued?.forEach(t => {
-    if (t.source_batch_id === sourceBatchId) {
+    if ((t.automatic_import_origin_batch ?? t.source_batch_id) === sourceBatchId) {
       // Exact duplicate in current batch - always skip to avoid unique constraint violation
       currentBatchDuplicates.add(t.hash);
     } else {
@@ -441,10 +441,18 @@ export async function getQueuedImports(options?: {
   offset?: number;
   /** Lean payload for review UI — excludes heavy csv_data/csv_analysis blobs */
   forReview?: boolean;
+  startReview?: boolean;
 }) {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
+
+  if (options?.startReview && options.batchId) {
+    const { error } = await supabase.rpc('start_automatic_import_review', {
+      p_budget_id: accountId, p_batch_id: options.batchId,
+    });
+    if (error) throw error;
+  }
 
   const reviewFields = [
     'id', 'revision', 'account_id', 'category_review', 'category_suggestion',
@@ -540,10 +548,15 @@ export async function getQueuedImports(options?: {
 /**
  * Get batches of queued imports
  */
-export async function getQueuedImportBatches() {
+export async function getQueuedImportBatches(mergeWaiting = false) {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
+
+  if (mergeWaiting) {
+    const { error } = await supabase.rpc('merge_waiting_automatic_imports', { p_budget_id: accountId });
+    if (error) throw error;
+  }
 
   // Get all queued imports grouped by batch. Page past the 1,000-row cap
   // so a large open batch is not reported as exactly 1,000 transactions.
@@ -604,6 +617,7 @@ export async function getQueuedImportBatches() {
   // Convert to batch format
   const batchList = Array.from(batches.entries()).map(([batchId, items]) => {
     const firstItem = items[0];
+    const multipleSources = items.some(row => row.import_setup_id !== firstItem.import_setup_id);
     const checkpoints = headers.get(batchId).processing_tasks;
     const pending = getIncompleteTasks(checkpoints);
     const dates = items.map(i => i.transaction_date).sort();
@@ -667,8 +681,8 @@ export async function getQueuedImportBatches() {
       needs_processing: pending.length > 0,
       revisions: Object.fromEntries(items.map(item => [item.id, item.revision])),
       import_setup_id: firstItem.import_setup_id,
-      setup_name: firstItem.automatic_import_setups?.integration_name || 'Unknown',
-      source_type: firstItem.automatic_import_setups?.source_type || 'email',
+      setup_name: multipleSources ? 'Automatic imports' : firstItem.automatic_import_setups?.integration_name || 'Unknown',
+      source_type: multipleSources ? 'Multiple sources' : firstItem.automatic_import_setups?.source_type || 'email',
       count: items.length,
       duplicates: summarizeBatchDuplicates(items),
       date_range: {
