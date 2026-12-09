@@ -16,8 +16,8 @@ vi.mock('@/lib/supabase-queries', () => ({
   },
 }));
 const requestId = '3c6cc55d-9f09-46e5-af46-2865adbbe584';
-const run = (budgetId = 27) => POST(new Request('http://localhost', {
-  method: 'POST', body: JSON.stringify({ budgetId, requestId }),
+const run = (budgetId = 27, onlyIfUnchecked = false) => POST(new Request('http://localhost', {
+  method: 'POST', body: JSON.stringify({ budgetId, requestId, onlyIfUnchecked }),
 }), { params: Promise.resolve({ batchId: 'batch' }) });
 const first = (tasks: object | null) => ({ data: { id: 10, revision: 'original', status: 'pending', processing_tasks: tasks } });
 beforeEach(() => vi.resetAllMocks());
@@ -48,4 +48,10 @@ it('stops on a budget switch, permission denial, or concurrent row edit', async 
   expect(mock.single).not.toHaveBeenCalled();
   mock.single.mockResolvedValueOnce(first({})).mockResolvedValueOnce({ data: null });
   expect((await run()).status).toBe(409);
+});
+
+it('does not restart a job that finished after a bulk run was planned', async () => {
+  mock.single.mockResolvedValueOnce(first({ duplicate_detection: true, categorization: true }));
+  expect((await run(27, true)).status).toBe(200);
+  expect(mock.update).not.toHaveBeenCalled();
 });
