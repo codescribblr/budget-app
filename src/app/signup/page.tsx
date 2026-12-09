@@ -3,13 +3,12 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
+import { BrandLogo } from "@/components/brand-logo";
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { APP_NAME, APP_DOMAIN } from '@/lib/branding';
 
 function SignupForm() {
   const router = useRouter();
@@ -217,27 +216,10 @@ function SignupForm() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f5f6f2] dark:bg-[#151e1a] p-4">
         {/* App Branding - Above Card */}
         <div className="flex items-center gap-3 mb-8">
-          <Image
-            src="/icon.svg"
-            alt={APP_NAME}
-            width={48}
-            height={48}
-            className="dark:hidden"
-          />
-          <Image
-            src="/icon-darkmode.svg"
-            alt={APP_NAME}
-            width={48}
-            height={48}
-            className="hidden dark:block"
-          />
-          <div>
-            <h1 className="text-2xl font-bold">{APP_NAME}</h1>
-            <p className="text-sm text-muted-foreground">{APP_DOMAIN}</p>
-          </div>
+          <h1><BrandLogo className="h-12" /></h1>
         </div>
 
         <Card className="w-full max-w-md">
@@ -266,27 +248,10 @@ function SignupForm() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#f5f6f2] dark:bg-[#151e1a] p-4">
       {/* App Branding - Above Card */}
       <div className="flex items-center gap-3 mb-8">
-        <Image
-          src="/icon.svg"
-          alt={APP_NAME}
-          width={48}
-          height={48}
-          className="dark:hidden"
-        />
-        <Image
-          src="/icon-darkmode.svg"
-          alt={APP_NAME}
-          width={48}
-          height={48}
-          className="hidden dark:block"
-        />
-        <div>
-          <h1 className="text-2xl font-bold">{APP_NAME}</h1>
-          <p className="text-sm text-muted-foreground">{APP_DOMAIN}</p>
-        </div>
+        <h1><BrandLogo className="h-12" /></h1>
       </div>
 
       <Card className="w-full max-w-md">
@@ -424,7 +389,7 @@ function SignupForm() {
 export default function SignupPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800">
+      <div className="min-h-screen flex items-center justify-center bg-[#f5f6f2] dark:bg-[#151e1a]">
         <div className="text-center">Loading...</div>
       </div>
     }>

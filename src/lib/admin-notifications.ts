@@ -1,3 +1,4 @@
+import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
 /**
  * Admin Notifications Service
  * Handles creation, sending, and management of admin notifications
@@ -427,7 +428,7 @@ export async function sendAdminNotification(adminNotificationId: number): Promis
           let logoUrl: string;
           if (process.env.NODE_ENV === 'development' || baseUrl.includes('localhost')) {
             try {
-              const logoPath = path.join(process.cwd(), 'public', 'icon-192.png');
+              const logoPath = path.join(process.cwd(), 'public', APP_ICON);
               const logoBuffer = fs.readFileSync(logoPath);
               const logoBase64 = logoBuffer.toString('base64');
               logoUrl = `data:image/png;base64,${logoBase64}`;
@@ -435,7 +436,7 @@ export async function sendAdminNotification(adminNotificationId: number): Promis
               logoUrl = '';
             }
           } else {
-            logoUrl = `${baseUrl}/icon-192.png`;
+            logoUrl = `${baseUrl}${APP_ICON}`;
           }
 
           const { buildNotificationMessageHtml } = await import('./notifications/email-message-formatter');
@@ -499,8 +500,8 @@ export async function sendAdminNotification(adminNotificationId: number): Promis
         const { sent } = await sendPushNotificationToUser(userId, {
           title: pushTitle,
           body: pushBody,
-          icon: `${baseUrl}/icon-192.png`,
-          badge: `${baseUrl}/icon-192.png`,
+          icon: `${baseUrl}${APP_ICON}`,
+          badge: `${baseUrl}${NOTIFICATION_BADGE}`,
           tag: `admin-notification-${adminNotificationId}`,
           data: {
             url: actionUrl,

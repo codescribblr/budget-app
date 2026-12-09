@@ -12,14 +12,14 @@ This directory contains branded email templates for Supabase authentication emai
 
 3. Copy the contents of `confirmation.html` and paste it into the **"Message Body (HTML)"** field
 
-4. Update the **Subject** to: `Confirm your email - Every Dollar Budget App`
+4. Update the **Subject** to: `Confirm your email - Jarback`
 
 5. Click **Save** to apply the changes
 
 6. Repeat for other templates as needed:
    - **Magic Link**: Use for passwordless login
    - **Reset Password**: Use for password recovery
-   - **Invite User**: Use for team invitations
+   - Budget-sharing invitations use `invitation.html` and are rendered by the app.
    - **Change Email**: Use for email change confirmations
 
 ### Option 2: Via Supabase Management API
@@ -39,7 +39,7 @@ curl -X PATCH "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{
-    \"mailer_subjects_confirmation\": \"Confirm your email - Every Dollar Budget App\",
+    \"mailer_subjects_confirmation\": \"Confirm your email - Jarback\",
     \"mailer_templates_confirmation_content\": $TEMPLATE_CONTENT
   }"
 ```
@@ -74,10 +74,9 @@ To customize the templates:
 
 1. Edit the HTML files in this directory
 2. Update colors to match your brand:
-   - Primary color: `#0f172a` (dark slate)
-   - Accent color: `#3b82f6` (blue)
+   - Primary color: `#245b47` (forest)
    - Background: `#f8fafc` (light gray)
-3. Replace the SVG logo with your own logo image
+3. Use the Jarback PNG from `public/brand` for email clients
 4. Apply the updated template via the dashboard or API
 
 ## Additional Templates

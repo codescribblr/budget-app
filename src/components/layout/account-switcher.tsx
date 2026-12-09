@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import Image from "next/image"
-import { useTheme } from "next-themes"
+import { BrandLogo } from "@/components/brand-logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +19,7 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
-import { APP_NAME, APP_SHORT_NAME } from "@/lib/branding"
+import { APP_SHORT_NAME } from "@/lib/branding"
 
 interface Account {
   accountId: number
@@ -34,9 +33,7 @@ import { fetchBudgetAccounts, clearBudgetAccountsCache } from '@/lib/budget-acco
 export function AccountSwitcher() {
   const router = useRouter()
   const pathname = usePathname()
-  const { resolvedTheme } = useTheme()
   const { state } = useSidebar()
-  const [mounted, setMounted] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [activeAccountId, setActiveAccountId] = useState<number | null>(null)
   const [hasOwnAccount, setHasOwnAccount] = useState(false)
@@ -48,7 +45,6 @@ export function AccountSwitcher() {
   const [createError, setCreateError] = useState<string | null>(null)
 
   useEffect(() => {
-    setMounted(true)
     loadAccounts()
 
     // Listen for account rename events to refresh the account list
@@ -62,9 +58,6 @@ export function AccountSwitcher() {
       window.removeEventListener('accountRenamed', handleAccountRenamed)
     }
   }, [])
-
-  // Use default icon during SSR to prevent hydration mismatch
-  const logoSrc = mounted && resolvedTheme === "dark" ? "/icon-darkmode.svg" : "/icon.svg"
 
   const loadAccounts = async () => {
     try {
@@ -193,14 +186,7 @@ export function AccountSwitcher() {
               "flex items-center justify-center rounded-lg overflow-hidden shrink-0",
               state === "expanded" ? "h-8 w-8" : "h-7 w-7"
             )}>
-              <Image
-                src={logoSrc}
-                alt={APP_NAME}
-                width={32}
-                height={32}
-                className={state === "expanded" ? "h-8 w-8" : "h-7 w-7"}
-                priority
-              />
+              <BrandLogo markOnly decorative={state === "expanded"} className="size-full" />
             </div>
             {state === "expanded" && (
               <>

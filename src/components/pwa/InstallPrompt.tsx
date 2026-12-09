@@ -1,9 +1,11 @@
 'use client';
 
+import { APP_ICON, APP_NAME } from "@/lib/branding";
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { X, Download, Smartphone } from 'lucide-react';
+import Image from "next/image";
+import { X, Download } from 'lucide-react';
 import { isIOS, isAndroid, isMobile } from '@/lib/device-detection';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -98,14 +100,12 @@ export function InstallPrompt() {
     <Card className="fixed bottom-4 left-4 right-4 z-50 shadow-lg md:left-auto md:right-4 md:w-96">
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
-          <div className="rounded-full bg-primary/10 p-2">
-            <Smartphone className="h-5 w-5 text-primary" />
-          </div>
+          <Image src={APP_ICON} alt="" width={36} height={36} className="shrink-0 rounded-lg" />
           <div className="flex-1">
-            <h3 className="font-semibold text-sm mb-1">Install Every Dollar Budget App</h3>
+            <h3 className="font-semibold text-sm mb-1">Install {APP_NAME}</h3>
             {isIOSDevice ? (
               <div className="text-xs text-muted-foreground space-y-2">
-                <p>Add Every Dollar Budget App to your home screen for quick access and push notifications.</p>
+                <p>Add {APP_NAME} to your home screen for quick access and push notifications.</p>
                 <ol className="list-decimal list-inside space-y-1 ml-2">
                   <li>Tap the Share button <span className="font-mono">□↑</span></li>
                   <li>Scroll down and tap &quot;Add to Home Screen&quot;</li>
@@ -114,7 +114,7 @@ export function InstallPrompt() {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground mb-3">
-                Install Every Dollar Budget App to your home screen for quick access and push notifications.
+                Install {APP_NAME} to your home screen for quick access and push notifications.
               </p>
             )}
             <div className="flex gap-2 mt-3">

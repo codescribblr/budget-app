@@ -1,5 +1,6 @@
 'use client';
 
+import { APP_NAME } from "@/lib/branding";
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -256,7 +257,7 @@ export function FirstLoginWizard() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Rocket className="h-5 w-5 text-primary" />
-            Welcome to Every Dollar Budget App!
+            Welcome to {APP_NAME}!
           </DialogTitle>
           <DialogDescription>
             Let's set up your first budget in just a few minutes

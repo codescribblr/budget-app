@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Resend } from 'resend';
-import { APP_NAME } from './branding';
+import { APP_ICON, APP_NAME } from './branding';
 
 /**
  * Load email template and replace variables
@@ -115,6 +115,7 @@ export async function sendInvitationEmail(
   const html = renderEmailTemplate('invitation', {
     Email: to,
     InvitationURL: invitationURL,
+    LogoURL: new URL(APP_ICON, baseUrl).href,
     AccountName: accountName,
     InviterName: inviterName || inviterEmail.split('@')[0],
     RoleDescription: roleDescription,

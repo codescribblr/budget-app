@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/branding";
 import { NotificationService } from "@/lib/notifications/notification-service";
 import {
   db,
@@ -171,7 +172,7 @@ export async function start(p: Pilot, item: Item | null, modern = false) {
       expiration: string;
     }>("/link/token/create", {
       user: { client_user_id: item?.client_user_id || p.owner },
-      client_name: "Every Dollar Budget",
+      client_name: APP_NAME,
       webhook: new URL("/api/webhooks/plaid/" + p.budget, settingsUrl()).href,
       language: "en",
       country_codes: ["US"],
