@@ -89,8 +89,19 @@ export async function POST(request: Request) {
     }
     const batchId = params.get('batchId');
     if (batchId && params.get('forReview') === 'true') {
-      if (request.body) {
-        const { expectedBudgetId } = await request.json();
+      // Next's Node adapter can provide an empty stream for a bodyless POST.
+      const body = await request.text();
+      if (body.length > 0) {
+        let options;
+        try {
+          options = JSON.parse(body);
+        } catch {
+          return NextResponse.json({ error: 'Invalid review request.' }, { status: 400 });
+        }
+        if (!options || typeof options !== 'object' || Array.isArray(options)) {
+          return NextResponse.json({ error: 'Invalid review request.' }, { status: 400 });
+        }
+        const { expectedBudgetId } = options;
         if (expectedBudgetId !== undefined && expectedBudgetId !== await getActiveAccountId()) {
           return NextResponse.json({ error: 'The active budget changed. Reload this batch.' }, { status: 409 });
         }
