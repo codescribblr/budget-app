@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Badge } from '@/components/ui/badge';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
-import { Wallet, CreditCard, Clock, Trash2, CalendarClock, ListChecks } from 'lucide-react';
+import { Wallet, CreditCard, Clock, Trash2, CalendarClock, ListChecks, RotateCw } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -315,7 +315,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
                           <Button size="icon" variant="outline" className="w-11 sm:w-9"
                             aria-label={batch.checks_complete ? 'Rerun checks' : 'Run checks'}
                             disabled={!batch.budget_id || !!processing} onClick={() => runChecks(batch)}>
-                            <ListChecks aria-hidden="true" />
+                            {batch.checks_complete ? <RotateCw aria-hidden="true" /> : <ListChecks aria-hidden="true" />}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>{batch.checks_complete ? 'Rerun checks' : 'Run checks'}</TooltipContent>
