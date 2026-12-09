@@ -32,6 +32,24 @@ BEGIN
   ASSERT (SELECT count(*)=3 AND bool_and(target_credit_card_id=12) FROM queued_imports WHERE source_batch_id=card);
   ASSERT merge_waiting_automatic_imports(1)=0;
 
+  -- Even when incoming Plaid rows had no checkpoint metadata, a merge
+  -- explicitly schedules both checks on the retained job.
+  ASSERT (SELECT processing_tasks @> '{"duplicate_detection":false,"categorization":false}'
+    FROM queued_imports WHERE source_batch_id=checking ORDER BY id LIMIT 1) IS TRUE;
+
+  -- Completed checks only describe the original credit-card transactions.
+  UPDATE queued_imports SET processing_tasks='{"duplicate_detection":true,"categorization":true}'
+    WHERE id=(SELECT min(id) FROM queued_imports WHERE source_batch_id=card);
+  INSERT INTO queued_imports(account_id,import_setup_id,source_batch_id,hash,target_credit_card_id,status)
+    VALUES (1,setup,'later-card-1','card-later-1',12,'pending'),(1,setup,'later-card-2','card-later-2',12,'pending');
+  ASSERT merge_waiting_automatic_imports(1)=1;
+  ASSERT (SELECT count(*)=3 FROM queued_imports WHERE source_batch_id=card);
+  ASSERT (SELECT processing_tasks @> '{"duplicate_detection":true,"categorization":true}'
+    FROM queued_imports WHERE source_batch_id=card ORDER BY id LIMIT 1) IS TRUE;
+  ASSERT (SELECT count(*)=2 FROM queued_imports WHERE source_batch_id='later-card-1');
+  ASSERT (SELECT processing_tasks @> '{"duplicate_detection":false,"categorization":false}'
+    FROM queued_imports WHERE source_batch_id='later-card-1' ORDER BY id LIMIT 1) IS TRUE;
+
   PERFORM start_automatic_import_review(1,checking);
   ASSERT (SELECT bool_and(status='reviewing' AND reviewed_at IS NOT NULL) FROM queued_imports WHERE source_batch_id=checking);
   delta := '[{"remote":"bank","posted":[{"hash":"plaid:later","day":"2026-12-02","description":"Later","merchant":"Later","amount":9}],"removed":[]}]';

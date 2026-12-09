@@ -30,6 +30,7 @@ CREATE TABLE notifications(user_id uuid,budget_account_id bigint,notification_ty
 \ir ../migrations/159_plaid_connector.sql
 \ir ../migrations/160_plaid_account_controls.sql
 \ir ../migrations/167_merge_waiting_automatic_imports.sql
+\ir ../migrations/168_reset_merged_import_checks.sql
 DO $$
 DECLARE owner uuid:=gen_random_uuid(); i plaid_items; m jsonb:='[{"remote":"remote","kind":"checking","target":12,"cursor":null}]'; delta jsonb:='[{"remote":"remote","current":11,"removed":[],"posted":[{"day":"2026-11-28","description":"Bill","merchant":"Bill","amount":-5,"hash":"plaid:tx"}]}]';
 BEGIN
