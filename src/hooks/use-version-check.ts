@@ -33,7 +33,6 @@ export function useVersionCheck() {
   }, []);
   const refreshPage = () => {
     if (hasUnsavedChanges()) return false;
-    if (!window.confirm('Refresh the app now? Save any changes first. Unsaved edits will be lost.')) return false;
     window.location.reload();
     return true;
   };

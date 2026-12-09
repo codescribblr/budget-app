@@ -61,7 +61,7 @@ export function EnvelopeOrderWorkspace({
   const locked = !canEdit || saving || refreshing || command.uncertain;
   const allShownSelected =
     !!shown.length && shown.every((row) => selected.includes(row.id));
-  useUnsavedChanges((dirty || command.uncertain) && !saving);
+  useUnsavedChanges(dirty && !saving);
   function move(ids: number[], placement: EnvelopePlacement, anchor?: number) {
     const next = moveEnvelopes(ordered, ids, placement, anchor);
     setDraft(

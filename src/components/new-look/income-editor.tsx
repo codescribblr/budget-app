@@ -69,7 +69,12 @@ export function IncomeEditor({
       value: String(d.value),
     })),
   );
-  const [dirty, setDirty] = useState(false);
+  const formValues = JSON.stringify({
+    name, basis, amount: parseMoney(amount) ?? amount, annual, frequency, tax,
+    extra, included, linkedAsset, deductions,
+  });
+  const [initialValues] = useState(formValues);
+  const dirty = formValues !== initialValues;
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +149,6 @@ export function IncomeEditor({
             void save();
           }}
           onChange={() => {
-            setDirty(true);
             setError(null);
             setConfirmDiscard(false);
           }}
@@ -339,7 +343,6 @@ export function IncomeEditor({
                       setDeductions((ds) =>
                         ds.filter((item) => item.id !== d.id),
                       );
-                      setDirty(true);
                     }}
                   >
                     <X size={16} />
@@ -359,7 +362,6 @@ export function IncomeEditor({
                       value: "",
                     },
                   ]);
-                  setDirty(true);
                 }}
               >
                 <Plus size={16} /> Add deduction
@@ -412,7 +414,6 @@ export function IncomeEditor({
                 disabled={saving || !canEdit}
                 onCheckedChange={(checked) => {
                   setIncluded(checked);
-                  setDirty(true);
                   setError(null);
                   setConfirmDiscard(false);
                 }}

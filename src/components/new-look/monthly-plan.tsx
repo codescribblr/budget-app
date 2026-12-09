@@ -1,6 +1,7 @@
 "use client";
 import { guardedMetadata } from "./record-guard";
 import { useTaskCheckin } from "./checkin-flow";
+import { editBalance, balanceChanged, type BalanceDraft } from "@/lib/balance-drafts";
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -31,8 +32,7 @@ function PlanContent() {
   const { data, canEdit, refresh, refreshing } = useBudget();
   const { hasPremium, isFeatureEnabled } = useFeatures();
   const canEditAdvanced = hasPremium && isFeatureEnabled("category_types");
-  const [draft, setDraft] = useState<Record<number, string>>({});
-  const [revisions, setRevisions] = useState<Record<number, string>>({});
+  const [draft, setDraft] = useState<Record<number, BalanceDraft>>({});
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<number, string>>({});
   const envelopes = ordinaryEnvelopes(data?.categories || []);
@@ -43,16 +43,16 @@ function PlanContent() {
   const changed = envelopes.filter(
     (c) =>
       !c.is_goal &&
-      draft[c.id] !== undefined &&
-      parseMoney(draft[c.id]) !== Math.round(baseAmount(c) * 100) / 100,
+      balanceChanged(draft[c.id]) &&
+      parseMoney(draft[c.id].value) !== Math.round(baseAmount(c) * 100) / 100,
   );
   const invalid = changed.some(
-    (c) => parseMoney(draft[c.id]) === null || parseMoney(draft[c.id])! < 0,
+    (c) => parseMoney(draft[c.id].value) === null || parseMoney(draft[c.id].value)! < 0,
   );
   const total =
     envelopes.reduce((sum, c) => {
       const amount =
-        draft[c.id] !== undefined ? parseMoney(draft[c.id]) : baseAmount(c);
+        draft[c.id] !== undefined ? parseMoney(draft[c.id].value) : baseAmount(c);
       return (
         sum +
         cents(
@@ -71,7 +71,7 @@ function PlanContent() {
     const failures: Record<number, string> = {};
     let saved = 0;
     for (const c of changed) {
-      const amount = parseMoney(draft[c.id])!;
+      const amount = parseMoney(draft[c.id].value)!;
       const body =
         c.category_type === "accumulation"
           ? { category_type: "accumulation", annual_target: amount }
@@ -85,18 +85,13 @@ function PlanContent() {
           {
             ...body,
             ...guardedMetadata(
-              { revision: revisions[c.id] },
+              { revision: draft[c.id].revision },
               data!.identity.activeAccountId,
             ),
           },
           "PATCH",
         );
         saved++;
-        setRevisions((prev) => {
-          const next = { ...prev };
-          delete next[c.id];
-          return next;
-        });
         setDraft((prev) => {
           const next = { ...prev };
           delete next[c.id];
@@ -241,10 +236,10 @@ function PlanContent() {
                   {money(
                     c.category_type === "accumulation"
                       ? (parseMoney(
-                          draft[c.id] ?? Number(baseAmount(c)).toFixed(2),
+                          draft[c.id]?.value ?? Number(baseAmount(c)).toFixed(2),
                         ) ?? baseAmount(c)) / 12
                       : (parseMoney(
-                          draft[c.id] ?? Number(c.monthly_amount).toFixed(2),
+                          draft[c.id]?.value ?? Number(c.monthly_amount).toFixed(2),
                         ) ?? c.monthly_amount),
                   )}
                 </td>
@@ -262,7 +257,7 @@ function PlanContent() {
                         className="nl-money-input"
                         aria-label={`${c.name} ${c.category_type === "accumulation" ? "annual" : "monthly"} funding target`}
                         inputMode="decimal"
-                        value={draft[c.id] ?? Number(baseAmount(c)).toFixed(2)}
+                        value={draft[c.id]?.value ?? Number(baseAmount(c)).toFixed(2)}
                         disabled={
                           !canEdit ||
                           saving ||
@@ -271,15 +266,24 @@ function PlanContent() {
                             c.category_type !== "monthly_expense")
                         }
                         onChange={(e) => {
-                          setRevisions((previous) => ({
-                            ...previous,
-                            [c.id]: previous[c.id] ?? c.revision ?? "",
+                          const value = e.target.value;
+                          const target = Math.round(baseAmount(c) * 100) / 100;
+                          setDraft(prev => ({
+                            ...prev,
+                            [c.id]: editBalance(prev[c.id], value, target, c.revision),
                           }));
-                          setDraft({ ...draft, [c.id]: e.target.value });
+                        }}
+                        onBlur={() => {
+                          if (!draft[c.id] || balanceChanged(draft[c.id])) return;
+                          setDraft(prev => {
+                            const next = { ...prev };
+                            delete next[c.id];
+                            return next;
+                          });
                         }}
                       />
                       {draft[c.id] !== undefined &&
-                        revisions[c.id] !== c.revision && (
+                        draft[c.id].revision !== c.revision && (
                           <div className="nl-notice" role="status">
                             <p>
                               Latest target: {money(baseAmount(c))}. Your entry
@@ -294,10 +298,6 @@ function PlanContent() {
                                   delete next[c.id];
                                   return next;
                                 });
-                                setRevisions((p) => ({
-                                  ...p,
-                                  [c.id]: c.revision ?? "",
-                                }));
                               }}
                             >
                               Use latest
@@ -306,9 +306,9 @@ function PlanContent() {
                               type="button"
                               className="nl-secondary"
                               onClick={() =>
-                                setRevisions((p) => ({
+                                setDraft((p) => ({
                                   ...p,
-                                  [c.id]: c.revision ?? "",
+                                  [c.id]: editBalance(undefined, p[c.id].value, Math.round(baseAmount(c) * 100) / 100, c.revision),
                                 }))
                               }
                             >
@@ -370,7 +370,6 @@ function PlanContent() {
               disabled={saving}
               onClick={() => {
                 setDraft({});
-                setRevisions({});
                 setErrors({});
               }}
             >

@@ -59,7 +59,7 @@ export function VersionUpdateNotification() {
             <div role="status">
               <p className="font-medium">New version available</p>
               <p className="text-sm text-muted-foreground">
-                {blockedRefresh ? 'Save or discard your edits before refreshing.' : 'Save your work, then refresh to load the available version.'}
+                {blockedRefresh ? 'Save or discard your edits before refreshing.' : 'Refresh to load the new version.'}
               </p>
             </div>
           </div>

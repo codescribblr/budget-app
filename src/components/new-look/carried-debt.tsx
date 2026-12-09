@@ -109,16 +109,18 @@ function CarriedDebtEditor({
   const [amount, setAmount] = useState(
     String(original.carried_debt_balance ?? ""),
   );
-  const [date, setDate] = useState(localDate());
+  const [initialDate] = useState(() => localDate());
+  const [date, setDate] = useState(initialDate);
   const dirty =
     mode !== initialMode ||
     amount !== String(original.carried_debt_balance ?? "") ||
-    (mode !== "unknown" && date !== original.carried_debt_as_of);
+    (mode !== "unknown" && date !== initialDate);
   return (
     <SetupDialog
       title="Does this card carry debt?"
       description={original.name}
       dirty={dirty}
+      allowUnchanged={mode !== "unknown" && date !== original.carried_debt_as_of}
       canEdit={canEdit && !!latest}
       saveLabel="Save debt review"
       onClose={onClose}
