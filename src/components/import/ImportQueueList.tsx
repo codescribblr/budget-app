@@ -27,7 +27,7 @@ import { toast } from 'sonner';
 import { parseLocalDate } from '@/lib/date-utils';
 import BatchDuplicateStatus from './BatchDuplicateStatus';
 import QueuedImportProcessingDialog from './QueuedImportProcessingDialog';
-import { planQueueChecks, recordJobResult, type QueueChecks } from '@/lib/import/queue-checks';
+import { canRunPendingChecks, planQueueChecks, recordJobResult, type QueueChecks } from '@/lib/import/queue-checks';
 import type { BatchDuplicateSummary } from '@/lib/import/batch-duplicates';
 
 export interface QueuedImportBatch {
@@ -113,6 +113,10 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
 
   const finishJob = (error?: string) => {
     if (!processing || !currentJob) return;
+    if (!error) {
+      setBatches(previous => previous.map(batch => batch.batch_id === currentJob.batchId
+        ? { ...batch, checks_complete: true, needs_processing: false } : batch));
+    }
     const next = recordJobResult(processing, error);
     const { index, failed } = next;
     if (index < next.jobs.length) {
@@ -192,8 +196,8 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
   const queueHeader = (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">Queued imports</h2>
-      {isEditor && !permissionsLoading && batches.length > 0 && (
-        <Button variant="outline" disabled={!!processing || !batches.some(batch => batch.budget_id && !batch.needs_mapping)}
+      {isEditor && !permissionsLoading && batches.some(canRunPendingChecks) && (
+        <Button variant="outline" disabled={!!processing}
           onClick={() => startChecks(batches, true)}>
           <ListChecks aria-hidden="true" /> Run all checks
         </Button>

@@ -15,6 +15,7 @@ export interface QueuedProcessingStatus {
 export interface CheckRequest {
   budgetId: number;
   requestId?: string;
+  onlyIfUnchecked?: boolean;
 }
 export interface ProcessingProgress {
   progress: number;

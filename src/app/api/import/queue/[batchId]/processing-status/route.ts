@@ -73,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ bat
   try {
     const access = await checkWriteAccess();
     if (access) return access;
-    const body = z.object({ budgetId: z.number().int().positive(), requestId: z.uuid() }).safeParse(await request.json());
+    const body = z.object({ budgetId: z.number().int().positive(), requestId: z.uuid(), onlyIfUnchecked: z.boolean().optional() }).safeParse(await request.json());
     if (!body.success) return NextResponse.json({ error: 'Invalid request to rerun checks.' }, { status: 400 });
     const accountId = await getActiveAccountId();
     if (accountId !== body.data.budgetId)
@@ -86,6 +86,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ bat
     if (error) throw error;
     if (!first) return NextResponse.json({ error: 'Batch not found.' }, { status: 404 });
     const tasks = first.processing_tasks || {};
+    // Another tab may finish an unchecked job while it waits in a bulk run.
+    if (body.data.onlyIfUnchecked && tasks.duplicate_detection === true && tasks.categorization === true)
+      return NextResponse.json({ success: true });
     if (tasks.recheck_id === body.data.requestId || getIncompleteTasks(tasks).length)
       return NextResponse.json({ success: true });
     if (first.status !== 'pending' && first.status !== 'reviewing') {
