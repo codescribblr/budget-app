@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import {
   ArrowRight,
-  ChartNoAxesCombined,
   FlaskConical,
   Moon,
   Sun,
@@ -96,7 +96,7 @@ export function SampleReport() {
     <main className="new-look ba-preview">
       <header>
         <span>
-          <ChartNoAxesCombined size={20} /> Every Dollar
+          <BrandLogo className="h-7" />
         </span>
         <button
           className="ba-icon"

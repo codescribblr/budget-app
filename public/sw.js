@@ -13,10 +13,10 @@ self.addEventListener('activate', event => {
 // Push event - handle incoming push notifications
 self.addEventListener('push', (event) => {
   let notificationData = {
-    title: 'Every Dollar Budget App',
+    title: 'Jarback',
     body: 'You have a new notification',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/brand/jarback-192.png',
+    badge: '/brand/jarback-badge.png',
     tag: 'budget-app-notification',
     data: {},
   };

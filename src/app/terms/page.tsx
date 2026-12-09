@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from '@/components/ui/button';
 import { APP_NAME, SUPPORT_EMAIL } from '@/lib/branding';
 
@@ -10,21 +10,7 @@ export default function TermsPage() {
       <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between max-w-7xl">
           <Link href="/" className="flex items-center gap-3">
-            <Image 
-              src="/icon.svg" 
-              alt={APP_NAME} 
-              width={40} 
-              height={40}
-              className="dark:hidden"
-            />
-            <Image 
-              src="/icon-darkmode.svg" 
-              alt={APP_NAME} 
-              width={40} 
-              height={40}
-              className="hidden dark:block"
-            />
-            <span className="text-xl font-bold">{APP_NAME}</span>
+            <BrandLogo className="h-10" />
           </Link>
           <nav className="flex items-center gap-4">
             <Link href="/login">

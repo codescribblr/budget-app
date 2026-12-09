@@ -1,3 +1,4 @@
+import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
 /**
  * Push Notification Sender
  * Sends push notifications to users using Web Push Protocol
@@ -74,8 +75,8 @@ async function deliverPush(
       JSON.stringify({
         title: payload.title,
         body: payload.body,
-        icon: payload.icon || '/icon-192.png',
-        badge: payload.badge || '/icon-192.png',
+        icon: payload.icon || APP_ICON,
+        badge: payload.badge || NOTIFICATION_BADGE,
         tag: payload.tag || 'budget-app-notification',
         data: payload.data || {},
         requireInteraction: payload.requireInteraction || false,

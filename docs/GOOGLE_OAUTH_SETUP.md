@@ -1,6 +1,6 @@
 # Google OAuth Setup Guide
 
-This guide will walk you through setting up Google sign-in/sign-up for your Budget App.
+This guide will walk you through setting up Google sign-in/sign-up for Jarback.
 
 ## Prerequisites
 
@@ -17,7 +17,7 @@ This guide will walk you through setting up Google sign-in/sign-up for your Budg
 2. **Create or Select a Project**
    - Click the project dropdown at the top
    - Click "New Project" or select an existing project
-   - Give it a name (e.g., "Budget App")
+   - Give it a name (e.g., "Jarback")
 
 3. **Enable Google+ API**
    - In the left sidebar, go to "APIs & Services" > "Library"
@@ -30,13 +30,13 @@ This guide will walk you through setting up Google sign-in/sign-up for your Budg
    - If prompted, configure the OAuth consent screen first:
      - Choose "External" (unless you have a Google Workspace account)
      - Fill in the required fields:
-       - App name: Budget App
+       - App name: Jarback
        - User support email: your email
        - Developer contact: your email
      - Add scopes: `email`, `profile`, `openid`
      - Add test users (for development) or publish the app (for production)
    - Back in Credentials, select "Web application"
-   - Name it (e.g., "Budget App Web Client")
+   - Name it (e.g., "Jarback Web Client")
    - Add authorized redirect URIs:
      - For development: `http://localhost:3000/auth/callback`
      - For production: `https://yourdomain.com/auth/callback`

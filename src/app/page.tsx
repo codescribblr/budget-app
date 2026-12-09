@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { APP_NAME, APP_DOMAIN, APP_URL } from '@/lib/branding';
-import Image from 'next/image';
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -87,24 +87,7 @@ export default function HomePage() {
       <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between max-w-7xl">
           <div className="flex items-center gap-3">
-            <Image 
-              src="/icon.svg" 
-              alt={APP_NAME} 
-              width={40} 
-              height={40}
-              className="dark:hidden"
-            />
-            <Image 
-              src="/icon-darkmode.svg" 
-              alt={APP_NAME} 
-              width={40} 
-              height={40}
-              className="hidden dark:block"
-            />
-            <div>
-              <span className="text-xl font-bold">{APP_NAME}</span>
-              <p className="text-xs text-muted-foreground hidden sm:block">{APP_DOMAIN}</p>
-            </div>
+            <BrandLogo className="h-8 sm:h-10" />
           </div>
           <nav className="flex items-center gap-4">
             <Link href="/login">
@@ -118,14 +101,14 @@ export default function HomePage() {
       </header>
 
       {/* Hero Section */}
-      <section className="py-20 px-4 bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800">
+      <section className="py-20 px-4 bg-[#f5f6f2] dark:bg-[#151e1a]">
         <div className="container mx-auto max-w-6xl text-center">
           <Badge className="mb-4" variant="secondary">
             <Hand className="h-3 w-3 mr-1" />
-            Budgeting That Puts You Back in Control
+            Hands-on envelope budgeting
           </Badge>
-          <h1 className="text-5xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400 bg-clip-text text-transparent">
-            Take Back Control of Your Money
+          <h1 className="text-5xl md:text-6xl font-bold mb-6 text-[#245b47] dark:text-[#b5d6bf]">
+            You decide where your money goes
           </h1>
           <p className="text-xl text-muted-foreground mb-6 max-w-3xl mx-auto">
             For people who haven't started budgeting—or have let their budgets slip out of control. 
@@ -179,7 +162,7 @@ export default function HomePage() {
                     <p className="font-semibold">Hands-On Budgeting</p>
                     <p className="text-sm text-muted-foreground">
                       We force you to be responsible for every transaction and every budget category. 
-                      This hands-on approach puts you back in control.
+                      This hands-on approach puts you in control.
                     </p>
                   </div>
                 </div>
@@ -303,8 +286,7 @@ export default function HomePage() {
                 </p>
                 <p className="text-lg text-muted-foreground">
                   We'll give you powerful tools, smart suggestions, and helpful automation to make 
-                  managing your finances easier. But we won't do it for you. Because when you're 
-                  the one making the decisions, you're the one taking back control.
+                  managing your finances easier. But we won't do it for you. You choose where each paycheck goes.
                 </p>
               </div>
             </CardContent>
@@ -783,7 +765,7 @@ export default function HomePage() {
       {/* CTA Section */}
       <section className="py-20 px-4">
         <div className="container mx-auto max-w-4xl text-center">
-          <h2 className="text-4xl font-bold mb-4">Ready to Take Back Control?</h2>
+          <h2 className="text-4xl font-bold mb-4">Ready to plan your first paycheck?</h2>
           <p className="text-xl text-muted-foreground mb-4">
             Start your journey to financial control today. Just a few minutes a day is all it takes.
           </p>
@@ -805,21 +787,7 @@ export default function HomePage() {
           <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-8">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <Image
-                  src="/icon.svg"
-                  alt={APP_NAME}
-                  width={32}
-                  height={32}
-                  className="dark:hidden"
-                />
-                <Image
-                  src="/icon-darkmode.svg"
-                  alt={APP_NAME}
-                  width={32}
-                  height={32}
-                  className="hidden dark:block"
-                />
-                <span className="font-bold">{APP_NAME}</span>
+                <BrandLogo />
               </div>
               <p className="text-sm text-muted-foreground">
                 Envelope budgeting made simple

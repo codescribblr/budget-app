@@ -22,45 +22,14 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: APP_NAME,
-  description: "Envelope budgeting made simple — take back control of your money.",
+  description: "Envelope budgeting made simple — you decide where your money goes.",
   manifest: "/manifest.json",
   icons: {
     icon: [
-      {
-        url: "/favicon-16x16.png",
-        sizes: "16x16",
-        type: "image/png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-32x32.png",
-        sizes: "32x32",
-        type: "image/png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-light-16x16.png",
-        sizes: "16x16",
-        type: "image/png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        url: "/favicon-light-32x32.png",
-        sizes: "32x32",
-        type: "image/png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/brand/jarback-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/brand/jarback-32.png", sizes: "32x32", type: "image/png" },
     ],
-    apple: [
-      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
-      {
-        url: "/apple-icon-light.png",
-        sizes: "180x180",
-        type: "image/png",
-        media: "(prefers-color-scheme: dark)",
-      },
-    ],
+    apple: { url: "/brand/jarback-180.png", sizes: "180x180", type: "image/png" },
   },
   appleWebApp: {
     capable: true,
@@ -71,7 +40,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0F172A",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f6f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#151e1a" },
+  ],
 };
 
 export default function RootLayout({

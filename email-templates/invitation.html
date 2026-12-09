@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>You've Been Invited to Join a Budget Account</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .brand-header { background-color: #151e1a !important; }
+      .brand-name { color: #edf3eb !important; }
+      .brand-header p { color: #afc5b6 !important; }
+    }
+  </style>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f8fafc; color: #0f172a;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -13,23 +20,9 @@
           
           <!-- Header with Logo -->
           <tr>
-            <td style="padding: 40px 40px 32px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-              <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" style="margin-bottom: 16px;">
-                <defs>
-                  <linearGradient id="icon-bg-gradient" x1="4" y1="60" x2="60" y2="4" gradientUnits="userSpaceOnUse">
-                    <stop offset="0" stop-color="#020617"/>
-                    <stop offset="0.5" stop-color="#0F172A"/>
-                    <stop offset="1" stop-color="#1E293B"/>
-                  </linearGradient>
-                </defs>
-                <rect x="0" y="0" width="64" height="64" rx="16" fill="url(#icon-bg-gradient)"/>
-                <rect x="13" y="19" width="38" height="26" stroke="#F9FAFB" stroke-width="2" fill="none"/>
-                <path d="M13 21L32 33L51 21" stroke="#F9FAFB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <rect x="19" y="35" width="6" height="8" rx="1" fill="#0088FE"/>
-                <rect x="29" y="30" width="6" height="13" rx="1" fill="#00C49F"/>
-                <rect x="39" y="25" width="6" height="18" rx="1" fill="#FFBB28"/>
-              </svg>
-              <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #0f172a;">Every Dollar Budget App</h1>
+            <td class="brand-header" style="padding: 40px 40px 32px; text-align: center; border-bottom: 1px solid #e2e8f0;">
+              <img src="{{ .LogoURL }}" alt="" width="64" height="64" style="display: block; margin: 0 auto 16px; border-radius: 12px;" />
+              <h1 class="brand-name" style="margin: 0; font-size: 24px; font-weight: 700; color: #245b47;">Jarback</h1>
               <p style="margin: 8px 0 0; font-size: 14px; color: #64748b;">Envelope Budgeting Made Simple</p>
             </td>
           </tr>
@@ -43,7 +36,7 @@
                 <strong>{{ .InviterName }}</strong> has invited you to collaborate on their budget account <strong>"{{ .AccountName }}"</strong>.
               </p>
 
-              <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 16px; margin: 24px 0; border-radius: 4px;">
+              <div style="background-color: #f8fafc; border-left: 4px solid #245b47; padding: 16px; margin: 24px 0; border-radius: 4px;">
                 <p style="margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #0f172a;">Your Role:</p>
                 <p style="margin: 0; font-size: 16px; color: #475569;">
                   {{ .RoleDescription }}
@@ -58,7 +51,7 @@
               <table role="presentation" style="width: 100%; border-collapse: collapse;">
                 <tr>
                   <td align="center">
-                    <a href="{{ .InvitationURL }}" style="display: inline-block; padding: 14px 32px; background-color: #0f172a; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 16px; font-weight: 600; transition: background-color 0.2s;">
+                    <a href="{{ .InvitationURL }}" style="display: inline-block; padding: 14px 32px; background-color: #245b47; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 16px; font-weight: 600; transition: background-color 0.2s;">
                       Accept Invitation
                     </a>
                   </td>
@@ -69,7 +62,7 @@
                 If the button doesn't work, copy and paste this link into your browser:
               </p>
               <p style="margin: 8px 0 0; font-size: 14px; line-height: 20px; word-break: break-all;">
-                <a href="{{ .InvitationURL }}" style="color: #3b82f6; text-decoration: underline;">{{ .InvitationURL }}</a>
+                <a href="{{ .InvitationURL }}" style="color: #245b47; text-decoration: underline;">{{ .InvitationURL }}</a>
               </p>
 
               <p style="margin: 32px 0 0; font-size: 14px; line-height: 20px; color: #64748b;">
@@ -97,7 +90,7 @@
           <tr>
             <td style="text-align: center; padding: 0 20px;">
               <p style="margin: 0; font-size: 12px; color: #94a3b8;">
-                © 2025 Every Dollar Budget App. All rights reserved.
+                © 2025 Jarback. All rights reserved.
               </p>
             </td>
           </tr>

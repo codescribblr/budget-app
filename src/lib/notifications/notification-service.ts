@@ -1,3 +1,4 @@
+import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
 import { createServiceRoleClient } from '../supabase/server';
 import { sendEmail, renderEmailTemplate } from '../email-utils';
 import { buildNotificationMessageHtml } from './email-message-formatter';
@@ -255,8 +256,8 @@ export class NotificationService {
           const { sent, failed } = await sendPushNotificationToUser(notification.user_id, {
             title: notification.title,
             body: notification.message,
-            icon: `${baseUrl}/icon-192.png`,
-            badge: `${baseUrl}/icon-192.png`,
+            icon: `${baseUrl}${APP_ICON}`,
+            badge: `${baseUrl}${NOTIFICATION_BADGE}`,
             tag: `notification-${notificationId}`,
             data: {
               url: actionUrl,
@@ -340,7 +341,7 @@ export class NotificationService {
     if (process.env.NODE_ENV === 'development' || baseUrl.includes('localhost')) {
       // In development, embed as base64 data URI since localhost URLs won't work
       try {
-        const logoPath = path.join(process.cwd(), 'public', 'icon-192.png');
+        const logoPath = path.join(process.cwd(), 'public', APP_ICON);
         const logoBuffer = fs.readFileSync(logoPath);
         const logoBase64 = logoBuffer.toString('base64');
         logoUrl = `data:image/png;base64,${logoBase64}`;
@@ -351,7 +352,7 @@ export class NotificationService {
       }
     } else {
       // In production, use hosted URL
-      logoUrl = `${baseUrl}/icon-192.png`;
+      logoUrl = `${baseUrl}${APP_ICON}`;
     }
     
     let html: string;

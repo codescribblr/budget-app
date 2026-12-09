@@ -1,14 +1,11 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
-import Image from "next/image"
-import { useTheme } from "next-themes"
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button"
 import { LogOut } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
-import { APP_NAME } from "@/lib/branding"
 
 export default function AccountSelectionLayout({
   children,
@@ -16,15 +13,6 @@ export default function AccountSelectionLayout({
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const { resolvedTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  const logoSrc = mounted && resolvedTheme === "dark" ? "/icon-darkmode.svg" : "/icon.svg"
-
   const handleSignOut = async () => {
     const supabase = createClient()
     await supabase.auth.signOut()
@@ -36,16 +24,7 @@ export default function AccountSelectionLayout({
     <div className="min-h-screen flex flex-col">
       <header className="h-16 border-b flex items-center justify-between px-4 md:px-6">
         <Link href="/dashboard" className="flex items-center gap-2">
-          {mounted && (
-            <Image
-              src={logoSrc}
-              alt={APP_NAME}
-              width={32}
-              height={32}
-              className="h-8 w-8"
-            />
-          )}
-          <span className="font-semibold text-lg">{APP_NAME}</span>
+          <BrandLogo />
         </Link>
         <Button
           onClick={handleSignOut}
