@@ -115,7 +115,6 @@ export default function ImportTransactionsPage() {
       </Card>
 
       <div>
-        <h2 className="text-lg font-semibold mb-3">Queued imports</h2>
         <ImportQueueList refreshKey={queueRefreshKey} />
       </div>
     </div>

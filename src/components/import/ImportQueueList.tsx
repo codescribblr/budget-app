@@ -27,7 +27,7 @@ import { toast } from 'sonner';
 import { parseLocalDate } from '@/lib/date-utils';
 import BatchDuplicateStatus from './BatchDuplicateStatus';
 import QueuedImportProcessingDialog from './QueuedImportProcessingDialog';
-import type { CheckRequest } from '@/lib/import/queued-import-processing';
+import { planQueueChecks, recordJobResult, type QueueChecks } from '@/lib/import/queue-checks';
 import type { BatchDuplicateSummary } from '@/lib/import/batch-duplicates';
 
 export interface QueuedImportBatch {
@@ -67,7 +67,9 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [batchToDelete, setBatchToDelete] = useState<QueuedImportBatch | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [processing, setProcessing] = useState<{ batchId: string; restart: CheckRequest } | null>(null);
+  const [processing, setProcessing] = useState<QueueChecks | null>(null);
+  const currentJob = processing?.jobs[processing.index];
+  const [checkSummary, setCheckSummary] = useState('');
 
   const request = useRef<AbortController | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -101,16 +103,42 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     router.push(importPath(`/${encodeURIComponent(batchId)}`));
   };
 
+  const startChecks = (selected: QueuedImportBatch[], bulk: boolean) => {
+    if (processing) return;
+    const run = planQueueChecks(selected, bulk);
+    if (!run) return;
+    setCheckSummary('');
+    setProcessing(run);
+  };
+
+  const finishJob = (error?: string) => {
+    if (!processing || !currentJob) return;
+    const next = recordJobResult(processing, error);
+    const { index, failed } = next;
+    if (index < next.jobs.length) {
+      setProcessing(next);
+      return;
+    }
+    if (processing.bulk) {
+      const count = index - failed.length;
+      const summary = [`Checks completed for ${count} of ${index} eligible jobs.`];
+      if (failed.length) summary.push(`Retry checks on these jobs: ${failed.join(', ')}.`);
+      if (processing.skipped) summary.push(`Skipped ${processing.skipped} jobs that weren’t ready for checks.`);
+      setCheckSummary(summary.join(' '));
+    } else {
+      toast.success('Checks complete. This batch is ready to review.');
+    }
+    setProcessing(null);
+    void fetchBatches();
+  };
+
   const runChecks = (batch: QueuedImportBatch) => {
     if (!batch.budget_id) return;
     if (batch.needs_mapping) {
       router.push(importPath(`/map-columns?remap=true&batchId=${encodeURIComponent(batch.batch_id)}`));
       return;
     }
-    setProcessing({
-      batchId: batch.batch_id,
-      restart: { budgetId: batch.budget_id, requestId: batch.needs_processing ? undefined : crypto.randomUUID() },
-    });
+    startChecks([batch], false);
   };
 
   const handleDeleteBatch = async () => {
@@ -161,9 +189,21 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     });
   };
 
+  const queueHeader = (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold">Queued imports</h2>
+      {isEditor && !permissionsLoading && batches.length > 0 && (
+        <Button variant="outline" disabled={!!processing || !batches.some(batch => batch.budget_id && !batch.needs_mapping)}
+          onClick={() => startChecks(batches, true)}>
+          <ListChecks aria-hidden="true" /> Run all checks
+        </Button>
+      )}
+    </div>
+  );
+
   if (permissionsLoading || loading) {
     return (
-      <ContentLoading label="Loading queued imports"><div className="flex justify-center py-8"><LoadingSpinner /></div></ContentLoading>
+      <>{queueHeader}<ContentLoading label="Loading queued imports"><div className="flex justify-center py-8"><LoadingSpinner /></div></ContentLoading></>
     );
   }
 
@@ -183,6 +223,8 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
 
   return (
     <>
+      {queueHeader}
+      {checkSummary && <p role="status" className="mb-3 text-sm">{checkSummary}</p>}
       {loadError && <div role="alert" className="nl-notice">Imports could not refresh. Previously loaded batches are retained. <button type="button" onClick={()=>void fetchBatches()}>Try again</button></div>}
       {batches.length === 0 ? (
         <Card>
@@ -304,13 +346,11 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
         </div>
       )}
 
-      {processing && <QueuedImportProcessingDialog open progress={0} stage="" batchId={processing.batchId}
-        restart={processing.restart}
-        onComplete={() => {
-          setProcessing(null);
-          toast.success('Checks complete. This batch is ready to review.');
-          void fetchBatches();
-        }}
+      {processing && currentJob && <QueuedImportProcessingDialog open key={currentJob.batchId} progress={0} stage="" batchId={currentJob.batchId}
+        restart={currentJob.restart}
+        jobLabel={processing.bulk ? `Checking job ${processing.index + 1} of ${processing.jobs.length} · ${currentJob.label}` : undefined}
+        onComplete={() => finishJob()}
+        onError={processing.bulk ? finishJob : undefined}
         onCancel={() => { setProcessing(null); void fetchBatches(); }}
       />}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
