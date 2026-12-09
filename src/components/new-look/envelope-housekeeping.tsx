@@ -434,7 +434,7 @@ function EnvelopeOrganizationDialog({
             ? "Permanent removal is only for an unused envelope. Archiving keeps its history."
             : "Review the envelopes and the effect on your monthly plan."
       }
-      dirty={changed || command.uncertain}
+      dirty={changed}
       allowUnchanged={
         action === "archive" || action === "restore" || command.uncertain
       }

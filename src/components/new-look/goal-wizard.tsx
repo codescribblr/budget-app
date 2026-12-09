@@ -54,7 +54,7 @@ export function GoalWizard({
   onSaved: (id?: number) => Promise<void>;
 }) {
   const { data } = useBudget();
-  const [draft, setDraft] = useState<GoalDraft>(() => {
+  const [initialDraft] = useState<GoalDraft>(() => {
     const initial = goalDraft();
     const match = /^(loan|asset):(\d+)$/.exec(initialSource || "");
     if (!match) return initial;
@@ -82,6 +82,7 @@ export function GoalWizard({
       name: `${match[1] === "loan" ? "Pay off" : "Grow"} ${item.name}`,
     };
   });
+  const [draft, setDraft] = useState(initialDraft);
   const [step, setStep] = useState(0);
   const reviewedSources = useRef<Record<string, string>>({});
   const heading = useRef<HTMLHeadingElement>(null);
@@ -233,7 +234,8 @@ export function GoalWizard({
     <SetupDialog
       title="Give your goal a clear path"
       description="Start with what you want to do. We’ll connect the right tracking and explain what happens next."
-      dirty={!!draft.purpose || !!draft.name}
+      dirty={JSON.stringify(draft) !== JSON.stringify(initialDraft)}
+      allowUnchanged
       canEdit={canEdit}
       saveLabel={
         step === 3 ? "Create goal" : step === 2 ? "Review setup" : "Continue"

@@ -69,7 +69,10 @@ function AccountsContent() {
   const missing = Object.keys(draft).filter(key => !rows.some(row => row.key === key));
   const conflicts = changed.some(row => balanceConflict(draft[row.key], row.revision));
   const invalid = missing.length > 0 || conflicts || changed.some((r) => !r.revision || parseMoney(draft[r.key].value) === null);
-  useUnsavedChanges(changed.length > 0 || missing.length > 0);
+  useUnsavedChanges(
+    changed.some(row => balanceChanged(draft[row.key]) && parseMoney(draft[row.key].value) !== row.value) ||
+    missing.some(key => balanceChanged(draft[key])),
+  );
   if (!data) return null;
   const delta =
     changed.reduce((sum, r) => {

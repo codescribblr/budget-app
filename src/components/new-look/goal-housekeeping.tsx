@@ -253,7 +253,8 @@ export function GoalHousekeeping({
           ? "Remove the goal’s target and progress tracking. Keep the money and its history."
           : "Keep the goal’s purpose and choose what its progress follows."
       }
-      dirty={!!choice || !!confirmed || command.uncertain}
+      dirty={!!choice || !!confirmed}
+      allowUnchanged={command.uncertain}
       canEdit={canEdit}
       saveDisabled={
         conflict ||
