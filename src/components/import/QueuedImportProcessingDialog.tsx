@@ -29,6 +29,8 @@ interface QueuedImportProcessingDialogProps {
   batchId?: string;
   restart?: CheckRequest;
   onComplete?: () => void | Promise<void>;
+  jobLabel?: string;
+  onError?: (message: string) => void;
   onCancel?: () => void;
 }
 const taskLabels: [ProcessingTask, string][] = [
@@ -45,6 +47,8 @@ export default function QueuedImportProcessingDialog({
   stage,
   batchId,
   restart,
+  jobLabel,
+  onError,
   onComplete,
   onCancel,
 }: QueuedImportProcessingDialogProps) {
@@ -61,6 +65,8 @@ export default function QueuedImportProcessingDialog({
   const [attempt, setAttempt] = useState(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!open || !batchId) return;
@@ -82,9 +88,9 @@ export default function QueuedImportProcessingDialog({
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : "Could not prepare this import.",
-        );
+        const message = err instanceof Error && err.message ? err.message : "Could not prepare this import.";
+        setError(message);
+        onErrorRef.current?.(message);
         setPhase("error");
       });
     return () => {
@@ -121,9 +127,7 @@ export default function QueuedImportProcessingDialog({
         <DialogHeader>
           {modern && <p className="nl-eyebrow">Import & review</p>}
           <DialogTitle>
-            {phase === "ready" && batchId
-              ? "Ready to review"
-              : "Prepare your import"}
+            {jobLabel ?? (phase === "ready" && batchId ? "Ready to review" : "Prepare your import")}
           </DialogTitle>
           <DialogDescription>
             {phase === "ready" && batchId
