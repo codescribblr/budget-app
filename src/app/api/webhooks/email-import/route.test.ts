@@ -55,6 +55,29 @@ describe('signed inbound email imports', () => {
     expect((await POST(new Request('https://example.test', { method: 'POST', body: new FormData() }))).status).toBe(415);
     expect(network).not.toHaveBeenCalled(); expect(mocks.service).not.toHaveBeenCalled();
   });
+  it('acknowledges only signed Jarback contact mail without reading its attachments', async () => {
+    const contacts = ['support@jarback.com', 'hello@jarback.com', 'Privacy@Jarback.com'];
+    for (const to of [...contacts.map(address => [address]), contacts]) {
+      const response = await POST(request({ ...event, data: { email_id: emailId, to } }));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: true, ignored: true });
+    }
+    const contact = { ...event, data: { email_id: emailId, to: contacts } };
+    expect((await POST(request(contact, 0, true))).status).toBe(401);
+    expect((await POST(request({ ...event, data: { email_id: 'invalid', to: contacts } }))).status).toBe(400);
+    for (const to of [[], ['support@jarback.com.invalid'], ['unknown@jarback.com'],
+      [...contacts, 'setup-invalid@imports.example.test'], [...contacts, ...event.data.to, 'setup-43@imports.example.test']]) {
+      expect((await POST(request({ ...event, data: { email_id: emailId, to } }))).status).toBe(400);
+    }
+    expect(network).not.toHaveBeenCalled();
+    expect(mocks.service).not.toHaveBeenCalled();
+    expect(mocks.process).not.toHaveBeenCalled();
+  });
+  it('still processes a valid import when a contact address is also present', async () => {
+    const to = ['support@jarback.com', ...event.data.to];
+    expect((await POST(request({ ...event, data: { ...event.data, to } }))).status).toBe(200);
+    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ importSetupId: 42 }));
+  });
   it('uses verified JSON, the receiving attachment API and a stable email identity', async () => {
     const response = await POST(request());
     expect(response.status).toBe(200);

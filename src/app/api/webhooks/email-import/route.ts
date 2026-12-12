@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { APP_DOMAIN, PRIVACY_EMAIL, SUPPORT_EMAIL } from '@/lib/branding';
 import { acceptedReceivingDomains } from '@/lib/automatic-imports/email-domain';
 import { processEmailAttachments } from '@/lib/automatic-imports/email-processor';
 import type { EmailAttachment } from '@/lib/automatic-imports/email-processor';
+
+const inboxAddresses = new Set([SUPPORT_EMAIL, PRIVACY_EMAIL, `hello@${APP_DOMAIN}`]);
 
 /** Receive authenticated Resend events. Unsigned multipart providers are unsupported. */
 export async function POST(request: Request) {
@@ -41,6 +44,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid received email ID' }, { status: 400 });
     }
     const recipients = Array.isArray(event.data.to) ? event.data.to : [event.data.to];
+    // Resend also receives ordinary contact mail. Leave it in the inbox.
+    // A mixed recipient list must still go through all import checks.
+    if (recipients.length > 0 && recipients.every(recipient =>
+      typeof recipient === 'string' && inboxAddresses.has(recipient.trim().toLowerCase())
+    )) {
+      return NextResponse.json({ received: true, ignored: true });
+    }
     const setupIds = new Set(recipients.flatMap(recipient => {
       const match = typeof recipient === 'string' && recipient.trim().match(/^setup[_-](\d+)@([^<>\s]+)$/i);
       if (!match || !domains.has(match[2].toLowerCase())) return [];
