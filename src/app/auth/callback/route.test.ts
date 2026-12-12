@@ -45,6 +45,13 @@ describe('authentication callback redirects', () => {
     }
     if (!invitation) expect(response.cookies.get('active_account_id')?.value).toBe('74');
   });
+  it('resumes the requested page on Jarback after a Google sign-in', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://jarback.com');
+    callbackUser.identities = [{ provider: 'google' }];
+    const response = await GET(new NextRequest('http://127.0.0.1:3000/auth/callback?code=fixture&next=%2Fnew%2Fsettings%2Fautomatic-imports'));
+    expect(response.headers.get('location')).toBe('https://jarback.com/new/settings/automatic-imports');
+    expect(response.cookies.get('sb-test-auth-token.0')?.value).toBe('synthetic-first');
+  });
   it('keeps failed authentication on the public origin', async () => {
     const response = await GET(new NextRequest('http://127.0.0.1:3000/auth/callback', { headers: { 'x-forwarded-host': 'attacker.example' } }));
     expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com/auth/auth-code-error');

@@ -1,0 +1,27 @@
+name: Publish retired Vercel redirect
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+jobs:
+  redirect:
+    if: github.repository == 'codescribblr/budget-app' && github.ref == 'refs/heads/main' && vars.PRODUCTION_HOST == 'cloud-panel'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node --test scripts/cutover/vercel-transition.test.cjs scripts/cutover/deploy-vercel-transition.test.mjs
+      - name: Publish only the redirect and verify the stable hostname
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: node scripts/cutover/deploy-vercel-transition.mjs

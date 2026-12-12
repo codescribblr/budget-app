@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
-import type { AutomaticImportSetup, ImportSourceType } from '@/lib/automatic-imports/types';
+import { receivingDomain } from '@/lib/automatic-imports/email-domain';
+import type { ImportSourceType } from '@/lib/automatic-imports/types';
 
 /**
  * GET /api/automatic-imports/setups
@@ -77,8 +78,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // For email imports, generate email address if not provided
-    if (source_type === 'email' && !source_identifier) {
+    // Never direct a bank statement to an unconfigured fallback address.
+    const domain = receivingDomain();
+    if (source_type === 'email') {
+      if (!domain) {
+        return NextResponse.json({ error: 'Email imports are not configured.' }, { status: 503 });
+      }
       // Generate temporary identifier - will be updated with actual ID after creation
       source_identifier = `setup-temp-${Date.now()}`;
     }
@@ -120,8 +125,7 @@ export async function POST(request: Request) {
 
     // For email imports, update with actual email address using receiving domain
     if (source_type === 'email' && data) {
-      const receivingDomain = process.env.RESEND_RECEIVING_DOMAIN || 'imports.budgetapp.com';
-      const actualEmail = `setup-${data.id}@${receivingDomain}`;
+      const actualEmail = `setup-${data.id}@${domain}`;
       
       const { data: updatedSetup, error: updateError } = await supabase
         .from('automatic_import_setups')

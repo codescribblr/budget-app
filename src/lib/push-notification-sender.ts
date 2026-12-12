@@ -1,4 +1,4 @@
-import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
+import { APP_ICON, NOTIFICATION_BADGE, SUPPORT_EMAIL } from "@/lib/branding";
 /**
  * Push Notification Sender
  * Sends push notifications to users using Web Push Protocol
@@ -15,7 +15,7 @@ function initializeVAPID() {
   
   const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '';
   const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
-  const vapidEmail = process.env.VAPID_EMAIL || 'mailto:admin@budgetapp.com';
+  const vapidEmail = process.env.VAPID_EMAIL || `mailto:${SUPPORT_EMAIL}`;
 
   if (!vapidPublicKey || !vapidPrivateKey) {
     console.warn('VAPID keys not configured. Push notifications will not work.');

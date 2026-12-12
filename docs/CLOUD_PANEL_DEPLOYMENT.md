@@ -1,6 +1,28 @@
 # Cloud Panel deployment and migration gates
 
-The Cloud Panel implementation is live on cloud.jrwdev.com; web02 runs agent 0.12.6 (panel 0.6.17). On November 10, the user authorized the production maintenance window after asking both active users to stop. Production hosting now routes to web02 and `PRODUCTION_HOST=cloud-panel`; the original database, Auth, Storage and production credentials remain in the existing Supabase project. The historical preparation sections below describe earlier states and do not override this cutover record.
+## Jarback production domain
+
+Use `https://jarback.com` for new links. Keep Cloud Panel app 19 on web02, its single scheduler, the current Supabase project and `PRODUCTION_HOST=cloud-panel`. The November deployment notes below record the previous domain and hosting migration.
+
+1. **Routing.** Point the Cloudflare proxy at the existing app with valid TLS on both sides. Send `www` to the apex. Preserve old hostnames and their certificates during the move. Forward ordinary bookmarks with their path and query. Restart old `/auth/callback` requests at `/login` without forwarding codes. Keep API requests and signed webhooks off any cross-domain browser redirect.
+2. **Sign-in.** In production Supabase set Site URL to `https://jarback.com` and allow both `https://jarback.com/auth/callback` and `https://jarback.com/auth/callback[?]**`. Check email templates and the SMTP sender. In the active Google client add `https://jarback.com` as an origin and keep the existing Supabase OAuth callbacks for production and staging. Verify domain ownership and update the Google branding links to `/`, `/privacy` and `/terms`.
+3. **Mail.** Verify the sender and receiving DNS in Resend before switching. Use `SMTP_FROM_EMAIL=hello@jarback.com` and `RESEND_RECEIVING_DOMAIN=jarback.com` for new addresses. Keep previous MX records and list old import domains in `RESEND_RECEIVING_DOMAIN_ALIASES` (comma-separated) while forwarding rules still use them. Route `hello`, `support` and `privacy` on the apex to a monitored inbox separately.
+4. **Release.** Set `NEXT_PUBLIC_APP_URL=https://jarback.com` for both build and runtime, leave `LEGACY_HOST_REDIRECT` unset on Cloud Panel, and rebuild through the main workflow. Verify `/api/health/ready` against the release commit. Check sign-in, protected pages, notification links and the public API specification. Sessions, push permission and installed shortcuts are specific to the previous origin. Sign in and enable notifications again on Jarback.
+5. **Providers.** Move the existing Stripe and Resend endpoints to `https://jarback.com/api/webhooks/stripe` and `https://jarback.com/api/webhooks/email-import` respectively. Preserve events and signing secrets. Check both rejected unsigned requests and accepted signed deliveries. Update clients that call the API directly.
+6. **Old Vercel address.** Once the new hostname serves the main commit, dispatch **Publish retired Vercel redirect** on `main`. This packages only the standalone redirect, checks protection and verifies a direct deep link on `budget-app-one-lime.vercel.app`. Do not deploy the application or a second scheduler there.
+
+### Existing Plaid connections
+
+New Hosted Link sessions use the release's public app URL. Existing Plaid Items keep their own webhook URLs. With the production Supabase URL, service role key and encryption key loaded privately, run the following from the repository root.
+
+```sh
+node --import tsx scripts/cutover/plaid-webhooks.ts --dry-run
+# Once the new webhook is reachable, move only matching old endpoints.
+node --import tsx scripts/cutover/plaid-webhooks.ts --apply
+node --import tsx scripts/cutover/plaid-webhooks.ts --dry-run
+```
+
+The helper checks active and paused Items, verifies the budget path and Item identity, and reads each changed URL back from Plaid. It leaves unknown endpoints unchanged. Check that `current` equals `checked` and that `pending`, `unexpected` and `failed` are zero. Keep the old callback route available while any entries remain unresolved. Confirm signed delivery separately in the app's webhook history.
 
 ## Production cutover in progress — November 10, 2026
 
@@ -103,7 +125,7 @@ The user upgraded web02 to 4 GB on 2026-11-07. After the restart, Linux reported
 
 ## Retiring the old Vercel hostname
 
-`LEGACY_HOST_REDIRECT=https://everydollarbudget.app` is an explicit transition mode for the **old Vercel deployment only**. Leave it unset on Cloud Panel and during normal Vercel operation. Enable it only after the canonical domain reaches the healthy Cloud Panel release and the old Cloudflare redirect to Vercel has been removed; doing it in reverse order would create a redirect loop.
+`LEGACY_HOST_REDIRECT=https://jarback.com` is an explicit transition mode for the **old Vercel deployment only**. Leave it unset on Cloud Panel and during normal Vercel operation. Enable it only after the canonical domain reaches the healthy Cloud Panel release and the old Cloudflare redirect to Vercel has been removed; doing it in reverse order would create a redirect loop.
 
 In transition mode, old-origin `/api/version` and `/version.json` read the canonical site's public version with no credentials, no caching, no redirects and a four-second timeout. Open tabs running the update client can see the changed identity. Refreshing then follows an uncached temporary redirect to the new origin, preserving the path and query and adding a fresh `__budget_move` marker to escape a cached reverse 301. Old-origin `/auth/callback` instead starts a fresh canonical sign-in without forwarding its one-time code. API calls and unsafe methods receive 503 instead of executing old code or replaying writes across origins. Static chunks remain available for old tabs. Existing unsaved-form guards still require users to save before the write-maintenance cutover; this mechanism does not move unsaved edits or cookies across domains.
 

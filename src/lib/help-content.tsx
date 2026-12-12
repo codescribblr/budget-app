@@ -530,7 +530,7 @@ export const HELP_CONTENT = {
               <strong>Step 1:</strong> Create an email import setup in Settings → Automatic Imports
             </p>
             <p>
-              <strong>Step 2:</strong> You'll receive a unique email address (e.g., import-abc123@yourdomain.com)
+              <strong>Step 2:</strong> Copy the forwarding address from your email import setup.
             </p>
             <p>
               <strong>Step 3:</strong> Forward transaction emails or bank statements to this address

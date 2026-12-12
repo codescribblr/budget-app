@@ -45,11 +45,7 @@ export default function CreateEmailImportDialog({
       const response = await fetch('/api/automatic-imports/email-domain');
       if (response.ok) {
         const data = await response.json();
-        if (data.domain) {
-          setReceivingDomain(data.domain);
-        } else if (!data.configured) {
-          console.warn('RESEND_RECEIVING_DOMAIN not configured. Email import setup will still work, but email address will be generated server-side.');
-        }
+        setReceivingDomain(data.domain || '');
       }
     } catch (error) {
       console.error('Error fetching receiving domain:', error);

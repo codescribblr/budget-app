@@ -76,7 +76,7 @@ describe('standalone authentication redirects', () => {
 describe('maintenance middleware precedence', () => {
   it('blocks a callback before session exchange and before old-host redirect', async () => {
     vi.stubEnv('APP_MAINTENANCE_MODE', 'on');
-    vi.stubEnv('LEGACY_HOST_REDIRECT', 'https://everydollarbudget.app');
+    vi.stubEnv('LEGACY_HOST_REDIRECT', 'https://jarback.com');
     auth.refresh = true;
     const response = await middleware(new NextRequest('https://budget-stage.jrwdev.com/auth/callback?code=private'));
     expect(response.status).toBe(503);

@@ -9,6 +9,7 @@ import { SiteNav, PaycheckExample } from "@/components/marketing/home-interactio
 import styles from "@/components/marketing/home.module.css";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   title: `${APP_NAME} | Envelope budgeting for real life`,
   description: `Split your paycheck into digital envelopes with ${APP_NAME}. See what’s left for everyday spending, set money aside for bills, and save for bigger plans.`,
 };

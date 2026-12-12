@@ -12,13 +12,13 @@ describe('public redirect URLs behind the standalone proxy', () => {
   });
   it('keeps a Vercel preview on its own origin', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://everydollarbudget.app');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://jarback.com');
     const url = 'https://budget-preview.vercel.app/login';
     expect(publicRequestUrl({ url }).href).toBe(url);
   });
   it('keeps local development on its selected port', () => {
     vi.stubEnv('NODE_ENV', 'development');
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://everydollarbudget.app');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://jarback.com');
     expect(publicRequestUrl({ url: 'http://localhost:3001/login' }).href).toBe('http://localhost:3001/login');
   });
   it.each(['', 'https://localhost:3000', 'http://budget-stage.jrwdev.com', 'https://user:password@budget-stage.jrwdev.com', 'https://budget-stage.jrwdev.com/path'])('rejects a missing or invalid public origin', configured => {

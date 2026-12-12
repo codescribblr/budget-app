@@ -1,6 +1,8 @@
 # Production Deployment Guide
 
-Production currently stays on Vercel. The Cloud Panel staging implementation, release contract and gated cutover procedure are documented in [Cloud Panel deployment](docs/CLOUD_PANEL_DEPLOYMENT.md). `PRODUCTION_HOST` must remain unset/Vercel until those gates are complete. The historical setup instructions below describe the existing Vercel service.
+[Jarback](https://jarback.com) uses [Cloud Panel production deployment](docs/CLOUD_PANEL_DEPLOYMENT.md). Keep `PRODUCTION_HOST=cloud-panel`. Pushes to `main` deploy through GitHub Actions. Vercel serves only the old bookmark redirect.
+
+> The remaining instructions are historical. Running the old Vercel application deployment can overwrite the redirect and create a second scheduler.
 
 ## 🏗️ Architecture
 

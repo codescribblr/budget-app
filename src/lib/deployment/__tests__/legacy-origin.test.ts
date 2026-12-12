@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { legacyOriginResponse } from '../legacy-origin';
-const target = 'https://everydollarbudget.app';
+const target = 'https://jarback.com';
 const request = (path: string, method = 'GET') => new NextRequest(`https://budget-app-one-lime.vercel.app${path}`, { method, headers: { Cookie: 'private-cookie', Authorization: 'private-token' } });
 const version = { releaseId: 'release-current', commitSha: 'a'.repeat(40), buildTime: '2026-11-07T00:00:00Z', buildTimestamp: 1000 };
 describe('retiring-origin transition', () => {
@@ -24,8 +24,8 @@ describe('retiring-origin transition', () => {
     expect(first).not.toContain('old-cached-value');
     expect(new URL(first).searchParams.get('month')).toBe('2026-11');
   });
-  it('restarts old-origin sign-in without forwarding one-time credentials', async () => {
-    const response = await legacyOriginResponse(request('/auth/callback?code=one-time-code&next=https://attacker.invalid'), target);
+  it.each(['/auth/callback', '/auth/callback/'])('restarts %s without forwarding one-time credentials', async path => {
+    const response = await legacyOriginResponse(request(path + '?code=one-time-code&next=https://attacker.invalid'), target);
     const location = new URL(response!.headers.get('location')!);
     expect(location.pathname).toBe('/login');
     expect(location.searchParams.size).toBe(1);
@@ -33,7 +33,7 @@ describe('retiring-origin transition', () => {
     expect(response!.headers.get('referrer-policy')).toBe('no-referrer');
   });
   it('does not replay API writes or server actions across hosts', async () => {
-    for (const [path, method] of [['/api/transactions', 'POST'], ['/api/accounts', 'GET'], ['/login', 'POST']]) {
+    for (const [path, method] of [['/api/transactions', 'POST'], ['/api/accounts', 'GET'], ['/api', 'GET'], ['/login', 'POST']]) {
       const r = await legacyOriginResponse(request(path, method), target); expect(r?.status).toBe(503); expect(r?.headers.get('location')).toBeNull();
     }
   });

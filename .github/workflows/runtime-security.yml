@@ -7,6 +7,7 @@ on:
       - .github/workflows/runtime-security.yml
       - .github/workflows/deploy-cloud-panel.yml
       - .github/workflows/deploy.yml
+      - .github/workflows/vercel-redirect.yml
       - scripts/migration*.py
       - scripts/run-migrations.sh
       - scripts/test-release-database.py
@@ -79,7 +80,8 @@ jobs:
           subprocess.run(['npx','vitest','run','--maxWorkers=2',*files],check=True)
           PY
       - run: python3 scripts/migration-runner-test.py
-      - run: node --test scripts/cloud-config.test.mjs scripts/private-backup.test.mjs scripts/cutover/verify-retired-keys.test.mjs
+      - run: node --test scripts/cloud-config.test.mjs scripts/private-backup.test.mjs scripts/cutover/verify-retired-keys.test.mjs scripts/cutover/vercel-transition.test.cjs scripts/cutover/deploy-vercel-transition.test.mjs
+      - run: node --import tsx --test scripts/cutover/plaid-webhooks.test.ts
       - run: node --test scripts/verify-vercel-runtime.test.mjs
       - name: Verify migration transactions and job claims
         env:

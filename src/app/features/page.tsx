@@ -7,6 +7,7 @@ import styles from "@/components/marketing/features.module.css";
 import { APP_NAME } from "@/lib/branding";
 
 export const metadata = {
+  alternates: { canonical: "/features" },
   title: `Budgeting features | ${APP_NAME} Free and Premium`,
   description: "Compare Free and Premium, from shared envelopes and statement imports to paycheck suggestions, automatic imports and retirement planning.",
 };
