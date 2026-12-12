@@ -29,6 +29,7 @@ describe('signed inbound email imports', () => {
     vi.stubEnv('RESEND_API_KEY', 're_synthetic_no_network');
     vi.stubEnv('RESEND_RECEIVING_DOMAIN', 'imports.example.test');
     vi.stubEnv('RESEND_RECEIVING_DOMAIN_ALIASES', '');
+    vi.stubEnv('JARBACK_CONTACT_FORWARD_TO', '');
     query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({ data: { id: 42, account_id: 74, is_historical: true, error_count: 0 }, error: null }) };
     mocks.service.mockReturnValue({ from: vi.fn(() => query) });
     mocks.process.mockResolvedValue({ processed: 1, queued: 2, errors: [] });
@@ -65,13 +66,105 @@ describe('signed inbound email imports', () => {
     const contact = { ...event, data: { email_id: emailId, to: contacts } };
     expect((await POST(request(contact, 0, true))).status).toBe(401);
     expect((await POST(request({ ...event, data: { email_id: 'invalid', to: contacts } }))).status).toBe(400);
-    for (const to of [[], ['support@jarback.com.invalid'], ['unknown@jarback.com'],
+    for (const to of [[], ['support@jarback.com.invalid'],
       [...contacts, 'setup-invalid@imports.example.test'], [...contacts, ...event.data.to, 'setup-43@imports.example.test']]) {
       expect((await POST(request({ ...event, data: { email_id: emailId, to } }))).status).toBe(400);
     }
     expect(network).not.toHaveBeenCalled();
     expect(mocks.service).not.toHaveBeenCalled();
     expect(mocks.process).not.toHaveBeenCalled();
+  });
+  describe('contact forwarding', () => {
+    const target = 'owner@example.test';
+    const to = ['help@jarback.com', 'person@outside.example'];
+    const message = {
+      id: emailId, to, received_for: ['help@jarback.com'], from: 'Sender <sender@example.test>',
+      reply_to: ['reply@example.test'], headers: {}, subject: 'Question',
+      text: 'Can you help?', html: '<p>Can you help?</p>', attachments: [{ id: 'att-1' }],
+    };
+    const contact = { ...event, data: { ...event.data, to } };
+    const deliveries: RequestInit[] = [];
+    function mockDelivery(email = {}, failure = false) {
+      const attachments = network.getMockImplementation() as (url: string) => Promise<Response>;
+      network.mockImplementation(async (url: string, options: RequestInit) => {
+        if (url === `https://api.resend.com/emails/receiving/${emailId}?html_format=cid`) {
+          return Response.json({ ...message, ...email });
+        }
+        if (url === 'https://api.resend.com/emails') {
+          deliveries.push(options);
+          return failure ? Response.json({ message: 'provider detail' }, { status: 503 }) : Response.json({ id: 'sent' });
+        }
+        return attachments(url);
+      });
+    }
+    beforeEach(() => {
+      vi.stubEnv('JARBACK_CONTACT_FORWARD_TO', target);
+      deliveries.length = 0;
+    });
+    it('forwards inline with attachments, an original reply address and one stable retry key', async () => {
+      mockDelivery();
+      for (let retry = 0; retry < 2; retry++) {
+        const response = await POST(request(contact));
+        expect(await response.json()).toEqual({ received: true, forwarded: true });
+        const send = deliveries[retry];
+        expect(new Headers(send.headers).get('idempotency-key')).toBe(`jarback-contact/${emailId}`);
+        const body = JSON.parse(String(send.body));
+        expect(body).toMatchObject({
+          from: 'Jarback forwarding <forward@jarback.com>', to: [target],
+          reply_to: 'reply@example.test', subject: '[Jarback] Question',
+          headers: { 'X-Jarback-Forwarded': 'yes' },
+          attachments: [{ filename: 'fixture.csv', content: Buffer.from('date,description,amount\n2026-01-01,café,2').toString('base64') }],
+        });
+        expect(body.cc).toBeUndefined(); expect(body.bcc).toBeUndefined();
+        for (const part of [body.text, body.html]) {
+          expect(part).toContain('sender@example.test');
+          expect(part).toContain('help@jarback.com');
+          expect(part).toContain('Can you help?');
+        }
+      }
+      expect(deliveries[0].body).toBe(deliveries[1].body);
+      expect(mocks.service).not.toHaveBeenCalled();
+    });
+    it.each(['admin', 'support', 'help', 'hello', 'privacy'])('accepts %s and defaults replies to the sender', async role => {
+      const addresses = [role + '@jarback.com'];
+      mockDelivery({ to: addresses, received_for: addresses, attachments: [], reply_to: [] });
+      await POST(request({ ...event, data: { email_id: emailId, to: addresses } }));
+      expect(JSON.parse(String(deliveries[0].body)).reply_to).toBe('sender@example.test');
+    });
+    it('never forwards to a supplied destination, an unknown address or a mixed bank recipient', async () => {
+      expect((await POST(request(contact, 0, true))).status).toBe(401);
+      for (const extra of [{ to: ['other@jarback.com'] }, { received_for: ['other@jarback.com'] },
+        { cc: event.data.to }, { bcc: ['setup-7@jarback.com'] }, { received_for: ['setup_9@imports.example.test'] }]) {
+        await POST(request({ ...contact, data: { ...contact.data, ...extra } }));
+      }
+      for (const invalid of ['hello@jarback.com', 'a@example.test,b@example.test', 'setup-42@imports.example.test']) {
+        vi.stubEnv('JARBACK_CONTACT_FORWARD_TO', invalid);
+        expect((await POST(request(contact))).status).toBe(502);
+      }
+      expect(network).not.toHaveBeenCalled();
+    });
+    it.each([{ from: target }, { headers: { 'Auto-Submitted': 'auto-generated' } }])(
+      'keeps direct mail from the owner and automated account notices', async extra => {
+        mockDelivery(extra);
+        expect(await (await POST(request(contact))).json()).toEqual({ received: true, forwarded: true });
+        expect(deliveries).toHaveLength(1);
+      },
+    );
+    it.each([
+      { from: 'Jarback <forward@jarback.com>' }, { headers: { 'Auto-Submitted': 'auto-replied' } },
+      { headers: { 'X-Jarback-Forwarded': 'yes' } }, { bcc: event.data.to },
+    ])('stops loops and checks fetched recipients before reading attachments', async extra => {
+      mockDelivery(extra);
+      expect(await (await POST(request(contact))).json()).toEqual({ received: true, ignored: true });
+      expect(network).toHaveBeenCalledTimes(1);
+      expect(deliveries).toHaveLength(0);
+    });
+    it('asks for a retry on temporary send failure without returning provider details', async () => {
+      mockDelivery({}, true);
+      const response = await POST(request(contact));
+      expect(response.status).toBe(502);
+      expect(await response.text()).not.toContain('provider detail');
+    });
   });
   it('still processes a valid import when a contact address is also present', async () => {
     const to = ['support@jarback.com', ...event.data.to];

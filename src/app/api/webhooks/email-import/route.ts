@@ -1,12 +1,10 @@
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { APP_DOMAIN, PRIVACY_EMAIL, SUPPORT_EMAIL } from '@/lib/branding';
+import { contactRecipients, forwardContact } from './contact';
+import { receivedAttachments } from './attachments';
 import { acceptedReceivingDomains } from '@/lib/automatic-imports/email-domain';
 import { processEmailAttachments } from '@/lib/automatic-imports/email-processor';
-import type { EmailAttachment } from '@/lib/automatic-imports/email-processor';
-
-const inboxAddresses = new Set([SUPPORT_EMAIL, PRIVACY_EMAIL, `hello@${APP_DOMAIN}`]);
 
 /** Receive authenticated Resend events. Unsigned multipart providers are unsupported. */
 export async function POST(request: Request) {
@@ -44,19 +42,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid received email ID' }, { status: 400 });
     }
     const recipients = Array.isArray(event.data.to) ? event.data.to : [event.data.to];
-    // Resend also receives ordinary contact mail. Leave it in the inbox.
-    // A mixed recipient list must still go through all import checks.
-    if (recipients.length > 0 && recipients.every(recipient =>
-      typeof recipient === 'string' && inboxAddresses.has(recipient.trim().toLowerCase())
-    )) {
-      return NextResponse.json({ received: true, ignored: true });
-    }
     const setupIds = new Set(recipients.flatMap(recipient => {
       const match = typeof recipient === 'string' && recipient.trim().match(/^setup[_-](\d+)@([^<>\s]+)$/i);
       if (!match || !domains.has(match[2].toLowerCase())) return [];
       const setupId = Number(match[1]);
       return Number.isSafeInteger(setupId) && setupId > 0 ? [setupId] : [];
     }));
+    if (!setupIds.size) {
+      // A real or malformed statement address must never enter forwarding.
+      const contacts = contactRecipients(event.data, domains);
+      if (contacts) {
+        const result = contacts.length ? await forwardContact(resend, emailId, domains) : 'ignored';
+        if (result === 'failed') {
+          return NextResponse.json({ error: 'Could not forward contact email' }, { status: 502 });
+        }
+        return NextResponse.json({ received: true, [result]: true });
+      }
+    }
     if (setupIds.size !== 1) {
       return NextResponse.json({ error: 'A single valid import recipient is required' }, { status: 400 });
     }
@@ -81,34 +83,10 @@ export async function POST(request: Request) {
     }
 
     // Resolve the setup before fetching attachments; use the receiving API, not sent mail.
-    const attachments: EmailAttachment[] = [];
-    let after: string | undefined;
-    const seenCursors = new Set<string>();
-    do {
-      const { data, error } = await resend.emails.receiving.attachments.list({ emailId, ...(after ? { after } : {}) });
-      if (error || !data || !Array.isArray(data.data)) {
-        return NextResponse.json({ error: 'Failed to list received attachments' }, { status: 502 });
-      }
-      for (const attachment of data.data) {
-        if (!attachment.download_url) {
-          return NextResponse.json({ error: 'Received attachment is unavailable' }, { status: 502 });
-        }
-        const download = await fetch(attachment.download_url, { signal: AbortSignal.timeout(30_000) });
-        if (!download.ok) {
-          return NextResponse.json({ error: 'Failed to download received attachment' }, { status: 502 });
-        }
-        attachments.push({
-          filename: attachment.filename || `attachment-${attachment.id}`,
-          contentType: attachment.content_type || 'application/octet-stream',
-          content: Buffer.from(await download.arrayBuffer()),
-        });
-      }
-      after = data.has_more ? data.data.at(-1)?.id : undefined;
-      if (data.has_more && (!after || seenCursors.has(after))) {
-        return NextResponse.json({ error: 'Invalid attachment pagination' }, { status: 502 });
-      }
-      if (after) seenCursors.add(after);
-    } while (after);
+    const attachments = await receivedAttachments(resend, emailId);
+    if (!attachments) {
+      return NextResponse.json({ error: 'Failed to retrieve received attachments' }, { status: 502 });
+    }
     if (!attachments.length) {
       return NextResponse.json({ error: 'No attachments found in email' }, { status: 400 });
     }
