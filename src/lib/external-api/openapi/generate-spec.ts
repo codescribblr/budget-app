@@ -12,7 +12,7 @@ import {
   EXTERNAL_API_RATE_LIMIT_PER_MINUTE,
   IDEMPOTENCY_HEADER,
 } from '../constants';
-import { APP_NAME } from '@/lib/branding';
+import { APP_NAME, APP_URL } from '@/lib/branding';
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -556,11 +556,10 @@ export function renderOpenApiDocsPage(specUrl: string, title: string, descriptio
 }
 
 export function getOpenApiBaseUrl(request: Request): string {
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const forwardedProto = request.headers.get('x-forwarded-proto') ?? 'https';
-  if (forwardedHost) {
-    return `${forwardedProto}://${forwardedHost}`;
+  // Both public specs are cached and consumed by API clients. A request
+  // through an old hostname must still advertise the configured deployment.
+  if (process.env.NODE_ENV === 'production') {
+    return new URL(process.env.NEXT_PUBLIC_APP_URL || APP_URL).origin;
   }
-  const url = new URL(request.url);
-  return url.origin;
+  return new URL(request.url).origin;
 }

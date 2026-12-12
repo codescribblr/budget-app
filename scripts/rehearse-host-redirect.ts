@@ -23,12 +23,12 @@ for (const port of [3188,3189]) {
       } else if (port===3188 && mode==='cutover') {
         // Use the actual retirement handler, then map only its known canonical
         // destination to the isolated local server for this browser exercise.
-        const result = await legacyOriginResponse(new NextRequest('https://budget-app-one-lime.vercel.app'+path,{method:request.method}), 'https://everydollarbudget.app');
+        const result = await legacyOriginResponse(new NextRequest('https://budget-app-one-lime.vercel.app'+path,{method:request.method}), 'https://jarback.com');
         if (!result) throw Error('Expected retirement response');
         const headers = Object.fromEntries(result.headers);
         if (headers.location) {
           const destination = new URL(headers.location);
-          if (destination.origin !== 'https://everydollarbudget.app') throw Error('Unexpected destination');
+          if (destination.origin !== 'https://jarback.com') throw Error('Unexpected destination');
           headers.location = 'http://127.0.0.1:3189'+destination.pathname+destination.search;
         }
         response.writeHead(result.status,headers);response.end(await result.text());

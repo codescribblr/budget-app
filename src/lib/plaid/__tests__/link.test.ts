@@ -49,8 +49,6 @@ vi.mock("../service", async () => {
       rows.discoveries.push(item.id);
       return { status: rows.health };
     },
-    settingsUrl: () =>
-      "https://everydollarbudget.app/settings/automatic-imports",
   };
 });
 import { start, finish } from "../link";
@@ -63,6 +61,7 @@ const create = {
   expiration: new Date(Date.now() + 60000).toISOString(),
 };
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://jarback.com");
   vi.stubEnv("ENCRYPTION_KEY", "4a".repeat(32));
   rows.session = null;
   rows.items = [];
@@ -77,6 +76,20 @@ async function open() {
   return { ...rows.session };
 }
 describe("hosted bank sign-in", () => {
+  it.each([false, true])("uses the Jarback webhook and return page (modern=%s)", async modern => {
+    // Check both the production setting and the canonical fallback.
+    if (!modern) vi.stubEnv("NEXT_PUBLIC_APP_URL", undefined);
+    call.mockResolvedValueOnce(create);
+    await start(p, null, modern);
+    expect(call).toHaveBeenCalledWith("/link/token/create", expect.objectContaining({
+      client_name: "Jarback",
+      webhook: "https://jarback.com/api/webhooks/plaid/7",
+      hosted_link: expect.objectContaining({
+        completion_redirect_uri:
+          `https://jarback.com${modern ? "/new" : ""}/settings/automatic-imports?plaidReturn=${rows.session.id}`,
+      }),
+    }));
+  });
   it("resumes the existing link and handles a delayed return without exchanging twice", async () => {
     const s = await open();
     expect((await start(p, null)).url).toBe(create.hosted_link_url);

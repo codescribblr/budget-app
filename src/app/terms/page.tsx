@@ -1,7 +1,10 @@
 import { LegalPage } from "@/components/marketing/legal-page";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/branding";
 
-export const metadata = { title: `Terms of Service | ${APP_NAME}` };
+export const metadata = {
+  alternates: { canonical: "/terms" },
+  title: `Terms of Service | ${APP_NAME}`,
+};
 
 const sections = [
   {

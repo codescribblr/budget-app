@@ -1,3 +1,4 @@
+import { receivingDomain } from '@/lib/automatic-imports/email-domain';
 import { NextResponse } from 'next/server';
 
 /**
@@ -6,13 +7,6 @@ import { NextResponse } from 'next/server';
  * Returns null if not configured (allows page to load without error)
  */
 export async function GET() {
-  const receivingDomain = process.env.RESEND_RECEIVING_DOMAIN;
-  
-  // Return null instead of error to allow page to load
-  // The UI can handle this gracefully
-  return NextResponse.json({ 
-    domain: receivingDomain || null,
-    configured: !!receivingDomain 
-  });
+  const domain = receivingDomain();
+  return NextResponse.json({ domain, configured: !!domain });
 }
-

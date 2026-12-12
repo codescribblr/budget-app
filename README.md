@@ -11,7 +11,7 @@ A modern, open-source budget tracking application built with Next.js and Supabas
 
 ## ✨ Why This App?
 
-- **🔒 Privacy First**: Your data stays yours. Self-host or use the official hosted version.
+- **🔒 Privacy First**: Your data stays yours. Self-host or use [Jarback](https://jarback.com).
 - **💰 Envelope Budgeting**: Proven method for managing money and avoiding overspending
 - **📊 Powerful Analytics**: Understand your spending patterns with detailed reports
 - **🎯 Goal Tracking**: Set and track financial goals
@@ -58,7 +58,7 @@ A modern, open-source budget tracking application built with Next.js and Supabas
 - **UI Components**: [shadcn/ui](https://ui.shadcn.com/) with Radix UI primitives
 - **Styling**: [Tailwind CSS](https://tailwindcss.com/)
 - **Charts**: [Recharts](https://recharts.org/) for data visualization
-- **Deployment**: [Vercel](https://vercel.com/) with automated CI/CD
+- **Deployment**: [Cloud Panel](docs/CLOUD_PANEL_DEPLOYMENT.md) via GitHub Actions
 - **Development**: Turbopack for fast refresh
 
 ## 🚀 Getting Started
@@ -85,11 +85,12 @@ npm install
 
 Copy the example environment file:
 ```bash
-cp .env.local.example .env.local
+cp .env.example .env.local
 ```
 
-Edit `.env.local` and add your Supabase credentials:
+Set your local app URL and Supabase credentials in `.env.local`.
 ```env
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_SUPABASE_URL=your-project-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key

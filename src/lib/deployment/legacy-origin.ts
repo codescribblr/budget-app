@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { APP_URL } from '../branding';
 import { isReleaseVersion } from './release-identity';
 const headers = { 'Cache-Control': 'no-store, max-age=0', 'Retry-After': '60', 'Referrer-Policy': 'no-referrer' };
 /** Explicitly enabled only on the retiring Vercel origin after public routing changes. */
@@ -8,7 +9,7 @@ export async function legacyOriginResponse(request: NextRequest, configuredTarge
   try {
     target = new URL(configuredTarget);
     // This application's verified canonical origin, never a request parameter.
-    if (target.origin !== 'https://everydollarbudget.app' || target.pathname !== '/' || target.search || target.hash || target.username || target.password || request.nextUrl.hostname === target.hostname) throw Error('Invalid migration target');
+    if (target.origin !== APP_URL || target.pathname !== '/' || target.search || target.hash || target.username || target.password || request.nextUrl.hostname === target.hostname) throw Error('Invalid migration target');
   } catch {
     return NextResponse.json({ error: 'Hosting transition configuration is unavailable.' }, { status: 503, headers });
   }
@@ -26,12 +27,12 @@ export async function legacyOriginResponse(request: NextRequest, configuredTarge
   }
   // A redirect must not replay a server action or financial mutation on another
   // host. Old tabs can save before cutover; after cutover they must refresh.
-  if (request.nextUrl.pathname.startsWith('/api/') || !['GET', 'HEAD'].includes(request.method)) {
+  if (request.nextUrl.pathname === '/api' || request.nextUrl.pathname.startsWith('/api/') || !['GET', 'HEAD'].includes(request.method)) {
     return NextResponse.json({ error: 'The app has moved. Refresh the page to continue.', migrationTarget: target.origin }, { status: 503, headers });
   }
   target.pathname = request.nextUrl.pathname;
   target.search = request.nextUrl.search;
-  if (target.pathname === '/auth/callback') {
+  if (/^\/auth\/callback\/*$/.test(target.pathname)) {
     // The PKCE verifier/session belongs to the old origin. Do not forward a
     // one-time auth code to a different origin that cannot complete its flow.
     target.pathname = '/login';

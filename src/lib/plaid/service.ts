@@ -1,3 +1,4 @@
+import { APP_URL } from "@/lib/branding";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { canMatchAccount, type Kind } from "./account-types";
 import { isPremiumUser } from "@/lib/subscription-utils";
@@ -17,10 +18,7 @@ import type { Item, Credentials, BankAccount, Mapping } from "./provider";
 export const db = createServiceRoleClient;
 export const settingsPath = "/settings/automatic-imports";
 export const settingsUrl = () =>
-  new URL(
-    settingsPath,
-    process.env.NEXT_PUBLIC_APP_URL || "https://everydollarbudget.app",
-  ).href;
+  new URL(settingsPath, process.env.NEXT_PUBLIC_APP_URL || APP_URL).href;
 export function checked<T>(r: { data: T; error: unknown }) {
   if (r.error) throw Error("Connection storage is unavailable");
   return r.data;

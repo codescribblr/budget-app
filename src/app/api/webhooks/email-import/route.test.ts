@@ -28,6 +28,7 @@ describe('signed inbound email imports', () => {
     vi.stubEnv('RESEND_WEBHOOK_SECRET', secret);
     vi.stubEnv('RESEND_API_KEY', 're_synthetic_no_network');
     vi.stubEnv('RESEND_RECEIVING_DOMAIN', 'imports.example.test');
+    vi.stubEnv('RESEND_RECEIVING_DOMAIN_ALIASES', '');
     query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({ data: { id: 42, account_id: 74, is_historical: true, error_count: 0 }, error: null }) };
     mocks.service.mockReturnValue({ from: vi.fn(() => query) });
     mocks.process.mockResolvedValue({ processed: 1, queued: 2, errors: [] });
@@ -59,6 +60,25 @@ describe('signed inbound email imports', () => {
     expect(response.status).toBe(200);
     expect(network.mock.calls[0][0]).toBe(`https://api.resend.com/emails/receiving/${emailId}/attachments`);
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ importSetupId: 42, accountId: 74, sourceBatchId: `email-${emailId}`, attachments: [expect.objectContaining({ filename: 'fixture.csv', content: expect.any(Buffer) })] }));
+  });
+  it('keeps existing forwarding addresses working after changing the primary domain', async () => {
+    vi.stubEnv('RESEND_RECEIVING_DOMAIN', 'imports.jarback.com');
+    vi.stubEnv('RESEND_RECEIVING_DOMAIN_ALIASES', 'old.example.test, IMPORTS.example.test ');
+    for (const to of [['setup-42@imports.example.test'], ['setup_42@old.example.test'], ['setup-42@imports.jarback.com', 'setup-42@imports.example.test']]) {
+      const response = await POST(request({ ...event, data: { ...event.data, to } }));
+      expect(response.status).toBe(200);
+      expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ importSetupId: 42 }));
+    }
+    expect(mocks.process).toHaveBeenCalledTimes(3);
+  });
+  it('rejects lookalike domains, conflicting setups and an alias without a primary', async () => {
+    vi.stubEnv('RESEND_RECEIVING_DOMAIN_ALIASES', 'old.example.test');
+    for (const to of [['setup-42@sub.old.example.test'], ['setup-42@old.example.test.invalid'], ['setup-42@old.example.test', 'setup-43@imports.example.test']]) {
+      expect((await POST(request({ ...event, data: { ...event.data, to } }))).status).toBe(400);
+    }
+    vi.stubEnv('RESEND_RECEIVING_DOMAIN', '');
+    expect((await POST(request())).status).toBe(503);
+    expect(network).not.toHaveBeenCalled(); expect(mocks.service).not.toHaveBeenCalled();
   });
   it('rejects foreign recipients and unsafe email IDs before fetching attachments', async () => {
     for (const data of [{ ...event.data, to: ['setup-42@foreign.example'] }, { ...event.data, email_id: '../sent-mail' }, { ...event.data, to: ['setup-42@imports.example.test', 'setup-43@imports.example.test'] }]) {
