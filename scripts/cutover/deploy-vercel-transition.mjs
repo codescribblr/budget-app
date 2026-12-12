@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const project = 'prj_dQWPLSBz8NQBAbIupqMbDscPRqeU';
-const alias = 'budget-app-one-lime.vercel.app';
+const aliases = ['budget-app-one-lime.vercel.app', 'budget-app-omega-bice.vercel.app'];
 const origin = 'https://jarback.com';
 class CheckFailed extends Error {}
 function check(ok, message) {
@@ -33,8 +33,10 @@ export async function preflight(env, fetcher = fetch) {
     !Object.keys(details.protectionBypass ?? {}).length && details.crons?.definitions?.length === 0,
     'Project, deployment protection or scheduler changed. Review before publishing.');
   const domains = await get('/v9/projects/' + project + '/domains');
-  check(!domains.pagination?.next && domains.domains?.length === 1 && domains.domains[0].name === alias,
-    'Unexpected Vercel production domain.');
+  check(!domains.pagination?.next && Array.isArray(domains.domains) && domains.domains.length === aliases.length &&
+    aliases.every(alias => domains.domains.some(domain => domain.name === alias &&
+      !domain.gitBranch && !domain.redirect && !domain.customEnvironmentId)),
+    'Unexpected Vercel production domains.');
   const vars = await get('/v10/projects/' + project + '/env', { decrypt: 'false' });
   const shared = await get('/v1/env', { projectId: project });
   const linked = Array.isArray(shared) ? shared : shared.envs ?? shared.data;
@@ -66,6 +68,19 @@ export async function packageRedirect(dir, orgId) {
   await json(join(func, 'transition-mode.json'), { mode: 'redirect' });
 }
 
+export async function checkRedirects(fetcher = fetch) {
+  const checks = await Promise.all(aliases.map(async alias => {
+    const response = await fetcher('https://' + alias + '/transactions?probe=1', {
+      redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10_000),
+    });
+    await response.body?.cancel();
+    const url = new URL(response.headers.get('location') || '/', 'https://' + alias);
+    return response.status === 307 && response.headers.get('x-budget-transition') === 'redirect' &&
+      url.origin === origin && url.pathname === '/transactions' && url.searchParams.get('probe') === '1';
+  }));
+  return checks.every(Boolean);
+}
+
 async function main(env) {
   const release = await preflight(env);
   const dir = await mkdtemp(join(tmpdir(), 'jarback-redirect-'));
@@ -82,20 +97,14 @@ async function main(env) {
   // During alias propagation both the old and new handlers set X-Budget-Transition.
   // Check the actual destination before considering the release live.
   for (let n = 0; n < 18; n++) {
-    const response = await fetch('https://' + alias + '/transactions?probe=1', {
-      redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10_000),
-    });
-    await response.body?.cancel();
-    const url = new URL(response.headers.get('location') || '/', 'https://' + alias);
-    if (response.status === 307 && response.headers.get('x-budget-transition') === 'redirect' &&
-        url.origin === origin && url.pathname === '/transactions' && url.searchParams.get('probe') === '1') {
+    if (await checkRedirects()) {
       check(await preflight(env) === release, 'Production changed during verification.');
-      console.log('Verified the direct Jarback redirect, no production variables and no Vercel scheduler.');
+      console.log('Verified both direct Jarback redirects, no production variables and no Vercel scheduler.');
       return;
     }
     await sleep(5000);
   }
-  throw new CheckFailed('The stable hostname did not serve the expected direct redirect.');
+  throw new CheckFailed('One or both legacy hostnames did not serve the expected direct redirect.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

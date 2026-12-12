@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { preflight, packageRedirect } from './deploy-vercel-transition.mjs';
+import { preflight, packageRedirect, checkRedirects } from './deploy-vercel-transition.mjs';
+
+const first = { name: 'budget-app-one-lime.vercel.app' };
+const second = { name: 'budget-app-omega-bice.vercel.app' };
 
 const env = {
   VERCEL_PROJECT_ID: 'prj_dQWPLSBz8NQBAbIupqMbDscPRqeU', VERCEL_TOKEN: 'test',
@@ -21,7 +24,7 @@ function metadata(change = {}) {
     assert.equal(url.origin, 'https://api.vercel.com');
     assert.equal(url.searchParams.get('teamId'), env.VERCEL_ORG_ID);
     assert.equal(options.headers.Authorization, 'Bearer test');
-    if (url.pathname.endsWith('/domains')) return Response.json({ domains: [{ name: 'budget-app-one-lime.vercel.app' }], ...change.domains });
+    if (url.pathname.endsWith('/domains')) return Response.json({ domains: [second, first], ...change.domains });
     if (url.pathname === '/v1/env') return Response.json({ envs: [], ...change.shared });
     if (url.pathname.endsWith('/env')) {
       assert.equal(url.searchParams.get('decrypt'), 'false');
@@ -41,9 +44,30 @@ test('publishing requires the exact retired project, no production secrets or jo
   for (const change of [
     { details: { accountId: 'team_other' } }, { details: { ssoProtection: null } },
     { details: { crons: { definitions: [{}] } } }, { domains: { domains: [{ name: 'other.test' }] } },
+    { domains: { domains: [first] } }, { domains: { domains: [second, second] } },
+    { domains: { domains: [first, second, { name: 'third.test' }] } },
+    { domains: { domains: [first, { ...second, gitBranch: 'preview' }] } },
+    { domains: { domains: [first, { ...second, redirect: 'other.test' }] } },
     { vars: { envs: [{ target: ['production'] }] } }, { shared: { envs: [{}] } },
     { health: { commitSha: 'other' } }, { health: { status: 'not_ready' } },
   ]) await assert.rejects(preflight(env, metadata(change)));
+});
+
+test('both legacy hosts must preserve the full deep link on Jarback', async () => {
+  for (const broken of [null, first.name, second.name]) {
+    const checked = [];
+    const ok = await checkRedirects(async (input, { redirect }) => {
+      assert.equal(redirect, 'manual');
+      const { hostname, pathname, search } = new URL(input);
+      checked.push(hostname);
+      return new Response(null, { status: 307, headers: {
+        'x-budget-transition': 'redirect',
+        location: 'https://jarback.com' + pathname + (hostname === broken ? '' : search),
+      } });
+    });
+    assert.deepEqual(checked.sort(), [first.name, second.name].sort());
+    assert.equal(ok, !broken);
+  }
 });
 
 test('prebuilt deployment contains just the redirect with no cron or application code', async t => {
