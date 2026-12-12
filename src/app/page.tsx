@@ -1,3 +1,4 @@
+import { freeHighlights, premiumHighlights, premiumSignup } from "@/lib/plan-highlights";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,35 +23,17 @@ const plans = [
   {
     name: "Free",
     price: "$0",
-    terms: "No credit card required.",
-    includes: [
-      "Unlimited accounts, envelopes, and transactions",
-      "Monthly funding for each envelope",
-      "Spending reports by category and merchant",
-      "CSV and PDF statement imports",
-      "Shared budgets with view or edit access",
-      "Budget backups and restores",
-    ],
+    terms: "No trial or credit card required.",
+    includes: freeHighlights,
     href: "/signup",
     action: "Start for free",
   },
   {
     name: "Premium",
     price: "$100",
-    terms: "First 60 days free, then billed annually.",
-    includes: [
-      "Everything in Free",
-      "Automatic imports and recurring bill tracking",
-      "Savings goals, debt payoff, and loan tracking",
-      "Paycheck suggestions and an income buffer",
-      "Advanced reports, retirement planning, and AI chat",
-      "API access for your own apps and dashboards",
-    ],
-    // Email confirmation keeps redirectTo, while immediate signup uses plan.
-    href: {
-      pathname: "/signup",
-      query: { plan: "premium", redirectTo: "/settings/subscription?checkout=premium" },
-    },
+    terms: "60 days free, then billed annually.",
+    includes: ["Everything in Free", ...premiumHighlights],
+    href: premiumSignup,
     action: "Try Premium free for 60 days",
     premium: true,
   },
@@ -58,7 +41,8 @@ const plans = [
 
 const questions = [
   ["What’s a digital envelope?", "Think of a cash envelope labeled “Groceries.” You put money in on payday and take some out each time you shop. A digital envelope works the same way, while your money stays in your bank account."],
-  ["Do I have to connect my bank?", "No. You can enter purchases yourself or import a CSV or PDF statement on the free plan. With Premium, you can also import transactions from supported banks or forwarded bank emails and review them before adding them."],
+  ["Why the name Jarback?", "Picture a kitchen shelf with a jar for rent, another for groceries and one for a trip. You can see what’s spoken for and choose what to do with the rest. That’s the idea behind Jarback. A few simple jars give you that choice back."],
+  ["Do I have to connect my bank?", "No. On Free, enter purchases yourself or upload a CSV or supported PDF statement. With Premium, you can forward bank emails with transaction files or connect a supported bank where available. You review the entries before they go into your budget."],
   ["Can I budget with my partner?", "Yes. Invite your partner to view or edit the same budget. Sharing is included in the free plan."],
   ["What if I spend more than I planned?", "Move money from another envelope to cover the difference. You’ll see the new balances in both envelopes so you know what’s available for the rest of the month."],
   ["What happens after the Premium trial?", "A Premium subscription renews at $100 per year after the 60-day trial unless you cancel before it ends. You can use the free plan without starting a trial."],
@@ -84,7 +68,7 @@ function Hero() {
           </svg></em>
         </h1>
         <p className={styles.intro}>
-          {APP_NAME} helps you plan each paycheck with digital envelopes. See what’s left to spend after you’ve set aside money for bills and savings.
+          Take back control of your money, one paycheck at a time. With {APP_NAME}’s digital envelopes, you can see what’s left for dinner out after rent and savings are covered.
         </p>
         <div className={styles.actions}>
           <SignupLink />
@@ -123,7 +107,8 @@ function Pricing() {
     <section className={styles.pricing} id="pricing" aria-labelledby="plans-heading">
       <div className={styles.container}>
         <p className={styles.kicker}>Pricing</p>
-        <h2 className={styles.heading} id="plans-heading">Start free. <em>Grow at your pace.</em></h2>
+        <h2 className={styles.heading} id="plans-heading">A full budget, <em>even on Free.</em></h2>
+        <p className={styles.planIntro}>Plan and share your budget for free. Choose Premium for automatic imports, help funding your priorities and a longer view of your finances.</p>
         <div className={styles.plans}>
           {plans.map(plan => (
             <article className={`nl-panel ${styles.plan}`} key={plan.name}>
@@ -141,6 +126,9 @@ function Pricing() {
             </article>
           ))}
         </div>
+        <Link className={styles.compare} href="/features#compare">
+          Compare all features <ArrowRight size={18} aria-hidden />
+        </Link>
       </div>
     </section>
   );

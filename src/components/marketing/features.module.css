@@ -1,0 +1,135 @@
+.guide {
+  width: min(86%, 1100px);
+  margin: auto;
+  color: var(--ink);
+}
+.hero, .difference, .columns {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+}
+.hero { padding: clamp(50px, 5.5vw, 82px) 0; }
+.guide :is(h1, h2, h3, h4) { font-weight: 620; letter-spacing: -.045em; line-height: 1.12; }
+.guide h1 { font-size: clamp(44px, 5.4vw, 76px); line-height: 1.03; margin: 20px 0 28px; letter-spacing: -.057em; }
+.guide h2 { font-size: clamp(34px, 3.7vw, 52px); margin-bottom: 16px; }
+.guide h3 { font-size: 28px; }
+.guide h4 { font-size: 18px; letter-spacing: -.026em; }
+.guide p { color: var(--copy); line-height: 1.55; font-size: 17px; text-wrap: pretty; }
+.guide .kicker, .index > p { text-transform: uppercase; font-size: 12px; letter-spacing: .145em; color: var(--primary); font-weight: 700; }
+.hero em::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -.14em 12%;
+  height: .18em;
+  border-top: .068em solid var(--gold);
+  transform: rotate(-2deg);
+  border-radius: 80% 50% 0 0;
+}
+.textLink { display: inline-flex; align-items: center; gap: 8px; color: var(--primary); font-weight: 600; margin-top: 16px; min-height: 44px; }
+.illustration {
+  border-radius: 26px;
+  background: var(--secondary);
+  display: grid;
+  place-items: center;
+  padding: 100px 7% 44px;
+  background-image: radial-gradient(color-mix(in srgb, var(--primary) 12%, transparent) 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+.receipt {
+  position: relative;
+  background: var(--card);
+  padding: 76px 8% 29px;
+  width: min(100%, 338px);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px #0c392417, 0 2px 5px #142d2110;
+}
+.receipt::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% - 4px) 6px -7px;
+  background: linear-gradient(135deg, var(--card) 50%,transparent 51%) 0 0 / 16px 100%, linear-gradient(225deg, var(--card) 50%,transparent 51%) 0 0 / 16px 100%;
+}
+.groceries { position: absolute; top: -86px; left: 50%; transform: translateX(-50%); width: 155px; aspect-ratio: 1; background: url(/marketing/envelope-groceries-trip.webp) no-repeat center / 300% 100%; }
+.receipt p { display: flex; gap: 8px; align-items: center; color: var(--primary); font-weight: 630; font-size: 20px; letter-spacing: -.035em; }
+.receipt dl { color: var(--copy); margin-top: 16px; font-variant-numeric: tabular-nums; }
+.receipt dl div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.receipt dl div:last-child { color: var(--ink); margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--input); font-weight: 600; }
+.receipt dl div:last-child dd { font-size: 32px; letter-spacing: -.04em; }
+.directory, .difference { padding-block: 68px; border-top: 1px solid var(--border); }
+.tools, .filters, .filters button, .search, .search button, .group span, .actions { display: flex; align-items: center; }
+.tools { justify-content: space-between; margin: 32px 0 48px; gap: 18px; }
+.filters { padding: 5px; background: var(--secondary); border-radius: 13px; gap: 3px; }
+.filters button { border-radius: 9px; min-height: 42px; padding-inline: 20px; justify-content: center; font-size: 15px; font-weight: 560; color: var(--primary); }
+.filters [aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); }
+.filters button:hover:not([aria-pressed=true]) { background: var(--card); }
+.search { width: min(36%, 335px); padding-left: 16px; border: 1px solid var(--input); background: var(--card); color: var(--copy); border-radius: 11px; gap: 10px; }
+.search:focus-within { outline: 2px solid var(--ring); }
+.search input { flex: 1; min-width: 0; outline: none; color: var(--ink); height: 49px; }
+.search input::placeholder { color: var(--muted-foreground); }
+.search button { justify-content: center; width: 42px; height: 42px; }
+.columns { grid-template-columns: 26% 68%; align-items: start; gap: 6%; }
+.index { position: sticky; top: 30px; }
+.index nav { display: grid; margin-top: 14px; }
+.index a { display: block; padding-block: 9px; color: var(--copy); font-size: 15px; font-weight: 500; }
+.group { scroll-margin-top: 24px; }
+.group + .group { margin-top: 54px; }
+.group h3 { padding-bottom: 21px; border-bottom: 2px solid var(--primary); }
+.group li { display: grid; grid-template-columns: 1fr auto; align-items: start; padding: 22px 0; gap: 8px 28px; border-bottom: 1px solid var(--border); }
+.group p { grid-column: 1; font-size: 16px; }
+.group span { grid-column: 2; grid-row: 1 / span 2; min-width: 114px; gap: 7px; justify-content: center; background: var(--secondary); color: var(--primary); font-size: 13px; font-weight: 580; padding: 6px 10px; border-radius: 30px; }
+.group .paid { background: var(--premium-start); color: var(--premium-foreground); }
+.empty p { margin: 14px 0; }
+.empty button { color: var(--primary); text-decoration: underline; font-weight: 560; }
+.difference { align-items: start; grid-template-columns: 38% 55%; }
+.difference h2 { margin-top: 18px; }
+.difference h2 em { display: inline; }
+.difference h3 { font-size: 22px; margin-bottom: 10px; }
+.difference p + h3 { margin-top: 26px; }
+.difference a { text-decoration: underline; text-underline-offset: 3px; color: var(--primary); }
+.actions { padding-bottom: 72px; gap: 28px; justify-content: center; }
+.actions .textLink { margin: 0; }
+.guide .actions > a:first-child { padding: 14px 23px; font-size: 16px; border-radius: 10px; min-height: 52px; gap: 12px; }
+.guide .actions > a:first-child:hover { color: var(--primary-foreground); text-decoration: none; }
+@media (max-width: 930px) {
+  .guide { width: 90%; }
+  .hero { gap: 5%; }
+  .index { position: static; }
+  .columns { display: block; }
+  .index nav { display: none; }
+  .index p { margin-bottom: 18px; }
+  .tools { margin-bottom: 25px; }
+  .difference { gap: 4%; grid-template-columns: 36% 60%; }
+}
+@media (max-width: 760px) {
+  .guide { width: min(89%, 550px); }
+  .hero, .difference { grid-template-columns: 1fr; gap: 20px; padding-block: 40px; }
+  .hero { text-align: center; }
+  .hero h1 { font-size: clamp(41px, 11.7vw, 62px); margin: 15px 0 22px; }
+  .hero p:not(.kicker), .directory > p, .difference p:not(.kicker) { font-size: 16px; }
+  .hero .textLink { font-size: 15px; margin-top: 10px; }
+  .illustration { padding: 69px 7% 30px; border-radius: 19px; }
+  .receipt { padding: 46px 7% 18px; text-align: left; }
+  .receipt p { font-size: 18px; }
+  .receipt dl { margin-top: 10px; font-size: 14px; }
+  .receipt dl div:last-child { margin-top: 11px; padding-top: 8px; }
+  .receipt dl div:last-child dd { font-size: 26px; }
+  .groceries { width: 105px; top: -62px; }
+  .directory { padding-block: 40px; }
+  .tools { display: grid; gap: 12px; margin: 24px 0; }
+  .filters { display: grid; grid-template-columns: 1fr .7fr 1.4fr; }
+  .filters button { padding: 3px 1px; font-size: clamp(12px, 3.45vw, 15px); }
+  .search { width: 100%; }
+  .group h3 { font-size: 24px; padding-bottom: 15px; }
+  .group h4 { font-size: 17px; line-height: 1.22; }
+  .group li { gap: 9px; padding-block: 18px; align-items: center; }
+  .group span { grid-row: 1; min-width: 0; font-size: 12px; padding: 4px 8px; gap: 4px; }
+  .group p { grid-column: 1 / -1; font-size: 15px; }
+  .group + .group { margin-top: 34px; }
+  .difference h2 { margin-bottom: 6px; }
+  .actions { padding-bottom: 42px; flex-wrap: wrap; gap: 8px 22px; }
+  .guide .actions > a:first-child, .actions .textLink { font-size: 15px; }
+}
+@media (forced-colors: active) {
+  .filters button[aria-pressed=true] { outline: 2px solid ButtonText; }
+}
