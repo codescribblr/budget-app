@@ -1,5 +1,6 @@
 'use client';
 
+import { premiumHighlights } from "@/lib/plan-highlights";
 import { useInterfacePath } from "@/hooks/use-interface-path";
 
 import { useState } from 'react';
@@ -12,18 +13,6 @@ interface UpgradePromptProps {
   featureName: string;
   featureDescription?: string;
 }
-
-const PREMIUM_BENEFITS = [
-  'Category Types & Priorities',
-  'Smart Allocation',
-  'Income Buffer',
-  'Goals & Debt Tracking',
-  'Loans Management',
-  'Retirement Planning & Net Worth Tracking',
-  'Automatic transaction imports by email',
-  'Advanced Reports',
-  'Priority Support',
-];
 
 export function UpgradePrompt({ featureName, featureDescription }: UpgradePromptProps) {
   const interfacePath = useInterfacePath();
@@ -55,10 +44,10 @@ export function UpgradePrompt({ featureName, featureDescription }: UpgradePrompt
           <div className="bg-muted/50 rounded-lg p-6">
             <h3 className="font-semibold mb-4 flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary" />
-              Premium Features Include:
+              Premium highlights
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {PREMIUM_BENEFITS.map((benefit) => (
+              {premiumHighlights.map((benefit) => (
                 <div key={benefit} className="flex items-start gap-2">
                   <Check className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
                   <span className="text-sm">{benefit}</span>

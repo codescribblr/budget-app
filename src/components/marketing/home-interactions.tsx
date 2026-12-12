@@ -32,7 +32,7 @@ export function SiteNav() {
           {open ? <X /> : <Menu />}
         </button>
         <nav id="main-nav" aria-label="Main" data-open={open} onClick={() => setOpen(false)}>
-          <a href="/#features">Features</a>
+          <Link href="/features">Features</Link>
           <a href="/#difference">How it works</a>
           <a href="/#pricing">Pricing</a>
           <a href="/#faq">FAQ</a>

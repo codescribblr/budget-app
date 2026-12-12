@@ -1,0 +1,73 @@
+type Feature = [name: string, detail: string, plan: "both" | "premium"];
+type Group = { id: string; title: string; features: Feature[] };
+
+export const catalog: Group[] = [
+  {
+    id: "planning",
+    title: "Paychecks & envelopes",
+    features: [
+      ["Monthly plan", "Add income from different sources and pay schedules. Compare take-home pay with your planned spending before the month starts.", "both"],
+      ["Digital envelopes", "Create as many envelopes as you need. Group them, set monthly amounts and see each balance as you spend.", "both"],
+      ["Payday funding", "Divide a paycheck between envelopes and see how much each still needs this month. You can fund part now and the rest next payday.", "both"],
+      ["Moving money", "Cover a higher grocery bill from your dining-out envelope. Only your plan changes. Your bank balance stays the same.", "both"],
+      ["Envelope types", "Choose a monthly expense, build up money for an annual bill or keep a reserve at a target balance.", "premium"],
+      ["Priorities & Smart Allocation", "Rank rent ahead of the vacation fund. When a paycheck won’t cover everything, review a suggested split and adjust it before applying.", "premium"],
+      ["Income buffer", "Put some of a larger payment aside and release it into your budget in a slower month.", "premium"],
+    ],
+  },
+  {
+    id: "spending",
+    title: "Accounts & spending",
+    features: [
+      ["Cash, bank accounts & cards", "Track checking, savings, cash and credit cards together. Update balances and available credit as you go.", "both"],
+      ["Pending checks & deposits", "Keep track of checks you’ve written and deposits you’re waiting on, then mark them cleared.", "both"],
+      ["Transactions & splits", "Record purchases and income, search your history and edit entries in batches. Split one receipt across groceries and household supplies.", "both"],
+      ["Custom tags", "Tag flights, meals and gas with the same trip name to see the whole cost without changing your envelopes.", "both"],
+      ["Recurring bills & subscriptions", "Find patterns in past transactions, review recurring payments and get reminders about upcoming expenses.", "premium"],
+    ],
+  },
+  {
+    id: "imports",
+    title: "Imports & review",
+    features: [
+      ["CSV & PDF uploads", "Upload a bank or card CSV or a supported PDF statement. Save your CSV column choices to reuse next time.", "both"],
+      ["Merchant names & categories", "Group different descriptions for the same store and reuse categorization rules so familiar purchases are easier to sort.", "both"],
+      ["Duplicate checks", "Review possible matches, correct split amounts and choose which transactions to keep before adding them to the budget.", "both"],
+      ["Automatic email imports", "Forward bank emails with supported transaction attachments. The entries wait in your queue for review.", "premium"],
+      ["Bank connections", "Where Plaid is available for your budget and bank, sync balances and bring posted transactions into the same review queue.", "premium"],
+      ["AI categorization", "Get suggested envelopes for imported purchases, then correct any you disagree with. Daily usage limits apply.", "premium"],
+    ],
+  },
+  {
+    id: "reports",
+    title: "Reports & check-ins",
+    features: [
+      ["Spending reports", "Compare time periods, see spending by envelope or merchant and open the purchases behind a total. Tag reports are also available in the classic view.", "both"],
+      ["Guided check-ins", "In the new interface, check balances daily, catch up on purchases weekly and use last month’s spending to plan the next one.", "both"],
+      ["Advanced reporting", "Compare three complete months of spending with your current monthly plan and explore longer-term category trends.", "premium"],
+      ["Budget assistant", "Ask questions like “What changed in my grocery spending last month?” Explore your own budget data and save reports to revisit. Usage limits apply.", "premium"],
+    ],
+  },
+  {
+    id: "future",
+    title: "Savings, debt & assets",
+    features: [
+      ["Investments & property", "Record investments, retirement accounts, vehicles and property separately from spendable cash. For property estimates, connect your own RentCast account.", "both"],
+      ["Savings goals", "Link a goal to an envelope or an investment and track your progress toward a target amount.", "premium"],
+      ["Debt payoff", "Follow the balance you owe on a card or loan alongside the money you’ve set aside for payments.", "premium"],
+      ["Loans & mortgages", "Track balances and review payment schedules to see how much of a payment goes to interest and principal.", "premium"],
+      ["Net worth & retirement", "See assets and debts together. Explore how different assumptions about income and retirement could change your projections.", "premium"],
+    ],
+  },
+  {
+    id: "sharing",
+    title: "Sharing & data",
+    features: [
+      ["Shared budgets", "Invite someone to view your budget or give them permission to edit it with you. Switch between personal and shared budgets.", "both"],
+      ["Notifications", "Choose which available alerts you receive by email or on your device. Some reminders depend on the tools you’ve turned on.", "both"],
+      ["Budget preferences", "Choose a light, dark or system theme and turn optional budget tools on as you need them.", "both"],
+      ["Backups, exports & restores", "Export a copy or restore a saved budget. Keep up to 3 backups on Free and 10 on Premium.", "both"],
+      ["Developer API", "Budget owners can create keys with specific permissions for personal tools and dashboards. A read-only reporting API is available too.", "premium"],
+    ],
+  },
+];

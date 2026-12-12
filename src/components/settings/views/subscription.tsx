@@ -3,6 +3,7 @@ import { ContentLoading } from "@/components/new-look/page-skeleton";
 import { freshFetch as fetch } from "@/lib/view-freshness";
 
 import { PremiumBadge } from "@/components/subscription/PremiumBadge";
+import { freeHighlights, premiumHighlights } from "@/lib/plan-highlights";
 import { useInterfacePath } from "@/hooks/use-interface-path";
 
 import { useState, useEffect, useRef, Suspense } from "react";
@@ -21,28 +22,6 @@ import { Loader2, Crown, Check, X, Sparkles, CreditCard } from "lucide-react";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
-
-const PREMIUM_FEATURES = [
-  "Category Types & Priorities",
-  "Smart Allocation",
-  "Income Buffer",
-  "Goals & Debt Tracking",
-  "Loans Management",
-  "Retirement Planning & Net Worth Tracking",
-  "Automatic transaction imports by email",
-  "Advanced Reports",
-  "Priority Support",
-];
-
-const FREE_FEATURES = [
-  "Unlimited Accounts",
-  "Unlimited Categories",
-  "Unlimited Transactions",
-  "CSV Import",
-  "Partial paycheck funding tracking",
-  "Basic Reports",
-  "Data Backup & Restore",
-];
 
 function SubscriptionPageContent() {
   const interfacePath = useInterfacePath();
@@ -421,7 +400,7 @@ function SubscriptionPageContent() {
           <CardHeader>
             <CardTitle>Upgrade to Premium</CardTitle>
             <CardDescription>
-              Unlock powerful features to take your budgeting to the next level
+              Compare what you have on Free with the extra tools in Premium.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -438,7 +417,7 @@ function SubscriptionPageContent() {
                   </p>
                 </div>
                 <ul className="space-y-2">
-                  {FREE_FEATURES.map((feature) => (
+                  {freeHighlights.map((feature) => (
                     <li key={feature} className="flex items-start gap-2">
                       <Check className="theme-text-accent h-5 w-5 text-green-600 shrink-0 mt-0.5" />
                       <span className="text-sm">{feature}</span>
@@ -471,10 +450,10 @@ function SubscriptionPageContent() {
                   </p>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Everything in Free, plus:
+                  Premium includes everything in Free.
                 </p>
                 <ul className="space-y-2">
-                  {PREMIUM_FEATURES.map((feature) => (
+                  {premiumHighlights.map((feature) => (
                     <li key={feature} className="flex items-start gap-2">
                       <Check className="theme-text-accent h-5 w-5 text-green-600 shrink-0 mt-0.5" />
                       <span className="text-sm font-semibold">{feature}</span>

@@ -380,3 +380,6 @@
 
 /* Preserve the browser's pending install event for the app without covering public pages. */
 body:has(.home) :global([data-install-prompt]) { display: none; }
+
+.planIntro { max-width: 605px; color: var(--copy); font-size: clamp(16px, 1.4vw, 18px); line-height: 1.55; margin: 18px auto 0; text-wrap: pretty; }
+.compare { display: inline-flex; align-items: center; min-height: 46px; gap: 8px; margin-top: 26px; font-weight: 600; color: var(--primary); }

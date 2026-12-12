@@ -33,7 +33,7 @@ export function Footer() {
         </div>
         <nav aria-label="Product">
           <h2>Product</h2>
-          <a href="/#features">Features</a>
+          <Link href="/features">Features</Link>
           <a href="/#difference">How it works</a>
           <a href="/#pricing">Pricing</a>
           <a href="/#faq">FAQ</a>
