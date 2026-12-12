@@ -1,0 +1,65 @@
+.legal { width: min(86%, 1140px); margin-inline: auto; padding-bottom: clamp(50px, 7vw, 100px); }
+.hero, .links { display: flex; align-items: center; justify-content: space-between; }
+.hero { border-bottom: 1px solid var(--border); padding: 22px 5% 22px 0; }
+.hero h1 { font-size: clamp(50px, 5.7vw, 82px); font-weight: 620; line-height: 1.08; letter-spacing: -.056em; }
+.hero em::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -.15em 12%;
+  height: .18em;
+  border-top: .069em solid var(--gold);
+  transform: rotate(-2.5deg);
+  border-radius: 70% 50% 0 0;
+}
+.hero p { color: var(--copy); margin-top: 26px; font-size: 16px; }
+.book, .lock {
+  width: min(23vw, 265px);
+  aspect-ratio: 1;
+  background: url(/marketing/field-guide.webp) no-repeat center / 300% 100%;
+}
+.lock { background-position: left center; }
+.columns { display: grid; grid-template-columns: 29% 63%; gap: 8%; padding-top: 54px; align-items: start; }
+.index { position: sticky; top: 26px; }
+.index > div { max-height: calc(100svh - 52px); overflow: auto; scrollbar-width: thin; }
+.index details { display: none; }
+.index p { text-transform: uppercase; font-weight: 700; color: var(--primary); font-size: 12px; letter-spacing: .14em; padding-block: 8px 16px; }
+.index a { display: flex; gap: 13px; align-items: baseline; padding-block: 7px; font-size: 15px; line-height: 1.45; color: var(--copy); }
+.index span { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 580; color: var(--primary); }
+.legal section { scroll-margin-top: 24px; }
+.legal section:focus-visible { outline: 2px solid var(--ring); outline-offset: 5px; }
+.legal section + section, .links { border-top: 1px solid var(--border); margin-top: 38px; padding-top: 38px; }
+.legal section :is(p, ul) { color: var(--copy); font-size: 17px; line-height: 1.7; margin-top: 14px; letter-spacing: -.008em; }
+.legal h2, .legal h3 { font-weight: 620; letter-spacing: -.039em; line-height: 1.22; text-wrap: balance; }
+.legal h2 { font-size: clamp(26px, 2.25vw, 32px); }
+.legal h3 { font-size: 21px; margin-top: 26px; }
+.legal section:target h2 { color: var(--primary); }
+.legal ul { padding-left: 22px; list-style: disc; }
+.legal ul li { padding-left: 5px; margin-top: 7px; }
+.legal ul li::marker { color: var(--primary); }
+.legal article a { color: var(--primary); font-weight: 580; overflow-wrap: anywhere; }
+.links a, .index summary { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 940px) {
+  .legal { width: 90%; }
+  .columns { grid-template-columns: 31% 64%; gap: 5%; }
+  .index a { font-size: 14px; }
+}
+@media (max-width: 760px) {
+  .legal { width: min(88%, 560px); }
+  .hero { text-align: center; flex-direction: column-reverse; padding: 20px 0 26px; gap: 12px; border: none; }
+  .hero h1 { font-size: clamp(35px, 10.6vw, 56px); }
+  .hero p { font-size: 14px; margin-top: 17px; }
+  .book, .lock { width: clamp(125px, 35vw, 165px); }
+  .columns { display: block; padding: 0; }
+  .index { position: static; margin-bottom: 32px; }
+  .index > div { display: none; }
+  .index details { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  .index summary { justify-content: space-between; min-height: 50px; padding-inline: 16px; font-size: 15px; font-weight: 580; list-style: none; }
+  .index summary::-webkit-details-marker { display: none; }
+  .index details[open] svg { transform: rotate(180deg); }
+  .index ol { padding: 0 16px 12px; }
+  .index a { padding-block: 10px; }
+  .legal section :is(p, ul) { font-size: 16px; line-height: 1.62; }
+  .legal h3 { font-size: 19px; margin-top: 20px; }
+  .legal section + section, .links { margin-top: 28px; padding-top: 28px; }
+  .links { font-size: 14px; }
+}

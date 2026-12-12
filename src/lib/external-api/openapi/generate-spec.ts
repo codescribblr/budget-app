@@ -523,6 +523,7 @@ export function generateReportingOpenApiSpec(baseUrl: string) {
 }
 
 export function renderOpenApiDocsPage(specUrl: string, title: string, description: string): string {
+  const reporting = specUrl.endsWith('/openapi-reporting.json');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -530,11 +531,26 @@ export function renderOpenApiDocsPage(specUrl: string, title: string, descriptio
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${title}</title>
   <meta name="description" content="${description}" />
-  <style>body { margin: 0; }</style>
+  <link rel="icon" href="/brand/jarback-32.png" />
+  <link rel="stylesheet" href="/marketing/reference.css" />
 </head>
 <body>
+  <header class="reference-header">
+    <a href="/" aria-label="${APP_NAME} home" class="reference-logo"></a>
+    <nav aria-label="API guides">
+      <a href="/api/v1/docs"${reporting ? '' : ' aria-current="page"'}>API reference</a>
+      <a href="/api/v1/docs-reporting"${reporting ? ' aria-current="page"' : ''}>Reporting API</a>
+    </nav>
+    <a class="reference-spec" href="${specUrl}">OpenAPI JSON <span aria-hidden="true">↗</span></a>
+  </header>
+  <div class="reference-state" role="status">
+    <p id="reference-loading">Loading documentation…</p>
+    <p id="reference-error" hidden>We couldn’t load the documentation. <a href="">Try again</a> or <a href="${specUrl}">open the specification</a>.</p>
+  </div>
+  <noscript>Enable JavaScript to read this guide, or <a href="${specUrl}">open the specification</a>.</noscript>
   <script id="api-reference" data-url="${specUrl}"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.91/dist/browser/standalone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.91/dist/browser/standalone.js"
+    onerror="document.getElementById('reference-loading').hidden=true;document.getElementById('reference-error').hidden=false"></script>
 </body>
 </html>`;
 }

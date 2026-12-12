@@ -1,0 +1,118 @@
+/* Both reference routes run outside the React layout. Match the public theme
+   while keeping Scalar's own navigation, search and theme controls. */
+body {
+  --paper: #f9f9f3;
+  --ink: #173e30;
+  --copy: #495c54;
+  --muted-ink: #62716a;
+  --line: #d9e0d9;
+  --wash: #ebf1ea;
+  --forest: #245b47;
+  --surface: white;
+  --wordmark: url(/brand/jarback-wordmark-light.svg);
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+body.dark-mode {
+  --paper: #151e1a;
+  --ink: #eff5ee;
+  --copy: #bbcbbf;
+  --muted-ink: #a6b7aa;
+  --line: #33483e;
+  --wash: #21372e;
+  --forest: #99daba;
+  --surface: #1c2923;
+  --wordmark: url(/brand/jarback-wordmark-dark.svg);
+}
+.reference-header, .reference-header nav, .reference-header a { display: flex; align-items: center; }
+.reference-header {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  padding: 0 clamp(22px, 4vw, 72px);
+  min-height: 78px;
+  gap: 24px;
+  font: 560 15px/1.4 system-ui, sans-serif;
+}
+.reference-header a { color: var(--copy); text-decoration: none; min-height: 42px; }
+.reference-logo { width: 148px; background: var(--wordmark) no-repeat left center / contain; }
+.reference-header nav { display: flex; gap: 28px; }
+.reference-header a:hover, .reference-header [aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 10px;
+  text-decoration-color: #e9a43b;
+}
+a.reference-spec { padding-inline: 15px; border-radius: 10px; background: var(--wash); color: var(--forest); gap: 10px; }
+.reference-state, body > noscript { max-width: 840px; margin: 50px auto; padding: 20px; display: block; }
+.reference-state a { color: var(--forest); }
+#reference-loading::after { content: ""; display: block; background: var(--wash); border-radius: 8px; height: 32px; margin-top: 24px; box-shadow: 0 50px var(--wash), 0 100px var(--wash); }
+body:has(.scalar-app) .reference-state, body:has(noscript a) .reference-state { display: none; }
+body:is(.dark-mode, .light-mode) .scalar-app {
+  --scalar-font: system-ui, sans-serif;
+  --scalar-color-1: var(--ink);
+  --scalar-color-2: var(--copy);
+  --scalar-color-3: var(--muted-ink);
+  --scalar-color-accent: var(--forest);
+  --scalar-background-1: var(--paper);
+  --scalar-background-2: var(--wash);
+  --scalar-background-3: var(--line);
+  --scalar-background-accent: var(--wash);
+  --scalar-border-color: var(--line);
+  --scalar-button-1: var(--forest);
+  --scalar-button-1-color: var(--surface);
+  --scalar-sidebar-background-1: var(--surface);
+  --scalar-sidebar-color-1: var(--ink);
+  --scalar-sidebar-color-2: var(--copy);
+  --scalar-sidebar-color-active: var(--forest);
+  --scalar-sidebar-item-hover-background: var(--wash);
+  --scalar-sidebar-item-active-background: var(--wash);
+  --scalar-sidebar-border-color: var(--line);
+  --scalar-sidebar-search-background: var(--paper);
+  --scalar-sidebar-search-border-color: var(--line);
+  --scalar-radius: 9px;
+  --scalar-radius-lg: 14px;
+}
+body .scalar-app .introduction-section h1.section-header {
+  color: var(--ink);
+  letter-spacing: -.045em;
+  font-size: clamp(32px, 3.5vw, 55px);
+  font-weight: 650;
+  line-height: 1.1;
+}
+body .scalar-app section.introduction-section { padding-top: clamp(38px, 4.5vw, 70px); }
+body .scalar-app .introduction-section .section-content { position: relative; }
+body .scalar-app .introduction-section .section-header-wrapper { display: block; }
+body .scalar-app .introduction-section .download-button { color: var(--forest); font-weight: 560; }
+body .scalar-app .introduction-section .section-content::before {
+  content: "";
+  display: block;
+  width: 120px;
+  height: 120px;
+  background: url(/marketing/field-guide.webp) no-repeat right center / 300% 100%;
+  position: absolute;
+  right: 0;
+  top: -10px;
+  pointer-events: none;
+}
+@media (min-width: 951px) {
+  body .scalar-app .introduction-section h1.section-header { padding-right: 130px; }
+}
+@media (max-width: 950px) {
+  body .scalar-app .introduction-section .section-content::before { position: static; width: 98px; height: 98px; }
+}
+@media (max-width: 730px) {
+  .reference-header { padding: 10px 5% 5px; flex-wrap: wrap; gap: 3px; font-size: 14px; }
+  .reference-logo { width: 121px; }
+  .reference-header nav { order: 3; justify-content: center; width: 100%; gap: 32px; }
+  .reference-header nav a { text-underline-offset: 8px; }
+  a.reference-spec { font-size: 13px; min-height: 37px; padding-inline: 12px; }
+  body .scalar-app section.introduction-section { padding-top: clamp(38px, 4.5vw, 70px); }
+body .scalar-app .introduction-section .section-content { position: relative; }
+body .scalar-app .introduction-section .section-header-wrapper { display: block; }
+body .scalar-app .introduction-section .download-button { color: var(--forest); font-weight: 560; }
+body .scalar-app .introduction-section .section-content::before { width: 90px; height: 90px; }
+}

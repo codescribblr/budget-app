@@ -97,7 +97,7 @@ export function InstallPrompt() {
   }
 
   return (
-    <Card className="fixed bottom-4 left-4 right-4 z-50 shadow-lg md:left-auto md:right-4 md:w-96">
+    <Card data-install-prompt="" className="fixed bottom-4 left-4 right-4 z-50 shadow-lg md:left-auto md:right-4 md:w-96">
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <Image src={APP_ICON} alt="" width={36} height={36} className="shrink-0 rounded-lg" />
