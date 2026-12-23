@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          check-latest: true
       - run: node --test scripts/cutover/vercel-transition.test.cjs scripts/cutover/deploy-vercel-transition.test.mjs
       - name: Publish only the redirect and verify the stable hostname
         env:
