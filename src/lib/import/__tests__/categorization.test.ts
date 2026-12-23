@@ -69,6 +69,51 @@ const tx = (changes: Partial<ParsedTransaction> = {}): ParsedTransaction => ({
   ...changes,
 });
 describe("history categorization evidence", () => {
+  it("prefers the account even when its only match predates the budget's latest 100 purchases", () => {
+    const frequent = Array.from({ length: 100 }, (_, i) =>
+      entry(100 + i, 1, { date: "2026-10-28", account_id: 20 }),
+    );
+    const quiet = entry(10, 2, { account_id: 30, confirmed: false });
+    const rows = [...frequent, quiet];
+    const local = buildHistory(rows, "expense", new Set([1, 2]), now, { account_id: 30 });
+    expect(local).toMatchObject({
+      scope: "account", confirmedCount: 0, otherCount: 1, eligible: false,
+      candidates: [{ categoryId: 2, count: 0 }],
+    });
+    expect(local.reason).toContain("this account");
+    expect(local.recent.map((t) => t.id)).toEqual([quiet.id]);
+    expect(history(rows).confirmedCount).toBe(100);
+    expect(history(rows).candidates.map((c) => c.categoryId)).toEqual([1]);
+  });
+  it("falls back when the account has only stale, future, refund or unavailable history", () => {
+    const rows = [
+      entry(1, 1, { account_id: 4 }),
+      entry(2, 2, { account_id: 5, date: "2025-01-01" }),
+      entry(3, 2, { account_id: 5, date: "2026-12-31" }),
+      entry(4, 2, { account_id: 5, transaction_type: "income" }),
+      entry(5, 3, { account_id: 5 }),
+    ];
+    const h = buildHistory(rows, "expense", new Set([1, 2]), now, { account_id: 5 });
+    expect(h.scope).toBe("budget");
+    expect(h.candidates.map((c) => c.categoryId)).toEqual([1]);
+    expect(h.reason).toContain("this budget");
+  });
+  it("never borrows another account's confirmation count or split history", () => {
+    const rows = Array.from({ length: 24 }, (_, i) => entry(i, 1, { account_id: 1 }));
+    const local = entry(24, 1, { account_id: 2 });
+    const mixed = entry(25, 2, {
+      account_id: 2,
+      splits: [
+        { categoryId: 1, categoryName: "Food", amount: 10 },
+        { categoryId: 2, categoryName: "Fuel", amount: 20 },
+      ],
+    });
+    const h = buildHistory([...rows, local, mixed, mixed], "expense", new Set([1, 2]), now, { account_id: 2 });
+    expect(h).toMatchObject({
+      scope: "account", confirmedCount: 2, splitCount: 1, eligible: false,
+    });
+    expect(h.candidates.map((c) => c.count)).toEqual([1, 0]);
+  });
   it("does not confuse repeated use with reliable evidence", () => {
     const small = history([entry(1), entry(2)]);
     expect(small.candidates[0].categoryId).toBe(1);

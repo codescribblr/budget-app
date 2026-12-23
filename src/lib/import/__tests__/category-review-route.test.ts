@@ -110,6 +110,7 @@ beforeEach(() => {
         generatedAt: "now",
         alwaysAsk: false,
         history: {
+          scope: "account",
           candidates: [
             {
               categoryId: 1,
@@ -186,7 +187,9 @@ describe("category review API", () => {
     expect(m.ai).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ id: "queued-1" })]),
       expect.any(Array),
-      expect.objectContaining({ history: expect.any(Array) }),
+      expect.objectContaining({
+        history: [expect.objectContaining({ transactionIndex: 1, scope: "account" })],
+      }),
     );
     expect(serverRpc).toHaveBeenCalledWith(
       "store_category_suggestions",

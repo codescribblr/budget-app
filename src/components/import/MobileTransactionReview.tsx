@@ -80,16 +80,31 @@ export default function MobileTransactionReview({
     }
   }
   const tagsEnabled = useFeature("tags");
-  const [draft, setDraft] = useState<ParsedTransaction>(() => ({
+  const [edits, setEdits] = useState<ParsedTransaction>(() => ({
     ...transaction,
     splits: transaction.splits.length
       ? transaction.splits.map((split) => ({ ...split }))
       : [{ categoryId: 0, categoryName: "", amount: transaction.amount }],
   }));
   useEffect(() => {
-    setDraft((previous) => ({ ...previous, revision: transaction.revision }));
+    setEdits((previous) => ({ ...previous, revision: transaction.revision }));
   }, [transaction.revision]);
   const [dirty, setDirty] = useState(false);
+  const [editedEnvelope, setEditedEnvelope] = useState(false);
+  const sameAccount =
+    (edits.account_id ?? null) === (transaction.account_id ?? null) &&
+    (edits.credit_card_id ?? null) === (transaction.credit_card_id ?? null);
+  // An untouched suggestion belongs to the original account. Keep explicit
+  // choices and splits, and restore the suggestion if the user switches back.
+  const hidePrefill =
+    !sameAccount &&
+    !editedEnvelope &&
+    !transaction.categoryReview &&
+    edits.splits.length === 1 &&
+    edits.splits[0].categoryId === transaction.categorization?.categoryId;
+  const draft = hidePrefill
+    ? { ...edits, splits: [{ categoryId: 0, categoryName: "", amount: edits.amount }] }
+    : edits;
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState("");
   const [picker, setPicker] = useState<number | null>(null);
@@ -99,7 +114,8 @@ export default function MobileTransactionReview({
   const duplicate = isReviewDuplicate(transaction);
   const ready = reviewValidation(draft) === null;
   function change(update: Partial<ParsedTransaction>) {
-    setDraft((previous) => ({ ...previous, ...update }));
+    if (update.splits && update.amount === undefined) setEditedEnvelope(true);
+    setEdits((previous) => ({ ...previous, ...update }));
     setDirty(true);
     setError("");
   }
@@ -224,7 +240,7 @@ export default function MobileTransactionReview({
           )}
           <CategorySuggestionPanel
             reviewed={transaction.categoryReview?.state === "reviewed"}
-            suggestion={suggestion}
+            suggestion={sameAccount ? suggestion : undefined}
             onAI={dirty ? undefined : onAI}
             aiBusy={aiBusy}
             onPreference={dirty ? undefined : onPreference}
@@ -428,9 +444,9 @@ export default function MobileTransactionReview({
                       change({
                         amount,
                         splits:
-                          draft.splits.length === 1
-                            ? [{ ...draft.splits[0], amount }]
-                            : draft.splits,
+                          edits.splits.length === 1
+                            ? [{ ...edits.splits[0], amount }]
+                            : edits.splits,
                       });
                     }}
                   />

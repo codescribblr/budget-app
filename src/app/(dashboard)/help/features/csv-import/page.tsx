@@ -249,15 +249,15 @@ export default function CSVImportFeaturePage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">The app will automatically categorize transactions based on:</p>
+          <p className="text-sm text-muted-foreground">The app suggests categories using your previous transactions and import details.</p>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Merchant groups:</strong> If you've set up merchant groups, transactions from known merchants will be auto-categorized</span>
+              <span>For each merchant, the app first checks your transactions from the past year on the same bank account or card.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Previous transactions:</strong> If you've categorized transactions from the same merchant before, the app will use that category</span>
+              <span>If there’s no usable match, the app can still suggest a category using merchant rules and keywords.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />

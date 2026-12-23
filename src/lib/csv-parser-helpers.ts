@@ -498,6 +498,45 @@ function getUniqueValuesWithIndexMap<T extends string>(
   return { uniqueValues: Array.from(valueToIndices.keys()), valueToIndices };
 }
 
+/** Classic preparation and manual reruns must use the same per-row targets. */
+export async function requestClassicCategorySuggestions(
+  transactions: ParsedTransaction[],
+  indices: number[],
+  batchId?: string,
+  baseUrl = '',
+): Promise<Array<CategorySuggestion | undefined>> {
+  const result = new Array<CategorySuggestion | undefined>(transactions.length);
+  if (!indices.length) return result;
+  const lookups = transactions.map(t => t.account_id || t.credit_card_id ? {
+    merchant: t.merchant,
+    description: t.description || t.merchant,
+    transaction_type: t.transaction_type,
+    target_account_id: t.account_id ?? null,
+    target_credit_card_id: t.credit_card_id ?? null,
+  } : t.merchant);
+  // A merchant can have different matches across accounts and for refunds.
+  const { valueToIndices } = getUniqueValuesWithIndexMap(indices, i => JSON.stringify(lookups[i]));
+  const groups = [...valueToIndices.values()];
+  const response = await fetch(`${baseUrl}/api/categorize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      merchants: groups.map(([first]) => lookups[first]),
+      expectedBudgetId: transactions[indices[0]].budgetId,
+      batchId,
+    }),
+  });
+  if (!response.ok) throw new Error('Could not categorize transactions. Please retry processing.');
+  const { suggestions } = await response.json();
+  if (!Array.isArray(suggestions) || suggestions.length !== groups.length) {
+    throw new Error('Could not categorize every transaction. Please retry processing.');
+  }
+  groups.forEach((group, i) => {
+    for (const index of group) result[index] = suggestions[i];
+  });
+  return result;
+}
+
 /**
  * Process transactions: check duplicates and auto-categorize.
  * Skips steps already marked complete in processingTasks unless forceTasks overrides.
@@ -578,12 +617,27 @@ export async function processTransactions(
     withinFileDuplicates
   );
 
-  // Step 3: Link merchants for non-duplicate transactions (independent of categorization).
-  // Must run even when categorization is skipped/already complete so imports still get groups.
-  if (nonDuplicateIndices.length > 0) {
+  // Resolve defaults once so suggestions and the eventual import use the same
+  // target. Never pair an explicit bank account with a default card or vice versa.
+  if (runDefaultsAssignment) {
+    transactions = transactions.map(t => ({
+      ...t,
+      account_id: t.account_id !== undefined ? t.account_id
+        : (t.credit_card_id ? null : defaultAccountId ?? null),
+      credit_card_id: t.credit_card_id !== undefined ? t.credit_card_id
+        : (t.account_id ? null : defaultCreditCardId ?? null),
+    }));
+  }
+
+  // The account history lookup already links its merchants. Still link all
+  // other rows, including when the categorization step has been skipped.
+  const needsLink = nonDuplicateIndices.filter(i =>
+    !runCategorization || (!transactions[i].account_id && !transactions[i].credit_card_id)
+  );
+  if (needsLink.length > 0) {
     if (progressCallback) progressCallback(55, 'Linking merchants to global merchants...');
     const { uniqueValues: uniqueDescriptions } = getUniqueValuesWithIndexMap(
-      nonDuplicateIndices,
+      needsLink,
       (index) => transactions[index].description || transactions[index].merchant
     );
     const linkMerchantsUrl = baseUrl ? `${baseUrl}/api/import/link-merchants` : '/api/import/link-merchants';
@@ -608,7 +662,7 @@ export async function processTransactions(
   }
 
   let categories: Array<{ id: number; name: string }> = [];
-  const suggestionsByIndex: Array<CategorySuggestion | undefined> = new Array(transactions.length);
+  let suggestionsByIndex: Array<CategorySuggestion | undefined> = new Array(transactions.length);
 
   if (runCategorization && nonDuplicateIndices.length > 0) {
     if (progressCallback) progressCallback(60, 'Loading categories...');
@@ -618,26 +672,7 @@ export async function processTransactions(
     categories = await categoriesResponse.json();
 
     if (progressCallback) progressCallback(65, 'Applying categorization rules...');
-    const { uniqueValues: uniqueMerchants, valueToIndices } = getUniqueValuesWithIndexMap(
-      nonDuplicateIndices,
-      (index) => transactions[index].merchant
-    );
-    const categorizeUrl = baseUrl ? `${baseUrl}/api/categorize` : '/api/categorize';
-    const categorizationResponse = await fetch(categorizeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ merchants: uniqueMerchants, batchId }),
-    });
-    if (!categorizationResponse.ok) throw new Error('Could not categorize transactions. Please retry processing.');
-    const { suggestions: uniqueSuggestions } = await categorizationResponse.json();
-
-    uniqueMerchants.forEach((merchant, uniqueIndex) => {
-      const suggestion = uniqueSuggestions[uniqueIndex] as CategorySuggestion | undefined;
-      const indices = valueToIndices.get(merchant) || [];
-      indices.forEach((origIndex) => {
-        suggestionsByIndex[origIndex] = suggestion;
-      });
-    });
+    suggestionsByIndex = await requestClassicCategorySuggestions(transactions, nonDuplicateIndices, batchId, baseUrl);
   } else if (!runCategorization) {
     if (progressCallback) progressCallback(65, 'Using existing categorization results...');
     transactions.forEach((txn, index) => {
@@ -664,17 +699,8 @@ export async function processTransactions(
     const suggestedCategory = suggestion?.categoryId ?? (isDuplicate ? undefined : transaction.suggestedCategory);
     const hasSplits = !!suggestedCategory;
 
-    const accountId = runDefaultsAssignment
-      ? (transaction.account_id !== undefined ? transaction.account_id : (defaultAccountId || null))
-      : transaction.account_id;
-    const creditCardId = runDefaultsAssignment
-      ? (transaction.credit_card_id !== undefined ? transaction.credit_card_id : (defaultCreditCardId || null))
-      : transaction.credit_card_id;
-
     return {
       ...transaction,
-      account_id: accountId,
-      credit_card_id: creditCardId,
       isDuplicate,
       duplicateType,
       status: (isDuplicate || !hasSplits ? 'excluded' : 'pending') as 'pending' | 'confirmed' | 'excluded',

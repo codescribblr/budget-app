@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveMerchantGroupIdsForImport } from "@/lib/db/merchant-groups";
 import {
+  AI_PROMPT_VERSION,
   buildHistory,
   combineSuggestions,
   HISTORY_VERSION,
@@ -61,17 +62,21 @@ export async function categoryContext(
   const groupById = new Map<number, any>(
     (groupResult.data ?? []).map((g) => [g.id, g]),
   );
-  const merchantIds = [
-    ...new Set(
-      (groupResult.data ?? [])
-        .map((g) => g.global_merchant_id)
-        .filter((id): id is number => !!id),
-    ),
-  ];
-  const { data: history, error } = merchantIds.length
-    ? await db.rpc("category_history", {
+  const merchants = groups.map((id) => {
+    const linked = groupById.get(id)?.global_merchants;
+    return Array.isArray(linked) ? linked[0] : linked;
+  });
+  const targets = rows.map((r, i) => ({
+    merchant_id: merchants[i]?.status === "active" ? merchants[i].id : null,
+    transaction_type: r.transaction_type,
+    account_id: r.target_account_id ?? null,
+    credit_card_id: r.target_credit_card_id ?? null,
+  }));
+  const known = targets.filter((t) => t.merchant_id != null);
+  const { data: history, error } = known.length
+    ? await db.rpc("category_history_for_imports", {
         p_budget_id: budgetId,
-        p_merchants: merchantIds,
+        p_targets: known,
       })
     : { data: {}, error: null };
   if (error) throw error;
@@ -79,38 +84,44 @@ export async function categoryContext(
     (c) => !c.is_archived && !c.is_buffer && !c.is_system && !c.is_goal,
   );
   const eligible = new Set(categories.map((c) => c.id));
+  const now = new Date();
   const suggestions = rows.map((r, index) => {
-    const group = groupById.get(groups[index]!);
-    const merchant = Array.isArray(group?.global_merchants)
-      ? group.global_merchants[0]
-      : group?.global_merchants;
-    const merchantId = merchant?.status === "active" ? merchant.id : null;
+    const target = targets[index];
+    const merchantId = target.merchant_id;
     const fingerprint = categoryFingerprint(r, merchantId);
     const prior = r.category_suggestion as CategorySuggestion | null;
     const preference = (preferences.data ?? []).find(
       (p) => p.merchant_id === merchantId,
     );
+    const evidence = buildHistory(
+      (history?.[merchantId] ?? []) as HistoryObservation[],
+      r.transaction_type,
+      eligible,
+      now,
+      target,
+    );
+    // A first purchase on this account can change the context even when the
+    // queued row is unchanged. Do not reuse an AI answer for a different scope.
+    const reuseAI =
+      prior?.fingerprint === fingerprint &&
+      prior.historyVersion === HISTORY_VERSION &&
+      prior.history?.scope === evidence.scope &&
+      prior.ai?.promptVersion === AI_PROMPT_VERSION;
     const s: CategorySuggestion = {
       version: 1,
       fingerprint,
       merchantId,
-      merchantName: merchant?.display_name ?? r.merchant,
+      merchantName: merchants[index]?.display_name ?? r.merchant,
       historyVersion: HISTORY_VERSION,
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
       alwaysAsk: !!preference?.always_ask,
       preferenceRevision: preference?.revision ?? null,
-      history: buildHistory(
-        (history?.[merchantId] ?? []) as HistoryObservation[],
-        r.transaction_type,
-        eligible,
-      ),
+      history: evidence,
       outcome: "ask",
       source: null,
       categoryId: null,
       reason: "",
-      ...(prior?.fingerprint === fingerprint && prior.ai
-        ? { ai: prior.ai }
-        : {}),
+      ...(reuseAI ? { ai: prior.ai } : {}),
     };
     // Unfamiliar amounts can only lower trust, never establish purpose.
     const amounts = s.history.recent
