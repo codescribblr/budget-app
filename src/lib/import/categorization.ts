@@ -1,15 +1,19 @@
 import { reviewValidation } from "./mobile-review";
 import type { ParsedTransaction, TransactionSplit } from "@/lib/import-types";
 
-export const HISTORY_VERSION = "confirmed-history-v1";
-export const AI_PROMPT_VERSION = "budget-context-v1";
+export const HISTORY_VERSION = "confirmed-history-v2";
+export const AI_PROMPT_VERSION = "budget-context-v2";
 export interface CategoryCandidate {
   categoryId: number;
   categoryName: string;
   count?: number;
   reason: string;
 }
-export interface HistoryObservation {
+interface HistoryAccount {
+  account_id?: number | null;
+  credit_card_id?: number | null;
+}
+export interface HistoryObservation extends HistoryAccount {
   id: number;
   date: string;
   description: string;
@@ -31,6 +35,7 @@ export interface CategorySuggestion {
   alwaysAsk: boolean;
   preferenceRevision?: string | null;
   history: {
+    scope?: "account" | "budget";
     candidates: CategoryCandidate[];
     confirmedCount: number;
     otherCount: number;
@@ -229,21 +234,32 @@ export function buildHistory(
   type: string,
   eligible: Set<number>,
   now: Date = new Date(),
+  target: HistoryAccount = {},
 ): CategorySuggestion["history"] {
   const cutoff = new Date(now);
   cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
-  const history = [
+  const start = cutoff.toISOString().slice(0, 10);
+  const end = now.toISOString().slice(0, 10);
+  const matches = [
     ...new Map(
       observations
-        .filter(
-          (t) =>
-            t.transaction_type === type &&
-            t.date >= cutoff.toISOString().slice(0, 10) &&
-            t.date <= now.toISOString().slice(0, 10),
-        )
+        .filter((t) => t.transaction_type === type && t.date >= start && t.date <= end)
         .map((t) => [t.id, t]),
     ).values(),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  // Bank accounts and cards have separate ID spaces. Unassigned rows are
+  // never a match just because two IDs are null.
+  const local = matches.filter(
+    (t) =>
+      (target.account_id != null && t.account_id === target.account_id) ||
+      (target.credit_card_id != null && t.credit_card_id === target.credit_card_id),
+  );
+  const useAccount = local.some((t) =>
+    t.splits.some((s) => eligible.has(s.categoryId)),
+  );
+  // The query includes extra samples for other rows in this batch. Keep the
+  // same limit for each decision, including when falling back to the budget.
+  const history = (useAccount ? local : matches).slice(0, 100);
   const confirmed = history.filter((t) => t.confirmed);
   const counts = new Map<
     number,
@@ -296,21 +312,25 @@ export function buildHistory(
         (t.date >= recentCutoff && t.splits.length > 1),
     );
   const mixed = candidates.filter((c) => (c.count ?? 0) > 0).length > 1;
+  const where = useAccount
+    ? target.credit_card_id != null ? "on this card" : "on this account"
+    : "in this budget";
   const reason = splitCount
-    ? "You sometimes split purchases at this merchant."
+    ? `You sometimes split purchases at this merchant ${where}.`
     : mixed
-      ? "You use more than one envelope at this merchant."
+      ? `You use more than one envelope at this merchant ${where}.`
       : first
         ? first.count
-          ? `Based on ${first.count} confirmed ${first.count === 1 ? "choice" : "choices"} in this budget.`
-          : "From your earlier transactions. Confirm this purchase’s envelope."
+          ? `Based on ${first.count} confirmed ${first.count === 1 ? "choice" : "choices"} ${where}.`
+          : `From earlier transactions ${where}. Confirm this purchase’s envelope.`
         : "Choose an envelope. Your confirmed choices will help with future imports.";
   return {
+    scope: useAccount ? "account" : "budget",
     candidates,
     confirmedCount: confirmed.length,
     otherCount: history.length - confirmed.length,
     splitCount,
-    recent: history.slice(0, 5),
+    recent: history.slice(0, 5).map(({ account_id, credit_card_id, ...row }) => row),
     eligible: strong,
     reason,
   };

@@ -232,6 +232,7 @@ export async function POST(request: Request) {
               history: suggestions.map((s, i) => ({
                 transactionIndex: i + 1,
                 merchant: s.merchantName,
+                scope: s.history.scope,
                 confirmedCount: s.history.confirmedCount,
                 splitCount: s.history.splitCount,
                 categories: s.history.candidates,

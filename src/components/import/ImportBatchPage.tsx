@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
 import { hydrateCategoryReview } from '@/lib/import/categorization';
+import { requestClassicCategorySuggestions } from '@/lib/csv-parser-helpers';
 import TransactionPreview from '@/components/import/TransactionPreview';
 import QueuedImportProcessingDialog from '@/components/import/QueuedImportProcessingDialog';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
@@ -604,18 +605,7 @@ export default function BatchReviewPage() {
         return;
       }
 
-      const merchantsToCategorize = nonDuplicateIndices.map((index) => transactions[index].merchant);
-      const response = await fetch('/api/categorize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ merchants: merchantsToCategorize, batchId }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to get category suggestions');
-      }
-
-      const { suggestions } = await response.json();
+      const suggestions = await requestClassicCategorySuggestions(transactions, nonDuplicateIndices, batchId);
 
       // Fetch categories to get names
       const categoriesResponse = await fetch('/api/categories?excludeGoals=false&includeArchived=all');
@@ -633,9 +623,7 @@ export default function BatchReviewPage() {
           };
         }
 
-        const nonDupIndex = nonDuplicateIndices.indexOf(index);
-        const suggestion = nonDupIndex >= 0 ? suggestions[nonDupIndex] : undefined;
-        const suggestedCategory = suggestion?.categoryId;
+        const suggestedCategory = suggestions[index]?.categoryId;
         const hasCategory = !!suggestedCategory;
         const status = (!hasCategory ? 'excluded' : 'pending') as 'pending' | 'confirmed' | 'excluded';
 

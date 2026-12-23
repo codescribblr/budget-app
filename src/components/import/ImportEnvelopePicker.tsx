@@ -65,7 +65,10 @@ export default function ImportEnvelopePicker({
       ai.categoryId,
       evidence.has(ai.categoryId) ? "AI + history" : "AI",
     );
-  const suggested = options.filter((c) => evidence.has(c.id));
+  // Keep the account's best match first even when the saved envelope order differs.
+  const suggested = [...evidence.keys()].flatMap((id) =>
+    options.filter((c) => c.id === id),
+  );
   const remaining = options.filter((c) => !evidence.has(c.id));
   async function choose(category: Category) {
     if (committing.current || disabled) return;

@@ -37,7 +37,7 @@ Two distinct questions drive the design:
 - **Who was paid?** Global merchant identity, descriptions, names, and logos are maintained centrally by admins. Keep the existing infrastructure and transaction-specific correction/recommendation paths.
 - **What was this purchase for in this budget?** Use this budget's history and the transaction's evidence. QT can legitimately be Food, Fuel, or a split. Walmart can be Groceries, Household, or several envelopes. A global business type cannot answer this question.
 
-Scope learning to the active budget/household, not globally and not to a particular bank account. Collaborators share the same envelope system; record who made a decision, but do not hide the household's useful history behind the importing user's ID. Bank/card can eventually be contextual evidence, never a partition that forces users to train the same merchant again. Separate budgets never share personal category choices.
+Collaborators share history within the active budget. Look first at how the household categorized this merchant on the same bank account or card. If there is no usable match, use the household's broader history. Separate budgets never share personal category choices.
 
 Automatic categorization means a proposed assignment is ready for the user's final import action. It does not mean automatically posting transactions, moving envelope money, changing recorded bank balances, or silently recategorizing past spending.
 
@@ -134,7 +134,9 @@ Review choices, split amounts, exclusions, and progress persist across reloads/d
 
 ### History-based suggestions
 
-Resolve the canonical global merchant and effective transaction override first. Build a distribution of independently confirmed category choices for that merchant in this budget. Compare categories by transaction count; do not let a large purchase outweigh many small purchases merely because it has more dollars.
+Resolve the canonical global merchant and effective transaction override first. Migration 169 samples up to 100 transactions from the past year for each requested account or card and direction, plus the most recent 100 in that direction across the budget. A busy personal account cannot push a quieter rental account out of the sample.
+
+Use the account sample whenever it has an eligible envelope, even if the choice came from older, unconfirmed history. Otherwise use the budget sample. Rank categories by confirmed count and then other uses. Counts, recent examples, confidence checks and the optional AI context all use the same sample. Classic imports use the account match first and retain learned rules and keywords as their fallback. Use `Suggest from history` to refresh unreviewed items in an existing batch.
 
 Track recency, alternative categories, split frequency, recent corrections, and the amount/date/type/descriptor context available from the bank. Use raw descriptions for cues the global identity intentionally removes. An explicit `AT PUMP` descriptor may help distinguish fuel from convenience-store purchases; a brand name or a small amount alone cannot establish what was bought.
 

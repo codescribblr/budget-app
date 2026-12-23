@@ -370,16 +370,16 @@ export default function ImportQueueFeaturePage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            The Import Queue attempts to automatically categorize transactions based on:
+            The Import Queue first checks how you categorized the same merchant on this bank account or card over the past year.
           </p>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Merchant groups:</strong> If a transaction matches a merchant group, it uses that group's category</span>
+              <span>One merchant can have different categories on different accounts. For example, a bill might be Internet at home and Rental Utilities for a rental property.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Previous transactions:</strong> If you've categorized transactions from the same merchant before, it uses that category</span>
+              <span>When there’s no matching account history, the app uses your usual merchant rules and other available clues.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
