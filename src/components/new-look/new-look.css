@@ -1164,6 +1164,39 @@
 .nl-balance-section {
   margin: 24px 0;
 }
+.nl-balance-section .nl-account-name {
+  overflow-wrap: anywhere;
+}
+.nl-account-time {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.nl-balance-section .nl-table td:first-child .nl-subtext {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  overflow: hidden;
+}
+.nl-balance-section .nl-account-time {
+  position: relative;
+  font-size: inherit;
+}
+/* Keep the divider in the gap so it disappears when the time wraps. */
+.nl-balance-section .nl-account-time::before {
+  content: "·" / "";
+  position: absolute;
+  left: -8px;
+}
+/* The sidebar and the four balance columns share the screen on small tablets. */
+@media (min-width: 701px) and (max-width: 950px) {
+  .nl-balance-section .nl-table { min-width: 0; }
+  .nl-balance-section .nl-table :is(th, td) { padding-inline: 7px; }
+  .nl-balance-section .nl-money-input { width: 115px; }
+  .nl-balance-section .nl-table th,
+  .nl-balance-section .nl-number .nl-subtext { white-space: normal; }
+}
 .nl-balance-help {
   color: var(--muted-foreground);
   font-size: 13px;
@@ -2913,7 +2946,14 @@ button.nl-activity-link {
   display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 11px 0;
 }
 .nl-home-rows li > a { color: var(--foreground); }
-.nl-home-rows li > a:hover > span:first-child { text-decoration: underline; }
+.nl-home-attention .nl-home-rows li > a:hover > span:first-child,
+.nl-home-accounts a:hover .nl-home-account-name { text-decoration: underline; }
+.nl-home-accounts .nl-home-rows li > a, .nl-home-accounts .nl-home-placeholder-row {
+  align-items: flex-start;
+  padding-block: 8px;
+}
+.nl-home-accounts .nl-account-time { display: block; }
+.nl-home-accounts .nl-home-card-balance { max-width: 53%; }
 .nl-home-rows li > a > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .nl-home-rows strong, .nl-home-card-balance { font-variant-numeric: tabular-nums; }
 .nl-home-rows li > a > :last-child { flex-shrink: 0; text-align: right; }
@@ -2922,4 +2962,8 @@ button.nl-activity-link {
 @media (max-width: 950px) {
   .nl-home-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "available" "checkins" "attention" "accounts" "plan"; gap: 14px; }
   .nl-home-plan { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 14px; }
+}
+@media (max-width: 420px) {
+  .nl-home-accounts { padding-inline: 16px; }
+  .nl-home-accounts .nl-home-rows li > a { gap: 8px; }
 }

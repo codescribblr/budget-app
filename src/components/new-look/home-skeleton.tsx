@@ -27,12 +27,19 @@ export function HomeHeading() {
   );
 }
 
-export function HomeRowsSkeleton({ label }: { label: string }) {
+export function HomeRowsSkeleton({ label, accounts = false }: { label: string; accounts?: boolean }) {
   return (
     <div role="status" aria-label={label} className="nl-home-rows">
       {[0, 1].map((i) => (
         <div key={i} aria-hidden="true" className="nl-home-placeholder-row">
-          <SkeletonLine width={i ? "45%" : "35%"} />
+          {accounts ? (
+            <span className="nl-skeleton-copy" style={{ width: i ? "45%" : "35%" }}>
+              <SkeletonLine />
+              <SkeletonLine width="65%" height={10} />
+            </span>
+          ) : (
+            <SkeletonLine width={i ? "45%" : "35%"} />
+          )}
           <SkeletonLine width={65} />
         </div>
       ))}
@@ -100,7 +107,7 @@ export function HomeSkeletonContent({
         </section>
         <section className="nl-panel nl-home-accounts">
           <h2>Account balances</h2>
-          <HomeRowsSkeleton label="Loading included balances" />
+          <HomeRowsSkeleton label="Loading included balances" accounts />
         </section>
         <div className="nl-home-plan">
           <section className="nl-panel">
