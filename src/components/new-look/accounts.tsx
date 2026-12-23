@@ -1,6 +1,7 @@
 "use client";
 import { editBalance, balanceChanged, balanceConflict, type BalanceDraft } from "@/lib/balance-drafts";
 import { AccountNavigation } from "./account-navigation";
+import { AccountUpdateTime, useAccountClock } from "./account-update-time";
 import { useTaskCheckin } from "./checkin-flow";
 import { Fragment, useState } from "react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ export function GuidedAccounts() {
 }
 function AccountsContent() {
   const checkin = useTaskCheckin("accounts");
+  const now = useAccountClock();
   const { data, canEdit, refresh, refreshing } = useBudget();
   const [draft, setDraft] = useState<Record<string, BalanceDraft>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -43,6 +45,7 @@ function AccountsContent() {
           name: a.name,
           kind: "account" as const,
           label: a.account_type,
+          updatedAt: a.updated_at,
           value: a.balance,
           revision: a.revision,
           included: a.include_in_totals,
@@ -55,6 +58,7 @@ function AccountsContent() {
           name: c.name,
           kind: "card" as const,
           label: "Credit card",
+          updatedAt: c.updated_at,
           value: c.available_credit,
           revision: c.revision,
           included: c.include_in_totals,
@@ -248,7 +252,8 @@ function AccountsContent() {
                                   ? row.included
                                     ? "Included in totals"
                                     : "Excluded from totals"
-                                  : row.label}
+                                  : <span className="capitalize">{row.label}</span>}
+                                <AccountUpdateTime updatedAt={row.updatedAt} now={now} />
                               </span>
                               {errors[row.key] && (
                                 <span role="alert" className="nl-error">

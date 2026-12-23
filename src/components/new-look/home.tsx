@@ -16,6 +16,7 @@ import { monthlyFundingSuggestion } from "@/lib/payday-funding";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { AvailableBuffer } from "./available-buffer";
+import { AccountUpdateTime, useAccountClock } from "./account-update-time";
 import { HomeNetWorth } from "./home-net-worth";
 import { HomeEnvelopes } from "./home-envelopes";
 import { useBudget, DataBoundary } from "./budget-context";
@@ -169,6 +170,7 @@ function HomeAccounts({
   counts?: DashboardActivity["accountCounts"];
 }) {
   const icons = { checking: Wallet, savings: PiggyBank, cash: Banknote };
+  const now = useAccountClock();
   const rows = [...accounts, ...cards]
     .filter((account) => account.include_in_totals)
     .map((account) => {
@@ -177,6 +179,7 @@ function HomeAccounts({
       return {
         key,
         name: account.name,
+        updatedAt: account.updated_at,
         count: counts[key] ?? 0,
         href: `/new/${card ? "credit-cards" : "accounts"}/${account.id}`,
         Icon: card ? CardIcon : (icons[account.account_type] ?? Wallet),
@@ -206,18 +209,19 @@ function HomeAccounts({
         <p>No accounts are included in this total.</p>
       ) : (
         <ul className="nl-home-rows">
-          {rows.map(({ key, href, Icon, type, name, balance, owed }) => (
+          {rows.map(({ key, href, Icon, type, name, balance, owed, updatedAt }) => (
             <li key={key}>
               <Link href={href}>
-                <span className="flex items-center gap-2">
+                <span className="flex items-start gap-2">
                   <Icon
                     size={17}
-                    className="shrink-0 nl-accent"
+                    className="mt-0.5 shrink-0 nl-accent"
                     aria-hidden="true"
                   />
                   <span>
-                    {name}
+                    <span className="nl-home-account-name">{name}</span>
                     <span className="sr-only"> ({type})</span>
+                    <AccountUpdateTime updatedAt={updatedAt} now={now} />
                   </span>
                 </span>
                 <span className="nl-home-card-balance">
