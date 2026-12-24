@@ -5,12 +5,12 @@ import { SiteNav } from "@/components/marketing/home-interactions";
 import { FeatureList } from "@/components/marketing/feature-list";
 import styles from "@/components/marketing/features.module.css";
 import { APP_NAME } from "@/lib/branding";
+import { searchPage } from "@/lib/public-metadata";
 
-export const metadata = {
-  alternates: { canonical: "/features" },
-  title: `Budgeting features | ${APP_NAME} Free and Premium`,
-  description: "Compare Free and Premium, from shared envelopes and statement imports to paycheck suggestions, automatic imports and retirement planning.",
-};
+export const metadata = searchPage("/features", {
+  title: `Envelope budgeting features, Free and Premium | ${APP_NAME}`,
+  description: `Compare ${APP_NAME} Free and Premium, from unlimited envelopes, shared budgets and statement imports to paycheck suggestions, bank connections and net worth.`,
+});
 
 function GroceryExample() {
   return (

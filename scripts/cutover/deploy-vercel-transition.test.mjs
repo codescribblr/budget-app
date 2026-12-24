@@ -53,20 +53,20 @@ test('publishing requires the exact retired project, no production secrets or jo
   ]) await assert.rejects(preflight(env, metadata(change)));
 });
 
-test('both legacy hosts must preserve the full deep link on Jarback', async () => {
-  for (const broken of [null, first.name, second.name]) {
+test('both legacy hosts must permanently redirect the full deep link to Jarback', async () => {
+  for (const [broken, status] of [[null, 308], [first.name, 308], [second.name, 308], [null, 307]]) {
     const checked = [];
     const ok = await checkRedirects(async (input, { redirect }) => {
       assert.equal(redirect, 'manual');
       const { hostname, pathname, search } = new URL(input);
       checked.push(hostname);
-      return new Response(null, { status: 307, headers: {
+      return new Response(null, { status, headers: {
         'x-budget-transition': 'redirect',
         location: 'https://jarback.com' + pathname + (hostname === broken ? '' : search),
       } });
     });
     assert.deepEqual(checked.sort(), [first.name, second.name].sort());
-    assert.equal(ok, !broken);
+    assert.equal(ok, !broken && status === 308);
   }
 });
 

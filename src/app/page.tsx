@@ -1,17 +1,40 @@
 import { freeHighlights, premiumHighlights, premiumSignup } from "@/lib/plan-highlights";
-import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { PublicLayout, Footer } from "@/components/marketing/public-layout";
 import { ArrowDownCircle, ArrowRight, Check, Crown, MailOpen, Plus } from "lucide-react";
-import { APP_NAME } from "@/lib/branding";
+import { APP_NAME, APP_DOMAIN, APP_URL, SUPPORT_EMAIL } from "@/lib/branding";
+import { searchPage } from "@/lib/public-metadata";
 import { SiteNav, PaycheckExample } from "@/components/marketing/home-interactions";
 import styles from "@/components/marketing/home.module.css";
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-  title: `${APP_NAME} | Envelope budgeting for real life`,
-  description: `Split your paycheck into digital envelopes with ${APP_NAME}. See what’s left for everyday spending, set money aside for bills, and save for bigger plans.`,
+export const metadata = searchPage("/", {
+  title: `Free envelope budgeting app | ${APP_NAME}`,
+  description: `Split your paycheck into digital envelopes with ${APP_NAME}. See what’s left to spend, set money aside for bills and share one budget with your partner for free.`,
+});
+
+// Tells search engines the site's name and logo. SoftwareApplication is left out
+// because Google reports it as an error without genuine ratings or reviews.
+const siteIdentity = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${APP_URL}/#website`,
+      url: `${APP_URL}/`,
+      name: APP_NAME,
+      alternateName: APP_DOMAIN,
+      publisher: { "@id": `${APP_URL}/#organization` },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${APP_URL}/#organization`,
+      url: `${APP_URL}/`,
+      name: APP_NAME,
+      logo: `${APP_URL}/brand/jarback-512.png`,
+      email: SUPPORT_EMAIL,
+    },
+  ],
 };
 
 const features = [
@@ -157,6 +180,7 @@ function Questions() {
 export default function HomePage() {
   return (
     <PublicLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteIdentity) }} />
       <SiteNav />
       <main>
         <Hero />
