@@ -38,6 +38,12 @@ export function Footer() {
           <a href="/#pricing">Pricing</a>
           <a href="/#faq">FAQ</a>
         </nav>
+        <nav aria-label="Learn">
+          <h2>Learn</h2>
+          <Link href="/envelope-budgeting">Envelope budgeting</Link>
+          <Link href="/jarback-vs-ynab">{APP_NAME} vs. YNAB</Link>
+          <Link href="/jarback-vs-goodbudget">{APP_NAME} vs. Goodbudget</Link>
+        </nav>
         <nav aria-label="Developers" id="developers">
           <h2>Developers</h2>
           <a href="/api/v1/docs">API reference</a>

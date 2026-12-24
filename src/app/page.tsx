@@ -164,6 +164,9 @@ function Questions() {
       <div>
         <p className={styles.kicker}>FAQ</p>
         <h2 className={styles.heading} id="faq-heading">A few common <em>questions.</em></h2>
+        <Link className={styles.compare} href="/envelope-budgeting">
+          New to envelopes? Read the beginner’s guide <ArrowRight size={18} aria-hidden />
+        </Link>
       </div>
       <div>
         {questions.map(([question, answer]) => (

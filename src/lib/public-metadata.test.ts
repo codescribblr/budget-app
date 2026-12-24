@@ -15,8 +15,9 @@ describe('search engine listing', () => {
   it('lists each public page once at its canonical jarback.com address', () => {
     expect(robots().sitemap).toBe('https://jarback.com/sitemap.xml');
     expect(sitemap().map(entry => entry.url)).toEqual([
-      'https://jarback.com/', 'https://jarback.com/features', 'https://jarback.com/signup',
-      'https://jarback.com/login', 'https://jarback.com/privacy', 'https://jarback.com/terms',
+      'https://jarback.com/', 'https://jarback.com/features', 'https://jarback.com/envelope-budgeting',
+      'https://jarback.com/jarback-vs-ynab', 'https://jarback.com/jarback-vs-goodbudget',
+      'https://jarback.com/signup', 'https://jarback.com/login', 'https://jarback.com/privacy', 'https://jarback.com/terms',
     ]);
   });
 

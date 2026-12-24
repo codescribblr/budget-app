@@ -2,7 +2,17 @@ import type { Metadata } from 'next';
 import { APP_NAME } from '@/lib/branding';
 
 /** Signed-out pages meant for search results. The sitemap lists exactly these. */
-export const SEARCH_PATHS = ['/', '/features', '/signup', '/login', '/privacy', '/terms'] as const;
+export const SEARCH_PATHS = [
+  '/',
+  '/features',
+  '/envelope-budgeting',
+  '/jarback-vs-ynab',
+  '/jarback-vs-goodbudget',
+  '/signup',
+  '/login',
+  '/privacy',
+  '/terms',
+] as const;
 
 const shareImage = {
   url: '/marketing/share.jpg',

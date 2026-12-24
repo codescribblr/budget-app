@@ -9,7 +9,7 @@ import { searchPage } from "@/lib/public-metadata";
 
 export const metadata = searchPage("/features", {
   title: `Envelope budgeting features, Free and Premium | ${APP_NAME}`,
-  description: `Compare ${APP_NAME} Free and Premium, from unlimited envelopes, shared budgets and statement imports to paycheck suggestions, bank connections and net worth.`,
+  description: `Compare ${APP_NAME} Free and Premium, from unlimited envelopes, shared budgets and statement imports to paycheck suggestions, automatic email imports and net worth.`,
 });
 
 function GroceryExample() {
@@ -50,9 +50,9 @@ export default function FeaturesPage() {
           </div>
           <div>
             <h3>You can keep budgeting together for free.</h3>
-            <p><a href="https://www.ynab.com/pricing">YNAB</a> offers a trial before a paid subscription. With {APP_NAME} Free, you and a partner can plan paychecks, share envelopes and review purchases together without a trial ending.</p>
+            <p><a href="https://www.ynab.com/pricing">YNAB</a> offers a trial before a paid subscription. With {APP_NAME} Free, you and a partner can plan paychecks, share envelopes and review purchases together without a trial ending. <Link href="/jarback-vs-ynab">See {APP_NAME} vs. YNAB</Link>.</p>
             <h3>Your envelopes can match your life.</h3>
-            <p><a href="https://goodbudget.com/refunds-cancellations-subscriptions/">Goodbudget’s free plan</a> includes 10 regular envelopes and 10 more, with separate allowances for debt. {APP_NAME} Free lets you create unlimited envelopes and track multiple bank accounts.</p>
+            <p><a href="https://goodbudget.com/refunds-cancellations-subscriptions/">Goodbudget’s free plan</a> includes 10 regular envelopes and 10 more, with separate allowances for debt. {APP_NAME} Free lets you create unlimited envelopes and track multiple bank accounts. <Link href="/jarback-vs-goodbudget">See {APP_NAME} vs. Goodbudget</Link>.</p>
             <h3>You decide how much to automate.</h3>
             <p>Upload a statement yourself on Free, or forward bank files by email on Premium. Either way, you can check for duplicates and split one grocery receipt between food and household supplies before adding it.</p>
           </div>
