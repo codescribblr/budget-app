@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { APP_NAME, APP_SHORT_NAME, APP_URL } from "@/lib/branding";
+import { sharedOpenGraph } from "@/lib/public-metadata";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -28,6 +29,8 @@ export const metadata: Metadata = {
     icon: [
       { url: "/brand/jarback-16.png", sizes: "16x16", type: "image/png" },
       { url: "/brand/jarback-32.png", sizes: "32x32", type: "image/png" },
+      // Google asks for more than 48px to show an icon beside search results.
+      { url: "/brand/jarback-192.png", sizes: "192x192", type: "image/png" },
     ],
     apple: { url: "/brand/jarback-180.png", sizes: "180x180", type: "image/png" },
   },
@@ -37,6 +40,8 @@ export const metadata: Metadata = {
     title: APP_SHORT_NAME,
   },
   applicationName: APP_NAME,
+  openGraph: sharedOpenGraph,
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

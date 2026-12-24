@@ -1,10 +1,11 @@
 import { LegalPage } from "@/components/marketing/legal-page";
 import { APP_NAME, PRIVACY_EMAIL } from "@/lib/branding";
+import { searchPage } from "@/lib/public-metadata";
 
-export const metadata = {
-  alternates: { canonical: "/privacy" },
+export const metadata = searchPage("/privacy", {
   title: `Privacy Policy | ${APP_NAME}`,
-};
+  description: `How ${APP_NAME} collects, uses, shares and protects your information when you use the budgeting app.`,
+});
 
 const sections = [
   {

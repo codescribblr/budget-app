@@ -524,6 +524,8 @@ export function generateReportingOpenApiSpec(baseUrl: string) {
 
 export function renderOpenApiDocsPage(specUrl: string, title: string, description: string): string {
   const reporting = specUrl.endsWith('/openapi-reporting.json');
+  // Previous domains still answer /api requests, so name the address to index.
+  const canonical = `${APP_URL}/api/v1/docs${reporting ? '-reporting' : ''}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -531,6 +533,7 @@ export function renderOpenApiDocsPage(specUrl: string, title: string, descriptio
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${title}</title>
   <meta name="description" content="${description}" />
+  <link rel="canonical" href="${canonical}" />
   <link rel="icon" href="/brand/jarback-32.png" />
   <link rel="stylesheet" href="/marketing/reference.css" />
 </head>

@@ -1,0 +1,56 @@
+.hero > div:first-child { max-width: 760px; }
+.hero h1 { font-size: clamp(44px, 5vw, 70px); text-wrap: balance; }
+.hero .lead { font-size: clamp(17px, 1.5vw, 20px); line-height: 1.55; text-wrap: pretty; }
+.hero .lead + p { margin-top: 16px; font-size: 14px; }
+.envelope, .compass { flex: none; width: min(23vw, 265px); aspect-ratio: 1; background: no-repeat center / contain; }
+.envelope { background-image: url(/marketing/envelope-groceries-trip.webp); background-size: 300% 100%; background-position: left center; }
+.compass { background-image: url(/marketing/field-guide.webp); background-size: 300% 100%; background-position: right center; }
+
+.article ol { list-style: decimal; padding-left: 24px; }
+.article ol li { padding-left: 6px; margin-top: 14px; color: var(--copy); font-size: 17px; line-height: 1.7; }
+.article ol li::marker { color: var(--primary); font-weight: 620; }
+.article :is(li, dt) strong { color: var(--ink); font-weight: 620; }
+.article a:not(:global(.nl-primary)) { text-decoration: underline; text-underline-offset: 3px; }
+
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
+.choices > div { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+.choices > div:first-child { border-color: var(--primary); }
+.article .choices h3 { margin-top: 0; }
+.choices h3 span { white-space: nowrap; }
+
+.table { width: 100%; margin-top: 24px; border-collapse: collapse; font-size: 16px; line-height: 1.5; }
+.table caption { text-align: left; color: var(--copy); font-size: 15px; padding-bottom: 12px; }
+.table :is(th, td) { text-align: left; vertical-align: top; padding: 14px 16px 14px 0; border-bottom: 1px solid var(--border); }
+.table td { color: var(--copy); }
+.table thead th { color: var(--primary); font-weight: 650; border-bottom: 2px solid var(--primary); }
+.table tbody th { font-weight: 600; }
+@media (min-width: 761px) {
+  .compare :is(th, td) { width: 37%; }
+  .compare tr > :first-child { width: 26%; }
+  .compare tbody tr:last-child > * { border-bottom: none; padding-bottom: 0; }
+}
+.amounts { font-variant-numeric: tabular-nums; }
+.amounts tr > :not(:first-child) { text-align: right; padding-right: 0; padding-left: 12px; }
+.amounts tfoot :is(th, td) { color: var(--ink); font-weight: 650; border-bottom: none; }
+
+.end { gap: 20px; }
+.end a:first-child { padding: 14px 23px; min-height: 52px; border-radius: 10px; gap: 12px; color: var(--primary-foreground); }
+
+@media (max-width: 760px) {
+  .hero h1 { font-size: clamp(35px, 10vw, 54px); }
+  .hero .lead { font-size: 17px; }
+  .envelope, .compass { width: clamp(125px, 35vw, 165px); }
+  .article ol li { font-size: 16px; line-height: 1.62; }
+  .choices { grid-template-columns: 1fr; gap: 14px; }
+  .choices > div { padding: 20px; }
+  .table { font-size: 15px; }
+  .amounts { font-size: 14px; }
+  .amounts tr > :not(:first-child) { padding-left: 8px; }
+  /* Give each product half the width, with the row name above both. */
+  .compare thead tr, .compare tbody tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; border-bottom: 1px solid var(--border); padding-block: 14px; }
+  .compare thead tr { border-bottom: 2px solid var(--primary); padding-block: 0 10px; }
+  .compare :is(thead, tbody) tr > :is(th, td) { width: auto; padding: 0; border: none; }
+  .compare tbody tr:last-child { border-bottom: none; padding-bottom: 0; }
+  .compare thead tr > :first-child { display: none; }
+  .compare tbody tr > th { grid-column: 1 / -1; padding-bottom: 6px; }
+}

@@ -75,7 +75,7 @@ export async function checkRedirects(fetcher = fetch) {
     });
     await response.body?.cancel();
     const url = new URL(response.headers.get('location') || '/', 'https://' + alias);
-    return response.status === 307 && response.headers.get('x-budget-transition') === 'redirect' &&
+    return response.status === 308 && response.headers.get('x-budget-transition') === 'redirect' &&
       url.origin === origin && url.pathname === '/transactions' && url.searchParams.get('probe') === '1';
   }));
   return checks.every(Boolean);
