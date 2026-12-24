@@ -16,6 +16,7 @@
 .choices > div { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
 .choices > div:first-child { border-color: var(--primary); }
 .article .choices h3 { margin-top: 0; }
+.choices h3 span { white-space: nowrap; }
 
 .table { width: 100%; margin-top: 24px; border-collapse: collapse; font-size: 16px; line-height: 1.5; }
 .table caption { text-align: left; color: var(--copy); font-size: 15px; padding-bottom: 12px; }
@@ -26,8 +27,8 @@
 @media (min-width: 761px) {
   .compare :is(th, td) { width: 37%; }
   .compare tr > :first-child { width: 26%; }
+  .compare tbody tr:last-child > * { border-bottom: none; padding-bottom: 0; }
 }
-.compare tbody tr:last-child > * { border-bottom: none; padding-bottom: 0; }
 .amounts { font-variant-numeric: tabular-nums; }
 .amounts tr > :not(:first-child) { text-align: right; padding-right: 0; padding-left: 12px; }
 .amounts tfoot :is(th, td) { color: var(--ink); font-weight: 650; border-bottom: none; }

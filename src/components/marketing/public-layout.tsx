@@ -4,6 +4,7 @@ import { Fraunces } from "next/font/google";
 import { BrandLogo } from "@/components/brand-logo";
 import { APP_NAME } from "@/lib/branding";
 import "@/components/new-look/new-look.css";
+import { comparisons } from "./comparisons";
 import styles from "./home.module.css";
 
 const accent = Fraunces({
@@ -41,8 +42,9 @@ export function Footer() {
         <nav aria-label="Learn">
           <h2>Learn</h2>
           <Link href="/envelope-budgeting">Envelope budgeting</Link>
-          <Link href="/jarback-vs-ynab">{APP_NAME} vs. YNAB</Link>
-          <Link href="/jarback-vs-goodbudget">{APP_NAME} vs. Goodbudget</Link>
+          {comparisons.map(({ competitor, href }) => (
+            <Link href={href} key={href}>{APP_NAME} vs. {competitor}</Link>
+          ))}
         </nav>
         <nav aria-label="Developers" id="developers">
           <h2>Developers</h2>

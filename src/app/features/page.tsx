@@ -55,6 +55,8 @@ export default function FeaturesPage() {
             <p><a href="https://goodbudget.com/refunds-cancellations-subscriptions/">Goodbudget’s free plan</a> includes 10 regular envelopes and 10 more, with separate allowances for debt. {APP_NAME} Free lets you create unlimited envelopes and track multiple bank accounts. <Link href="/jarback-vs-goodbudget">See {APP_NAME} vs. Goodbudget</Link>.</p>
             <h3>You decide how much to automate.</h3>
             <p>Upload a statement yourself on Free, or forward bank files by email on Premium. Either way, you can check for duplicates and split one grocery receipt between food and household supplies before adding it.</p>
+            <h3>Comparing other apps?</h3>
+            <p>See {APP_NAME} vs. <Link href="/jarback-vs-everydollar">EveryDollar</Link> or <Link href="/jarback-vs-rocket-money">Rocket Money</Link>.</p>
           </div>
         </section>
         <div className={styles.actions}>

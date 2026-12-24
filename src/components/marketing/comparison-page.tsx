@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/branding";
 import { ArticlePage, type ArticleSection } from "./article-page";
+import { comparisons, type Competitor } from "./comparisons";
 import styles from "./article.module.css";
 
 type ComparisonPageProps = {
-  competitor: string;
+  competitor: Competitor;
   lead: ReactNode;
   /** When someone last checked every claim against the competitor's own site. */
   checked: string;
@@ -32,7 +34,7 @@ export function ComparisonPage(page: ComparisonPageProps) {
             <div className={styles.choices}>
               {choices.map(([name, reasons]) => (
                 <div key={name}>
-                  <h3>Choose {name} if you want</h3>
+                  <h3>Choose <span>{name}</span> if you want</h3>
                   <ul>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
                 </div>
               ))}
@@ -82,6 +84,17 @@ export function ComparisonPage(page: ComparisonPageProps) {
                 Spotted something out of date? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we’ll fix it. {APP_NAME} isn’t affiliated with {competitor}, and {competitor} is a trademark of its owner.
               </p>
             </>
+          ),
+        },
+        {
+          id: "other-comparisons",
+          title: "Other comparisons",
+          content: (
+            <ul>
+              {comparisons.filter(other => other.competitor !== competitor).map(other => (
+                <li key={other.href}><Link href={other.href}>{APP_NAME} vs. {other.competitor}</Link></li>
+              ))}
+            </ul>
           ),
         },
       ]}
