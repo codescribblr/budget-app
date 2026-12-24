@@ -6,6 +6,10 @@ export const metadata = {
   title: `Terms of Service | ${APP_NAME}`,
 };
 
+// Shown as "Last updated". Change this date whenever the wording below changes,
+// including the app name or contact email from branding.ts, but not for styling or metadata.
+const UPDATED = "2026-12-12";
+
 const sections = [
   {
     id: "agreement-to-terms",
@@ -231,5 +235,5 @@ const sections = [
 ];
 
 export default function TermsPage() {
-  return <LegalPage sections={sections} />;
+  return <LegalPage updated={UPDATED} sections={sections} />;
 }

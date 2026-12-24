@@ -7,7 +7,14 @@ import styles from "./legal.module.css";
 
 type Section = { id: string; title: string; content: ReactNode };
 
-export function LegalPage({ privacy = false, sections }: { privacy?: boolean; sections: Section[] }) {
+type LegalPageProps = {
+  privacy?: boolean;
+  /** Date the wording last changed, as YYYY-MM-DD. */
+  updated: string;
+  sections: Section[];
+};
+
+export function LegalPage({ privacy = false, updated, sections }: LegalPageProps) {
   const index = (
     <ol>
       {sections.map(({ id, title }, i) => (
@@ -24,7 +31,7 @@ export function LegalPage({ privacy = false, sections }: { privacy?: boolean; se
         <div className={styles.hero}>
           <div>
             <h1>{privacy ? <>Privacy <em>Policy</em></> : <>Terms of <em>Service</em></>}</h1>
-            <p>Last updated {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+            <p>Last updated {new Date(updated).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}</p>
           </div>
           <div className={privacy ? styles.lock : styles.book} aria-hidden />
         </div>

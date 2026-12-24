@@ -6,6 +6,10 @@ export const metadata = {
   title: `Privacy Policy | ${APP_NAME}`,
 };
 
+// Shown as "Last updated". Change this date whenever the wording below changes,
+// including the app name or contact email from branding.ts, but not for styling or metadata.
+const UPDATED = "2026-12-12";
+
 const sections = [
   {
     id: "introduction",
@@ -201,5 +205,5 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage privacy sections={sections} />;
+  return <LegalPage privacy updated={UPDATED} sections={sections} />;
 }
