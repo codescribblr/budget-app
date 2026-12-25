@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 import { plaidAccountLabel } from "@/lib/plaid/account-label";
 import type { Kind } from "@/lib/plaid/account-types";
+import { staleBalances, type BalanceSnapshot } from "@/lib/plaid/balance-age";
 import { Button } from "@/components/ui/button";
+import { useAccountClock } from "@/components/new-look/account-update-time";
 import { SkeletonRows } from "@/components/new-look/skeleton-sections";
 import { useResourceVersion } from "@/components/new-look/use-resource-version";
 
@@ -88,6 +90,22 @@ function IconAction({
   );
 }
 
+function BalanceTime({ snapshot }: { snapshot: BalanceSnapshot }) {
+  const at = snapshot.asOf ?? snapshot.since;
+  if (!at) return " · Bank update time unavailable";
+  return (
+    <>
+      {snapshot.asOf ? " · As of " : " · Unchanged since "}
+      <time dateTime={at}>
+        {new Date(at).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })}
+      </time>
+    </>
+  );
+}
+
 export default function PlaidConnections() {
   const [data, setData] = useState<State | null>(null),
     [error, setError] = useState(""),
@@ -101,6 +119,7 @@ export default function PlaidConnections() {
     undefined,
   );
   const version = useResourceVersion("settings", "imports");
+  const now = useAccountClock();
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const r = await fetch(endpoint, { cache: "no-store", signal });
@@ -330,6 +349,10 @@ export default function PlaidConnections() {
                 const matched = item.mappings.filter(
                   (m) => m.target !== null,
                 ).length;
+                // Other statuses already explain what needs attention.
+                const stale = connected
+                  ? staleBalances(item.mappings, now)
+                  : [];
                 return (
                   <section
                     id={"plaid-" + item.id}
@@ -355,7 +378,7 @@ export default function PlaidConnections() {
                             <span
                               className={
                                 "me-1.5 inline-block size-1.5 rounded-full align-middle " +
-                                (connected
+                                (connected && !stale.length
                                   ? "bg-emerald-600 dark:bg-emerald-400"
                                   : "bg-amber-500")
                               }
@@ -368,6 +391,7 @@ export default function PlaidConnections() {
                                   "Checking connection"}
                             {item.code && " (" + item.code + ")"} · {matched} of{" "}
                             {item.mappings.length} matched
+                            {stale.length > 0 && " · Balances may be out of date"}
                           </span>
                         </span>
                         <ChevronDown
@@ -496,6 +520,16 @@ export default function PlaidConnections() {
                           )}
                         </p>
                       )}
+                      {stale.length > 0 && (
+                        <p className="mb-3 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
+                          No new balance in more than 2 days for{" "}
+                          {stale
+                            .map((m) => plaidAccountLabel(item.institution, m))
+                            .join(", ")}
+                          . Refresh balance asks the bank now. If new
+                          transactions have stopped too, use Reconnect.
+                        </p>
+                      )}
                       <ul className="mb-3 divide-y rounded-lg bg-muted/40 px-3">
                         {item.mappings.map((m) => {
                           const name = plaidAccountLabel(item.institution, m);
@@ -529,24 +563,9 @@ export default function PlaidConnections() {
                                         undefined,
                                         { style: "currency", currency: "USD" },
                                       )}
-                                      {m.balanceSnapshot.asOf ? (
-                                        <>
-                                          {" "}
-                                          · As of{" "}
-                                          <time
-                                            dateTime={m.balanceSnapshot.asOf}
-                                          >
-                                            {new Date(
-                                              m.balanceSnapshot.asOf,
-                                            ).toLocaleString(undefined, {
-                                              dateStyle: "medium",
-                                              timeStyle: "short",
-                                            })}
-                                          </time>
-                                        </>
-                                      ) : (
-                                        " · Bank update time unavailable"
-                                      )}
+                                      <BalanceTime
+                                        snapshot={m.balanceSnapshot}
+                                      />
                                     </span>
                                   )}
                                   {m.holdBalance && destination && (

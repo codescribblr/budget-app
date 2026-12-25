@@ -1,6 +1,7 @@
 import { APP_URL } from "@/lib/branding";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { canMatchAccount, type Kind } from "./account-types";
+import { balanceTime } from "./balance-age";
 import { isPremiumUser } from "@/lib/subscription-utils";
 import {
   provider,
@@ -180,14 +181,24 @@ export async function sync(
           (liveBalance
             ? observed.toISOString()
             : bankStatus?.transactions?.last_successful_update);
-        const time = sourceTime ? Date.parse(sourceTime) : NaN;
-        const previousTime = Date.parse(m.balanceSnapshot?.asOf ?? "");
+        const reported = Date.parse(sourceTime ?? "");
+        const previousTime = balanceTime(m.balanceSnapshot);
+        // Plaid doesn't always say when it read the bank. A changed amount is then
+        // new as of this sync; the same amount keeps the time it first arrived.
+        const dated = Number.isFinite(reported);
+        const unchanged =
+          amount === m.balanceSnapshot?.amount && Number.isFinite(previousTime);
+        const time = dated
+          ? reported
+          : unchanged
+            ? previousTime
+            : observed.getTime();
         const newer = !Number.isFinite(previousTime) || time >= previousTime;
         if (amount !== null && newer) {
-          m.balanceSnapshot = {
-            amount,
-            asOf: Number.isFinite(time) ? new Date(time).toISOString() : null,
-          };
+          const at = new Date(time).toISOString();
+          m.balanceSnapshot = dated
+            ? { amount, asOf: at }
+            : { amount, asOf: null, since: at };
         }
         updates.push({
           remote: m.remote,
@@ -289,6 +300,11 @@ export async function mapAccounts(
       kind: destination?.kind ?? sourceKind,
       target: c.target,
       cursor: m.target === null && c.target !== null ? null : m.cursor,
+      // An undated balance is only applied once, so let a new match receive it.
+      balanceSnapshot:
+        c.target !== m.target && !m.balanceSnapshot?.asOf
+          ? undefined
+          : m.balanceSnapshot,
       excluded: c.target === null,
       dateField: c.dateField ?? m.dateField,
       descriptionField: c.descriptionField ?? m.descriptionField,

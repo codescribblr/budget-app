@@ -1,4 +1,5 @@
 import type { Kind } from "./account-types";
+import type { BalanceSnapshot } from "./balance-age";
 import { createHash } from "node:crypto";
 import { encrypt, decrypt } from "@/lib/encryption";
 
@@ -16,7 +17,7 @@ export interface Mapping {
   target: number | null;
   cursor: string | null;
   holdBalance?: boolean;
-  balanceSnapshot?: { amount: number; asOf: string | null };
+  balanceSnapshot?: BalanceSnapshot;
   dateField?: "posted" | "authorized";
   descriptionField?: "bank" | "merchant";
   reverseAmounts?: boolean;
