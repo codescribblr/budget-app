@@ -23,7 +23,7 @@ export function moneyOnHand(answers: SetupAnswers) {
  * and bills without a due date after those.
  * Whatever is left stays in Available to save. Rent can sometimes wait a few days; dinner cannot.
  */
-export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: string): FirstFunding {
+export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: string, options: { fill?: boolean } = {}): FirstFunding {
   const available = moneyOnHand(answers);
   const horizon = plan.nextPayday ?? addDays(today, 30);
   const amounts: Record<string, number> = Object.fromEntries(plan.envelopes.map((row) => [row.key, 0]));
@@ -42,6 +42,12 @@ export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: stri
     amounts[row.key] = (cents(amounts[row.key]) + more) / 100;
     left -= more;
   };
+  // Someone moving in already gave this money jobs. Put it back where it was, most needed first if some has
+  // been spent since, and leave the rest unassigned like it was unless they ask us to fill what's short.
+  if (Object.keys(answers.held ?? {}).length) {
+    for (const row of [...plan.envelopes].sort((a, b) => a.priority - b.priority)) if (row.held) give(row, row.held);
+    if (left > 0 && !options.fill) return finish([]);
+  }
   const dated = (row: PlanEnvelope) => row.group === "bills" || row.group === "debt";
   const urgent = plan.envelopes.filter((row) => dated(row) && row.dueDate && row.dueDate <= horizon)
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.priority - b.priority);
@@ -71,10 +77,14 @@ export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: stri
   for (const row of plan.envelopes.filter((entry) => entry.group === "debt")) give(row, row.monthly);
   for (const row of plan.envelopes.filter((entry) => entry.group === "savings")) give(row, row.monthly);
 
-  const total = Object.values(amounts).reduce((sum, value) => sum + cents(value), 0) / 100;
-  return {
-    available, amounts, total, left: (cents(available) - cents(total)) / 100,
-    uncovered: urgent.filter((row) => cents(amounts[row.key]) < cents(row.minimum ?? row.monthly))
-      .map((row) => ({ key: row.key, name: row.name, short: (cents(row.minimum ?? row.monthly) - cents(amounts[row.key])) / 100, dueDate: row.dueDate! })),
-  };
+  return finish(urgent);
+
+  function finish(due: PlanEnvelope[]): FirstFunding {
+    const total = Object.values(amounts).reduce((sum, value) => sum + cents(value), 0) / 100;
+    return {
+      available, amounts, total, left: (cents(available) - cents(total)) / 100,
+      uncovered: due.filter((row) => cents(amounts[row.key]) < cents(row.minimum ?? row.monthly))
+        .map((row) => ({ key: row.key, name: row.name, short: (cents(row.minimum ?? row.monthly) - cents(amounts[row.key])) / 100, dueDate: row.dueDate! })),
+    };
+  }
 }

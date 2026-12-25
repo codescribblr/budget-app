@@ -3,6 +3,7 @@ import { Breadcrumbs } from '@/components/help/Breadcrumbs';
 import { Callout } from '@/components/help/Callout';
 import { WasThisHelpful } from '@/components/help/WasThisHelpful';
 import { StepList } from '@/components/help/StepList';
+import { budgetApps } from '@/lib/import/budget-apps/apps';
 import { statementFormats } from '@/lib/import/files/formats';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -118,6 +119,39 @@ export default function CSVImportFeaturePage() {
               },
             ]}
           />
+        </CardContent>
+      </Card>
+
+      {/* Other budgeting apps */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-start gap-4">
+            <div className="p-2 bg-primary/10 rounded-lg">
+              <Copy className="h-6 w-6 text-primary" />
+            </div>
+            <div className="flex-1">
+              <CardTitle className="text-xl mb-2">Moving From Another Budgeting App</CardTitle>
+              <CardDescription className="text-base">
+                Bring your past transactions with their categories
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm text-muted-foreground">
+          <p>
+            If your budget is new, choose “I already have a budget” during setup. We’ll suggest envelopes based on
+            what you planned and what you really spent. If you’re already set up, use{' '}
+            <Link href="/new/imports/history" className="text-primary hover:underline">Bring over your history</Link>.
+            Past transactions show in your reports and never change an envelope or an account balance. You can undo an import at any time.
+          </p>
+          <ul className="space-y-2">
+            {budgetApps.filter((app) => app.id !== 'other').map((app) => (
+              <li key={app.id}>
+                <strong className="text-foreground">{app.name}:</strong> {app.brings}.{app.missing.length > 0 && <> Not in its file: {app.missing.map((item) => item[0].toLowerCase() + item.slice(1)).join(', ')}.</>}
+              </li>
+            ))}
+          </ul>
+          <p>Using something else? Add its CSV or Excel file, and we’ll ask you which column is which.</p>
         </CardContent>
       </Card>
 

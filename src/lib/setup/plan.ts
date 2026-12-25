@@ -28,14 +28,16 @@ export function monthlyIncome(rows: DraftIncome[]) {
 }
 
 /** Spread a yearly cost over the months left before it is due, or over its whole cycle. */
-export function yearlyPace(row: DraftYearly, today: string) {
+export function yearlyPace(row: DraftYearly, today: string, held = 0) {
   const amount = positive(row.amount), cycle = everyMonths[row.every], usual = amount / cycle;
   if (!isMonth(row.nextMonth)) return { monthly: Math.ceil(usual), usual: Math.ceil(usual), months: cycle, catchUp: false, due: null };
   let due = row.nextMonth;
   while (monthsBetween(today.slice(0, 7), due) < 0) due = addMonths(due, cycle);
   const months = Math.max(1, monthsBetween(today.slice(0, 7), due));
-  const catchUp = months < cycle;
-  return { monthly: Math.ceil(amount / Math.min(months, cycle)), usual: Math.ceil(usual), months, catchUp, due };
+  // Money already in the envelope counts toward the next one, so someone on track is not asked to catch up.
+  const needed = Math.ceil(Math.max(0, amount - held) / Math.min(months, cycle));
+  const catchUp = months < cycle && (!held || needed > Math.ceil(usual));
+  return { monthly: catchUp || !held ? needed : Math.ceil(usual), usual: Math.ceil(usual), months, catchUp, due };
 }
 
 const topBills = /rent|mortgage|house payment/i;
@@ -48,7 +50,9 @@ export const savingsKey = (key: SavingsKey) => `save:${key}`;
  */
 export function buildPlan(answers: SetupAnswers, today: string, options: { yearlyEnvelopes: boolean }): SetupPlan {
   const income = monthlyIncome(answers.income);
-  const bills: PlanEnvelope[] = answers.bills.filter((row) => positive(row.amount) > 0 && row.name.trim()).map((row) => {
+  // An envelope that already holds money is kept even when nothing more is planned for it.
+  const heldIn = (key: string) => positive(answers.held?.[key]);
+  const bills: PlanEnvelope[] = answers.bills.filter((row) => (positive(row.amount) > 0 || heldIn(`bill:${row.id}`) > 0) && row.name.trim()).map((row) => {
     const day = parseDay(row.dueDay);
     return {
       key: `bill:${row.id}`, group: "bills", name: row.name.trim(), monthly: positive(row.amount), origin: row.origin ?? "you",
@@ -60,14 +64,14 @@ export function buildPlan(answers: SetupAnswers, today: string, options: { yearl
   });
   bills.sort((a, b) => (a.dueDay ?? 99) - (b.dueDay ?? 99));
 
-  const everyday: PlanEnvelope[] = answers.spending.filter((row) => positive(row.amount) > 0 && row.name.trim()).map((row) => ({
-    key: `spend:${row.id}`, group: "everyday", name: row.name.trim(), monthly: positive(row.amount), origin: row.origin ?? "you",
-    priority: essentials[row.key ?? ""] ?? 5, type: "monthly_expense", opening: 0,
+  const everyday: PlanEnvelope[] = answers.spending.filter((row) => (positive(row.amount) > 0 || heldIn(`spend:${row.id}`) > 0) && row.name.trim()).map((row) => ({
+    key: `spend:${row.id}`, group: row.key === "saving" ? "savings" : "everyday", name: row.name.trim(), monthly: positive(row.amount), origin: row.origin ?? "you",
+    priority: row.key === "saving" ? 6 : essentials[row.key ?? ""] ?? 5, type: "monthly_expense", opening: 0,
     notes: row.origin === "guess" ? "This started as a guess from setup. Change it after you’ve tracked a month of spending." : "",
   }));
 
-  const yearly: PlanEnvelope[] = answers.yearly.filter((row) => positive(row.amount) > 0 && row.name.trim()).map((row) => {
-    const amount = positive(row.amount), pace = yearlyPace(row, today);
+  const yearly: PlanEnvelope[] = answers.yearly.filter((row) => (positive(row.amount) > 0 || heldIn(`yearly:${row.id}`) > 0) && row.name.trim()).map((row) => {
+    const amount = positive(row.amount), pace = yearlyPace(row, today, heldIn(`yearly:${row.id}`));
     const annual = Math.round(amount * (12 / everyMonths[row.every]) * 100) / 100;
     const saver = options.yearlyEnvelopes && !pace.catchUp;
     const dollars = `$${amount.toLocaleString("en-US")}`;
@@ -104,7 +108,7 @@ export function buildPlan(answers: SetupAnswers, today: string, options: { yearl
   const goalName = answers.savingFor.trim();
   const other = saved("other");
   const goalAccount = goalName ? other.find((row) => row.goal?.trim().toLowerCase() === goalName.toLowerCase()) : undefined;
-  if (emergencyOpening > 0 || spread.emergency > 0)
+  if (emergencyOpening > 0 || spread.emergency > 0 || heldIn(savingsKey("emergency")) > 0)
     savings.push(savingsEnvelope(savingsKey("emergency"), "Emergency fund", spread.emergency, answers.savings.emergency, emergencyOpening, 6,
       "For real surprises: a lost job, a broken tooth, a dead battery. Aim for $1,000 first, then one month of bills."));
   if (goalName)
@@ -115,7 +119,7 @@ export function buildPlan(answers: SetupAnswers, today: string, options: { yearl
     savings.push(savingsEnvelope(savingsKey("cushion"), "Things I forgot", spread.cushion, answers.savings.cushion, 0, 6,
       "Every first budget misses something. Use this instead of raiding another envelope."));
 
-  const envelopes = uniqueNames([...bills, ...everyday, ...yearly, ...debt, ...savings]);
+  const envelopes = uniqueNames([...bills, ...everyday, ...yearly, ...debt, ...savings]).map((row) => heldIn(row.key) > 0 ? { ...row, held: heldIn(row.key) } : row);
   const planned = sum(envelopes.map((row) => row.monthly));
   const paydays = answers.income
     .map((row) => ({ date: upcomingPayday(row.nextDate, row.frequency, today), amount: positive(row.amount) }))

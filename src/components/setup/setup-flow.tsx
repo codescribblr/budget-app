@@ -10,6 +10,7 @@ import { INTERFACE_COOKIE, localDate } from "@/lib/new-look";
 import { findGaps, seedStep } from "@/lib/setup/catalog";
 import { buildFunding } from "@/lib/setup/funding";
 import { readList } from "@/lib/setup/list";
+import { applyMove } from "@/lib/setup/move";
 import { setupProblem } from "@/lib/setup/payload";
 import { buildPlan, monthlyIncome, parseAmount } from "@/lib/setup/plan";
 import { emptyAnswers, type FirstFunding, type SetupAnswers, type SetupPlan, type SetupResult, type SetupState } from "@/lib/setup/types";
@@ -17,6 +18,7 @@ import { firstMonthKey } from "@/components/new-look/first-month";
 import { BudgetPreview } from "./preview";
 import { AboutStep, BoostStep, HomeStep, HowStep, LifeStep, StartStep, openLife } from "./steps-about";
 import { AccountsStep, BillsStep, CardsStep, GapsStep, IncomeStep, ListStep, SpendingStep, YearlyStep, newAccount, newIncome } from "./steps-money";
+import { BetterStep, BringStep, makeWork, type MoveWork } from "./steps-move";
 import { DoneStep, FundStep, PlanStep } from "./steps-plan";
 import { SetupBones, SetupShell } from "./setup-shell";
 import styles from "./setup.module.css";
@@ -29,19 +31,22 @@ export interface StepProps {
   state: SetupState;
   today: string;
 }
-type StepId = "start" | "about" | "how" | "boost" | "home" | "life" | "list" | "accounts" | "cards" | "income" | "bills" | "spending" | "yearly" | "gaps" | "plan" | "fund" | "done";
+type StepId = "start" | "about" | "how" | "boost" | "home" | "life" | "list" | "bring" | "better" | "accounts" | "cards" | "income" | "bills" | "spending" | "yearly" | "gaps" | "plan" | "fund" | "done";
 const section: Record<StepId, string> = {
-  start: "Getting started", about: "About you", how: "About you", boost: "About you", home: "About you", life: "About you", list: "Your categories",
+  start: "Getting started", about: "About you", how: "About you", boost: "About you", home: "About you", life: "About you", list: "Your categories", bring: "Your old budget", better: "Your old budget",
   accounts: "Your money", cards: "Your money", income: "Your money", bills: "Where it goes", spending: "Where it goes", yearly: "Where it goes", gaps: "Where it goes", plan: "Your plan", fund: "Your plan", done: "Done",
 };
-function stepsFor(answers: SetupAnswers, current: StepId): StepId[] {
+function stepsFor(answers: SetupAnswers, current: StepId, work: MoveWork | null): StepId[] {
+  const gaps = current === "gaps" || answers.gapsDismissed.length || findGaps(answers).length ? ["gaps" as const] : [];
+  // The files are never saved, so after a reload the review is already part of the answers.
+  if (answers.path === "move") return ["start", "bring", ...(work || current === "better" ? ["better" as const] : []), "accounts", "cards", "income", ...gaps, "plan", "fund", "done"];
   if (answers.path === "quick") return ["start", "list", "accounts", "cards", "income", "plan", "fund", "done"];
   return ["start", "about", ...(answers.experience === "envelopes" ? [] : ["how" as const]), "boost", "home", "life", "accounts", "cards", "income", "bills", "spending", "yearly",
-    ...(current === "gaps" || answers.gapsDismissed.length || findGaps(answers).length ? ["gaps" as const] : []), "plan", "fund", "done"];
+    ...gaps, "plan", "fund", "done"];
 }
 const filled = (value: string) => parseAmount(value) !== null;
 /** What has to be fixed before leaving a step. Everything else can wait or be left blank. */
-function stepProblem(step: StepId, answers: SetupAnswers, state: SetupState, today: string, funding: FirstFunding): string | null {
+function stepProblem(step: StepId, answers: SetupAnswers, state: SetupState, today: string, funding: FirstFunding, work: MoveWork | null): string | null {
   const wrong = (rows: { name: string; amount: string }[]) => {
     const amount = rows.find((row) => row.amount.trim() && !((parseAmount(row.amount) ?? -1) >= 0));
     if (amount) return `Check the amount for ${amount.name || "the new row"}. Use numbers only, like 45 or 45.50.`;
@@ -51,6 +56,11 @@ function stepProblem(step: StepId, answers: SetupAnswers, state: SetupState, tod
     case "about": return answers.experience ? answers.focus ? null : "Pick what would help you most. You can’t choose wrong." : "Tell us if you’ve budgeted before.";
     case "home": return answers.household.adults === null ? "Tell us who the budget is for." : answers.household.home === null ? "Tell us where you live." : answers.household.car === null ? "Tell us if you have a car." : null;
     case "list": { const read = readList(answers.story, today); return read.bills.length + read.spending.length + read.yearly.length ? null : "Add at least one category with an amount."; }
+    case "bring": return work || answers.move ? null : "Choose the files from your old budget first.";
+    case "better": {
+      const nameless = work?.rows.find((row) => row.list !== "leave" && !row.name.trim());
+      return nameless ? `Give ${nameless.names[0]} a name.` : work?.rows.some((row) => row.list !== "leave" && (row.amount > 0 || row.held > 0)) ? null : "Keep at least one envelope with an amount.";
+    }
     case "accounts": {
       const blank = answers.accounts.find((row) => !filled(row.balance));
       return blank ? `Add today’s balance for ${blank.name || "each account"}. Use 0 if it’s empty.` : answers.accounts.some((row) => !row.name.trim()) ? "Give each account a name." : answers.accounts.length ? null : "Add at least one account.";
@@ -101,6 +111,9 @@ export function SetupFlow() {
   const [today] = useState(() => localDate());
   const operation = useRef<string | null>(null);
   const listRead = useRef<string | null>(null);
+  const [work, setWork] = useState<MoveWork | null>(null);
+  /** The version of the review already in the answers, so going back and forward keeps later edits. */
+  const applied = useRef<Pick<MoveWork, "rows" | "history"> | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const settled = useRef(false);
 
@@ -111,7 +124,7 @@ export function SetupFlow() {
       if (next.answers && next.status === "draft") {
         setAnswers(next.answers);
         listRead.current = next.answers.storyRead ? next.answers.story : null;
-        const steps = stepsFor(next.answers, (next.step ?? "start") as StepId), at = steps.includes(next.step as StepId) ? next.step as StepId : "start";
+        const saved = next.step === "better" ? "bring" : (next.step ?? "start") as StepId, steps = stepsFor(next.answers, saved, null), at = steps.includes(saved) ? saved : "start";
         setStep(at === "done" ? "fund" : at); setResumed(at !== "start" || next.answers.path !== null);
       }
       setState(next);
@@ -189,7 +202,7 @@ export function SetupFlow() {
     } finally { setBusy(false); }
   }
   function next() {
-    const issue = stepProblem(step, answers, state!, today, funding);
+    const issue = stepProblem(step, answers, state!, today, funding, work);
     if (issue) { setProblem(issue); return; }
     if (step === "fund") { void create(); return; }
     let base = answers;
@@ -198,15 +211,19 @@ export function SetupFlow() {
       base = { ...answers, bills, spending, yearly, storyRead: true, seeded: ["bills", "spending", "yearly"], savings: { ...answers.savings, cushion: answers.savings.cushion } };
       listRead.current = answers.story;
     }
+    if (step === "better" && work && (applied.current?.rows !== work.rows || applied.current.history !== work.history)) {
+      base = applied.current?.rows === work.rows && base.move ? { ...base, move: { ...base.move, history: work.history } } : applyMove(answers, work.budget, work.rows, today, { history: work.history });
+      applied.current = work;
+    }
     // A question left blank is a real answer: blank rows simply do not become envelopes.
     if (step === "home" && base.household.pets === null) base = { ...base, household: { ...base.household, pets: false } };
-    const steps = stepsFor(base, step);
+    const steps = stepsFor(base, step, work);
     go(steps[steps.indexOf(step) + 1], base);
   }
 
-  const steps = stepsFor(answers, step), at = steps.indexOf(step), props = state && { answers, update, replace, plan, state, today };
+  const steps = stepsFor(answers, step, work), at = steps.indexOf(step), props = state && { answers, update, replace, plan, state, today };
   const progress = Math.round(at / (steps.length - 1) * 100);
-  const solo = step === "start" || step === "done" || step === "how" || step === "plan" || step === "fund" || step === "about";
+  const solo = step === "start" || step === "done" || step === "how" || step === "plan" || step === "fund" || step === "about" || step === "bring" || step === "better";
   const back = at > 0 && step !== "done" ? () => go(steps[at - 1], answers) : null;
 
   let content;
@@ -221,16 +238,18 @@ export function SetupFlow() {
     </div>
   ); else content = (
     <div className={styles.step}>
-      {step === "start" && <StartStep busy={busy} resumed={resumed} onRestart={() => { const clean = emptyAnswers(); listRead.current = null; setResumed(false); go("start", clean); }}
+      {step === "start" && <StartStep busy={busy} resumed={resumed} onRestart={() => { const clean = emptyAnswers(); listRead.current = null; applied.current = null; setWork(null); setResumed(false); go("start", clean); }}
         onQuestions={() => go("about", { ...answers, path: "questions", ...(answers.path === "quick" ? { story: "", storyRead: false } : {}) })}
-        onQuick={() => go("list", { ...answers, path: "quick", experience: "envelopes", ...(answers.path === "quick" ? {} : { story: "", storyRead: false }) })}
+        onMove={() => go("bring", { ...answers, path: "move", experience: "envelopes" })}
         onGuided={() => void leaveWith("guided", "/new?tour=build")} onSkip={() => void leaveWith("skipped", "/new")} />}
       {step === "about" && <AboutStep {...props} />}
       {step === "how" && <HowStep {...props} />}
-      {step === "boost" && <BoostStep {...props} />}
+      {step === "boost" && <BoostStep {...props} onOldBudget={(files, opened) => { const found = makeWork(files, opened, {}, today); setWork(found); applied.current = null; go("bring", { ...answers, path: "move", experience: "envelopes" }); }} />}
       {step === "home" && <HomeStep {...props} />}
       {step === "life" && <LifeStep {...props} />}
       {step === "list" && <ListStep {...props} />}
+      {step === "bring" && <BringStep {...props} work={work} onWork={(next) => { setWork(next); setProblem(null); }} onPaste={() => go("list", { ...answers, path: "quick", experience: "envelopes", ...(answers.path === "quick" ? {} : { story: "", storyRead: false }) })} />}
+      {step === "better" && work && <BetterStep {...props} work={work} onWork={(next) => { setWork(next); setProblem(null); }} />}
       {step === "accounts" && <AccountsStep {...props} />}
       {step === "cards" && <CardsStep {...props} />}
       {step === "income" && <IncomeStep {...props} />}
@@ -240,7 +259,7 @@ export function SetupFlow() {
       {step === "gaps" && <GapsStep {...props} />}
       {step === "plan" && <PlanStep {...props} />}
       {step === "fund" && <FundStep {...props} funding={funding} />}
-      {step === "done" && result && <DoneStep result={result} />}
+      {step === "done" && result && <DoneStep result={result} budgetId={state.budgetId} work={work} />}
       {step === "start" && problem && <p role="alert" style={{ color: "var(--destructive)" }}>{problem}</p>}
       {step !== "start" && step !== "done" && (
         <div className={styles.actions}>

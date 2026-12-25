@@ -27,6 +27,11 @@ export function GuidedImports() {
       </PageHeading>
       <ImportTransactionsPage />
       <p className="nl-footnote">
+        <Link href="/new/imports/history">
+          Moving from another budgeting app? Bring over your history →
+        </Link>
+      </p>
+      <p className="nl-footnote">
         <Link href="/new/settings/automatic-imports">
           Automatic import settings →
         </Link>

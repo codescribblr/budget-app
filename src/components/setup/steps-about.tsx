@@ -13,6 +13,8 @@ import type { RowFixes } from "@/lib/import/issues";
 import { readPdfOnServer } from "@/lib/import/read-pdf";
 import { correctStatement, openStatement, readStatement as readTable, signExample, type StatementReading as TableReading, type StatementSource } from "@/lib/import/statement";
 import RowIssues from "@/components/import/RowIssues";
+import { findApp } from "@/lib/import/budget-apps/apps";
+import type { OldFiles } from "@/lib/import/budget-apps/tables";
 import type { HomeKind } from "@/lib/setup/types";
 import { payFrequencies } from "@/lib/income-planning";
 import { Chips, Choices, Counter, Note, StepHead, requestMessage } from "./controls";
@@ -21,7 +23,7 @@ import styles from "./setup.module.css";
 
 const whole = dollars;
 
-export function StartStep({ onQuestions, onGuided, onQuick, onSkip, busy, resumed, onRestart }: { onQuestions: () => void; onGuided: () => void; onQuick: () => void; onSkip: () => void; busy: boolean; resumed: boolean; onRestart: () => void }) {
+export function StartStep({ onQuestions, onGuided, onMove, onSkip, busy, resumed, onRestart }: { onQuestions: () => void; onGuided: () => void; onMove: () => void; onSkip: () => void; busy: boolean; resumed: boolean; onRestart: () => void }) {
   return (
     <>
       <StepHead title="Let’s give your money" accent="a plan" lead="Most people have never made a budget, and that’s fine. Pick how you’d like to start. You can change everything later." />
@@ -36,9 +38,9 @@ export function StartStep({ onQuestions, onGuided, onQuick, onSkip, busy, resume
           <span><strong>Show me how to do it</strong><small>Build it yourself in the app. We’ll point to each button and explain why it matters.</small></span>
           <ArrowRight size={20} aria-hidden />
         </button>
-        <button type="button" className={styles.path} disabled={busy} onClick={onQuick}>
+        <button type="button" className={styles.path} disabled={busy} onClick={onMove}>
           <span><ListChecks size={24} aria-hidden /></span>
-          <span><strong>I already have a budget</strong><small>Paste your list of categories and amounts, and skip the lessons.</small></span>
+          <span><strong>I already have a budget</strong><small>Bring it from YNAB, EveryDollar, Goodbudget, Monarch or another app. We’ll use what you really spent to improve it.</small></span>
           <ArrowRight size={20} aria-hidden />
         </button>
       </div>
@@ -101,13 +103,14 @@ const setupLines = (file: SetupFile, rows: TableReading): StatementLine[] =>
 const balances = (files: SetupFile[]): StatementAccount[] => files.flatMap(({ source }) => source.balance && source.kind && source.label
   ? [{ label: source.label, kind: source.kind, savings: /sav/i.test(source.label), balance: source.balance.amount, date: source.balance.date }] : []);
 
-export function BoostStep({ answers, update, replace, state, today }: StepProps) {
+export function BoostStep({ answers, update, replace, state, today, onOldBudget }: StepProps & { onOldBudget: (files: File[], opened: OldFiles) => void }) {
   const [working, setWorking] = useState<"story" | "file" | null>(null);
   const [error, setError] = useState<{ where: "story" | "file"; text: string } | null>(null);
   const [found, setFound] = useState<string[] | null>(null);
   const [files, setFiles] = useState<SetupFile[]>([]);
   const [choices, setChoices] = useState<Record<string, string | null>>({});
   const [over, setOver] = useState(false);
+  const [oldBudget, setOldBudget] = useState<{ files: File[]; opened: OldFiles } | null>(null);
   const read = useMemo(() => files.map((file) => ({ file, rows: readFile(file) })), [files]);
   const question = read.find(({ file, rows }) => !rows.signsSure && !file.positive);
   const reading = useMemo(() => question ? null : readStatement(read.flatMap(({ file, rows }) => setupLines(file, rows)), today), [read, question, today]);
@@ -118,7 +121,12 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
 
   async function readFiles(chosen: File[]) {
     if (!chosen.length || working) return;
-    setWorking("file"); setError(null);
+    setWorking("file"); setError(null); setOldBudget(null);
+    try {
+      // Another budgeting app's export says far more than a statement: it already has categories.
+      const { isBudgetExport, openOldBudget } = await import("@/lib/import/budget-apps/tables"), opened = await openOldBudget(chosen);
+      if (isBudgetExport(opened)) { setOldBudget({ files: chosen, opened }); setWorking(null); return; }
+    } catch { /* Not a budget export. Read it as a statement. */ }
     const added: SetupFile[] = [];
     let problem: string | null = null;
     for (const file of chosen) {
@@ -166,6 +174,10 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
               <span className={styles.fine}>CSV, Excel, PDF, QuickBooks or Quicken. Add two or three months for a better average.</span>
               <input type="file" accept={acceptedFiles} multiple disabled={!!working} aria-label="Choose bank statements" onChange={(event) => { void readFiles([...(event.target.files ?? [])]); event.target.value = ""; }} />
             </div>
+          )}
+          {oldBudget && (
+            <Note title={`That’s a budget from ${findApp(oldBudget.opened.app)?.name}`}>It already has your categories, so we can build your whole plan from it instead of asking.
+              <div className={styles.confirm}><button type="button" className={`${styles.primary} ${styles.small}`} onClick={() => onOldBudget(oldBudget.files, oldBudget.opened)}>Use my old budget</button><button type="button" className={styles.quiet} onClick={() => setOldBudget(null)}>No, keep answering</button></div></Note>
           )}
           {error?.where === "file" && <Note tone="warn">{error.text}</Note>}
           {question && (() => {

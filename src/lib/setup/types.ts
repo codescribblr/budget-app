@@ -1,11 +1,12 @@
 import type { PayFrequency } from "@/lib/types";
 
-export type SetupPath = "questions" | "quick";
+/** quick: a pasted list. move: files from another budgeting app. */
+export type SetupPath = "questions" | "quick" | "move";
 export type Experience = "new" | "tracker" | "envelopes";
 export type Focus = "stretch" | "debt" | "save" | "see" | "together";
 export type HomeKind = "rent" | "own" | "free";
 /** Where a figure came from. Guesses are the only amounts setup may trim for someone. */
-export type Origin = "you" | "story" | "statement" | "guess";
+export type Origin = "you" | "story" | "statement" | "app" | "guess";
 export type EatingOut = "rarely" | "weekly" | "often" | "daily";
 
 /** Money stays as typed text until it is planned, so a half-typed amount is never lost. */
@@ -72,6 +73,21 @@ export interface DraftYearly {
 }
 /** Jobs setup can give to money left after bills and spending. */
 export type SavingsKey = "cushion" | "emergency" | "goal" | "debt";
+/** What came from another budgeting app. The files themselves are never saved, only how they map. */
+export interface MoveDraft {
+  app: string;
+  files: string[];
+  from: string | null;
+  to: string | null;
+  /** Transactions ready to bring over, and whether they want them. */
+  count: number;
+  history: boolean;
+  before: number;
+  /** Old category to new envelope. A category that is not listed keeps its history in an archived envelope. */
+  links: { old: string; key: string }[];
+  /** Old account name to the account or card row it became. */
+  accounts: { old: string; row: string }[];
+}
 export interface SetupAnswers {
   version: 1;
   path: SetupPath | null;
@@ -105,6 +121,9 @@ export interface SetupAnswers {
   funding: Record<string, string>;
   /** Suggestion lists are filled once, so removed rows do not come back. */
   seeded: string[];
+  /** Money each envelope already held in the old app, by plan key. */
+  held?: Record<string, string>;
+  move?: MoveDraft | null;
 }
 
 export function emptyAnswers(): SetupAnswers {
@@ -128,6 +147,8 @@ export interface PlanEnvelope {
   annual?: number;
   /** Money that already belongs in this envelope, such as existing savings. */
   opening: number;
+  /** What this envelope held in another app. It is part of today's money, unlike `opening`. */
+  held?: number;
   /** For card payments: the part that has to be paid even when money is short. */
   minimum?: number;
   dueDay?: number;
@@ -166,6 +187,14 @@ export interface SetupResult {
   focus?: Focus | null;
   experience?: Experience | null;
   path?: SetupPath | null;
+  /** Kept so history can still come over later, from the import page. */
+  move?: MoveResult | null;
+}
+export interface MoveResult {
+  app: string;
+  count: number;
+  links: { old: string; envelope: string }[];
+  accounts: { old: string; name: string; card: boolean }[];
 }
 export interface SetupMilestones {
   tour?: string;

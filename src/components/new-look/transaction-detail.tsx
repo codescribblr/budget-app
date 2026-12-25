@@ -25,6 +25,31 @@ import type { Category, TransactionWithSplits } from "@/lib/types";
 import { money } from "@/lib/new-look";
 import { envelopeDetailHref } from "@/lib/envelope-navigation";
 import { parseLocalDate } from "@/lib/date-utils";
+import { findApp } from "@/lib/import/budget-apps/apps";
+
+/** What the app it came from said, so a private note or old category is never lost. */
+function OldAppNote({ id }: { id: number }) {
+  const [found, setFound] = useState<{ id: number; app: string | null; original: Record<string, string> | null } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/import/history?transactionId=${id}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((value) => { if (value && !controller.signal.aborted) setFound({ id, ...value }); })
+      .catch(() => { /* The rest of the record is still complete. */ });
+    return () => controller.abort();
+  }, [id]);
+  const original = found?.id === id ? found.original : null;
+  if (!original) return null;
+  const pick = (pattern: RegExp) => Object.entries(original).filter(([name, value]) => pattern.test(name) && value).map(([, value]) => value)[0];
+  const facts = [["Note", pick(/^(?:memo|notes?|comments?)$/i)], ["Category", pick(/^category group\/category$/i) ?? pick(/^(?:category|envelope|item)$/i)], ["Split", pick(/^(?:parts|details)$/i)], ["Bank description", pick(/^original (?:statement|description)$/i)]].filter((fact): fact is [string, string] => !!fact[1]);
+  if (!facts.length) return null;
+  return (
+    <div className="nl-tx-detail-section">
+      <h3>{found?.app && found.app !== "other" ? `From ${findApp(found.app)?.name ?? "your old app"}` : "From your old app"}</h3>
+      <dl className="nl-tx-detail-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+    </div>
+  );
+}
 
 export function TransactionReviewDetail({
   id,
@@ -206,6 +231,7 @@ export function TransactionReviewDetail({
                   })
                 )}
               </div>
+              {transaction.is_historical && <OldAppNote id={transaction.id} />}
               {!!transaction.tags?.length && (
                 <div className="nl-tx-detail-section">
                   <h3>Tags</h3>

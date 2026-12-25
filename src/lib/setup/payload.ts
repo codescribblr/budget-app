@@ -3,14 +3,14 @@ import { cents } from "@/lib/new-look";
 import { annualIncome, buildPlan, includesExtraPaychecks, parseAmount } from "./plan";
 import { buildFunding } from "./funding";
 import { isDate } from "./schedule";
-import type { SetupAnswers } from "./types";
+import type { MoveResult, SetupAnswers, SetupPlan } from "./types";
 
 const text = (max: number) => z.string().max(max);
-const row = { id: text(60).min(1), origin: z.enum(["you", "story", "statement", "guess"]).optional(), check: z.boolean().optional() };
+const row = { id: text(60).min(1), origin: z.enum(["you", "story", "statement", "app", "guess"]).optional(), check: z.boolean().optional() };
 /** The saved draft. Bounded so an abandoned draft can never become a large record. */
 export const answersSchema = z.object({
   version: z.literal(1),
-  path: z.enum(["questions", "quick"]).nullable(),
+  path: z.enum(["questions", "quick", "move"]).nullable(),
   experience: z.enum(["new", "tracker", "envelopes"]).nullable(),
   focus: z.enum(["stretch", "debt", "save", "see", "together"]).nullable(),
   story: text(4000), storyRead: z.boolean(), statementRead: z.boolean(),
@@ -33,6 +33,11 @@ export const answersSchema = z.object({
   savings: z.object({ cushion: text(20).nullable(), emergency: text(20).nullable(), goal: text(20).nullable(), debt: text(20).nullable() }),
   funding: z.record(text(80), text(20)).refine((value) => Object.keys(value).length <= 200),
   seeded: z.array(text(20)).max(10),
+  held: z.record(text(80), text(20)).refine((value) => Object.keys(value).length <= 200).optional(),
+  move: z.object({
+    app: text(20), files: z.array(text(200)).max(40), from: text(10).nullable(), to: text(10).nullable(), count: z.number().int().min(0).max(200_000), history: z.boolean(), before: z.number().int().min(0).max(2000),
+    links: z.array(z.object({ old: text(220), key: text(80) })).max(600), accounts: z.array(z.object({ old: text(200), row: text(60) })).max(100),
+  }).nullable().optional(),
 }) satisfies z.ZodType<SetupAnswers>;
 
 /** What still has to be true before money records can be created. */
@@ -75,7 +80,21 @@ export function buildRecords(answers: SetupAnswers, today: string, options: { ye
         { name: "Paycheck", notes: "Use this for money coming in. It never changes an envelope." },
         { name: "Transfers & card payments", notes: "Use this for moving money between your own accounts or paying a card you pay in full. It never changes an envelope." },
       ],
-      summary: { nextPayday: plan.nextPayday, nextPayAmount: plan.nextPayAmount, focus: answers.focus, experience: answers.experience, path: answers.path },
+      summary: { nextPayday: plan.nextPayday, nextPayAmount: plan.nextPayAmount, focus: answers.focus, experience: answers.experience, path: answers.path, ...(answers.move?.history ? { move: moveResult(answers, plan) } : {}) },
     },
+  };
+}
+
+/** Envelopes and accounts are found by the names they were created with. */
+export function moveResult(answers: SetupAnswers, plan: SetupPlan): MoveResult | null {
+  if (!answers.move) return null;
+  const names = new Map(plan.envelopes.map((row) => [row.key, row.name]));
+  return {
+    app: answers.move.app, count: answers.move.count,
+    links: answers.move.links.flatMap(({ old, key }) => names.has(key) ? [{ old, envelope: names.get(key)! }] : []),
+    accounts: answers.move.accounts.flatMap(({ old, row }): MoveResult["accounts"] => {
+      const account = answers.accounts.find((item) => item.id === row), card = answers.noCards ? undefined : answers.cards.find((item) => item.id === row);
+      return account ? [{ old, name: account.name.trim(), card: false }] : card ? [{ old, name: card.name.trim(), card: true }] : [];
+    }),
   };
 }

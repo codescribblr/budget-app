@@ -71,9 +71,10 @@ export default function JarbackVsGoodbudgetPage() {
           content: (
             <>
               <ol>
-                <li>Export your transactions as a CSV from Goodbudget’s website so you have a copy.</li>
-                <li>Write down your envelopes and what’s left in each one.</li>
-                <li>Create the same envelopes in {APP_NAME}, then enter those amounts and today’s account balances.</li>
+                <li>Export your transactions as a CSV from Goodbudget’s website.</li>
+                <li>Write down what’s left in each envelope. The export doesn’t include it.</li>
+                <li>Create your {APP_NAME} account, choose “I already have a budget,” and add the file. We’ll suggest envelopes from what you really spent.</li>
+                <li>Review them, then enter today’s account balances and divide that money between your envelopes.</li>
                 <li>Use both for a couple of weeks before you decide.</li>
               </ol>
               <p>Want a refresher first? Read <Link href="/envelope-budgeting">envelope budgeting for beginners</Link>.</p>

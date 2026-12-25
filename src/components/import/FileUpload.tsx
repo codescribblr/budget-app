@@ -17,6 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { TriangleAlert } from 'lucide-react';
+import { findApp } from '@/lib/import/budget-apps/apps';
+import { holdOldFiles } from '@/lib/import/budget-apps/history';
 import { acceptedFiles, statementFormats } from '@/lib/import/files/formats';
 import { clearHandoff, handOff } from '@/lib/import/handoff';
 import type { RowFixes } from '@/lib/import/issues';
@@ -76,9 +78,12 @@ export default function FileUpload({
   const [items, setItems] = useState<Item[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [checking, setChecking] = useState(0);
+  /** A budgeting app's export can bring its categories along, which the regular import can't. */
+  const [oldBudget, setOldBudget] = useState<{ files: File[]; app: string; zip: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
   const busyRef = useRef(false);
+  const early = useRef<File[] | null>(null);
   const choices = useRef<Promise<[Account[], CreditCard[]]> | null>(null);
 
   const readings = useMemo(() => items.map(readItem), [items]);
@@ -105,11 +110,12 @@ export default function FileUpload({
     }
   }, []);
 
-  const handleFiles = useCallback(async (files: File[]) => {
+  const handleFiles = useCallback(async (files: File[], plain = false) => {
     // Dropping a second file while one is open or being read would mix the two up.
     if (!files.length || busyRef.current) return;
     if (checkingAccess) {
-      setErrors(['This page is still loading. Please add your file again.']);
+      // Hold on to it. It is read as soon as we know they can import.
+      early.current = files; setErrors([]); setWorking(`Reading ${files[0].name}…`);
       return;
     }
     if (disabled) {
@@ -117,7 +123,18 @@ export default function FileUpload({
       return;
     }
     busyRef.current = true;
-    setErrors([]); setSaveError(null); setIsHistorical(false);
+    setErrors([]); setSaveError(null); setIsHistorical(false); setOldBudget(null);
+    if (!plain && files.every((file) => /\.(?:zip|csv|tsv|txt|xlsx?|qif)$/i.test(file.name))) {
+      setWorking(`Reading ${files[0].name}…`);
+      try {
+        const { isBudgetExport, openOldBudget } = await import('@/lib/import/budget-apps/tables'), opened = await openOldBudget(files);
+        if (isBudgetExport(opened)) {
+          setOldBudget({ files, app: findApp(opened.app)!.name, zip: files.some((file) => /\.zip$/i.test(file.name)) });
+          setWorking(null); busyRef.current = false;
+          return;
+        }
+      } catch { /* Not a budget export. The regular reader explains any problem. */ }
+    }
     const found: Item[] = [], problems: string[] = [];
     const [bank, cards] = await loadChoices();
     for (const file of files) {
@@ -135,6 +152,12 @@ export default function FileUpload({
     setWorking(null); setErrors(problems); setItems(found);
     busyRef.current = found.length > 0;
   }, [disabled, checkingAccess, loadChoices, withTemplate]);
+
+  useEffect(() => {
+    if (checkingAccess || !early.current) return;
+    const files = early.current; early.current = null; setWorking(null);
+    void handleFiles(files);
+  }, [checkingAccess, handleFiles]);
 
   const change = (index: number, patch: Partial<Item>) => setItems((current) => current.map((item, at) => at === index ? { ...item, ...patch } : item));
   const chooseTarget = async (index: number, target: string) => {
@@ -259,7 +282,7 @@ export default function FileUpload({
       <input
         ref={fileInputRef}
         type="file"
-        accept={acceptedFiles}
+        accept={`${acceptedFiles},.zip`}
         multiple
         aria-label="Choose transaction files"
         onChange={(event) => { void handleFiles([...(event.target.files ?? [])]); event.target.value = ''; }}
@@ -349,6 +372,17 @@ export default function FileUpload({
         </div>
       </div>
       <p className="sr-only" role="status">{working}</p>
+
+      {oldBudget && (
+        <div role="status" className="space-y-3 rounded-md border p-4 text-sm">
+          <p className="font-medium">This looks like it’s from {oldBudget.app}</p>
+          <p className="text-muted-foreground">We can bring over its transactions with their categories, split purchases and tags. They’ll show in your reports without changing your envelopes.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => { holdOldFiles(oldBudget.files); router.push('/new/imports/history'); }}>Bring over my history</Button>
+            {!oldBudget.zip && <Button size="sm" variant="outline" onClick={() => void handleFiles(oldBudget.files, true)}>Import as a bank file</Button>}
+          </div>
+        </div>
+      )}
 
       {errors.map((error) => <Problem key={error}>{error}</Problem>)}
 

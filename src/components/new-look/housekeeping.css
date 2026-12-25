@@ -124,3 +124,37 @@
 
 /* Leaves room above a control when the tour scrolls to it. */
 .new-look [data-tour] { scroll-margin-top: 76px; }
+
+/* Bringing history over from another budgeting app. */
+.nl-history { display: grid; gap: 18px; max-width: 820px; }
+.nl-history-steps { display: grid; gap: 8px; margin: 18px 0; padding-left: 20px; list-style: decimal; font-size: 14px; }
+.nl-history-drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; border: 1.5px dashed var(--input); border-radius: 12px; padding: 22px; }
+.nl-history-drop:is(:hover, [data-over]):not([data-off]) { border-color: var(--primary); background: var(--secondary); }
+.nl-history-drop:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+.nl-history-drop input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.nl-history-drop[data-off] { opacity: .6; }
+.nl-history-drop[data-off] input { cursor: not-allowed; }
+.nl-history-drop strong { color: var(--primary); }
+.nl-history-drop small, .nl-history-match small { color: var(--muted-foreground); font-size: 12px; }
+.nl-history-match { list-style: none; padding: 0; margin: 14px 0 0; }
+.nl-history-match li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 250px); gap: 6px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.nl-history-match li > span:first-child { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.nl-history-match li > button { justify-self: end; }
+.nl-history-match strong { font-size: 14px; font-weight: 600; }
+.nl-history-match select { width: 100%; min-height: 42px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); color: var(--foreground); padding: 6px 10px; font-size: 14px; }
+.nl-history-match li[data-loose] select { border-color: var(--gold, var(--primary)); }
+.nl-history-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.nl-panel > .nl-history-actions { justify-content: flex-start; margin-top: 16px; }
+.nl-history-issues { margin-top: 14px; font-size: 14px; }
+.nl-history-issues > summary { cursor: pointer; font-weight: 600; min-height: 40px; }
+.nl-history-go { display: grid; gap: 10px; justify-items: start; }
+.nl-history-go > p { margin: 0; }
+.nl-history-track { width: 100%; height: 9px; border-radius: 9px; background: var(--secondary); overflow: hidden; }
+.nl-history-track i { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .3s ease; }
+@media (max-width: 640px) { .nl-history-match li { grid-template-columns: minmax(0, 1fr); } .nl-history-match li > button { justify-self: start; } .nl-history-actions { justify-content: flex-start; } .nl-history-go > button { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .nl-history-track i { transition: none; } }
+.nl-history-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-top: 16px; }
+.nl-history-columns > :is(div, p) { grid-column: 1 / -1; }
+.nl-history-columns h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.nl-history-columns select { width: 100%; }
+@media (max-width: 640px) { .nl-history-columns { grid-template-columns: minmax(0, 1fr); } }

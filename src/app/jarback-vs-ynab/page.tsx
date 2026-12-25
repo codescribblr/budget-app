@@ -74,13 +74,15 @@ export default function JarbackVsYnabPage() {
           title: "Moving from YNAB",
           content: (
             <>
-              <p>You don’t need to bring your history with you. A fresh start takes less time.</p>
+              <p>You can bring your YNAB plan and its history with you.</p>
               <ol>
-                <li><a href="https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9">Export your plan</a> from YNAB’s web app so you have a copy.</li>
-                <li>Create envelopes in {APP_NAME} for the categories you still use.</li>
-                <li>Enter today’s account balances and the amount left in each envelope.</li>
+                <li><a href="https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9">Export your plan</a> from YNAB’s web app. It downloads as a ZIP file.</li>
+                <li>Create your {APP_NAME} account and choose “I already have a budget.” Add the ZIP file as it is.</li>
+                <li>Review the envelopes we suggest. We compare what you planned with what you really spent, and you can change anything before it’s created.</li>
+                <li>Check today’s account balances. We’ll put your money back in the envelopes it was in.</li>
                 <li>Use both for a couple of weeks before you cancel anything.</li>
               </ol>
+              <p>YNAB’s file leaves out targets, scheduled transactions and category notes, so you’ll set those up again.</p>
               <p>New to this way of budgeting? Start with <Link href="/envelope-budgeting">envelope budgeting for beginners</Link>.</p>
             </>
           ),
