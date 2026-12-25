@@ -5,6 +5,7 @@ export const USER_LIMITS = {
     chat: 15,
     categorization: 5,
     dashboard_insights: 1, // For dashboard widget insights
+    setup: 20, // Reading a story and adjusting the plan during first-time setup
     total: 21, // Updated total: 15 + 5 + 1 = 21
   },
 } as const;

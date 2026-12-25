@@ -1,6 +1,6 @@
 // AI Integration Types
 
-export type AIFeatureType = 'chat' | 'categorization' | 'dashboard_insights' | 'prediction';
+export type AIFeatureType = 'chat' | 'categorization' | 'dashboard_insights' | 'prediction' | 'setup';
 
 export interface UsageStats {
   chat: { used: number; limit: number; allowance?: import("./report-definition").ChatQuota };

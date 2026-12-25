@@ -73,7 +73,7 @@ export function SetupWizardBanner({ categories }: SetupWizardBannerProps) {
           </span>
         </div>
         <div className="flex gap-2">
-          <Link href="/help/wizards/budget-setup">
+          <Link href="/new/setup">
             <Button size="sm" variant="default">
               Run Setup Wizard
             </Button>
