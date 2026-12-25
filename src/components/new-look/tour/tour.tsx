@@ -63,6 +63,9 @@ function TourController() {
   if (!data || !position || !stop) return null;
   const finish = () => {
     remember(null);
+    // The card is about to disappear; leave keyboard and screen reader users at the page, not at the top of the document.
+    const main = document.getElementById("new-look-main");
+    if (main) { main.tabIndex = -1; main.style.outline = "none"; main.focus({ preventScroll: true }); }
     if (canEdit) void budgetRequest("/api/setup", { budgetId, milestones: { tour: true } }, "PUT").then(() => window.dispatchEvent(new Event("setup-progress"))).catch(() => { /* Only the checklist tick is lost. */ });
   };
   const last = position.at === stops.length - 1, name = position.kind === "build" ? "Guided setup" : "Tour";

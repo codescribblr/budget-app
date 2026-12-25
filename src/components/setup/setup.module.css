@@ -111,6 +111,7 @@
 .fine a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 
 .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 21px; }
+.confirm { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .actions > p { width: 100%; color: var(--destructive); font-size: 15px; font-weight: 540; }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border-radius: 10px; min-height: 50px; padding: 10px 24px; font-weight: 600; font-size: 16px; letter-spacing: -.01em; }
 .primary { background: var(--primary); color: var(--primary-foreground); border: 1px solid transparent; }

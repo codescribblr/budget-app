@@ -178,7 +178,7 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
                   ))}
                 </div>
               )}
-              <div className={styles.actions} style={{ borderTop: 0, paddingTop: 0, position: "static" }}>
+              <div className={styles.confirm}>
                 <button type="button" className={`${styles.primary} ${styles.small}`} onClick={() => replace(mergeStatement(answers, reading, places, today))}>Use these</button>
                 <button type="button" className={styles.quiet} onClick={() => { setReading(null); lines.current = []; fileNames.current = []; }}>Don’t use this file</button>
               </div>
