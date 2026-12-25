@@ -1,7 +1,7 @@
 import { calculateStreamMonthlyNet, getActualPaychecksPerYear } from "@/lib/income-calculations";
 import { cents } from "@/lib/new-look";
 import type { IncomeStream } from "@/lib/types";
-import { everyMonths } from "./catalog";
+import { everyMonths, spendingCatalog, yearlyCatalog } from "./catalog";
 import { addMonths, isMonth, monthName, monthsBetween, nextDueDate, ordinal, parseDay, upcomingPayday } from "./schedule";
 import type { DraftIncome, DraftYearly, PlanEnvelope, SavingsKey, SetupAnswers, SetupPlan } from "./types";
 
@@ -104,14 +104,14 @@ export function buildPlan(answers: SetupAnswers, today: string, options: { yearl
   const goalName = answers.savingFor.trim();
   const other = saved("other");
   const goalAccount = goalName ? other.find((row) => row.goal?.trim().toLowerCase() === goalName.toLowerCase()) : undefined;
-  if (emergencyOpening > 0 || spread.emergency > 0 || answers.savings.emergency !== null)
+  if (emergencyOpening > 0 || spread.emergency > 0)
     savings.push(savingsEnvelope(savingsKey("emergency"), "Emergency fund", spread.emergency, answers.savings.emergency, emergencyOpening, 6,
       "For real surprises: a lost job, a broken tooth, a dead battery. Aim for $1,000 first, then one month of bills."));
   if (goalName)
     savings.push(savingsEnvelope(savingsKey("goal"), goalName, spread.goal, answers.savings.goal, positive(goalAccount?.balance), 6, "What you told us you’re saving for."));
   for (const row of other) if (row !== goalAccount)
     savings.push(savingsEnvelope(`acct:${row.id}`, row.goal?.trim() || row.name.trim() || "Savings", 0, null, positive(row.balance), 6, "Money you had already set aside."));
-  if (spread.cushion > 0 || answers.savings.cushion !== null)
+  if (spread.cushion > 0)
     savings.push(savingsEnvelope(savingsKey("cushion"), "Things I forgot", spread.cushion, answers.savings.cushion, 0, 6,
       "Every first budget misses something. Use this instead of raiding another envelope."));
 
@@ -182,7 +182,10 @@ const floors: Record<string, number> = {
 const tiers = [["fun", "eating-out", "coffee", "vacation"], ["clothes", "personal", "birthdays", "holidays", "kids", "household", "home-repairs"], ["medicine", "dental", "car-repairs", "groceries", "gas", "transit"]];
 export interface Trim { list: "spending" | "yearly"; id: string; name: string; from: number; to: number; amount: string }
 
-/** Propose smaller starting guesses until the plan fits. Returns a proposal; nothing changes until it is accepted. */
+/**
+ * Propose smaller starting guesses until the plan fits. Returns a proposal; nothing changes until it is accepted.
+ * Floors are measured from the first guess, so asking twice never squeezes the same envelope further.
+ */
 export function proposeTrims(answers: SetupAnswers, plan: SetupPlan, today: string): { trims: Trim[]; short: number } {
   let need = -plan.left;
   const trims: Trim[] = [];
@@ -191,7 +194,11 @@ export function proposeTrims(answers: SetupAnswers, plan: SetupPlan, today: stri
       ...answers.spending.filter((row) => row.origin === "guess" && tier.includes(row.key ?? "")).map((row) => ({ list: "spending" as const, row, from: positive(row.amount) })),
       ...answers.yearly.filter((row) => row.origin === "guess" && tier.includes(row.key ?? "")).map((row) => ({ list: "yearly" as const, row, from: yearlyPace(row, today).monthly })),
     ].filter((entry) => entry.from > 0);
-    const room = rows.map((entry) => entry.from * (1 - (floors[entry.row.key ?? ""] ?? 1)));
+    const room = rows.map((entry) => {
+      const item = (entry.list === "spending" ? spendingCatalog : yearlyCatalog).find((row) => row.key === entry.row.key), now = positive(entry.row.amount);
+      const first = item ? item.guess(answers.household, plan.income) : now;
+      return Math.max(0, entry.from - entry.from * (first / now) * (floors[entry.row.key ?? ""] ?? 1));
+    });
     const total = room.reduce((a, b) => a + b, 0);
     if (need <= 0 || total <= 0) continue;
     const ratio = Math.min(1, need / total);
@@ -219,4 +226,13 @@ export function applyTrims(answers: SetupAnswers, trims: Trim[]): SetupAnswers {
     spending: answers.spending.map((row) => ({ ...row, amount: amount("spending", row.id) ?? row.amount })),
     yearly: answers.yearly.map((row) => ({ ...row, amount: amount("yearly", row.id) ?? row.amount })),
   };
+}
+
+/** An amount as someone would type it: 45 or 128.40. */
+export const amountText = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(2);
+
+/** Whole dollars stay short; anything with cents shows both digits. */
+export function dollars(value: number) {
+  const digits = Number.isInteger(value) ? 0 : 2;
+  return (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: 2 });
 }

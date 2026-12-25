@@ -4,21 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { BrandLogo } from "@/components/brand-logo";
-import { publicTheme } from "@/components/marketing/public-layout";
-import { APP_NAME } from "@/lib/branding";
 import { BudgetRequestError, budgetRequest } from "@/lib/budget-request";
+import { requestMessage } from "./controls";
 import { INTERFACE_COOKIE, localDate } from "@/lib/new-look";
 import { findGaps, seedStep } from "@/lib/setup/catalog";
 import { buildFunding } from "@/lib/setup/funding";
+import { readList } from "@/lib/setup/list";
 import { setupProblem } from "@/lib/setup/payload";
 import { buildPlan, monthlyIncome, parseAmount } from "@/lib/setup/plan";
 import { emptyAnswers, type FirstFunding, type SetupAnswers, type SetupPlan, type SetupResult, type SetupState } from "@/lib/setup/types";
+import { firstMonthKey } from "@/components/new-look/first-month";
 import { BudgetPreview } from "./preview";
 import { AboutStep, BoostStep, HomeStep, HowStep, LifeStep, StartStep, openLife } from "./steps-about";
-import { AccountsStep, BillsStep, CardsStep, GapsStep, IncomeStep, ListStep, SpendingStep, YearlyStep, newAccount, newIncome, readList } from "./steps-money";
+import { AccountsStep, BillsStep, CardsStep, GapsStep, IncomeStep, ListStep, SpendingStep, YearlyStep, newAccount, newIncome } from "./steps-money";
 import { DoneStep, FundStep, PlanStep } from "./steps-plan";
-import { SetupBones } from "./setup-loading";
+import { SetupBones, SetupShell } from "./setup-shell";
 import styles from "./setup.module.css";
 
 export interface StepProps {
@@ -115,7 +115,7 @@ export function SetupFlow() {
         setStep(at === "done" ? "fund" : at); setResumed(at !== "start" || next.answers.path !== null);
       }
       setState(next);
-    } catch (error) { setLoadError(error instanceof Error ? error.message : "Setup could not be loaded."); }
+    } catch (error) { setLoadError(requestMessage(error, "Check your connection and try again. Your saved answers are safe.")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -169,8 +169,8 @@ export function SetupFlow() {
   async function leaveWith(status: "guided" | "skipped", href: string) {
     if (!state) return;
     setBusy(true); setProblem(null); settled.current = true; clearTimeout(timer.current); pending.current = null;
-    try { await budgetRequest("/api/setup", { budgetId: state.budgetId, status }, "PUT"); rememberNewInterface(); router.push(href); }
-    catch (error) { settled.current = false; setBusy(false); setProblem(error instanceof Error ? error.message : "That could not be saved. Try again."); }
+    try { await budgetRequest("/api/setup", { budgetId: state.budgetId, status }, "PUT"); rememberNewInterface(state.budgetId); router.push(href); }
+    catch (error) { settled.current = false; setBusy(false); setProblem(requestMessage(error, "Check your connection and try again.")); }
   }
   async function create() {
     if (!state || busy) return;
@@ -180,10 +180,12 @@ export function SetupFlow() {
     operation.current ??= crypto.randomUUID();
     try {
       const response = await budgetRequest<{ result: SetupResult }>("/api/setup/complete", { budgetId: state.budgetId, operationId: operation.current, today, answers: { ...answers, story: "" }, expected: { planned: plan.planned, funded: funding.total } });
-      settled.current = true; rememberNewInterface(); setResult(response.result); go("done", answers);
+      settled.current = true; rememberNewInterface(state.budgetId); setResult(response.result); go("done", answers);
     } catch (error) {
-      if (error instanceof BudgetRequestError && error.status < 500) operation.current = null;
-      setProblem(error instanceof Error ? error.message : "Your budget could not be created. Try again.");
+      // A clear refusal means nothing was created. Anything else may have worked, so the same id is retried.
+      if (error instanceof BudgetRequestError && error.status >= 400 && error.status < 500) operation.current = null;
+      if (error instanceof BudgetRequestError && error.code === "NOT_EMPTY") void load();
+      setProblem(requestMessage(error, "The connection dropped before we could confirm. Try again; your budget won’t be created twice."));
     } finally { setBusy(false); }
   }
   function next() {
@@ -255,22 +257,12 @@ export function SetupFlow() {
     <SetupShell innerRef={root} progress={state && !loadError && step !== "start" && step !== "done" ? { label: section[step], percent: progress, count: `Step ${at} of ${steps.length - 2}` } : null} leave={step === "done" ? null : { href: "/new", label: step === "start" ? null : "Finish later" }} solo={solo && !(step === "start" && state)}>
       {content}
       {state && !loadError && !solo && !result && <BudgetPreview answers={answers} plan={plan} />}
-      {state && !loadError && step === "start" && state.empty && state.canEdit && <Image className={styles.startArt} src="/marketing/envelope.webp" alt="" width={1152} height={1152} sizes="(max-width: 980px) 0px, 316px" />}
+      {state && !loadError && step === "start" && state.empty && state.canEdit && <Image className={styles.startArt} src="/marketing/envelope.webp" alt="" width={1152} height={1152} sizes="316px" />}
     </SetupShell>
   );
 }
 /** Setup and its tour live in the new interface, so later visits open there too. */
-function rememberNewInterface() { document.cookie = `${INTERFACE_COOKIE}=new; path=/; max-age=31536000; samesite=lax`; }
-
-export function SetupShell({ children, progress, leave, solo, innerRef }: { children: React.ReactNode; progress?: { label: string; percent: number; count: string } | null; leave?: { href: string; label: string | null } | null; solo?: boolean; innerRef?: React.Ref<HTMLDivElement> }) {
-  return (
-    <div className={`${publicTheme} ${styles.setup}`} ref={innerRef}>
-      <header className={styles.top}><div>
-        <BrandLogo className="h-[33px] sm:h-9" />
-        {progress ? <div className={styles.progress} role="group" aria-label="Setup progress"><div><strong>{progress.label}</strong><span>{progress.count}</span></div><div className={styles.bar} role="progressbar" aria-label="Setup progress" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${progress.percent}%` }} /></div></div> : <span />}
-        {leave?.label ? <Link className={styles.leave} href={leave.href}>{leave.label}</Link> : <span />}
-      </div></header>
-      <main className={styles.body} data-solo={solo || undefined} data-hide-preview aria-label={`Set up ${APP_NAME}`}>{children}</main>
-    </div>
-  );
+function rememberNewInterface(budgetId: number) {
+  document.cookie = `${INTERFACE_COOKIE}=new; path=/; max-age=31536000; samesite=lax`;
+  try { localStorage.setItem(firstMonthKey(budgetId), "1"); } catch { /* Home just won't hold the space. */ }
 }

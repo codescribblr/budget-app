@@ -113,6 +113,7 @@ function EnvelopesContent() {
               : "/new/budget/manage"
           }
           className="nl-secondary nl-envelope-setup-link"
+          data-tour="envelope-setup"
         >
           Set up envelopes →
         </Link>

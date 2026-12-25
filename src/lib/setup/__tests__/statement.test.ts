@@ -24,7 +24,7 @@ describe("reading a statement", () => {
     expect(reading.groups.reduce((sum, group) => sum + group.amount, 0)).toBeLessThan(1600);
   });
   it("asks about places it does not know instead of guessing", () => {
-    expect(reading.unknown.map((place) => place.name)).toEqual(["ZELLE TO DANA LEE"]);
+    expect(reading.unknown.map((place) => place.name)).toEqual(["Zelle To Dana Lee"]);
   });
   it("reads a file with reversed signs the same way", () => {
     const flipped = month.map((entry) => ({ ...entry, transaction_type: entry.transaction_type === "income" ? "expense" as const : "income" as const }));

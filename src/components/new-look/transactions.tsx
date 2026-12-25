@@ -453,13 +453,14 @@ function TransactionReview() {
           </Link>
           <button
             className="nl-secondary"
+            data-tour="add-transaction"
             disabled={!canEdit}
             onClick={() => setAdding(true)}
           >
             <Plus size={15} />
             Add transaction
           </button>
-          <Link className="nl-primary" href={importPath()}>
+          <Link className="nl-primary" data-tour="import" href={importPath()}>
             <Upload size={16} />
             Import CSVs
           </Link>

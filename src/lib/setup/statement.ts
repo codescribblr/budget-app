@@ -1,6 +1,7 @@
 import { extractDisplayName } from "@/lib/merchant-grouping";
 import type { PayFrequency } from "@/lib/types";
 import { billCatalog, newId, nextMonthNumber, spendingCatalog, yearlyCatalog } from "./catalog";
+import { amountText } from "./plan";
 import { daysBetween, isDate, upcomingPayday } from "./schedule";
 import type { SetupAnswers } from "./types";
 
@@ -106,8 +107,10 @@ const dayOf = (date: string) => Number(date.slice(8, 10));
 /** Keep people's names and check numbers readable, and shorten long bank wording. */
 function placeName(description: string) {
   const text = description.replace(/\b[A-Z0-9]*\d{5,}[A-Z0-9]*\b/gi, " ").replace(/\s+/g, " ").trim();
-  if (personal.test(text)) return text.slice(0, 40).trim();
-  return extractDisplayName(text).slice(0, 40) || text.slice(0, 40);
+  const plain = (/[a-z]/.test(text) ? text : text.toLowerCase().replace(/(^|[\s-])[a-z]/g, (letter) => letter.toUpperCase())).slice(0, 40).trim();
+  if (personal.test(text)) return plain;
+  const short = extractDisplayName(text).slice(0, 40);
+  return short.length > 2 ? short : plain;
 }
 function payFrequency(dates: string[]): { frequency: PayFrequency; sure: boolean } {
   const gaps = dates.slice(1).map((date, index) => daysBetween(dates[index], date)).filter((gap) => gap > 2);
@@ -223,15 +226,15 @@ export function mergeStatement(answers: SetupAnswers, reading: StatementReading,
   const next: SetupAnswers = {
     ...answers, statementRead: true, household: { ...answers.household },
     bills: [...without(bills, "bills"), ...groups.filter((group) => group.list === "bills" && open(bills, group.key))
-      .map((group) => ({ id: newId(), key: group.key, name: group.name, amount: String(group.amount), dueDay: group.dueDay ? String(group.dueDay) : "", origin }))],
+      .map((group) => ({ id: newId(), key: group.key, name: group.name, amount: amountText(group.amount), dueDay: group.dueDay ? String(group.dueDay) : "", origin }))],
     spending: [...without(spending, "spending"), ...groups.filter((group) => group.list === "spending" && open(spending, group.key))
-      .map((group) => ({ id: newId(), key: group.key, name: group.name, amount: String(group.amount), origin }))],
+      .map((group) => ({ id: newId(), key: group.key, name: group.name, amount: amountText(group.amount), origin }))],
     yearly: [...without(yearly, "yearly"), ...groups.filter((group) => group.list === "yearly" && open(yearly, group.key)).map((group) => {
       const item = yearlyCatalog.find((entry) => entry.key === group.key)!;
-      return { id: newId(), key: group.key, name: group.name, amount: String(group.amount), every: item.every, nextMonth: item.month ? nextMonthNumber(item.month, today) : "", origin };
+      return { id: newId(), key: group.key, name: group.name, amount: amountText(group.amount), every: item.every, nextMonth: item.month ? nextMonthNumber(item.month, today) : "", origin };
     })],
     income: income.some((row) => row.amount.trim()) ? income : reading.income.map((row) => ({
-      id: newId(), name: row.name, amount: String(row.amount), frequency: row.frequency, nextDate: row.nextDate, varies: row.varies, origin, ...(row.sure ? {} : { check: true }),
+      id: newId(), name: row.name, amount: amountText(row.amount), frequency: row.frequency, nextDate: row.nextDate, varies: row.varies, origin, ...(row.sure ? {} : { check: true }),
     })),
     cards: [...cards, ...reading.cards.filter((name) => !cards.some((card) => card.name.toLowerCase().includes(name.split(" ")[0].toLowerCase())))
       .map((name) => ({ id: newId(), name, owed: "", limit: "", payoff: null, payment: "", dueDay: "", origin }))],

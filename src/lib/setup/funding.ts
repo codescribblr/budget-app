@@ -18,9 +18,10 @@ export function moneyOnHand(answers: SetupAnswers) {
 }
 
 /**
- * Put today's money to work in the order it will be needed: bills due before the next payday,
- * then day-to-day essentials until that payday, then whatever comes due next. Whatever is left
- * stays in Available to save.
+ * Put today's money to work in the order it will be needed: food and getting around until the next
+ * payday, then bills due before it, then other day-to-day costs, then whatever comes due next,
+ * and bills without a due date after those.
+ * Whatever is left stays in Available to save. Rent can sometimes wait a few days; dinner cannot.
  */
 export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: string): FirstFunding {
   const available = moneyOnHand(answers);
@@ -52,8 +53,13 @@ export function buildFunding(answers: SetupAnswers, plan: SetupPlan, today: stri
     .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
   const part = Math.min(1, daysBetween(today, horizon) / DAYS_IN_MONTH);
 
+  for (const row of everyday.filter((entry) => entry.priority <= 3)) give(row, Math.ceil(row.monthly * part));
   for (const row of urgent) give(row, row.minimum ?? row.monthly);
   for (const row of everyday.filter((entry) => entry.priority <= 4)) give(row, Math.ceil(row.monthly * part));
+  // A card payment with no known date could be due any day, and missing it costs a fee.
+  for (const row of undated.filter((entry) => entry.group === "debt")) give(row, row.minimum ?? row.monthly);
+  // One paycheck rarely covers a big bill due right after it, so start on that before bills with no date.
+  for (const row of later.filter((entry) => entry.dueDate! <= addDays(horizon, 14))) give(row, row.minimum ?? row.monthly);
   for (const row of undated) give(row, row.minimum ?? row.monthly);
   for (const row of everyday.filter((entry) => entry.priority > 4)) give(row, Math.ceil(row.monthly * part));
   // A yearly cost due within two months cannot wait for a comfortable month.

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { PayFrequency } from "@/lib/types";
 import { billCatalog, findCatalog, newId, spendingCatalog, yearlyCatalog, everyMonths } from "./catalog";
-import { parseAmount } from "./plan";
-import { addMonths, isDate } from "./schedule";
+import { amountText, dollars, parseAmount } from "./plan";
+import { addMonths, isDate, ordinal } from "./schedule";
 import type { PlanEnvelope, SetupAnswers, SetupPlan } from "./types";
 
 /**
@@ -98,7 +98,7 @@ The person's description, as JSON text:
 ${JSON.stringify(redact(story).slice(0, STORY_LIMIT))}`;
 }
 
-const write = (value: number | null | undefined) => value == null ? "" : String(Math.round(value * 100) / 100);
+const write = (value: number | null | undefined) => value == null ? "" : amountText(Math.round(value * 100) / 100);
 /** Put what was read into the form. Anything already typed by hand wins, and unsupported numbers are flagged. */
 export function mergeStory(answers: SetupAnswers, facts: StoryFacts, today: string): { answers: SetupAnswers; found: string[] } {
   const said = amountsIn(redact(answers.story));
@@ -192,13 +192,14 @@ ${JSON.stringify(redact(request).slice(0, CHANGE_LIMIT))}`;
 }
 /** Keep only changes to envelopes that exist, and describe each one from our own figures. */
 export function readChanges(raw: unknown, plan: SetupPlan): PlanProposal {
-  const parsed = changeSchema.parse(raw), dollars = (value: number) => `$${value.toLocaleString("en-US")}`;
+  const parsed = changeSchema.parse(raw), often = { year: "a year", half: "every 6 months", quarter: "every 3 months" };
   const changes: PlanChange[] = [], lines: string[] = [];
   for (const change of parsed.changes.slice(0, 20)) {
     if (change.op === "add") {
       if (plan.envelopes.some((row) => row.name.toLowerCase() === change.name.toLowerCase())) continue;
       changes.push(change);
-      lines.push(change.group === "yearly" ? `Add ${change.name}: ${dollars(change.amount)} every ${everyMonths[change.every ?? "year"]} months` : `Add ${change.name}: ${dollars(change.amount)} a month`);
+      const due = change.group === "bills" && change.dueDay ? `, due the ${ordinal(change.dueDay)}` : "";
+      lines.push(`Add ${change.name}: ${dollars(change.amount)} ${change.group === "yearly" ? often[change.every ?? "year"] : `a month${due}`}`);
       continue;
     }
     const row: PlanEnvelope | undefined = plan.envelopes.find((entry) => entry.key === change.key);

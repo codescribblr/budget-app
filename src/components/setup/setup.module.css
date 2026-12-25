@@ -198,6 +198,7 @@
 .line + .line { border-top: 1px solid var(--border); }
 .line strong { font-weight: 580; font-size: 15px; display: block; overflow-wrap: anywhere; }
 .line small { color: var(--copy); font-size: 13px; }
+.line small:not(:empty) + .tag { margin-left: 7px; }
 .line[data-fund] { grid-template-columns: minmax(0, 1fr) 122px; padding-right: 16px; }
 .changes { display: grid; gap: 11px; }
 .changes form { display: flex; gap: 10px; }
@@ -240,6 +241,7 @@
   .row .name { grid-column: 1 / 3; }
   .row .remove { grid-column: 3; grid-row: 1; }
   .row > .cell { grid-column: auto; }
+  .row[data-kind="bills"] .cell:last-of-type { grid-column: 2 / 4; }
   .row[data-kind="spending"] .cell { grid-column: 1 / 3; }
   .row[data-kind="yearly"] .cell:last-of-type { grid-column: 1 / 3; }
   .cell > [data-label] { display: block; }

@@ -1,10 +1,10 @@
 "use client";
-import { money } from "@/lib/new-look";
+import { dollars } from "@/lib/setup/plan";
 import { moneyOnHand } from "@/lib/setup/funding";
 import type { SetupAnswers, SetupPlan } from "@/lib/setup/types";
 import styles from "./setup.module.css";
 
-const whole = (value: number) => Number.isInteger(value) ? `${value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US")}` : money(value);
+const whole = dollars;
 
 /** The budget taking shape beside the questions, so each answer visibly turns into something. */
 export function BudgetPreview({ answers, plan }: { answers: SetupAnswers; plan: SetupPlan }) {

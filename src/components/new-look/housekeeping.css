@@ -107,3 +107,20 @@
 .new-look .nl-debt-payment-facts dd { margin:2px 0 0; font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; }
 .new-look .nl-debt-payment-caution { display:grid; gap:6px; padding-top:12px; border-top:1px solid var(--border); }
 .new-look .nl-debt-payment-progress { margin:0; font-size:12px; line-height:1.6; color:var(--muted-foreground); }
+
+/* First-month steps: one quiet row on wide screens, a list on phones. */
+.new-look .nl-first-month { margin-bottom: 18px; }
+.new-look .nl-first-month > p { margin: 4px 0 14px; color: var(--muted-foreground); }
+.new-look .nl-first-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.new-look .nl-first-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+.new-look .nl-first-steps li { display: flex; gap: 9px; align-items: flex-start; }
+.new-look .nl-first-steps small { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
+.new-look .nl-first-steps a { font-weight: 650; color: var(--primary); }
+.new-look .nl-first-steps li[data-done] strong { color: var(--muted-foreground); font-weight: 550; }
+.new-look .nl-first-mark { display: grid; place-items: center; flex: none; width: 23px; height: 23px; border-radius: 50%; border: 1px solid var(--border); font-size: 12px; font-weight: 650; }
+.new-look .nl-first-steps li[data-done] .nl-first-mark { background: var(--secondary); color: var(--secondary-foreground); border-color: transparent; }
+.new-look .nl-first-steps li[data-next] .nl-first-mark { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+@media (max-width: 1050px) { .new-look .nl-first-steps { grid-template-columns: minmax(0, 1fr); gap: 11px; } }
+
+/* Leaves room above a control when the tour scrolls to it. */
+.new-look [data-tour] { scroll-margin-top: 76px; }

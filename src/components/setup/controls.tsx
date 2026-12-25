@@ -1,4 +1,5 @@
 "use client";
+import { BudgetRequestError } from "@/lib/budget-request";
 import { useId, type ReactNode } from "react";
 import { Check, Plus, X } from "lucide-react";
 import type { Origin } from "@/lib/setup/types";
@@ -109,3 +110,5 @@ export function AddChips({ label, options, onAdd, onCustom, customLabel = "Somet
 export function Note({ children, tone, title }: { children: ReactNode; tone?: "warn" | "good"; title?: string }) {
   return <div className={styles.note} data-tone={tone}>{title && <strong>{title}</strong>}<div>{children}</div></div>;
 }
+/** The server's own words when it answered; a plain explanation when the connection never got that far. */
+export const requestMessage = (error: unknown, offline: string) => error instanceof BudgetRequestError ? error.message : offline;

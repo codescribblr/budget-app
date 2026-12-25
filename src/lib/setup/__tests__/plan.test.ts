@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addGap, seedStep, findGaps, habitsFrom } from "../catalog";
 import { buildFunding, moneyOnHand } from "../funding";
 import { answersSchema, buildRecords, setupProblem } from "../payload";
+import { removePlanLine } from "../ai";
 import { applyTrims, buildPlan, monthlyIncome, parseAmount, proposeTrims, yearlyPace } from "../plan";
 import { nextDueDate, upcomingPayday, monthsBetween, addMonths, isDate } from "../schedule";
 import { emptyAnswers, type SetupAnswers } from "../types";
@@ -78,6 +79,16 @@ describe("the plan", () => {
     const answers = base({ bills: [{ id: "b1", name: "Rent", amount: "2900", dueDay: "1" }] });
     expect(proposeTrims(answers, buildPlan(answers, today, free), today).short).toBeGreaterThan(300);
   });
+  it("drops a savings envelope that was removed instead of leaving it at $0", () => {
+    const answers = removePlanLine(base(), "save:cushion");
+    expect(buildPlan(base(), today, free).envelopes.map((row) => row.key)).toContain("save:cushion");
+    expect(buildPlan(answers, today, free).envelopes.map((row) => row.key)).not.toContain("save:cushion");
+  });
+  it("does not squeeze the same guess again when asked twice", () => {
+    const answers = base({ bills: [{ id: "b1", name: "Rent", amount: "2900", dueDay: "1" }] });
+    const once = applyTrims(answers, proposeTrims(answers, buildPlan(answers, today, free), today).trims);
+    expect(proposeTrims(once, buildPlan(once, today, free), today).trims).toEqual([]);
+  });
   it("catches up in time for a yearly cost that is already close", () => {
     const row = { id: "y1", name: "Car insurance", amount: "600", every: "half" as const, nextMonth: "2026-09" };
     expect(yearlyPace(row, today)).toMatchObject({ monthly: 200, usual: 100, catchUp: true });
@@ -132,9 +143,20 @@ describe("the first funding", () => {
   it("names the bill that today’s money cannot cover", () => {
     const answers = base({ accounts: [{ id: "a1", name: "Checking", type: "checking", balance: "300", purpose: "everyday" }],
       bills: [{ id: "b1", name: "Rent", amount: "1100", dueDay: "15" }] });
-    const funding = buildFunding(answers, buildPlan(answers, today, free), today);
-    expect(funding.uncovered).toEqual([{ key: "bill:b1", name: "Rent", short: 800, dueDate: "2026-06-15" }]);
+    const plan = buildPlan(answers, today, free), funding = buildFunding(answers, plan, today);
+    expect(funding.uncovered).toEqual([{ key: "bill:b1", name: "Rent", short: 919, dueDate: "2026-06-15" }]);
+    // Food until payday comes first, even when rent is short.
+    expect(funding.amounts[plan.envelopes.find((row) => row.name === "Groceries")!.key]).toBe(119);
     expect(funding.left).toBe(0);
+  });
+  it("starts on a big bill due right after payday before bills with no date", () => {
+    const answers = base({ income: [{ id: "i", name: "Pay", amount: "2000", frequency: "semi-monthly", nextDate: "2026-06-15", varies: false }], spending: [],
+      accounts: [{ id: "a1", name: "Checking", type: "checking", balance: "900", purpose: "everyday" }],
+      bills: [{ id: "b1", name: "Mortgage", amount: "2300", dueDay: "16" }, { id: "b2", name: "Water", amount: "70", dueDay: "" }] });
+    const funding = buildFunding(answers, buildPlan(answers, "2026-06-10", free), "2026-06-10");
+    expect(funding.amounts["bill:b1"]).toBe(900);
+    expect(funding.amounts["bill:b2"]).toBe(0);
+    expect(funding.uncovered).toEqual([]);
   });
   it("sets aside cards paid in full and leaves carried debt out", () => {
     const card = (payoff: "full" | "carry") => ({ id: payoff, name: payoff, owed: "400", limit: "", payoff, payment: "25", dueDay: "" });

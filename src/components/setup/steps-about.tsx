@@ -4,15 +4,16 @@ import { ArrowRight, Compass, FileText, ListChecks, MessageSquareText, Wand2 } f
 import { budgetRequest } from "@/lib/budget-request";
 import { STORY_LIMIT, mergeStory, type StoryFacts } from "@/lib/setup/ai";
 import { eatingOutChoices, experiences, focuses, habitChips, habitsFrom } from "@/lib/setup/catalog";
+import { dollars } from "@/lib/setup/plan";
 import { ordinal, shortDate } from "@/lib/setup/schedule";
 import { mergeStatement, placeChoices, readStatement, statementRange, type StatementLine, type StatementReading, type UnknownPlace } from "@/lib/setup/statement";
 import type { HomeKind } from "@/lib/setup/types";
 import { payFrequencies } from "@/lib/income-planning";
-import { Chips, Choices, Counter, Note, StepHead } from "./controls";
+import { Chips, Choices, Counter, Note, StepHead, requestMessage } from "./controls";
 import type { StepProps } from "./setup-flow";
 import styles from "./setup.module.css";
 
-const whole = (value: number) => `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+const whole = dollars;
 
 export function StartStep({ onQuestions, onGuided, onQuick, onSkip, busy, resumed, onRestart }: { onQuestions: () => void; onGuided: () => void; onQuick: () => void; onSkip: () => void; busy: boolean; resumed: boolean; onRestart: () => void }) {
   return (
@@ -135,7 +136,7 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
       const result = mergeStory(answers, facts, today);
       replace(result.answers); setFound(result.found);
     } catch (problem) {
-      setError({ where: "story", text: problem instanceof Error ? problem.message : "We couldn’t read that. Try again." });
+      setError({ where: "story", text: requestMessage(problem, "We couldn’t read that. Try again.") });
     } finally { setWorking(null); }
   }
   const range = reading && statementRange(reading);
@@ -228,11 +229,13 @@ export function HomeStep({ answers, update }: StepProps) {
 }
 export function LifeStep({ answers, update }: StepProps) {
   const home = answers.household;
+  // A statement already showed what eating out costs, so there is nothing to ask.
+  const eatingKnown = answers.spending.some((row) => row.key === "eating-out" && row.origin !== "guess" && row.amount.trim());
   return (
     <>
       <StepHead title="What’s part of" accent="your life?" lead="Tap everything that fits. Each one adds an envelope, so you don’t have to think up a list. No amounts yet." />
-      <Choices legend="How often do you eat out or order in?" columns={2} value={home.eatingOut} onChange={(eatingOut) => update({ household: { ...home, eatingOut } })}
-        options={eatingOutChoices.map((choice) => ({ value: choice.value, title: choice.label }))} />
+      {!eatingKnown && <Choices legend="How often do you eat out or order in?" columns={2} value={home.eatingOut} onChange={(eatingOut) => update({ household: { ...home, eatingOut } })}
+        options={eatingOutChoices.map((choice) => ({ value: choice.value, title: choice.label }))} />}
       <Chips legend="Which of these do you pay for?" options={habitChips.filter((chip) => chip.when?.(home) ?? true)} value={home.habits} onChange={(habits) => update({ household: { ...home, habits } })} />
     </>
   );

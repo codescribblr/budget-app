@@ -6,6 +6,10 @@ The new interface lives at `/new`. Classic remains at its existing URLs. Both us
 
 [Cross-device freshness and safe editing](NEW_LOOK_SYNC_PLAN.md) is implemented and deployed. New-interface editors guard stale saves and preserve drafts; shared resource updates refresh mounted views. Classic receives only necessary shared API compatibility changes.
 
+## Getting started
+
+New budgets begin at `/new/setup`, followed by an in-app tour and a first-month checklist on Home. See [Guided setup and tour](GUIDED_SETUP.md). The classic first-login wizard is retired; an empty budget opened in classic is sent to the same setup.
+
 ## Loading standard
 
 All new-interface views use layout-matched skeletons for initial data, route/Suspense fallbacks, and independently loaded sections. Existing content remains visible during background refresh; saving and import processing retain explicit action progress. Follow [the loading guide](NEW_LOOK_LOADING.md) when creating or changing any view. A development-only gallery at `/new/loading-preview` exposes the real skeleton components for desktop/mobile and theme review.

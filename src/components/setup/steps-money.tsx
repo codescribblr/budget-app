@@ -1,14 +1,15 @@
 "use client";
 import { billCatalog, everyLabels, findCatalog, fitsHome, monthOptions, newId, spendingCatalog, yearlyCatalog, yearlyRow, findGaps, addGap } from "@/lib/setup/catalog";
 import { payFrequencies } from "@/lib/income-planning";
-import { monthlyIncome, parseAmount, yearlyPace } from "@/lib/setup/plan";
+import { dollars, monthlyIncome, parseAmount, yearlyPace } from "@/lib/setup/plan";
 import { addDays, addMonths, isDate, longDate } from "@/lib/setup/schedule";
 import type { DraftAccount, DraftBill, DraftCard, DraftIncome, DraftSpending, DraftYearly, SetupAnswers } from "@/lib/setup/types";
 import { AddChips, Choices, DaySelect, Field, Money, Note, OriginTag, RemoveRow, StepHead } from "./controls";
 import type { StepProps } from "./setup-flow";
+import { readList } from "@/lib/setup/list";
 import styles from "./setup.module.css";
 
-const whole = (value: number) => `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+const whole = dollars;
 const bad = (value: string) => value.trim() !== "" && parseAmount(value) === null;
 /** Typing in a row makes it the person's own answer. */
 const edit = <T extends { id: string }>(rows: T[], id: string, patch: Partial<T>) => rows.map((row) => row.id === id ? { ...row, ...patch, origin: "you" as const, check: false } : row);
@@ -84,7 +85,7 @@ export function CardsStep({ answers, update }: StepProps) {
                   </>
                 )}
                 {card.payoff === "full" && <Note>Good. We’ll set aside what you owe today, so that bill is already covered. Keep using the card; just record each purchase in its envelope.</Note>}
-                <Field label="Credit limit (optional)"><Money value={card.limit} invalid={bad(card.limit)} onChange={(limit) => set(card.id, { limit })} /></Field>
+                <Field label="Credit limit (optional)" hint="Lets the app show how much credit is left. You can add it later."><Money value={card.limit} invalid={bad(card.limit)} onChange={(limit) => set(card.id, { limit })} /></Field>
               </section>
             ))}
           </div>
@@ -251,24 +252,6 @@ export function GapsStep({ answers, update, replace, plan, today }: StepProps) {
   );
 }
 
-/** Reads a pasted category list: one per line, ending in an amount. No AI involved. */
-export function readList(text: string, today: string): Pick<SetupAnswers, "bills" | "spending" | "yearly"> & { missed: string[] } {
-  const result = { bills: [] as DraftBill[], spending: [] as DraftSpending[], yearly: [] as DraftYearly[], missed: [] as string[] };
-  for (const raw of text.split(/\n+/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const yearly = /(?:\/|per |a |every )\s*(?:yr|year)\b|\byearly\b|\bannual(?:ly)?\b/i.test(line);
-    const due = line.match(/(?:due|on)(?: on)?(?: the)? (\d{1,2})(?:st|nd|rd|th)?\b/i)?.[1] ?? "";
-    const match = line.replace(/(?:due|on)(?: on)?(?: the)? \d{1,2}(?:st|nd|rd|th)?\b/i, "").match(/^(.*?)[\s:,;|=\t-]*\$?\s*(\d[\d,]*(?:\.\d{1,2})?)(?!.*\d)/);
-    const name = match?.[1].replace(/[\s:,;|=\t$-]+$/, "").trim(), amount = match?.[2].replace(/,/g, "");
-    if (!name || !amount || parseAmount(amount) === null) { result.missed.push(line.slice(0, 60)); continue; }
-    if (yearly) { const item = findCatalog(yearlyCatalog, name); result.yearly.push({ id: newId(), ...(item ? { key: item.key } : {}), name: name.slice(0, 60), amount, every: "year", nextMonth: item?.month ? addMonths(today.slice(0, 7), (item.month - Number(today.slice(5, 7)) + 12) % 12 || 12) : "" }); continue; }
-    const bill = findCatalog(billCatalog, name), spending = findCatalog(spendingCatalog, name);
-    if (due || (bill && !spending)) result.bills.push({ id: newId(), ...(bill ? { key: bill.key } : {}), name: name.slice(0, 60), amount, dueDay: Number(due) >= 1 && Number(due) <= 31 ? String(Number(due)) : "" });
-    else result.spending.push({ id: newId(), ...(spending ? { key: spending.key } : {}), name: name.slice(0, 60), amount });
-  }
-  return result;
-}
 export function ListStep({ answers, update, today }: StepProps) {
   const read = readList(answers.story, today), count = read.bills.length + read.spending.length + read.yearly.length;
   return (

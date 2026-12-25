@@ -243,6 +243,7 @@ function IncomeContent() {
       >
         <button
           className="nl-primary"
+          data-tour="add-income"
           disabled={!canEdit || loading || !!error}
           onClick={() => setEditing("new")}
         >

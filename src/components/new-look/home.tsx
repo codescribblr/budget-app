@@ -27,6 +27,7 @@ import {
   HomeSkeletonContent,
 } from "./home-skeleton";
 import { CheckinRoutines } from "./checkin-routines";
+import { FirstMonth } from "./first-month";
 import { useBudgetResource } from "./use-budget-resource";
 
 export function GuidedHome() {
@@ -92,8 +93,10 @@ function HomeContent({ requested }: { requested: string | null }) {
   const paycheck =
     canEdit && cents(available) > 0 && activity.data?.paycheckDate;
   return (
+    <>
+    <FirstMonth />
     <div className="nl-home-layout">
-      <section className="nl-panel nl-home-available">
+      <section className="nl-panel nl-home-available" data-tour="available">
         <h2>Available to save</h2>
         <div className={`nl-big-number ${available < 0 ? "nl-negative" : ""}`}>
           {money(available)}
@@ -157,6 +160,7 @@ function HomeContent({ requested }: { requested: string | null }) {
         <HomeNetWorth />
       </div>
     </div>
+    </>
   );
 }
 

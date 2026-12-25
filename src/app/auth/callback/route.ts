@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { safeReturnPath } from '@/lib/new-look'
+import { INTERFACE_COOKIE, safeReturnPath } from '@/lib/new-look'
 import { publicRequestUrl } from '@/lib/deployment/request-url'
 import { isStagingGoogleUser, stagingGoogleCheckEnabled } from '@/lib/deployment/staging-google'
 
@@ -137,6 +137,12 @@ export async function GET(request: NextRequest) {
                   sameSite: 'lax',
                   maxAge: 60 * 60 * 24 * 365, // 1 year
                 });
+
+                // A brand-new budget starts in setup, unless the person was headed somewhere specific.
+                if (!searchParams.get('next')) {
+                  response.headers.set('Location', `${origin}/new/setup`);
+                  response.cookies.set(INTERFACE_COOKIE, 'new', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+                }
               }
             }
           } else {

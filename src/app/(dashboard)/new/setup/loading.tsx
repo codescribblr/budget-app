@@ -1,3 +1,2 @@
-import { SetupShell } from "@/components/setup/setup-flow";
-import { SetupBones } from "@/components/setup/setup-loading";
+import { SetupBones, SetupShell } from "@/components/setup/setup-shell";
 export default function Loading() { return <SetupShell><SetupBones /></SetupShell>; }
