@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation"
 import { AppLayout } from "@/components/layout/app-layout"
 import { FeatureProvider } from "@/contexts/FeatureContext"
 import { AccountSelectionGuard } from "@/components/account-selection/AccountSelectionGuard"
-import { FirstLoginWizard } from "@/components/wizards/FirstLoginWizard"
+import { SetupGate } from "@/components/setup/setup-gate"
+import { SetupBones, SetupShell } from "@/components/setup/setup-shell"
 import { NewLookLayout } from "@/components/new-look/new-look-layout"
 import { HomeLoadingShell } from "@/components/new-look/home-skeleton"
 
@@ -25,13 +26,25 @@ export default function DashboardLayout({
     )
   }
 
-  const Layout = pathname === '/new' || pathname.startsWith('/new/') ? NewLookLayout : AppLayout
+  // Setup is a focused, full-page flow: no sidebar and no budget snapshot to wait for.
+  if (pathname === '/new/setup') {
+    return (
+      <FeatureProvider>
+        <AccountSelectionGuard checkingFallback={<SetupShell><SetupBones /></SetupShell>}>
+          {children}
+        </AccountSelectionGuard>
+      </FeatureProvider>
+    )
+  }
+
+  const modern = pathname === '/new' || pathname.startsWith('/new/')
+  const Layout = modern ? NewLookLayout : AppLayout
 
   return (
     <FeatureProvider>
-      <AccountSelectionGuard checkingFallback={pathname === "/new" || pathname.startsWith("/new/") ? <HomeLoadingShell><PageSkeleton /></HomeLoadingShell> : undefined}>
+      <AccountSelectionGuard checkingFallback={modern ? <HomeLoadingShell><PageSkeleton /></HomeLoadingShell> : undefined}>
         <Layout>
-          <FirstLoginWizard />
+          {!modern && <SetupGate />}
           {children}
         </Layout>
       </AccountSelectionGuard>

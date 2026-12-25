@@ -74,6 +74,7 @@ function AccountSetupContent() {
               </h2>
               <button
                 className="nl-secondary"
+                data-tour={`add-${kind}`}
                 disabled={!canEdit}
                 onClick={() =>
                   setEditing(

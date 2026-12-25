@@ -2,9 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { NativeSelect } from "./native-select";
+import { SetupBones, SetupShell } from "@/components/setup/setup-shell";
 import { PageSkeleton } from "./page-skeleton";
 const views = [
   ["/new", "Home"],
+  ["/new/setup", "Budget setup"],
   ["/new/budget", "Envelopes"],
   ["/new/budget/1", "Envelope details"],
   ["/new/budget/manage", "Manage envelopes"],
@@ -65,7 +67,7 @@ export function LoadingPreview() {
           Exit preview →
         </Link>
       </div>
-      <PageSkeleton path={path} />
+      {path === "/new/setup" ? <SetupShell><SetupBones /></SetupShell> : <PageSkeleton path={path} />}
     </>
   );
 }

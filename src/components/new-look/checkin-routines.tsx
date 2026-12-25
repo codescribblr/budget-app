@@ -60,7 +60,7 @@ export function CheckinRoutines({ requested }: { requested: string | null }) {
   const { cadence, label, status, ready, error, next } = selected;
 
   return (
-    <section className="nl-panel nl-home-checkins" aria-label="Check-ins">
+    <section className="nl-panel nl-home-checkins" aria-label="Check-ins" data-tour="checkins">
       <h2>Check-ins</h2>
       <div
         className="nl-tabs nl-routine-tabs"

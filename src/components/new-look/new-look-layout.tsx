@@ -15,6 +15,7 @@ import {
   X,
   MessageSquare,
   CircleHelp,
+  Compass,
   Mail,
   Banknote,
   Settings,
@@ -34,6 +35,7 @@ import { BudgetFreshness } from "./budget-freshness";
 import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
 import { FloatingAssistant } from "./assistant/workspace";
+import { Tour } from "./tour/tour";
 import "./new-look.css";
 import "./assistant/assistant.css";
 import "./planning.css";
@@ -191,6 +193,10 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   <Settings size={17} />
                   Settings
                 </Link>
+                <Link href="/new?tour=show" onClick={() => setMenu(false)}>
+                  <Compass size={17} />
+                  Take the tour
+                </Link>
                 <Link href="/help">
                   <CircleHelp size={17} />
                   Help & guides
@@ -241,6 +247,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
               </main>
             </div>
             <FeedbackDialog open={feedback} onOpenChange={setFeedback} />
+            <Tour />
           </div>
         </BudgetProvider>
       </SidebarProvider>

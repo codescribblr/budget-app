@@ -17,7 +17,7 @@ export function EnvelopeRow({
   query?: string;
 }) {
   return (
-    <li className="nl-envelope-row" data-attention={overview.negative}>
+    <li className="nl-envelope-row" data-attention={overview.negative} data-tour="envelope">
       <div className="nl-envelope-name">
         <Link className="nl-row-button" href={envelopeDetailHref(c.id, query)}>
           {c.name}

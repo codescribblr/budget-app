@@ -544,6 +544,7 @@ function PaydayContent() {
         </div>
         <div
           className="nl-section-title nl-funding-section-title"
+          data-tour="fund"
           style={{ marginTop: 28 }}
         >
           <h2>2. Choose what to fund</h2>

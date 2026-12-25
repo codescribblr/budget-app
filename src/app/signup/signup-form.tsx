@@ -173,8 +173,8 @@ export function SignupForm() {
             router.refresh();
           }
         } else {
-          // Free plan - redirect to dashboard or redirectTo
-          router.push(redirectTo || '/dashboard');
+          // Free plan - start with setup, unless the person was headed somewhere specific
+          router.push(redirectTo || '/new/setup');
           router.refresh();
         }
       }

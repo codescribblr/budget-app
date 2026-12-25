@@ -150,6 +150,7 @@ function EnvelopeSetupContent() {
           </Link>
           <button
             className="nl-primary"
+            data-tour="add-envelope"
             disabled={!editable}
             onClick={() => openEditor("new")}
           >

@@ -6,10 +6,10 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: mocks.service
 import { GET } from './route';
 
 describe('authentication callback redirects', () => {
-  let invited: boolean;
+  let invited: boolean, brandNew: boolean;
   let callbackUser: {id:string;email:string;email_confirmed_at?:string;identities?:{provider:string}[]};
   beforeEach(() => {
-    vi.resetAllMocks(); invited = false;
+    vi.resetAllMocks(); invited = false; brandNew = false;
     callbackUser={id:'synthetic-owner',email:'owner@example.test'};
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://budget-stage.jrwdev.com');
@@ -25,7 +25,8 @@ describe('authentication callback redirects', () => {
     } }));
     mocks.service.mockReturnValue({ from: (table: string) => {
       const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
-        limit: vi.fn(async () => ({ data: table === 'account_invitations' ? (invited ? [{ token: 'synthetic-invite' }] : []) : [{ id: 74 }] })),
+        limit: vi.fn(async () => ({ data: table === 'account_invitations' ? (invited ? [{ token: 'synthetic-invite' }] : []) : brandNew ? [] : [{ id: 74 }] })),
+        insert: vi.fn().mockReturnThis(), single: vi.fn(async () => ({ data: { id: 91 }, error: null })),
       };
       return query;
     } });
@@ -44,6 +45,17 @@ describe('authentication callback redirects', () => {
       expect(response.cookies.get(name)).toMatchObject({ name, value, secure: true, httpOnly: true, path: '/', sameSite: 'lax' });
     }
     if (!invitation) expect(response.cookies.get('active_account_id')?.value).toBe('74');
+  });
+  it.each([
+    ['?code=fixture', '/new/setup'],
+    ['?code=fixture&next=%2Fnew%2Fbudget', '/new/budget'],
+    ['?code=fixture&plan=premium', '/settings/subscription?checkout=premium'],
+  ])('starts a brand-new budget in setup unless headed elsewhere: %s', async (query, path) => {
+    brandNew = true;
+    const response = await GET(new NextRequest(`http://127.0.0.1:3000/auth/callback${query}`));
+    expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com' + path);
+    expect(response.cookies.get('active_account_id')?.value).toBe('91');
+    if (path === '/new/setup') expect(response.cookies.get('budget-interface')?.value).toBe('new');
   });
   it('resumes the requested page on Jarback after a Google sign-in', async () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://jarback.com');
