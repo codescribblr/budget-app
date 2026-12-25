@@ -355,31 +355,32 @@ export async function parseCSVWithMapping(
 }
 
 /**
+ * Read a transaction type column value. Returns null when the wording is not one we know.
+ */
+export function readTransactionType(value: string | null): 'income' | 'expense' | null {
+  const normalized = value?.toUpperCase().trim();
+  if (!normalized) return null;
+  if (['INCOME', 'CREDIT', 'CR', 'DEPOSIT', '+'].includes(normalized)) return 'income';
+  if (['EXPENSE', 'DEBIT', 'DB', 'WITHDRAWAL', '-'].includes(normalized)) return 'expense';
+  return null;
+}
+
+/**
  * Determine transaction type from column value or fallback to amount sign
  */
 function determineTransactionTypeFromColumn(
   transactionTypeValue: string | null,
   fallbackAmount: number
 ): 'income' | 'expense' {
-  if (transactionTypeValue) {
-    const normalized = transactionTypeValue.toUpperCase().trim();
-    if (['INCOME', 'CREDIT', 'CR', 'DEPOSIT', '+'].includes(normalized)) {
-      return 'income';
-    }
-    if (['EXPENSE', 'DEBIT', 'DB', 'WITHDRAWAL', '-'].includes(normalized)) {
-      return 'expense';
-    }
-  }
-  
   // Fallback to amount sign if column value unclear
-  return fallbackAmount >= 0 ? 'expense' : 'income';
+  return readTransactionType(transactionTypeValue) ?? (fallbackAmount >= 0 ? 'expense' : 'income');
 }
 
 /**
  * Parse amount string to number
  * Handles $(123.45) and $1,234.56 by removing $ and spaces before parenthesis check.
  */
-function parseAmount(amountStr: string): number {
+export function parseAmount(amountStr: string): number {
   if (!amountStr) return 0;
 
   let cleaned = amountStr.trim();

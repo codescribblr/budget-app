@@ -1,9 +1,10 @@
 import Papa from 'papaparse';
 import type { ParsedTransaction } from './import-types';
-import { analyzeCSV, type CSVAnalysisResult, type ColumnAnalysis } from './column-analyzer';
+import { analyzeCSV } from './column-analyzer';
 import { loadTemplate } from './mapping-templates';
 import type { ColumnMapping } from './mapping-templates';
 import { extractMerchant, generateTransactionHash, parseCSVWithMapping, detectStatusColumnIndex } from './csv-parser-helpers';
+import { detectAmountSignConvention, detectTransactionTypeColumn } from './import/amount-convention';
 
 // Re-export helper functions for backward compatibility
 export { extractMerchant, generateTransactionHash };
@@ -41,132 +42,6 @@ export async function parseCSVFile(
       },
     });
   });
-}
-
-/**
- * Detect amount sign convention from CSV data
- * Returns 'positive_is_income' if most amounts are negative (checking account style)
- * Returns 'positive_is_expense' if most amounts are positive (credit card style)
- */
-function detectAmountSignConvention(
-  data: string[][],
-  amountColumn: number | null,
-  hasHeaders: boolean
-): 'positive_is_expense' | 'positive_is_income' {
-  if (amountColumn === null) {
-    return 'positive_is_expense'; // Default fallback
-  }
-
-  const startRow = hasHeaders ? 1 : 0;
-  const sampleSize = Math.min(20, data.length - startRow); // Sample up to 20 rows
-  let negativeCount = 0;
-  let positiveCount = 0;
-  let validAmounts = 0;
-
-  for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-    const row = data[i];
-    if (!row || row.length <= amountColumn) continue;
-
-    const amountStr = row[amountColumn]?.trim();
-    if (!amountStr) continue;
-
-    const amount = parseAmount(amountStr);
-    if (amount === 0 || isNaN(amount)) continue;
-
-    validAmounts++;
-    if (amount < 0) {
-      negativeCount++;
-    } else {
-      positiveCount++;
-    }
-  }
-
-  // Need at least 3 valid amounts to make a determination
-  if (validAmounts < 3) {
-    return 'positive_is_expense'; // Default fallback
-  }
-
-  // If most amounts are negative, it's likely a checking account (negative = expense)
-  // So convention should be positive_is_income (positive = income, negative = expense)
-  if (negativeCount > positiveCount * 1.5) {
-    return 'positive_is_income';
-  }
-
-  // Otherwise default to positive_is_expense (credit card style)
-  return 'positive_is_expense';
-}
-
-/**
- * Detect if a column contains transaction type values (credit/debit/income/expense)
- * Returns the column index if found, null otherwise
- */
-function detectTransactionTypeColumn(
-  data: string[][],
-  columns: ColumnAnalysis[],
-  hasHeaders: boolean,
-  excludeColumns: Set<number>
-): number | null {
-  const transactionTypeValues = ['CREDIT', 'DEBIT', 'CR', 'DB', 'INCOME', 'EXPENSE', 'DEPOSIT', 'WITHDRAWAL', '+', '-'];
-  const startRow = hasHeaders ? 1 : 0;
-  const sampleSize = Math.min(20, data.length - startRow);
-
-  for (const col of columns) {
-    if (excludeColumns.has(col.columnIndex)) continue;
-    
-    // Check header first
-    if (hasHeaders && col.headerName) {
-      const headerUpper = col.headerName.toUpperCase().trim();
-      if (['TYPE', 'TRANSACTION TYPE', 'TXN TYPE', 'TRANS TYPE'].includes(headerUpper)) {
-        // Check if values match transaction type patterns
-        let matchCount = 0;
-        let validValues = 0;
-        
-        for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-          const row = data[i];
-          if (!row || row.length <= col.columnIndex) continue;
-          
-          const value = row[col.columnIndex]?.trim();
-          if (!value) continue;
-          
-          validValues++;
-          const valueUpper = value.toUpperCase();
-          if (transactionTypeValues.some(pattern => valueUpper.includes(pattern))) {
-            matchCount++;
-          }
-        }
-        
-        // If at least 70% of values match transaction type patterns, consider it a match
-        if (validValues >= 3 && matchCount / validValues >= 0.7) {
-          return col.columnIndex;
-        }
-      }
-    }
-    
-    // Check values even if header doesn't match
-    let matchCount = 0;
-    let validValues = 0;
-    
-    for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-      const row = data[i];
-      if (!row || row.length <= col.columnIndex) continue;
-      
-      const value = row[col.columnIndex]?.trim();
-      if (!value) continue;
-      
-      validValues++;
-      const valueUpper = value.toUpperCase();
-      if (transactionTypeValues.some(pattern => valueUpper.includes(pattern))) {
-        matchCount++;
-      }
-    }
-    
-    // If at least 70% of values match transaction type patterns, consider it a match
-    if (validValues >= 3 && matchCount / validValues >= 0.7) {
-      return col.columnIndex;
-    }
-  }
-  
-  return null;
 }
 
 /**
@@ -227,12 +102,7 @@ async function processCSVData(
     // Case 2: If there's an amount column, check for transaction type column
     else if (analysis.amountColumn !== null) {
       // Check if there's a transaction type column
-      const transactionTypeCol = detectTransactionTypeColumn(
-        data,
-        analysis.columns || [],
-        analysis.hasHeaders,
-        mappedColumns
-      );
+      const transactionTypeCol = detectTransactionTypeColumn(data, analysis);
       
       if (transactionTypeCol !== null) {
         // Use separate_column convention
@@ -242,11 +112,7 @@ async function processCSVData(
       } else {
         // Use standard amount column with sign convention detection
         mappedColumns.add(analysis.amountColumn);
-        detectedConvention = detectAmountSignConvention(
-          data,
-          analysis.amountColumn,
-          analysis.hasHeaders
-        );
+        detectedConvention = detectAmountSignConvention(data, analysis);
       }
     }
     // Case 3: Only debit or credit column exists (shouldn't happen often, but handle it)
@@ -303,33 +169,6 @@ async function processCSVData(
     fingerprint: analysis.fingerprint,
     dateFormat: mapping.dateFormat,
   };
-}
-
-/**
- * Parse amount string to number
- * Handles various formats: $1,234.56, (123.45), $(123.45), -123.45, 1.234,56 (European)
- */
-function parseAmount(amountStr: string): number {
-  if (!amountStr) return 0;
-
-  let cleaned = amountStr.trim();
-
-  // Remove currency symbols and spaces first so " $(3.17)" and "$(4,838.54)" become "(3.17)" / "(4838.54)"
-  cleaned = cleaned.replace(/[$,\s]/g, '');
-
-  // Handle negative amounts in parentheses: (123.45) or (1,234.56) after comma removal
-  if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
-    cleaned = '-' + cleaned.slice(1, -1);
-  }
-
-  // Handle European format (comma as decimal separator)
-  // Check if it looks like European format (has dots as thousands separators and comma as decimal)
-  if (/^\d{1,3}(\.\d{3})+(,\d{2})?$/.test(cleaned)) {
-    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
-  }
-
-  const amount = parseFloat(cleaned);
-  return isNaN(amount) ? 0 : amount;
 }
 
 /**
