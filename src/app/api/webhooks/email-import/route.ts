@@ -102,6 +102,9 @@ export async function POST(request: Request) {
       isHistorical: setup.is_historical,
       accountId: setup.account_id,
       supabase,
+      targetAccountId: setup.target_account_id,
+      targetCreditCardId: setup.target_credit_card_id,
+      templateId: setup.csv_mapping_template_id,
     });
 
     // Update setup with last fetch info

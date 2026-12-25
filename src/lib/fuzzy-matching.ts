@@ -58,6 +58,17 @@ export const FIELD_SYNONYMS = {
     'débito',
     'withdraw',
     'outgoing',
+    'withdrawals',
+    'debits',
+    'debit amount',
+    'amount debit',
+    'withdrawal amount',
+    'withdrawal amt',
+    'money out',
+    'paid out',
+    'outflow',
+    'payments/debits',
+    'subtractions',
   ],
   credit: [
     'credit',
@@ -67,6 +78,16 @@ export const FIELD_SYNONYMS = {
     'crédito',
     'incoming',
     'deposit amount',
+    'deposits',
+    'credits',
+    'credit amount',
+    'amount credit',
+    'deposit amt',
+    'money in',
+    'paid in',
+    'inflow',
+    'deposits/credits',
+    'additions',
   ],
   balance: [
     'balance',
@@ -99,6 +120,9 @@ export function fuzzyMatchHeader(
   const normalized = header.toLowerCase().trim();
   const synonyms = FIELD_SYNONYMS[fieldType];
 
+  // A blank or very short name is contained in every synonym, so it says nothing.
+  if (!normalized) return 0;
+
   // Exact match
   if (synonyms.includes(normalized)) {
     return 1.0;
@@ -106,7 +130,7 @@ export function fuzzyMatchHeader(
 
   // Contains match (header contains synonym or vice versa)
   const containsMatch = synonyms.some(
-    s => normalized.includes(s) || s.includes(normalized)
+    s => normalized.includes(s) || (normalized.length > 2 && s.includes(normalized))
   );
   if (containsMatch) {
     return 0.85;

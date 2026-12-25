@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     // For manual imports from mapping view, csv_mapping is already done
     // For other manual imports, check if CSV data exists
     const hasCsvData = !!csvData;
-    const isPdf = fileName.toLowerCase().endsWith('.pdf');
+    const isPdf = body.isPdf === true || fileName.toLowerCase().endsWith('.pdf');
     const processingTasks = initializeProcessingTasks('manual', hasCsvData, isPdf);
     // PDF conversion has already produced these parsed rows before they reach the queue.
     if (isPdf) processingTasks.pdf_to_csv = true;

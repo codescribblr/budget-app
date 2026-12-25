@@ -2,7 +2,7 @@
 import { freshFetch as fetch } from "@/lib/view-freshness";
 import { useImportPaths } from './use-import-paths';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,563 +16,275 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { parseCSVFile } from '@/lib/csv-parser';
-import { tryParseCSVWithTemplate } from '@/lib/import/csv-template-parser';
+import { TriangleAlert } from 'lucide-react';
+import { acceptedFiles, statementFormats } from '@/lib/import/files/formats';
+import { clearHandoff, handOff } from '@/lib/import/handoff';
+import type { RowFixes } from '@/lib/import/issues';
+import { matchAccount } from '@/lib/import/match-account';
+import { readPdfOnServer } from '@/lib/import/read-pdf';
+import { readableDate } from '@/lib/import/read-rows';
+import { correctStatement, openStatement, readStatement, signExample, type StatementReading, type StatementSource } from '@/lib/import/statement';
+import type { Direction } from '@/lib/import/direction';
 import type { CSVImportTemplate } from '@/lib/mapping-templates';
-import { parseImageFile } from '@/lib/image-parser';
-import { analyzeCSV } from '@/lib/column-analyzer';
 import type { ParsedTransaction } from '@/lib/import-types';
 import type { Account, CreditCard } from '@/lib/types';
+import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
-import Papa from 'papaparse';
+import RowIssues, { importCount } from './RowIssues';
 
 interface FileUploadProps {
   onFileUploaded: (transactions: ParsedTransaction[], fileName: string) => void;
   disabled?: boolean;
+  /** Access is still being checked, so "read-only" would be a guess. */
+  checkingAccess?: boolean;
   compact?: boolean;
   onBatchQueued?: () => void;
 }
 
+/** One account from an uploaded file, with everything the person has told us about it. */
+interface Item {
+  source: StatementSource;
+  /** "none", "account-3" or "card-7". */
+  target: string;
+  template: CSVImportTemplate | null;
+  positive: Direction | null;
+  fixes: RowFixes;
+}
+const targetIds = (target: string) => ({
+  accountId: target.startsWith('account-') ? Number(target.slice(8)) : null,
+  cardId: target.startsWith('card-') ? Number(target.slice(5)) : null,
+});
+const readItem = (item: Item) => readStatement(item.source, {
+  kind: item.target.startsWith('card-') ? 'card' : item.target.startsWith('account-') ? 'bank' : null, template: item.template, positive: item.positive,
+});
+const list = (response: Response) => response.ok ? response.json().then((data) => Array.isArray(data) ? data : []) : [];
+
 export default function FileUpload({
-  onFileUploaded,
   disabled = false,
+  checkingAccess = false,
   compact = false,
   onBatchQueued,
 }: FileUploadProps) {
   const router = useRouter();
   const { importPath } = useImportPaths();
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [showAIFallback, setShowAIFallback] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [fallbackError, setFallbackError] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [progressStage, setProgressStage] = useState<string>('');
   const [isHistorical, setIsHistorical] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [creditCards, setCreditCards] = useState<CreditCard[]>([]);
-  const [showAccountDialog, setShowAccountDialog] = useState(false);
-  const [pendingFileForAccount, setPendingFileForAccount] = useState<File | null>(null);
-  const [selectedTargetAccountId, setSelectedTargetAccountId] = useState<number | null>(null);
-  const [selectedTargetCreditCardId, setSelectedTargetCreditCardId] = useState<number | null>(null);
-  const [pendingTargetForAIFallback, setPendingTargetForAIFallback] = useState<{
-    accountId: number | null;
-    creditCardId: number | null;
-  }>({ accountId: null, creditCardId: null });
+  const [items, setItems] = useState<Item[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
+  const busyRef = useRef(false);
+  const choices = useRef<Promise<[Account[], CreditCard[]]> | null>(null);
 
-  // Fetch accounts and credit cards on mount
-  useEffect(() => {
-    fetchAccounts();
-    fetchCreditCards();
+  const readings = useMemo(() => items.map(readItem), [items]);
+
+  const loadChoices = useCallback(() => {
+    choices.current ??= Promise.all([
+      fetch('/api/accounts').then(list).catch(() => []), fetch('/api/credit-cards').then(list).catch(() => []),
+    ]).then(([bank, cards]) => { setAccounts(bank); setCreditCards(cards); return [bank, cards]; });
+    return choices.current;
+  }, []);
+  useEffect(() => { void loadChoices(); }, [loadChoices]);
+
+  /** Saved column choices belong to a layout and an account, so they are looked up for each choice. */
+  const withTemplate = useCallback(async (item: Item): Promise<Item> => {
+    if (item.source.labeled) return item;
+    const { accountId, cardId } = targetIds(item.target);
+    try {
+      const { loadTemplate } = await import('@/lib/mapping-templates');
+      const template = await loadTemplate(readStatement(item.source).analysis.fingerprint, accountId, cardId);
+      return { ...item, template: template?.id ? template : null };
+    } catch (error) {
+      console.warn('Failed to check for a saved template:', error);
+      return { ...item, template: null };
+    }
   }, []);
 
-  const fetchAccounts = async () => {
-    const response = await fetch('/api/accounts');
-    const data = await response.json();
-    setAccounts(data);
-  };
-
-  const fetchCreditCards = async () => {
-    const response = await fetch('/api/credit-cards');
-    const data = await response.json();
-    setCreditCards(data);
-  };
-
-  const handleAccountSelectionChange = (value: string) => {
-    if (value === 'none') {
-      setSelectedTargetAccountId(null);
-      setSelectedTargetCreditCardId(null);
-    } else if (value.startsWith('account-')) {
-      setSelectedTargetAccountId(parseInt(value.replace('account-', '')));
-      setSelectedTargetCreditCardId(null);
-    } else if (value.startsWith('card-')) {
-      setSelectedTargetCreditCardId(parseInt(value.replace('card-', '')));
-      setSelectedTargetAccountId(null);
-    }
-  };
-
-  const getAccountSelectionValue = (): string => {
-    if (selectedTargetAccountId) return `account-${selectedTargetAccountId}`;
-    if (selectedTargetCreditCardId) return `card-${selectedTargetCreditCardId}`;
-    return 'none';
-  };
-
-  // Progress callback function
-  const updateProgress = (value: number, stage: string) => {
-    setProgress(value);
-    setProgressStage(stage);
-  };
-
-  // Handle file selection - show account dialog before processing
-  const handleFileSelected = useCallback((file: File) => {
-    if (disabled) {
-      setError('You only have read access to this account. Only account owners and editors can import transactions.');
+  const handleFiles = useCallback(async (files: File[]) => {
+    // Dropping a second file while one is open or being read would mix the two up.
+    if (!files.length || busyRef.current) return;
+    if (checkingAccess) {
+      setErrors(['This page is still loading. Please add your file again.']);
       return;
     }
-    setSelectedTargetAccountId(null);
-    setSelectedTargetCreditCardId(null);
-    setPendingFileForAccount(file);
-    setShowAccountDialog(true);
-  }, [disabled]);
-
-  const handleAccountDialogContinue = () => {
-    const file = pendingFileForAccount;
-    if (!file) return;
-    setShowAccountDialog(false);
-    setPendingFileForAccount(null);
-    processFile(file, selectedTargetAccountId, selectedTargetCreditCardId);
-  };
-
-  // Process a file (called after account selection)
-  const processFile = async (
-    file: File,
-    targetAccountId: number | null,
-    targetCreditCardId: number | null
-  ) => {
     if (disabled) {
-      setError('You only have read access to this account. Only account owners and editors can import transactions.');
+      setErrors(['You only have read access to this account. Only account owners and editors can import transactions.']);
       return;
     }
+    busyRef.current = true;
+    setErrors([]); setSaveError(null); setIsHistorical(false);
+    const found: Item[] = [], problems: string[] = [];
+    const [bank, cards] = await loadChoices();
+    for (const file of files) {
+      setWorking(`Reading ${file.name}…`);
+      try {
+        for (const source of await openStatement(file, readPdfOnServer)) {
+          found.push(await withTemplate({ source, target: matchAccount(source, bank, cards), template: null, positive: null, fixes: {} }));
+        }
+      } catch (error) {
+        console.error('Error reading file:', error);
+        const message = error instanceof Error ? error.message : 'We couldn’t read that file.';
+        problems.push(files.length > 1 ? `${file.name}: ${message}` : message);
+      }
+    }
+    setWorking(null); setErrors(problems); setItems(found);
+    busyRef.current = found.length > 0;
+  }, [disabled, checkingAccess, loadChoices, withTemplate]);
 
-    setIsProcessing(true);
-    setError(null);
-    setProgress(0);
-    setProgressStage('');
+  const change = (index: number, patch: Partial<Item>) => setItems((current) => current.map((item, at) => at === index ? { ...item, ...patch } : item));
+  const chooseTarget = async (index: number, target: string) => {
+    // A different account can change which way amounts go, so earlier answers no longer apply.
+    const next = { ...items[index], target, template: null, positive: null, fixes: {} };
+    change(index, next);
+    if (next.source.labeled) return;
+    setChecking((count) => count + 1);
+    const { template } = await withTemplate(next);
+    setItems((current) => current.map((item, at) => at === index && item.target === target ? { ...item, template } : item));
+    setChecking((count) => count - 1);
+  };
+  const close = () => { busyRef.current = false; setItems([]); setSaveError(null); };
 
+  const matchColumns = (item: Item, reading: StatementReading) => {
+    const { accountId, cardId } = targetIds(item.target);
+    if (reading.templateFailed) toast.info("The saved template couldn't read this file. Please review the column mapping.", { id: 'csv-template-mapping' });
+    handOff({ rows: item.source.rows, analysis: reading.analysis, fileName: item.source.fileName, accountId, cardId, historical: isHistorical });
+    router.push(importPath('/map-columns'));
+  };
+
+  const save = async (item: Item, reading: StatementReading, several: boolean): Promise<string> => {
+    const { accountId, cardId } = targetIds(item.target), { rows, accepted, transactions } = correctStatement(item.source, reading, item.fixes);
+    const { generateAutomaticMappingName } = await import('@/lib/mapping-name-generator');
+    const response = await fetch('/api/import/queue-manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactions,
+        fileName: several && item.source.label ? `${item.source.fileName} (${item.source.label})` : item.source.fileName,
+        isPdf: item.source.format === 'pdf',
+        targetAccountId: accountId,
+        targetCreditCardId: cardId,
+        isHistorical,
+        csvData: rows,
+        // Rows the person confirmed stay confirmed if they change the mapping later.
+        csvAnalysis: { ...reading.analysis, acceptedRows: accepted },
+        csvFingerprint: reading.analysis.fingerprint,
+        csvMappingTemplateId: reading.template?.id,
+        csvMappingName: reading.template ? reading.template.templateName || 'Saved Template' : generateAutomaticMappingName(reading.analysis, item.source.fileName),
+      }),
+    });
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(reply?.error || 'Failed to save import');
+    if (!reply?.batchId) throw new Error('The import was saved without a batch ID. Return to imports to find it.');
+    return reply.batchId;
+  };
+
+  const importAll = async () => {
+    if (items.length === 1 && !readings[0].ready) return matchColumns(items[0], readings[0]);
+    setSaveError(null);
+    clearHandoff();
+    const several = items.length > 1;
+    let remaining = items, saved = 0, last = '';
     try {
-      let transactions: ParsedTransaction[];
-
-      // Determine file type and use appropriate parser
-      const fileType = file.type;
-      const fileName = file.name.toLowerCase();
-
-      if (fileName.endsWith('.csv') || fileType === 'text/csv') {
-        updateProgress(5, 'Reading CSV file...');
-        // Parse CSV first to get raw data
-        const rawData = await parseCSVToArray(file);
-        
-        updateProgress(15, 'Analyzing CSV structure...');
-        // Analyze CSV structure
-        const analysis = analyzeCSV(rawData);
-
-        const openColumnMapping = () => {
-          sessionStorage.setItem('csvAnalysis', JSON.stringify(analysis));
-          sessionStorage.setItem('csvData', JSON.stringify(rawData));
-          sessionStorage.setItem('csvFileName', file.name);
-          sessionStorage.setItem('csvTargetAccountId', String(targetAccountId ?? ''));
-          sessionStorage.setItem('csvTargetCreditCardId', String(targetCreditCardId ?? ''));
-          sessionStorage.setItem('csvIsHistorical', String(isHistorical));
-          // Start from fresh analysis, without metadata from the failed template
-          // or a previous upload.
-          sessionStorage.removeItem('csvTemplateId');
-          sessionStorage.removeItem('csvMappingName');
-          sessionStorage.removeItem('csvFingerprint');
-          sessionStorage.removeItem('csvDateFormat');
-          sessionStorage.removeItem('remapBatchId');
-          setIsProcessing(false);
-          setProgress(0);
-          setProgressStage('');
-          router.push(importPath(`/map-columns`));
-        };
-        
-        // Check for matching template FIRST (before checking confidence)
-        // This allows templates to automatically apply even if auto-detection has low confidence
-        updateProgress(20, 'Checking for saved templates...');
-        let savedTemplate: CSVImportTemplate | null = null;
-        
-        try {
-          const { loadTemplate } = await import('@/lib/mapping-templates');
-          const template = await loadTemplate(
-            analysis.fingerprint,
-            targetAccountId,
-            targetCreditCardId
-          );
-          
-          if (template && template.id) {
-            savedTemplate = template;
-          }
-        } catch (err) {
-          console.warn('Failed to check for template:', err);
-          // Continue without template
-        }
-        
-        // If template found, use it automatically (skip mapping page)
-        if (savedTemplate) {
-          const templateName = savedTemplate.templateName;
-          updateProgress(30, `Using template: ${templateName || 'Saved Template'}...`);
-          // Use the template already loaded for this account. An unusable
-          // template should lead to column mapping, not an empty-file error.
-          const parsed = await tryParseCSVWithTemplate(rawData, savedTemplate, file.name);
-          if (!parsed) {
-            toast.info("The saved template couldn't read this file. Please review the column mapping.", { id: 'csv-template-mapping' });
-            openColumnMapping();
-            return;
-          }
-          transactions = parsed;
-          
-          // Store CSV data and template info
-          sessionStorage.setItem('csvData', JSON.stringify(rawData));
-          sessionStorage.setItem('csvFileName', file.name);
-          sessionStorage.setItem('csvAnalysis', JSON.stringify(analysis));
-          sessionStorage.setItem('csvMappingName', templateName || 'Saved Template');
-          sessionStorage.setItem('csvTemplateId', savedTemplate.id!.toString());
-          sessionStorage.setItem('csvFingerprint', analysis.fingerprint);
-          if (savedTemplate.mapping.dateFormat) {
-            sessionStorage.setItem('csvDateFormat', savedTemplate.mapping.dateFormat);
-          }
-        } else {
-          // No template found - check if we have high confidence for auto-detection
-          updateProgress(20, 'Mapping CSV fields...');
-          
-          // Check if we have high confidence for all required fields
-          const hasRequiredFields = 
-            analysis.dateColumn !== null &&
-            analysis.amountColumn !== null &&
-            analysis.descriptionColumn !== null;
-          
-          const highConfidence = hasRequiredFields &&
-            analysis.columns.every(col => {
-              if (col.fieldType === 'date' && col.columnIndex === analysis.dateColumn) {
-                return col.confidence >= 0.85;
-              }
-              if (col.fieldType === 'amount' && col.columnIndex === analysis.amountColumn) {
-                return col.confidence >= 0.85;
-              }
-              if (col.fieldType === 'description' && col.columnIndex === analysis.descriptionColumn) {
-                return col.confidence >= 0.85;
-              }
-              return true; // Other columns don't need high confidence
-            });
-
-          if (highConfidence) {
-            updateProgress(30, 'Parsing CSV transactions...');
-            // Auto-import with detected mapping (no template)
-            const result = await parseCSVFile(file, {
-              targetAccountId,
-              targetCreditCardId,
-            });
-            transactions = result.transactions;
-            
-            // Generate automatic mapping name
-            const { generateAutomaticMappingName } = await import('@/lib/mapping-name-generator');
-            const mappingName = generateAutomaticMappingName(analysis, file.name);
-            
-            // Store CSV data and template info for potential re-processing
-            sessionStorage.setItem('csvData', JSON.stringify(rawData));
-            sessionStorage.setItem('csvFileName', file.name);
-            sessionStorage.setItem('csvAnalysis', JSON.stringify(analysis));
-            sessionStorage.setItem('csvMappingName', mappingName);
-            if (result.fingerprint) {
-              sessionStorage.setItem('csvFingerprint', result.fingerprint);
-            }
-            if (result.dateFormat) {
-              sessionStorage.setItem('csvDateFormat', result.dateFormat);
-            }
-          } else {
-            // No template and low confidence - navigate to mapping page
-            openColumnMapping();
-            return;
-          }
-        }
-      } else if (fileName.endsWith('.pdf') || fileType === 'application/pdf') {
-        updateProgress(10, 'Converting PDF to text...');
-        // Parse PDF using local parser first
-        const formData = new FormData();
-        formData.append('file', file);
-
-        updateProgress(20, 'Extracting transactions from PDF...');
-        const response = await fetch('/api/import/process-pdf', {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          if (result.transactions && result.transactions.length > 0) {
-            transactions = result.transactions;
-            
-            // Convert PDF transactions to CSV format for mapping support
-            // Create CSV data: [headers, ...rows]
-            // Format: Date, Description, Amount, Transaction Type
-            const csvData: string[][] = [
-              ['Date', 'Description', 'Amount', 'Transaction Type'], // Headers
-              ...transactions.map(txn => [
-                txn.date,
-                txn.description,
-                (txn.transaction_type === 'expense' ? '-' : '') + txn.amount.toFixed(2),
-                txn.transaction_type,
-              ]),
-            ];
-            
-            // Analyze CSV structure (same as regular CSV)
-            updateProgress(25, 'Analyzing PDF structure...');
-            const analysis = analyzeCSV(csvData);
-            
-            updateProgress(30, 'Mapping CSV fields...');
-
-            // Check if we have high confidence for all required fields
-            const hasRequiredFields = 
-              analysis.dateColumn !== null &&
-              analysis.amountColumn !== null &&
-              analysis.descriptionColumn !== null;
-            
-            const highConfidence = hasRequiredFields &&
-              analysis.columns.every(col => {
-                if (col.fieldType === 'date' && col.columnIndex === analysis.dateColumn) {
-                  return col.confidence >= 0.85;
-                }
-                if (col.fieldType === 'amount' && col.columnIndex === analysis.amountColumn) {
-                  return col.confidence >= 0.85;
-                }
-                if (col.fieldType === 'description' && col.columnIndex === analysis.descriptionColumn) {
-                  return col.confidence >= 0.85;
-                }
-                return true;
-              });
-
-            if (highConfidence) {
-              // Generate mapping name for PDF
-              const { generateAutomaticMappingName } = await import('@/lib/mapping-name-generator');
-              const mappingName = generateAutomaticMappingName(analysis, file.name);
-              
-              // Auto-process PDF transactions (they're already parsed)
-              // Store CSV data for potential re-mapping
-              sessionStorage.setItem('csvData', JSON.stringify(csvData));
-              sessionStorage.setItem('csvFileName', file.name);
-              sessionStorage.setItem('csvAnalysis', JSON.stringify(analysis));
-              sessionStorage.setItem('csvMappingName', mappingName);
-              // Use analysis fingerprint for PDF CSV data
-              sessionStorage.setItem('csvFingerprint', analysis.fingerprint);
-            } else {
-              // Navigate to mapping page for PDF (same as CSV)
-              sessionStorage.setItem('csvAnalysis', JSON.stringify(analysis));
-              sessionStorage.setItem('csvData', JSON.stringify(csvData));
-              sessionStorage.setItem('csvFileName', file.name);
-              sessionStorage.setItem('csvTargetAccountId', String(targetAccountId ?? ''));
-              sessionStorage.setItem('csvTargetCreditCardId', String(targetCreditCardId ?? ''));
-              sessionStorage.setItem('csvIsHistorical', String(isHistorical));
-              router.push(importPath(`/map-columns`));
-              setIsProcessing(false);
-              return;
-            }
-          } else {
-            throw new Error('No transactions found in PDF');
-          }
-        } else {
-          // PDF parsing failed, offer AI fallback
-          const errorData = await response.json();
-          if (errorData.canFallbackToAI) {
-            setPendingFile(file);
-            setPendingTargetForAIFallback({ accountId: targetAccountId, creditCardId: targetCreditCardId });
-            setFallbackError(errorData.error || 'PDF parsing failed. AI fallback available.');
-            setShowAIFallback(true);
-            setIsProcessing(false);
-            return;
-          }
-          throw new Error(errorData.error || 'Failed to parse PDF');
-        }
-      } else {
-        setError('Unsupported file type. Please upload a CSV or PDF file.');
-        setIsProcessing(false);
-        setProgress(0);
-        setProgressStage('');
-        return;
+      for (const item of items) {
+        const reading = readItem(item);
+        if (!reading.ready || !importCount(reading.transactions.length, reading.issues, item.fixes)) continue;
+        setWorking(several ? `Saving ${item.source.label ?? item.source.fileName}…` : 'Saving your transactions…');
+        last = await save(item, reading, several);
+        saved++;
+        // Saved ones leave the list, so trying again after a failure never imports them twice.
+        remaining = remaining.filter((other) => other !== item);
       }
-
-      if (transactions.length === 0) {
-        setError('No transactions found in the file');
-        setIsProcessing(false);
-        setProgress(0);
-        setProgressStage('');
-        return;
-      }
-
-      updateProgress(90, 'Saving to import queue...');
-      
-      // Get CSV data from sessionStorage if available (for PDFs and CSVs that went through mapping)
-      const csvDataStr = sessionStorage.getItem('csvData');
-      const csvAnalysisStr = sessionStorage.getItem('csvAnalysis');
-      const csvFingerprintStr = sessionStorage.getItem('csvFingerprint');
-      const csvTemplateIdStr = sessionStorage.getItem('csvTemplateId');
-      const csvMappingNameStr = sessionStorage.getItem('csvMappingName');
-      
-      const csvData = csvDataStr ? JSON.parse(csvDataStr) : undefined;
-      const csvAnalysis = csvAnalysisStr ? JSON.parse(csvAnalysisStr) : undefined;
-      const csvFingerprint = csvFingerprintStr || undefined;
-      const csvMappingTemplateId = csvTemplateIdStr ? parseInt(csvTemplateIdStr, 10) : undefined;
-      const csvMappingName = csvMappingNameStr || undefined;
-      
-      // Save raw transactions to queue (without processing - dialog will handle that)
-      const saveResponse = await fetch('/api/import/queue-manual', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transactions: transactions, // Raw transactions, not processed
-          fileName: file.name,
-          targetAccountId: targetAccountId,
-          targetCreditCardId: targetCreditCardId,
-          isHistorical: isHistorical,
-          csvData,
-          csvAnalysis,
-          csvFingerprint,
-          csvMappingTemplateId,
-          csvMappingName,
-        }),
-      });
-
-      if (!saveResponse.ok) {
-        const errorData = await saveResponse.json().catch(() => ({ error: 'Failed to save import' }));
-        throw new Error(errorData.error || 'Failed to save import');
-      }
-
-      const saveResult = await saveResponse.json();
-      openBatchReview(saveResult.batchId);
-    } catch (err) {
-      console.error('Error processing file:', err);
-      setError(err instanceof Error ? err.message : 'Failed to process file');
-      setProgress(0);
-      setProgressStage('');
-      setIsProcessing(false);
-      // Reset file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+    } catch (error) {
+      console.error('Error saving import:', error);
+      if (saved) { setItems(remaining); onBatchQueued?.(); }
+      setSaveError(`${error instanceof Error ? error.message : 'We couldn’t save this import.'}${saved ? ` ${saved} already saved.` : ''}`);
+      setWorking(null);
+      return;
     }
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    handleFileSelected(file);
+    onBatchQueued?.();
+    if (saved === 1 && !several) {
+      sessionStorage.setItem('queuedBatchId', last);
+      router.push(importPath(`/${encodeURIComponent(last)}`));
+      return;
+    }
+    setWorking(null); close();
+    toast.success(`${saved} imports are ready to review below.`);
   };
 
   // Drag and drop handlers
   useEffect(() => {
+    const stop = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
     const handleDragEnter = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
+      stop(e);
       dragCounterRef.current++;
-      if (e.dataTransfer?.items && e.dataTransfer.items.length > 0) {
-        setIsDragging(true);
-      }
+      if (e.dataTransfer?.items && e.dataTransfer.items.length > 0) setIsDragging(true);
     };
-
     const handleDragLeave = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
+      stop(e);
       dragCounterRef.current--;
-      if (dragCounterRef.current === 0) {
-        setIsDragging(false);
-      }
+      if (dragCounterRef.current === 0) setIsDragging(false);
     };
-
-    const handleDragOver = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
     const handleDrop = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
+      stop(e);
       setIsDragging(false);
       dragCounterRef.current = 0;
-
-      const files = e.dataTransfer?.files;
-      if (files && files.length > 0) {
-        handleFileSelected(files[0]);
-      }
+      void handleFiles([...(e.dataTransfer?.files ?? [])]);
     };
-
-    // Add event listeners to document
     document.addEventListener('dragenter', handleDragEnter);
     document.addEventListener('dragleave', handleDragLeave);
-    document.addEventListener('dragover', handleDragOver);
+    document.addEventListener('dragover', stop);
     document.addEventListener('drop', handleDrop);
-
-    // Cleanup
     return () => {
       document.removeEventListener('dragenter', handleDragEnter);
       document.removeEventListener('dragleave', handleDragLeave);
-      document.removeEventListener('dragover', handleDragOver);
+      document.removeEventListener('dragover', stop);
       document.removeEventListener('drop', handleDrop);
     };
-  }, [handleFileSelected]);
+  }, [handleFiles]);
 
-  const handleButtonClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const openBatchReview = (batchId: string) => {
-    if (!batchId) throw new Error('The import was saved without a batch ID. Return to imports to find it.');
-    sessionStorage.setItem('queuedBatchId', batchId);
-    onBatchQueued?.();
-    router.push(importPath(`/${encodeURIComponent(batchId)}`));
-  };
+  const several = items.length > 1;
+  const counts = items.map((item, index) => readings[index].ready ? importCount(readings[index].transactions.length, readings[index].issues, item.fixes) : 0);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const unanswered = readings.some((reading) => reading.ready && !reading.signsSure);
+  const mustMatch = items.length === 1 && !readings[0].ready;
+  const busy = !!working;
 
   return (
     <div className="space-y-4">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".csv,.pdf"
-        onChange={handleFileChange}
-        disabled={disabled}
+        accept={acceptedFiles}
+        multiple
+        aria-label="Choose transaction files"
+        onChange={(event) => { void handleFiles([...(event.target.files ?? [])]); event.target.value = ''; }}
+        disabled={disabled || busy}
         className="hidden"
       />
 
-      {/* Account selection dialog - shown before processing */}
-      <Dialog open={showAccountDialog} onOpenChange={(open) => {
-        if (!open) {
-          setShowAccountDialog(false);
-          setPendingFileForAccount(null);
-        }
-      }}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !busy) close(); }}>
+        <DialogContent className="grid max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Select account for import</DialogTitle>
+            <DialogTitle>{mustMatch ? 'Choose the account' : 'Check your import'}</DialogTitle>
             <DialogDescription>
-              Choose which account or credit card these transactions belong to. This helps us use the correct mapping (e.g., checking vs. credit card have different amount conventions).
+              {mustMatch ? 'Next, you’ll tell us which column is which. We couldn’t work that out from this file.' : 'Make sure this looks right. Nothing changes in your budget until you review the transactions.'}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="import-account">Transactions are for</Label>
-              <Select value={getAccountSelectionValue()} onValueChange={handleAccountSelectionChange}>
-                <SelectTrigger id="import-account">
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No account (unassigned)</SelectItem>
-                  {accounts.length > 0 && (
-                    <>
-                      <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Accounts</div>
-                      {accounts.map((account) => (
-                        <SelectItem key={account.id} value={`account-${account.id}`}>
-                          {account.name}
-                        </SelectItem>
-                      ))}
-                    </>
-                  )}
-                  {creditCards.length > 0 && (
-                    <>
-                      <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Credit Cards</div>
-                      {creditCards.map((card) => (
-                        <SelectItem key={card.id} value={`card-${card.id}`}>
-                          {card.name}
-                        </SelectItem>
-                      ))}
-                    </>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="-mx-1 min-h-0 space-y-6 overflow-y-auto px-1 py-1">
+            {items.map((item, index) => (
+              <ItemReview key={item.source.key} item={item} reading={readings[index]} count={counts[index]} several={several} disabled={busy} accounts={accounts} creditCards={creditCards}
+                onTarget={(target) => void chooseTarget(index, target)} onPositive={(positive) => change(index, { positive, fixes: {} })} onFixes={(fixes) => change(index, { fixes })} />
+            ))}
             <div className="flex items-start gap-3">
               <Checkbox
                 id="upload-historical"
                 checked={isHistorical}
+                disabled={busy}
                 onCheckedChange={(checked) => setIsHistorical(checked === true)}
                 aria-describedby="upload-historical-help"
               />
@@ -583,21 +295,12 @@ export default function FileUpload({
                 </p>
               </div>
             </div>
-            {pendingFileForAccount && (
-              <p className="text-sm text-muted-foreground">
-                File: <span className="font-medium">{pendingFileForAccount.name}</span>
-              </p>
-            )}
+            {saveError && <Problem>{saveError}</Problem>}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => {
-              setShowAccountDialog(false);
-              setPendingFileForAccount(null);
-            }}>
-              Cancel
-            </Button>
-            <Button onClick={handleAccountDialogContinue}>
-              Continue
+            <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
+            <Button onClick={() => void importAll()} disabled={busy || checking > 0 || (!mustMatch && (!total || unanswered))} aria-busy={busy}>
+              {busy ? 'Saving…' : checking ? 'Checking…' : mustMatch ? 'Match columns' : `Continue with ${total} ${total === 1 ? 'transaction' : 'transactions'}`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -607,7 +310,7 @@ export default function FileUpload({
         data-slot="import-dropzone"
         data-dragging={isDragging && !disabled}
         data-disabled={disabled}
-        className={`border-2 border-dashed rounded-lg text-center transition-all ${
+        className={`border-2 border-dashed rounded-lg text-center transition-all motion-reduce:transition-none ${
           compact ? 'p-4' : 'p-8'
         } ${
           isDragging && !disabled
@@ -619,155 +322,120 @@ export default function FileUpload({
       >
         <div className={compact ? 'space-y-2' : 'space-y-4'}>
           {!compact && (
-            <div className="text-4xl">{isDragging && !disabled ? '📥' : '📄'}</div>
+            <div className="text-4xl" aria-hidden>{isDragging && !disabled ? '📥' : '📄'}</div>
           )}
           <div className={compact ? 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3' : ''}>
             <div className={compact ? 'text-left' : ''}>
               <p className={compact ? 'text-sm font-medium' : 'text-lg font-medium'}>
-                {isDragging && !disabled ? 'Drop file here' : 'Upload CSV or PDF'}
+                {isDragging && !disabled ? 'Drop your files here' : 'Upload a file from your bank'}
               </p>
-              {!compact && (
-                <p className="text-sm text-muted-foreground mt-1">
-                  {isDragging && !disabled
+              <p className={`text-muted-foreground ${compact ? 'text-xs mt-0.5' : 'text-sm mt-1'}`}>
+                {disabled && !checkingAccess
+                  ? 'Read-only users cannot import transactions'
+                  : isDragging
                     ? 'Release to upload'
-                    : disabled
-                      ? 'Read-only users cannot import transactions'
-                      : 'Upload a CSV file or PDF statement of transactions'}
-                </p>
-              )}
-              {compact && disabled && (
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Read-only users cannot import transactions
-                </p>
-              )}
+                    : 'CSV, Excel, PDF, QuickBooks or Quicken. You can add several at once.'}
+              </p>
             </div>
             <Button
-              onClick={handleButtonClick}
-              disabled={isProcessing || disabled}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy || disabled}
               size={compact ? 'sm' : 'default'}
               className={compact ? 'shrink-0' : ''}
             >
-              {isProcessing ? 'Processing...' : 'Choose file'}
+              {busy && !items.length ? 'Reading…' : 'Choose files'}
             </Button>
           </div>
         </div>
       </div>
+      <p className="sr-only" role="status">{working}</p>
 
+      {errors.map((error) => <Problem key={error}>{error}</Problem>)}
 
-      {error && (
-        <div className="p-4 bg-red-50 theme-surface-danger dark:bg-red-950 border border-red-200 theme-border-danger dark:border-red-800 rounded-md">
-          <p className="text-sm text-red-800 theme-text-danger dark:text-red-200">{error}</p>
-        </div>
-      )}
-
-      {showAIFallback && pendingFile && (
-        <div className="p-4 bg-yellow-50 theme-surface-warning dark:bg-yellow-950 border border-yellow-200 theme-border-warning dark:border-yellow-800 rounded-md space-y-3">
-          <div>
-            <p className="text-sm font-medium text-yellow-800 theme-text-warning dark:text-yellow-200">
-              PDF parsing failed
-            </p>
-            <p className="text-sm text-yellow-700 theme-text-warning dark:text-yellow-300 mt-1">
-              {fallbackError}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={async () => {
-                setShowAIFallback(false);
-                setIsProcessing(true);
-                setError(null);
-                setProgress(0);
-                setProgressStage('');
-                try {
-                  updateProgress(10, 'Processing PDF with AI...');
-                  const aiResult = await parseImageFile(pendingFile!, true);
-                  if (aiResult.error) {
-                    throw new Error(aiResult.error);
-                  }
-                  if (aiResult.transactions.length === 0) {
-                    throw new Error('No transactions found in the file');
-                  }
-                  
-                  // Queue extracted rows once; the resumable dialog performs duplicate checks and categorization.
-                  const targetAccId = pendingTargetForAIFallback.accountId;
-                  const targetCardId = pendingTargetForAIFallback.creditCardId;
-
-                  // Save raw transactions to queue (without processing - dialog will handle that)
-                  updateProgress(90, 'Saving to import queue...');
-                  const saveResponse = await fetch('/api/import/queue-manual', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      transactions: aiResult.transactions, // Raw transactions, not processed
-                      fileName: pendingFile!.name,
-                      targetAccountId: targetAccId,
-                      targetCreditCardId: targetCardId,
-                      isHistorical: isHistorical,
-                    }),
-                  });
-
-                  if (!saveResponse.ok) {
-                    const errorData = await saveResponse.json().catch(() => ({ error: 'Failed to save import' }));
-                    throw new Error(errorData.error || 'Failed to save import');
-                  }
-
-                  const saveResult = await saveResponse.json();
-                  openBatchReview(saveResult.batchId);
-                  setPendingFile(null);
-                } catch (err) {
-                  console.error('Error processing file with AI:', err);
-                  setError(err instanceof Error ? err.message : 'Failed to process file with AI');
-                } finally {
-                  setIsProcessing(false);
-                }
-              }}
-              disabled={isProcessing}
-            >
-              Try AI Parsing
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setShowAIFallback(false);
-                setPendingFile(null);
-                setFallbackError(null);
-                setError('PDF parsing cancelled');
-              }}
-              disabled={isProcessing}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="text-sm text-muted-foreground space-y-2">
-        <p className="font-medium">Supported formats:</p>
-        <ul className="list-disc list-inside space-y-1 ml-2">
-          <li><strong>CSV Files:</strong> Any bank statement format (auto-detected)</li>
-          <li><strong>PDF Files:</strong> Bank statements and transaction history</li>
+      <details className="text-sm text-muted-foreground">
+        <summary className="cursor-pointer font-medium">Which file should I download?</summary>
+        <ul className="mt-2 space-y-1 pl-1">
+          {statementFormats.map((format) => <li key={format.id}><strong className="font-medium text-foreground">{format.title}</strong> ({format.files}): {format.help}</li>)}
         </ul>
-      </div>
+      </details>
     </div>
   );
 }
 
-/**
- * Parse CSV file to raw array
- */
-function parseCSVToArray(file: File): Promise<string[][]> {
-  return new Promise((resolve, reject) => {
-    Papa.parse(file, {
-      complete: (results) => {
-        resolve(results.data as string[][]);
-      },
-      error: (error) => {
-        reject(error);
-      },
-    });
-  });
+function Problem({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="alert" className="p-4 bg-red-50 theme-surface-danger dark:bg-red-950 border border-red-200 theme-border-danger dark:border-red-800 rounded-md">
+      <p className="text-sm text-red-800 theme-text-danger dark:text-red-200">{children}</p>
+    </div>
+  );
+}
+function Warning({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800 theme-surface-warning theme-border-warning theme-text-warning dark:border-yellow-800 dark:bg-yellow-950 dark:text-yellow-200">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><p>{children}</p>
+    </div>
+  );
 }
 
+function ItemReview({ item, reading, count, several, disabled, accounts, creditCards, onTarget, onPositive, onFixes }: {
+  item: Item; reading: StatementReading; count: number; several: boolean; disabled: boolean; accounts: Account[]; creditCards: CreditCard[];
+  onTarget: (target: string) => void; onPositive: (positive: Direction) => void; onFixes: (fixes: RowFixes) => void;
+}) {
+  const { source, target } = item, id = `import-account-${source.key.replace(/[^a-z0-9]+/gi, '-')}`;
+  const dates = reading.transactions.map((row) => row.date).sort(), example = signExample(reading);
+  // The example keeps its place while the person switches between the two answers.
+  const exampleWay = item.positive ?? null;
+  const wrongKind = source.kind && ((source.kind === 'card' && target.startsWith('account-')) || (source.kind === 'bank' && target.startsWith('card-')));
+  return (
+    <section className={several ? 'space-y-4 rounded-lg border p-4' : 'space-y-4'} aria-label={source.label ?? source.fileName}>
+      <div>
+        <p className="font-medium break-words">{source.label ?? source.fileName}</p>
+        <p className="text-sm text-muted-foreground break-words">
+          {source.label && <>{source.fileName} · </>}
+          {reading.ready ? <>{count} {count === 1 ? 'transaction' : 'transactions'}{dates.length > 0 && <> · {readableDate(dates[0])}{dates[0] !== dates[dates.length - 1] && <> to {readableDate(dates[dates.length - 1])}</>}</>}</>
+            : several ? 'This one needs its columns matched, so upload it by itself afterward.' : `${Math.max(0, source.rows.length - 1)} rows`}
+        </p>
+      </div>
+      {(!several || reading.ready) && (
+        <div className="space-y-2">
+          <Label htmlFor={id}>Which account is this?</Label>
+          <Select value={target} onValueChange={onTarget} disabled={disabled}>
+            <SelectTrigger id={id}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No account (unassigned)</SelectItem>
+              {accounts.length > 0 && <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Accounts</div>}
+              {accounts.map((account) => <SelectItem key={`account-${account.id}`} value={`account-${account.id}`}>{account.name}</SelectItem>)}
+              {creditCards.length > 0 && <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Credit Cards</div>}
+              {creditCards.map((card) => <SelectItem key={`card-${card.id}`} value={`card-${card.id}`}>{card.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {wrongKind && <p className="text-xs text-muted-foreground">This file looks like it’s from a {source.kind === 'card' ? 'credit card' : 'bank account'}. Check that you picked the right one.</p>}
+        </div>
+      )}
+      {reading.ready && (item.positive || !reading.signsSure) && example && (
+        <fieldset disabled={disabled} className="space-y-2">
+          <legend className="text-sm font-medium">Was this money you spent, or money you received?</legend>
+          <p className="text-sm text-muted-foreground break-words">{example.description}, {formatCurrency(example.amount)}, on {readableDate(example.date)}</p>
+          <div className="flex flex-wrap gap-2">
+            {(['out', 'in'] as const).map((way) => {
+              const positive = positiveMeaning(reading, example.transaction_type === 'expense' ? 'out' : 'in', way);
+              return (
+                <label key={way} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/10">
+                  <input type="radio" name={`${id}-way`} className="accent-[var(--primary)]" checked={exampleWay !== null && exampleWay === positive} onChange={() => onPositive(positive)} />{way === 'out' ? 'I spent it' : 'I received it'}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
+      {reading.ready && reading.warnings.map((warning) => <Warning key={warning}>{warning}</Warning>)}
+      {reading.ready && <RowIssues issues={reading.issues} fixes={item.fixes} onChange={onFixes} disabled={disabled} />}
+    </section>
+  );
+}
 
+/** What a positive number in this file means, if the example went the way the person says. */
+function positiveMeaning(reading: StatementReading, shown: Direction, said: Direction): Direction {
+  const now: Direction = reading.mapping.amountSignConvention === 'positive_is_income' ? 'in' : 'out';
+  return shown === said ? now : now === 'in' ? 'out' : 'in';
+}

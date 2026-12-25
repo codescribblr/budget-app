@@ -31,7 +31,7 @@ const FEATURES = [
   { icon: Wallet, label: 'Accounts & Credit Cards', desc: 'Track all accounts in one place' },
   { icon: Receipt, label: 'Transactions', desc: 'Record and categorize every transaction' },
   { icon: ArrowLeftRight, label: 'Money Movement', desc: 'Allocate income and transfer between envelopes' },
-  { icon: FileSpreadsheet, label: 'CSV Import', desc: 'Import transactions from your bank' },
+  { icon: FileSpreadsheet, label: 'File Import', desc: 'Import transactions from your bank' },
   { icon: Sparkles, label: 'Auto-Categorization', desc: 'Categorize recurring transactions automatically' },
   { icon: Flag, label: 'Goals', desc: 'Save for specific financial goals' },
   { icon: Landmark, label: 'Loans', desc: 'Track debt and plan payoff strategies' },

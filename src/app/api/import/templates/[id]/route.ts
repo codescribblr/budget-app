@@ -5,6 +5,29 @@ import { createClient } from '@/lib/supabase/server';
 import type { CSVImportTemplate, ColumnMapping } from '@/lib/mapping-templates';
 
 /**
+ * GET /api/import/templates/[id]
+ * One saved template. The import review page shows its name.
+ */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const templateId = Number((await params).id), budgetId = await getActiveAccountId();
+    if (!Number.isSafeInteger(templateId) || !budgetId) return NextResponse.json({ error: 'Invalid template ID' }, { status: 400 });
+    const { data, error } = await supabase.from('csv_import_templates').select('*').eq('id', templateId).eq('user_id', user.id).eq('account_id', budgetId).maybeSingle();
+    if (error) throw error;
+    return data ? NextResponse.json(data) : NextResponse.json({ error: 'Template not found' }, { status: 404 });
+  } catch (error) {
+    console.error('Error loading template:', error);
+    return NextResponse.json({ error: 'Failed to load template' }, { status: 500 });
+  }
+}
+
+/**
  * PUT /api/import/templates/[id]
  * Update a CSV import template
  */

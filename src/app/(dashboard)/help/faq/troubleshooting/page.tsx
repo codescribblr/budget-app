@@ -146,7 +146,7 @@ export default function TroubleshootingFAQPage() {
               <p className="mt-2">
                 See the{' '}
                 <Link href="/help/features/csv-import" className="text-primary hover:underline">
-                  CSV Import guide
+                  Importing Files guide
                 </Link>{' '}
                 for detailed instructions.
               </p>

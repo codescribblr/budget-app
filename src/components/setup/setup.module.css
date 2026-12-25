@@ -180,6 +180,9 @@
 .found li:last-child { border: 0; }
 .found small { color: var(--copy); font-size: 13px; }
 .found b { font-weight: 620; font-variant-numeric: tabular-nums; text-align: right; }
+.unread { border: 1px solid var(--border); border-radius: 12px; font-size: 15px; }
+.unread > summary { cursor: pointer; padding: 12px 14px; font-weight: 560; }
+.unread > div { padding: 0 14px 14px; display: grid; gap: 8px; }
 .unknown { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px; align-items: center; font-size: 15px; }
 .unknown small { display: block; color: var(--copy); font-size: 13px; }
 

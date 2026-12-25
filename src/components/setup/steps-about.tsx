@@ -1,12 +1,18 @@
 "use client";
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, Compass, FileText, ListChecks, MessageSquareText, Wand2 } from "lucide-react";
 import { budgetRequest } from "@/lib/budget-request";
 import { STORY_LIMIT, mergeStory, type StoryFacts } from "@/lib/setup/ai";
 import { eatingOutChoices, experiences, focuses, habitChips, habitsFrom } from "@/lib/setup/catalog";
 import { dollars } from "@/lib/setup/plan";
 import { ordinal, shortDate } from "@/lib/setup/schedule";
-import { mergeStatement, placeChoices, readStatement, statementRange, type StatementLine, type StatementReading, type UnknownPlace } from "@/lib/setup/statement";
+import { mergeStatement, placeChoices, readStatement, statementRange, type StatementAccount, type StatementLine } from "@/lib/setup/statement";
+import type { Direction } from "@/lib/import/direction";
+import { acceptedFiles } from "@/lib/import/files/formats";
+import type { RowFixes } from "@/lib/import/issues";
+import { readPdfOnServer } from "@/lib/import/read-pdf";
+import { correctStatement, openStatement, readStatement as readTable, signExample, type StatementReading as TableReading, type StatementSource } from "@/lib/import/statement";
+import RowIssues from "@/components/import/RowIssues";
 import type { HomeKind } from "@/lib/setup/types";
 import { payFrequencies } from "@/lib/income-planning";
 import { Chips, Choices, Counter, Note, StepHead, requestMessage } from "./controls";
@@ -87,46 +93,53 @@ export function HowStep({ answers }: StepProps) {
   );
 }
 
+interface SetupFile { source: StatementSource; positive: Direction | null; fixes: RowFixes }
+const readFile = (file: SetupFile) => readTable(file.source, { positive: file.positive });
+/** Only totals matter here. Money back on a card is a refund or a payment, never income. */
+const setupLines = (file: SetupFile, rows: TableReading): StatementLine[] =>
+  correctStatement(file.source, rows, file.fixes).transactions.filter((row) => file.source.kind !== "card" || row.transaction_type === "expense");
+const balances = (files: SetupFile[]): StatementAccount[] => files.flatMap(({ source }) => source.balance && source.kind && source.label
+  ? [{ label: source.label, kind: source.kind, savings: /sav/i.test(source.label), balance: source.balance.amount, date: source.balance.date }] : []);
+
 export function BoostStep({ answers, update, replace, state, today }: StepProps) {
   const [working, setWorking] = useState<"story" | "file" | null>(null);
   const [error, setError] = useState<{ where: "story" | "file"; text: string } | null>(null);
   const [found, setFound] = useState<string[] | null>(null);
-  const [reading, setReading] = useState<StatementReading | null>(null);
-  const [places, setPlaces] = useState<UnknownPlace[]>([]);
+  const [files, setFiles] = useState<SetupFile[]>([]);
+  const [choices, setChoices] = useState<Record<string, string | null>>({});
   const [over, setOver] = useState(false);
-  const lines = useRef<StatementLine[]>([]);
-  const fileNames = useRef<string[]>([]);
+  const read = useMemo(() => files.map((file) => ({ file, rows: readFile(file) })), [files]);
+  const question = read.find(({ file, rows }) => !rows.signsSure && !file.positive);
+  const reading = useMemo(() => question ? null : readStatement(read.flatMap(({ file, rows }) => setupLines(file, rows)), today), [read, question, today]);
+  const places = useMemo(() => reading?.unknown.map((place) => ({ ...place, choice: choices[place.id] ?? null })) ?? [], [reading, choices]);
+  const issues = read.map(({ file, rows }) => ({ file, rows: rows.issues.filter((issue) => issue.kind !== "left") })).filter((item) => item.rows.length);
+  const unread = read.reduce((count, { file, rows }) => count + rows.issues.filter((issue) => issue.kind === "fix" && !file.fixes[issue.id]?.include).length, 0);
+  const change = (key: string, patch: Partial<SetupFile>) => setFiles((current) => current.map((file) => file.source.key === key ? { ...file, ...patch } : file));
 
-  async function readFiles(files: File[]) {
-    if (!files.length || working) return;
+  async function readFiles(chosen: File[]) {
+    if (!chosen.length || working) return;
     setWorking("file"); setError(null);
-    try {
-      for (const file of files) {
-        if (file.size > 10_000_000) throw new Error("That file is larger than 10 MB. Try one month at a time.");
-        const kind = file.name.toLowerCase().split(".").pop();
-        if (kind !== "csv" && kind !== "pdf") throw new Error("Use a CSV or PDF statement from your bank’s website.");
-        let read: StatementLine[];
-        if (kind === "csv") {
-          const { parseCSVFile } = await import("@/lib/csv-parser");
-          read = (await parseCSVFile(file, { skipTemplate: true })).transactions;
-        } else {
-          const body = new FormData();
-          body.append("file", file);
-          const response = await fetch("/api/import/process-pdf", { method: "POST", body });
-          const data = await response.json().catch(() => null);
-          if (!response.ok) throw new Error("We couldn’t read that PDF. If your bank offers a CSV download, that usually works better.");
-          read = data.transactions;
+    const added: SetupFile[] = [];
+    let problem: string | null = null;
+    for (const file of chosen) {
+      try {
+        for (const source of await openStatement(file, readPdfOnServer)) {
+          if ([...files, ...added].some((item) => item.source.key === source.key)) continue;
+          const item: SetupFile = { source, positive: null, fixes: {} };
+          if (!readFile(item).ready) throw new Error("We couldn’t tell which columns hold the date, description and amount. Try a PDF or QuickBooks download from your bank, or answer the questions instead.");
+          added.push(item);
         }
-        if (fileNames.current.includes(`${file.name}:${file.size}`)) continue;
-        fileNames.current.push(`${file.name}:${file.size}`);
-        lines.current = [...lines.current, ...read];
+      } catch (reason) {
+        const text = reason instanceof Error ? reason.message : "We couldn’t read that file.";
+        problem = chosen.length > 1 ? `${file.name}: ${text}` : text;
       }
-      const result = readStatement(lines.current, today);
-      if (!result || (!result.groups.length && !result.income.length && !result.unknown.length)) throw new Error("We couldn’t find any purchases or deposits in that file. You can answer the questions instead.");
-      setReading(result); setPlaces(result.unknown);
-    } catch (problem) {
-      setError({ where: "file", text: problem instanceof Error ? problem.message : "We couldn’t read that file." });
-    } finally { setWorking(null); }
+    }
+    const next = [...files, ...added], asks = next.some((item) => !readFile(item).signsSure);
+    const found = asks ? null : readStatement(next.flatMap((item) => setupLines(item, readFile(item))), today);
+    if (!problem && !asks && (!found || (!found.groups.length && !found.income.length && !found.unknown.length))) problem = "We couldn’t find enough purchases or deposits in that file. Try a full month, or answer the questions instead.";
+    else setFiles(next);
+    if (problem) setError({ where: "file", text: problem });
+    setWorking(null);
   }
   async function readStory() {
     if (working) return;
@@ -147,14 +160,22 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
         <section className={styles.boostCard}>
           <h2><FileText size={20} aria-hidden />Use a bank statement</h2>
           <p>Download last month’s statement from your bank, ideally the account you spend from most. We’ll look for paychecks, bills and typical spending.</p>
-          {!reading && (
+          {!files.length && (
             <div className={styles.drop} data-over={over || undefined} onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={() => setOver(false)}>
               <strong>{working === "file" ? "Reading your statement…" : "Choose a statement"}</strong>
-              <span className={styles.fine}>CSV or PDF. Add two or three months for a better average.</span>
-              <input type="file" accept=".csv,.pdf" multiple disabled={!!working} aria-label="Choose a bank statement, CSV or PDF" onChange={(event) => { void readFiles([...(event.target.files ?? [])]); event.target.value = ""; }} />
+              <span className={styles.fine}>CSV, Excel, PDF, QuickBooks or Quicken. Add two or three months for a better average.</span>
+              <input type="file" accept={acceptedFiles} multiple disabled={!!working} aria-label="Choose bank statements" onChange={(event) => { void readFiles([...(event.target.files ?? [])]); event.target.value = ""; }} />
             </div>
           )}
           {error?.where === "file" && <Note tone="warn">{error.text}</Note>}
+          {question && (() => {
+            const example = signExample(question.rows)!, spent = example.transaction_type === "expense" ? "out" as const : "in" as const;
+            const meaning = question.rows.mapping.amountSignConvention === "positive_is_income" ? "in" as const : "out" as const, other = meaning === "in" ? "out" as const : "in" as const;
+            return (
+              <Choices legend={`Quick check on ${question.file.source.fileName}. Did you spend this, or receive it? ${example.description}, ${whole(example.amount)}, on ${shortDate(example.date)}.`} columns={2} value={null}
+                options={[{ value: "out", title: "I spent it" }, { value: "in", title: "I received it" }]} onChange={(way) => change(question.file.source.key, { positive: way === spent ? meaning : other })} />
+            );
+          })()}
           {reading && !answers.statementRead && (
             <>
               <Note title={`Here’s what we found from ${shortDate(reading.from)} to ${shortDate(reading.to)}`} tone={range === "short" ? "warn" : undefined}>
@@ -167,25 +188,33 @@ export function BoostStep({ answers, update, replace, state, today }: StepProps)
                     <b>{whole(group.amount)}<small>{group.list === "yearly" ? " in all" : " a month"}</small></b></li>
                 ))}
               </ul>
+              {issues.length > 0 && (
+                <details className={styles.unread}>
+                  <summary>{unread ? `We couldn’t read ${unread} ${unread === 1 ? "row" : "rows"}, so these totals may be a little low` : "We worked out a few rows that looked off"}</summary>
+                  {issues.map(({ file, rows }) => (
+                    <div key={file.source.key}>{files.length > 1 && <strong>{file.source.label ?? file.source.fileName}</strong>}<RowIssues use="count" issues={rows} fixes={file.fixes} onChange={(fixes) => change(file.source.key, { fixes })} /></div>
+                  ))}
+                </details>
+              )}
               {places.length > 0 && (
                 <div className={styles.rows}>
                   <strong>What are these? <small className={styles.fine}>Leave any you’re not sure about.</small></strong>
                   {places.map((place) => (
                     <label key={place.id} className={styles.unknown}><span>{place.name}<small>{whole(place.monthly)} a month · {place.times === 1 ? "once" : `${place.times} times`}</small></span>
-                      <select value={place.choice ?? ""} aria-label={`What is ${place.name}?`} onChange={(event) => setPlaces(places.map((row) => row.id === place.id ? { ...row, choice: event.target.value || null } : row))}>
+                      <select value={place.choice ?? ""} aria-label={`What is ${place.name}?`} onChange={(event) => { const choice = event.target.value || null; setChoices((current) => ({ ...current, [place.id]: choice })); }}>
                         <option value="">Not sure</option>{placeChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
                       </select></label>
                   ))}
                 </div>
               )}
               <div className={styles.confirm}>
-                <button type="button" className={`${styles.primary} ${styles.small}`} onClick={() => replace(mergeStatement(answers, reading, places, today))}>Use these</button>
-                <button type="button" className={styles.quiet} onClick={() => { setReading(null); lines.current = []; fileNames.current = []; }}>Don’t use this file</button>
+                <button type="button" className={`${styles.primary} ${styles.small}`} onClick={() => replace(mergeStatement(answers, reading, places, today, balances(files)))}>Use these</button>
+                <button type="button" className={styles.quiet} onClick={() => { setFiles([]); setChoices({}); setError(null); }}>{files.length > 1 ? "Don’t use these files" : "Don’t use this file"}</button>
               </div>
             </>
           )}
           {answers.statementRead && <Note tone="good">Added. We’ll show you each one as we go so you can fix anything that’s off.</Note>}
-          <p className={styles.fine}>CSV files are read in your browser. PDFs are read on our server and not kept. Only the totals you accept are saved, and none of this goes to AI.</p>
+          <p className={styles.fine}>Your file is read in your browser. PDFs are read on our server and not kept. Only the totals you accept are saved, and none of this goes to AI.</p>
         </section>
         {state.ai && (
           <section className={styles.boostCard}>

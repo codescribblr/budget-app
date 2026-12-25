@@ -30,7 +30,7 @@ export default function JarbackVsYnabPage() {
         ["Paid plan trial", "60 days", "34 days"],
         ["Sharing", "Included on Free. Everyone has their own login", "Up to six people on one subscription. Everyone has their own login"],
         ["Bank connections", "Limited pilot. Most budgets can’t connect a bank yet", "Included for some banks in the US, Canada, the UK and the EU"],
-        ["File uploads", "CSV and supported PDF statements, on Free", "CSV, QFX, OFX and QIF"],
+        ["File uploads", "CSV, Excel, PDF, QBO, QFX, OFX, QIF and IIF, on Free", "CSV, QFX, OFX and QIF"],
         ["Phone apps", "No. Use your phone’s browser or add it to your home screen", "iPhone, iPad, Android and Apple Watch"],
         ["Savings goals and loans", "Premium", "Included"],
         ["Net worth", "Premium", "Included"],
@@ -55,7 +55,7 @@ export default function JarbackVsYnabPage() {
               <p>{APP_NAME} is testing direct bank connections with a small group. For now, plan on one of these:</p>
               <ul>
                 <li>Enter purchases as you make them.</li>
-                <li>Upload a CSV or supported PDF statement.</li>
+                <li>Upload a file from your bank, such as a CSV or PDF statement.</li>
                 <li>With Premium, forward bank emails that have transaction files attached.</li>
               </ul>
               <p>You review uploaded and forwarded transactions before they go into your budget.</p>

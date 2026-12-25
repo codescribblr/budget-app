@@ -96,7 +96,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   imports: [
     "Import & review",
     "Bring your spending into focus",
-    "Upload bank or card CSVs, then review transactions before importing.",
+    "Upload files from your bank or card, then review transactions before importing.",
   ],
   "import-review": ["Import & review", "Review transactions", ""],
   "import-mapping": ["Import & review", "Map CSV Columns", ""],

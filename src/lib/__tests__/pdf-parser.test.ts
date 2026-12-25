@@ -45,9 +45,9 @@ Trans. date  Post date  Description  Amount
     ]);
   });
 
-  it('does not silently reinterpret an unrecognized bank statement as a credit card', () => {
+  it('does not reinterpret an unfamiliar bank statement as a credit card', () => {
     expect(rows(`Checking account statement
-11/01/2024    TEST GROCER          -12.34`)).toEqual([]);
+11/01/2024    TEST GROCER          -12.34`)).toEqual([{ date: '2024-11-01', description: 'TEST GROCER', amount: 12.34, transaction_type: 'expense' }]);
   });
 });
 

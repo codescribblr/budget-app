@@ -190,7 +190,7 @@ export default function CreateEmailImportDialog({
                 </Button>
               </div>
               <p className="text-sm text-muted-foreground">
-                Forward bank statement emails to this address. Attached PDF or CSV files will be automatically processed.
+                Forward bank statement emails to this address. We’ll read attached CSV, Excel, PDF, QuickBooks and Quicken files. If any rows can’t be read, you’ll see them when you open the import.
               </p>
             </div>
           ) : receivingDomain ? (

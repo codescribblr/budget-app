@@ -10,6 +10,7 @@ import { FIELD_SYNONYMS } from './fuzzy-matching';
 import { parseDate, normalizeDate } from './date-parser';
 import { format } from 'date-fns';
 import { parseLocalDate, formatLocalDate } from './date-utils';
+import { readRows, type ReadRowsOptions } from './import/read-rows';
 
 /**
  * Extract merchant name from description
@@ -188,217 +189,16 @@ export function generateTransactionHash(
 }
 
 /**
- * Parse CSV data with explicit column mapping
+ * Parse CSV data with explicit column mapping. Use readRows directly to also get the rows that
+ * need a person's attention.
  */
 export async function parseCSVWithMapping(
   data: string[][],
   mapping: ColumnMapping,
-  fileName: string
+  _fileName: string,
+  options?: ReadRowsOptions
 ): Promise<ParsedTransaction[]> {
-  const startRow = mapping.hasHeaders ? 1 : 0;
-  const transactions: ParsedTransaction[] = [];
-  const statusColumnIndex = resolveStatusColumnIndex(data, mapping);
-
-  for (let i = startRow; i < data.length; i++) {
-    const row = data[i];
-
-    // Skip empty rows
-    if (!row || row.every(cell => !cell || cell.trim() === '')) {
-      continue;
-    }
-
-    try {
-      // Extract values based on mapping
-      const dateValue = mapping.dateColumn !== null ? row[mapping.dateColumn] : null;
-      const descriptionValue = mapping.descriptionColumn !== null ? row[mapping.descriptionColumn] : null;
-      
-      let amount = 0;
-      let transaction_type: 'income' | 'expense' = 'expense';
-
-      // Handle different amount conventions
-      const convention = mapping.amountSignConvention || 'positive_is_expense';
-
-      if (convention === 'separate_debit_credit') {
-        // Handle separate debit/credit columns
-        if (mapping.debitColumn === null || mapping.creditColumn === null) {
-          console.warn(`Row ${i}: both debit and credit columns must be mapped for separate_debit_credit convention`);
-          continue;
-        }
-
-        const debitValue = parseAmount(row[mapping.debitColumn] || '0');
-        const creditValue = parseAmount(row[mapping.creditColumn] || '0');
-
-        if (debitValue > 0 && creditValue > 0) {
-          console.warn(`Row ${i} has both debit and credit values, using debit. Row: ${row.join(',')}`);
-          amount = debitValue;
-          transaction_type = 'expense';
-        } else if (debitValue > 0) {
-          amount = debitValue;
-          transaction_type = 'expense';
-        } else if (creditValue > 0) {
-          amount = creditValue;
-          transaction_type = 'income';
-        } else {
-          // Both are zero or empty, skip this row
-          continue;
-        }
-      } else if (convention === 'separate_column') {
-        // Use transaction type column
-        const transactionTypeValue = mapping.transactionTypeColumn !== null
-          ? row[mapping.transactionTypeColumn]?.trim() || null
-          : null;
-
-        // Get amount from amountColumn
-        if (mapping.amountColumn === null) {
-          console.warn(`Row ${i}: amount column must be mapped for separate_column convention`);
-          continue;
-        }
-        amount = parseAmount(row[mapping.amountColumn]);
-
-        transaction_type = determineTransactionTypeFromColumn(transactionTypeValue, amount);
-        amount = Math.abs(amount); // Normalize to positive
-      } else {
-        // Use amount column with sign convention, with debit/credit fallback
-        if (mapping.amountColumn !== null) {
-          amount = parseAmount(row[mapping.amountColumn]);
-
-          if (convention === 'positive_is_expense') {
-            transaction_type = amount >= 0 ? 'expense' : 'income';
-          } else { // positive_is_income
-            transaction_type = amount >= 0 ? 'income' : 'expense';
-          }
-          amount = Math.abs(amount); // Normalize to positive
-        } else if (mapping.debitColumn !== null && mapping.creditColumn !== null) {
-          const debit = parseAmount(row[mapping.debitColumn] || '0');
-          const credit = parseAmount(row[mapping.creditColumn] || '0');
-
-          if (debit > 0 && credit > 0) {
-            console.warn(`Row ${i} has both debit and credit values, using debit. Row: ${row.join(',')}`);
-            amount = debit;
-            transaction_type = 'expense';
-          } else if (debit > 0) {
-            amount = debit;
-            transaction_type = 'expense';
-          } else if (credit > 0) {
-            amount = credit;
-            transaction_type = 'income';
-          } else {
-            continue;
-          }
-        } else if (mapping.debitColumn !== null) {
-          amount = parseAmount(row[mapping.debitColumn]);
-          transaction_type = 'expense';
-          amount = Math.abs(amount);
-        } else if (mapping.creditColumn !== null) {
-          amount = parseAmount(row[mapping.creditColumn]);
-          transaction_type = 'income';
-          amount = Math.abs(amount);
-        } else {
-          throw new Error('Amount column must be mapped');
-        }
-      }
-
-      // Filter out pending/declined transactions using dedicated status column only
-      if (statusColumnIndex !== null) {
-        const statusValue = row[statusColumnIndex]?.trim() || null;
-        const shouldExclude = shouldExcludeTransactionByStatus(statusValue);
-
-        if (shouldExclude === true) {
-          console.log(`Skipping non-posted transaction (row ${i}): ${descriptionValue || 'unknown'} - status: ${statusValue}`);
-          continue;
-        }
-      }
-
-      // Validate required fields
-      if (!dateValue || !descriptionValue || isNaN(amount) || amount === 0) {
-        continue;
-      }
-
-      // Parse date
-      let dateResult = parseDate(dateValue, mapping.dateFormat || undefined);
-      
-      // If parsing failed or confidence is very low, try without the detected format
-      if (!dateResult.date || dateResult.confidence < 0.5) {
-        const retryResult = parseDate(dateValue, undefined);
-        if (retryResult.date && retryResult.confidence > dateResult.confidence) {
-          dateResult = retryResult; // Use the better result
-        }
-      }
-      
-      const date = dateResult.date ? normalizeDate(dateResult.date) : dateValue;
-
-      const description = descriptionValue.trim();
-      const merchant = extractMerchant(description);
-      const originalData = JSON.stringify(row);
-      // Use absolute amount in hash for consistency (we store abs amount)
-      const hash = generateTransactionHash(date, description, amount, originalData);
-
-      transactions.push({
-        id: `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        date,
-        description,
-        merchant,
-        amount,
-        transaction_type,
-        originalData,
-        hash,
-        isDuplicate: false,
-        status: 'pending',
-        splits: [],
-      });
-    } catch (error) {
-      console.error(`Error parsing row ${i}:`, error);
-    }
-  }
-
-  return transactions;
-}
-
-/**
- * Determine transaction type from column value or fallback to amount sign
- */
-function determineTransactionTypeFromColumn(
-  transactionTypeValue: string | null,
-  fallbackAmount: number
-): 'income' | 'expense' {
-  if (transactionTypeValue) {
-    const normalized = transactionTypeValue.toUpperCase().trim();
-    if (['INCOME', 'CREDIT', 'CR', 'DEPOSIT', '+'].includes(normalized)) {
-      return 'income';
-    }
-    if (['EXPENSE', 'DEBIT', 'DB', 'WITHDRAWAL', '-'].includes(normalized)) {
-      return 'expense';
-    }
-  }
-  
-  // Fallback to amount sign if column value unclear
-  return fallbackAmount >= 0 ? 'expense' : 'income';
-}
-
-/**
- * Parse amount string to number
- * Handles $(123.45) and $1,234.56 by removing $ and spaces before parenthesis check.
- */
-function parseAmount(amountStr: string): number {
-  if (!amountStr) return 0;
-
-  let cleaned = amountStr.trim();
-
-  // Remove currency symbols and spaces first so " $(3.17)" and "$(4,838.54)" become "(3.17)" / "(4838.54)"
-  cleaned = cleaned.replace(/[$,\s]/g, '');
-
-  // Handle negative amounts in parentheses: (123.45) or (1,234.56) after comma removal
-  if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
-    cleaned = '-' + cleaned.slice(1, -1);
-  }
-
-  // Handle European format
-  if (/^\d{1,3}(\.\d{3})+(,\d{2})?$/.test(cleaned)) {
-    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
-  }
-
-  const amount = parseFloat(cleaned);
-  return isNaN(amount) ? 0 : amount;
+  return readRows(data, mapping, options).transactions;
 }
 
 export interface ProcessTransactionsOptions {

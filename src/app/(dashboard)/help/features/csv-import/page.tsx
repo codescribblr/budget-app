@@ -3,6 +3,7 @@ import { Breadcrumbs } from '@/components/help/Breadcrumbs';
 import { Callout } from '@/components/help/Callout';
 import { WasThisHelpful } from '@/components/help/WasThisHelpful';
 import { StepList } from '@/components/help/StepList';
+import { statementFormats } from '@/lib/import/files/formats';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Upload,
@@ -24,13 +25,13 @@ export default function CSVImportFeaturePage() {
         items={[
           { label: 'Help Center', href: '/help' },
           { label: 'Features', href: '/help/features/dashboard' },
-          { label: 'CSV Import', href: '/help/features/csv-import' },
+          { label: 'Importing Files', href: '/help/features/csv-import' },
         ]}
       />
 
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold mb-2">CSV Import</h1>
+        <h1 className="text-3xl font-bold mb-2">Importing Files</h1>
         <p className="text-lg text-muted-foreground">
           Import transactions from your bank in bulk
         </p>
@@ -40,10 +41,8 @@ export default function CSVImportFeaturePage() {
       <Card>
         <CardContent className="pt-6">
           <p className="text-base leading-relaxed">
-            Instead of manually entering every transaction, you can import them from your bank's
-            CSV export. This saves hours of data entry! When you upload a CSV file, transactions
-            are added to the queued imports list on the same page where you can review,
-            categorize, and approve them before they're added to your budget. See the{' '}
+            Instead of typing in every transaction, you can upload a file from your bank. You check what
+            we read before it’s saved, then review and categorize it before it goes into your budget. See the{' '}
             <Link href="/help/features/import-queue" className="text-primary hover:underline">Import Queue</Link> guide
             for details on reviewing batches.
           </p>
@@ -72,8 +71,9 @@ export default function CSVImportFeaturePage() {
                 title: 'Export from your bank',
                 content: (
                   <>
-                    Log into your bank's website and export your transactions as a CSV file. Most
-                    banks have this option under "Download" or "Export" in the transaction history.
+                    Log in to your bank’s website and look for “Download” or “Export” near your
+                    transaction history. If you’re offered a choice, pick QuickBooks or Quicken first, then
+                    CSV, then a PDF statement.
                   </>
                 ),
               },
@@ -87,15 +87,15 @@ export default function CSVImportFeaturePage() {
                 ),
               },
               {
-                title: 'Upload your CSV file',
-                content: 'Click "Choose File" and select the CSV file you downloaded from your bank',
+                title: 'Upload your files',
+                content: 'Click “Choose files” and pick what you downloaded. You can add several at once.',
               },
               {
-                title: 'Map the columns',
+                title: 'Check what we read',
                 content: (
                   <>
-                    Tell the app which columns in your CSV correspond to Date, Description, Amount,
-                    etc. The app will try to auto-detect these, but you may need to adjust.
+                    Choose the account, then look over anything we flagged. If we can’t tell which column is
+                    which, we’ll ask you to match them. You can save your choices for next time.
                   </>
                 ),
               },
@@ -121,7 +121,7 @@ export default function CSVImportFeaturePage() {
         </CardContent>
       </Card>
 
-      {/* CSV File Requirements */}
+      {/* Supported files */}
       <Card>
         <CardHeader>
           <div className="flex items-start gap-4">
@@ -129,37 +129,59 @@ export default function CSVImportFeaturePage() {
               <FileSpreadsheet className="h-6 w-6 text-primary" />
             </div>
             <div className="flex-1">
-              <CardTitle className="text-xl mb-2">CSV File Requirements</CardTitle>
+              <CardTitle className="text-xl mb-2">Files You Can Import</CardTitle>
               <CardDescription className="text-base">
-                What your CSV file needs to include
+                Up to 15 MB each
               </CardDescription>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">Your CSV file must have:</p>
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            {statementFormats.map((format) => (
+              <li key={format.id} className="flex items-start gap-2">
+                <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
+                <span><strong>{format.title}</strong> ({format.files}): {format.help}</span>
+              </li>
+            ))}
+          </ul>
+          <Callout type="info" title="Files we can’t read">
+            Photos, scanned statements, PDFs locked with a password, and full QuickBooks or Quicken company
+            files (QBW, QDF) won’t work. Download the transactions from your bank instead.
+          </Callout>
+        </CardContent>
+      </Card>
+
+      {/* Bad rows */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-start gap-4">
+            <div className="p-2 bg-primary/10 rounded-lg">
+              <AlertCircle className="h-6 w-6 text-primary" />
+            </div>
+            <div className="flex-1">
+              <CardTitle className="text-xl mb-2">When Part of a File Is Wrong</CardTitle>
+              <CardDescription className="text-base">
+                Nothing is dropped without telling you
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Headers in the first row:</strong> Column names like "Date", "Description", "Amount"</span>
+              <span><strong>Needs your help:</strong> we couldn’t read the date or amount. You’ll see the original row and can fill in what’s missing, or leave it out.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Date column:</strong> Transaction dates in MM/DD/YYYY or YYYY-MM-DD format</span>
+              <span><strong>Please check:</strong> something looked off and we worked it out from the rest of the file, such as an amount from the running balance.</span>
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Description column:</strong> What the transaction was for</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Amount column:</strong> Transaction amounts (positive or negative)</span>
+              <span><strong>Left out on purpose:</strong> totals, opening balances and pending transactions, with the reason for each.</span>
             </li>
           </ul>
-          <Callout type="info" title="Optional columns">
-            You can also include Category, Merchant, and other fields if your bank provides them.
-            The app will use these to help with categorization.
-          </Callout>
         </CardContent>
       </Card>
 
@@ -183,8 +205,8 @@ export default function CSVImportFeaturePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              After uploading your CSV, you'll see a column mapping screen. This tells the app which
-              column in your CSV corresponds to which field in the app.
+              Most files don’t need this. When we can’t tell which column is which, you’ll see a screen where
+              you match them, with a preview of the result. To change it later, open the import and choose Re-map Fields.
             </p>
 
             <div className="space-y-4">
@@ -201,25 +223,7 @@ export default function CSVImportFeaturePage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-                    <span><strong>Amount:</strong> How much (positive for expenses, negative for income)</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium mb-2">Optional Mappings</p>
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li className="flex items-start gap-2">
-                    <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-                    <span><strong>Category:</strong> Budget category (if your bank provides this)</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-                    <span><strong>Merchant:</strong> Store or company name</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-                    <span><strong>Notes:</strong> Additional details</span>
+                    <span><strong>Amount:</strong> How much, in one column or in separate money-in and money-out columns</span>
                   </li>
                 </ul>
               </div>
@@ -261,7 +265,7 @@ export default function CSVImportFeaturePage() {
             </li>
             <li className="flex items-start gap-2">
               <div className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
-              <span><strong>Category column:</strong> If your CSV has a category column and it matches one of your categories, it will be used</span>
+              <span><strong>Category column:</strong> If your file has a category column and it matches one of your categories, it will be used</span>
             </li>
           </ul>
         </CardContent>
@@ -284,7 +288,7 @@ export default function CSVImportFeaturePage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            After uploading your CSV file and mapping columns, transactions appear in the queued imports list on the{' '}
+            After you upload a file, its transactions appear in the queued imports list on the{' '}
             <Link href="/imports" className="text-primary hover:underline">Import page</Link>.
             This allows you to review and categorize transactions before they're added to your budget.
           </p>

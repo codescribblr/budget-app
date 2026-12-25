@@ -19,7 +19,7 @@ export function GuidedImports() {
             ? "Bring the week into focus"
             : "Bring your spending into focus"
         }
-        description="Upload bank or card CSVs, then review transactions before importing."
+        description="Upload files from your bank or card, then review transactions before importing."
       >
         <Link className="nl-secondary" href={transactionsHref}>
           View transactions →

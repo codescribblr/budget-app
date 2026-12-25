@@ -126,7 +126,10 @@ export function readStatement(input: StatementLine[], today: string): StatementR
   const lines = fixDirection(input.filter((line) => isDate(line.date) && line.date <= today && Number.isFinite(line.amount) && line.amount > 0))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (lines.length < 3) return null;
-  const from = lines[0].date, to = lines[lines.length - 1].date, days = daysBetween(from, to) + 1;
+  const from = lines[0].date, to = lines[lines.length - 1].date;
+  // Statements for January and June say nothing about the months between them, so those are not averaged in.
+  const missing = lines.slice(1).reduce((sum, line, index) => { const gap = daysBetween(lines[index].date, line.date); return gap > 35 ? sum + gap - 1 : sum; }, 0);
+  const days = daysBetween(from, to) + 1 - missing;
   // A partial month is never stretched into a full one; that would invent spending.
   const months = Math.max(1, days / (365 / 12));
   const cycles = Math.max(1, Math.round(months));
@@ -208,7 +211,29 @@ export const placeChoices = [
 ];
 
 /** Put accepted totals into the form. Anything already typed or said in words stays as it is. */
-export function mergeStatement(answers: SetupAnswers, reading: StatementReading, places: UnknownPlace[], today: string): SetupAnswers {
+/** A balance some files carry with them, such as a QuickBooks download. */
+export interface StatementAccount { label: string; kind: "bank" | "card"; savings: boolean; balance: number; date: string | null }
+/** An older balance would be wrong today, so it is not worth filling in. */
+const isCurrent = (date: string | null, today: string) => !!date && isDate(date) && Math.abs(daysBetween(date, today)) <= 3;
+function mergeBalances(answers: SetupAnswers, found: StatementAccount[], today: string) {
+  const accounts = [...answers.accounts], cards = [...answers.cards], same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const item of found) {
+    if (!isCurrent(item.date, today)) continue;
+    const name = item.label.slice(0, 60);
+    if (item.kind === "card") {
+      const owed = amountText(Math.max(0, item.balance)), at = cards.findIndex((card) => same(card.name, name) || (!card.name.trim() && !card.owed.trim()));
+      if (at < 0) cards.push({ id: newId(), name, owed, limit: "", payoff: null, payment: "", dueDay: "", origin: "statement" });
+      else if (!cards[at].owed.trim() || cards[at].origin === "statement") cards[at] = { ...cards[at], name, owed, origin: "statement" };
+      continue;
+    }
+    const type = item.savings ? "savings" as const : "checking" as const, balance = amountText(item.balance);
+    const at = accounts.findIndex((account) => same(account.name, name) || (account.type === type && !account.balance.trim()));
+    if (at < 0) accounts.push({ id: newId(), name, type, balance, purpose: item.savings ? "emergency" : "everyday", origin: "statement" });
+    else if (!accounts[at].balance.trim() || accounts[at].origin === "statement") accounts[at] = { ...accounts[at], name, balance, origin: "statement" };
+  }
+  return { accounts, cards };
+}
+export function mergeStatement(answers: SetupAnswers, reading: StatementReading, places: UnknownPlace[], today: string, balances: StatementAccount[] = []): SetupAnswers {
   const kept = <T extends { origin?: string }>(list: T[]) => list.filter((row) => row.origin !== "statement");
   const origin = "statement" as const;
   const groups = reading.groups.map((group) => ({ ...group }));
@@ -239,6 +264,7 @@ export function mergeStatement(answers: SetupAnswers, reading: StatementReading,
     cards: [...cards, ...reading.cards.filter((name) => !cards.some((card) => card.name.toLowerCase().includes(name.split(" ")[0].toLowerCase())))
       .map((name) => ({ id: newId(), name, owed: "", limit: "", payoff: null, payment: "", dueDay: "", origin }))],
   };
+  Object.assign(next, mergeBalances(next, balances, today));
   if (next.cards.length) next.noCards = false;
   const has = (...keys: string[]) => groups.some((group) => keys.includes(group.key));
   const home = next.household;

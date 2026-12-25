@@ -37,6 +37,22 @@ describe("reading a statement", () => {
     expect(result.groups.find((group) => group.key === "car-insurance-yearly")).toMatchObject({ list: "yearly", amount: 612 });
     expect(result.groups.find((group) => group.key === "groceries")!.amount).toBeLessThanOrEqual(200);
   });
+  it("does not average in months between two statements", () => {
+    const food = (date: string) => line(date, "KROGER 12", 100);
+    const near = ["2026-01-02", "2026-01-12", "2026-01-22", "2026-01-31"], far = near.map((date) => date.replace("2026-01-", "2025-08-"));
+    const result = readStatement([...far, ...near].map(food), today)!;
+    expect(result.days).toBe(60);
+    expect(result.groups.find((group) => group.key === "groceries")!.amount).toBeGreaterThan(380);
+  });
+  it("uses a balance from a download only while it is current", () => {
+    const reading = readStatement(month, today)!, answers = emptyAnswers();
+    const add = (days: number) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+    const current = mergeStatement(answers, reading, [], today, [{ label: "Checking ending in 4321", kind: "bank", savings: false, balance: 966.35, date: add(-1) }, { label: "Visa ending in 7755", kind: "card", savings: false, balance: 310.88, date: add(-1) }]);
+    expect(current.accounts.filter((account) => account.balance === "966.35")).toMatchObject([{ name: "Checking ending in 4321", type: "checking", origin: "statement" }]);
+    expect(current.cards.find((card) => card.name === "Visa ending in 7755")).toMatchObject({ owed: "310.88" });
+    const old = mergeStatement(answers, reading, [], today, [{ label: "Checking ending in 4321", kind: "bank", savings: false, balance: 966.35, date: add(-30) }]);
+    expect(old.accounts).toEqual(answers.accounts);
+  });
   it("gives up quietly on an unusable file", () => { expect(readStatement([line("bad", "x", 1)], today)).toBeNull(); });
 });
 describe("using a statement", () => {

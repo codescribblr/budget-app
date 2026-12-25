@@ -29,7 +29,7 @@ export async function GET(
     // Get processing tasks from first transaction
     const { data: firstImport, error: fetchError } = await supabase
       .from('queued_imports')
-      .select('processing_tasks, target_account_id, target_credit_card_id, is_historical')
+      .select('processing_tasks, target_account_id, target_credit_card_id, is_historical, rows_to_fix:csv_analysis->rowsToFix')
       .eq('account_id', accountId)
       .eq('source_batch_id', batchId)
       .order('id', { ascending: true })
@@ -58,6 +58,8 @@ export async function GET(
       // Read-only display: target account/card is set at queue time, not editable
       targetAccountId: firstImport.target_account_id,
       targetCreditCardId: firstImport.target_credit_card_id,
+      // Rows an emailed statement had that nobody has been able to read yet
+      rowsToFix: Number(firstImport.rows_to_fix) || 0,
     });
   } catch (error: any) {
     console.error('Error fetching processing status:', error);

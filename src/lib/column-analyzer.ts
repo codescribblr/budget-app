@@ -7,6 +7,9 @@
 import { fuzzyMatchHeader, findBestFieldMatch, type FieldType } from './fuzzy-matching';
 import { isDateColumn, isAmountColumn, isDescriptionColumn, isBalanceColumn } from './pattern-matchers';
 import { detectDateFormat } from './date-parser';
+import { dateOrder } from './import/files/dates';
+import { parseMoney } from './import/files/money';
+import { findBalanceColumn } from './import/direction';
 
 export interface ColumnAnalysis {
   columnIndex: number;
@@ -49,6 +52,9 @@ export function analyzeCSV(data: string[][]): CSVAnalysisResult {
 
     return analyzeColumn(header, values, index, hasHeaders);
   });
+  const rows = hasHeaders ? data.slice(1) : data;
+  settleMoneyColumns(columns, rows, hasHeaders);
+  settleDescription(columns, rows);
 
   // Find best matches for required fields
   const dateColumn = findBestMatch(columns, 'date');
@@ -63,7 +69,8 @@ export function analyzeCSV(data: string[][]): CSVAnalysisResult {
     const dateValues = sampleRows
       .map(row => row[dateColumn] || '')
       .filter(v => v.trim() !== '');
-    dateFormat = detectDateFormat(dateValues);
+    // One date such as 25/12 anywhere in the file means every date is day first.
+    dateFormat = dateOrder(rows.map(row => row[dateColumn])) === 'dmy' ? 'dmy' : detectDateFormat(dateValues);
   }
 
   // Generate fingerprint - always use actual first row for consistency
@@ -183,6 +190,55 @@ function analyzeColumn(
     sampleValues: values.slice(0, 3),
     detectionMethod,
   };
+}
+
+const balanceHeader = /\b(bal|balance|saldo|guthaben)\b/i;
+const moneyHeader = /\b(amount|amt|debits?|credits?|withdrawals?|deposits?|money|paid|inflow|outflow|total|value|charges?)\b/i;
+
+/**
+ * A running balance looks exactly like an amount, and so does a check or card number. Sort them
+ * out before choosing, or a file could import its balance as every purchase.
+ */
+function settleMoneyColumns(columns: ColumnAnalysis[], rows: string[][], hasHeaders: boolean) {
+  const set = (column: ColumnAnalysis, fieldType: ColumnAnalysis['fieldType'], confidence = column.confidence) => {
+    column.fieldType = fieldType;
+    column.confidence = confidence;
+  };
+  const money = () => columns.filter(column => ['amount', 'debit', 'credit', 'balance'].includes(column.fieldType));
+  for (const column of money()) {
+    if (hasHeaders && balanceHeader.test(column.headerName) && !/\bamount\b/i.test(column.headerName)) set(column, 'balance');
+    else if (column.fieldType === 'balance') set(column, 'amount');
+  }
+  for (const column of money()) {
+    if (column.fieldType === 'balance' || (hasHeaders && moneyHeader.test(column.headerName.replace(/_/g, ' ')))) continue;
+    const values = rows.map(row => row[column.columnIndex]?.trim() ?? '').filter(Boolean);
+    if (values.length && values.every(value => /^#?\d+$/.test(value))) set(column, 'unknown', Math.min(column.confidence, 0.4));
+  }
+  const open = columns.filter(column => column.fieldType === 'amount');
+  if (open.length < 2 || columns.some(column => column.fieldType === 'balance') || columns.some(column => column.fieldType === 'debit')) return;
+  if (hasHeaders && open.filter(column => moneyHeader.test(column.headerName.replace(/_/g, ' '))).length === 1) return;
+  const running = findBalanceColumn(rows, open.map(column => column.columnIndex));
+  if (running) set(columns[running.balance], 'balance');
+  const left = columns.filter(column => column.fieldType === 'amount');
+  if (left.length !== 2 || hasHeaders) return;
+  // Two unnamed money columns that are never both filled are money out and money in.
+  const [first, second] = left.map(column => column.columnIndex);
+  const filled = (row: string[], index: number) => !!parseMoney(row[index])?.value;
+  if (rows.some(row => filled(row, first) && filled(row, second))) return;
+  const firstCount = rows.filter(row => filled(row, first)).length, secondCount = rows.filter(row => filled(row, second)).length;
+  if (!firstCount || !secondCount) return;
+  set(columns[first], firstCount >= secondCount ? 'debit' : 'credit');
+  set(columns[second], firstCount >= secondCount ? 'credit' : 'debit');
+}
+
+/** Prefer the column that names the payee and is filled in on every row. An empty memo column helps nobody. */
+function settleDescription(columns: ColumnAnalysis[], rows: string[][]) {
+  const texts = columns.filter(column => column.fieldType === 'description');
+  if (texts.length < 2) return;
+  for (const column of texts) {
+    const filled = rows.filter(row => row[column.columnIndex]?.trim()).length / Math.max(1, rows.length);
+    if (filled < 0.8) column.confidence *= filled;
+  }
 }
 
 /**

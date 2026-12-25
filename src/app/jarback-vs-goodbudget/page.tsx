@@ -17,7 +17,7 @@ export default function JarbackVsGoodbudgetPage() {
       chooseJarback={[
         "More than 20 envelopes, or more than one account, for free",
         "Separate logins, with a choice of view or edit access",
-        "To upload PDF statements as well as CSVs",
+        "To upload PDF and Excel files as well as CSVs",
       ]}
       chooseCompetitor={[
         "An iPhone or Android app",
@@ -33,7 +33,7 @@ export default function JarbackVsGoodbudgetPage() {
         ["Paid price", "$100 a year", "$80 a year or $10 a month"],
         ["Sharing", "Everyone has their own login", "Everyone uses the same household login"],
         ["Bank connections", "Limited pilot. Most budgets can’t connect a bank yet", "Premium, for US banks only"],
-        ["File uploads", "CSV and supported PDF statements, on Free", "CSV, QFX and OFX"],
+        ["File uploads", "CSV, Excel, PDF, QBO, QFX, OFX, QIF and IIF, on Free", "CSV, QFX and OFX"],
         ["Phone apps", "No. Use your phone’s browser or add it to your home screen", "iPhone and Android"],
         ["Debt tracking", "Premium", "Included on Free"],
       ]}

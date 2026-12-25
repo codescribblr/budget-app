@@ -136,7 +136,7 @@ export default function ImportQueueFeaturePage() {
               </p>
               <p className="text-xs text-muted-foreground">
                 This allows you to review and categorize transactions from CSV files just like automatic imports.
-                See <Link href="/help/features/csv-import" className="text-primary hover:underline">CSV Import</Link> for
+                See <Link href="/help/features/csv-import" className="text-primary hover:underline">Importing Files</Link> for
                 more information about manual imports.
               </p>
             </div>

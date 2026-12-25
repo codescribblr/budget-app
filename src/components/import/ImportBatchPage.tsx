@@ -54,6 +54,7 @@ export default function BatchReviewPage() {
     is_historical: boolean | 'mixed';
   } | null>(null);
   const [hasCsvData, setHasCsvData] = useState<boolean>(false);
+  const [rowsToFix, setRowsToFix] = useState(0);
   const [mappingName, setMappingName] = useState<string | null>(null);
   const [mappingTemplateId, setMappingTemplateId] = useState<number | null>(null);
   const [mappingTemplateName, setMappingTemplateName] = useState<string | null>(null);
@@ -289,6 +290,7 @@ export default function BatchReviewPage() {
         firstImport.csv_mapping_template_id
       );
       setHasCsvData(!multipleSources && (csvDataExists || setupInfo?.source_type === 'plaid' || setupInfo?.source_type === 'archived'));
+      setRowsToFix(processingStatus.rowsToFix ?? 0);
       setMappingTemplateId(firstImport.csv_mapping_template_id || null);
       setImportFileName(firstImport.csv_file_name || null);
 
@@ -896,6 +898,12 @@ export default function BatchReviewPage() {
         <div className="rounded-lg border bg-muted/50 p-5 space-y-3" role="status">
           <h2 className="font-semibold">Preparing your import</h2>
           <p className="text-sm text-muted-foreground">Your completed steps are saved. Your transaction review will open when preparation finishes.</p>
+        </div>
+      )}
+      {rowsToFix > 0 && hasCsvData && transactions.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-lg border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800 theme-surface-warning theme-border-warning theme-text-warning dark:border-yellow-800 dark:bg-yellow-950 dark:text-yellow-200 sm:flex-row sm:items-center sm:justify-between">
+          <p>We couldn’t read {rowsToFix} {rowsToFix === 1 ? 'row' : 'rows'} in this file, so {rowsToFix === 1 ? 'it isn’t' : 'they aren’t'} in the list below. Fix {rowsToFix === 1 ? 'it' : 'them'} before you start reviewing.</p>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => router.push(importPath(`/map-columns?remap=true&batchId=${encodeURIComponent(batchId)}`))}>See {rowsToFix === 1 ? 'the row' : 'the rows'}</Button>
         </div>
       )}
       {(reviewStarted.current || (transactions.length > 0 && pendingTasks.length === 0)) && (

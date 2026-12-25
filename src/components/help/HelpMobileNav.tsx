@@ -26,7 +26,7 @@ const allPages = [
   { label: 'Budget Categories', href: '/help/features/categories', section: 'Features' },
   { label: 'Transactions', href: '/help/features/transactions', section: 'Features' },
   { label: 'Money Movement', href: '/help/features/money-movement', section: 'Features' },
-  { label: 'CSV Import', href: '/help/features/csv-import', section: 'Features' },
+  { label: 'Importing Files', href: '/help/features/csv-import', section: 'Features' },
   { label: 'Import Queue', href: '/help/features/import-queue', section: 'Features' },
   { label: 'Merchants', href: '/help/features/merchants', section: 'Features' },
   { label: 'Goals', href: '/help/features/goals', section: 'Features' },
