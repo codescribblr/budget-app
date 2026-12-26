@@ -19,12 +19,14 @@ test('workflow reports failure before an artifact or build snapshot exists',asyn
  }finally{await rm(dir,{recursive:true,force:true})}
 });
 
-test('failed-upload cleanup is limited to its own untouched reservation', async(t)=>{
+test('cleanup is limited to its own candidate that never started', async(t)=>{
  const state={id:'r-123-2-aaaaaaaaaaaa',ciRunId:'123',idempotencyKey:'123:2',commitSha:'a'.repeat(40),artifactSHA:'b'.repeat(64),envRevision:'revision-1'};
  const release={...state,artifactSha256:state.artifactSHA,status:'uploading',migrationGate:''};
  const cases=[
   {name:'untouched upload is aborted',release,post:true},
-  ...['staging','staged','checking','ready','promoting','active_pending_finalize','active','superseded','failed','recovery_required','finalization_failed','aborted'].map(status=>({name:status+' is preserved',release:{...release,status}})),
+  {name:'staged candidate is aborted after a later step fails',release:{...release,status:'staged',taskId:5},post:true},
+  {name:'staged candidate with a migration gate is preserved',release:{...release,status:'staged',migrationGate:'completed'}},
+  ...['staging','checking','ready','promoting','active_pending_finalize','active','superseded','failed','recovery_required','finalization_failed','aborted'].map(status=>({name:status+' is preserved',release:{...release,status}})),
   {name:'unexpected task is preserved',release:{...release,taskId:5}},
   {name:'migration gate is preserved',release:{...release,migrationGate:'completed'}},
   {name:'another run is rejected',release:{...release,ciRunId:'124'},exit:1},
@@ -43,7 +45,7 @@ test('failed-upload cleanup is limited to its own untouched reservation', async(
    await writeFile(transport,`import {writeFileSync} from 'node:fs';const calls=[];let aborted=false;globalThis.fetch=async(url,options)=>{calls.push({url,method:options.method});writeFileSync(process.env.TEST_OUTPUT,JSON.stringify(calls));if(options.method==='POST'){if(!url.endsWith('/abort'))throw Error('Unexpected mutation');aborted=true;return Response.json({taskId:1})}return Response.json({...JSON.parse(process.env.TEST_RELEASE),...(aborted?{status:'aborted'}:{})},{status:Number(process.env.TEST_HTTP)||200})};`);
    if(!c.missingState)await writeFile(join(dir,'.cloud-release.json'),JSON.stringify(c.state||state));
    const env={...process.env,CLOUD_PANEL_URL:'https://panel.example',CLOUD_PANEL_APP_ID:'20',CLOUD_PANEL_DEPLOY_TOKEN:'synthetic-only',GITHUB_RUN_ID:'123',GITHUB_RUN_ATTEMPT:'2',GITHUB_SHA:state.commitSha,TEST_OUTPUT:output,TEST_RELEASE:JSON.stringify(c.release),TEST_HTTP:String(c.http||200)};
-   const result=spawnSync(process.execPath,['--import',transport,script,'cleanup-upload'],{cwd:dir,env,encoding:'utf8',timeout:10000});
+   const result=spawnSync(process.execPath,['--import',transport,script,'cleanup-unstarted'],{cwd:dir,env,encoding:'utf8',timeout:10000});
    assert.equal(result.status,c.exit||0,result.stderr);
    const calls=JSON.parse(await readFile(output,'utf8').catch(e=>{if(e.code==='ENOENT')return '[]';throw e}));
    assert.equal(calls.filter(r=>r.method==='POST').length,c.post?1:0);
@@ -52,6 +54,23 @@ test('failed-upload cleanup is limited to its own untouched reservation', async(
    assert.ok(!result.stdout.includes('synthetic-only'));
   }finally{await rm(dir,{recursive:true,force:true})}
  });
+});
+
+test('a rejected reservation shows the panel\'s reason', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cloud-reserve-'));
+  try {
+    await writeFile(join(dir, '.cloud-release.json'), JSON.stringify({id: 'release-test123'}));
+    const fixture = join(dir, 'transport.mjs');
+    await writeFile(fixture, `globalThis.fetch = async () => new Response(
+      'release release-earlier is still staged: synthetic-secret', {status: 409});`);
+    const env = {...process.env, CLOUD_PANEL_URL: 'https://panel.example',
+      CLOUD_PANEL_APP_ID: '19', CLOUD_PANEL_DEPLOY_TOKEN: 'synthetic-secret'};
+    const result = spawnSync(process.execPath, ['--import', fixture, script, 'stage'], {cwd: dir, env, encoding: 'utf8'});
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /HTTP 409\): release release-earlier is still staged: \[redacted\]/);
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
 });
 
 test('promotion diagnostics and bounded retry', async (t) => {

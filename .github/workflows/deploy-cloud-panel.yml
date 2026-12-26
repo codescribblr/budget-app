@@ -134,9 +134,9 @@ jobs:
       - name: Report deployment state for recovery
         if: failure()
         run: test ! -f .cloud-release.json || node scripts/cloud-release.mjs status
-      - name: Release a failed upload that never reached installation
-        if: failure() && steps.stage.outcome == 'failure'
-        run: node scripts/cloud-release.mjs cleanup-upload
+      - name: Release the deployment lock when the candidate never started
+        if: (failure() || cancelled()) && steps.promote.outcome == 'skipped'
+        run: node scripts/cloud-release.mjs cleanup-unstarted
       - name: Report final workflow outcome to Cloud Panel
         if: always()
         env:
