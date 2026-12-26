@@ -75,3 +75,15 @@ for table,column in [('merchant_groups','display_name'),('merchant_mappings','pa
  sql(f"INSERT INTO {table}(account_id,user_id,{column}) VALUES(NULL,'{tokens[0]}','Legacy merchant')",False)
  sql(f"INSERT INTO {table}(account_id,user_id,{column}) VALUES(2,'{tokens[1]}','Synthetic merchant')")
 print('PASS: merchant uniqueness includes the budget; same-budget and legacy duplicates remain blocked; existing rows and collaborator semantics preserved; migration rerun safe')
+
+# supabase-schema.sql stores imported_transactions.import_date as text, but
+# 001_initial_schema.sql makes it timestamptz. A migration has to work with either one.
+for kind in ('text','timestamptz'):
+ sql(f"CREATE TABLE imported_transactions(id bigserial PRIMARY KEY,user_id uuid,account_id bigint,import_date {kind} NOT NULL,source_type text,source_identifier text,transaction_date text,merchant text,description text,amount numeric,hash text,metadata jsonb); CREATE TABLE imported_transaction_links(imported_transaction_id bigint,transaction_id bigint);")
+ for _ in range(2):sql((root/'migrations/172_budget_history_import.sql').read_text())
+ sql("INSERT INTO imported_transactions(account_id,import_date,source_identifier,transaction_date,metadata) SELECT 1,now(),'history:ynab:'||n,'2026-0'||n||'-01','{\"created\":true}' FROM generate_series(1,2) n; INSERT INTO imported_transaction_links SELECT id,id FROM imported_transactions; UPDATE imported_transactions SET import_date=now()-interval '1 day' WHERE id=2;")
+ assert sql("SELECT string_agg(import_id,',') FROM list_budget_history(1) WHERE imported_at<=now()")=='1,2'
+ assert sql("SELECT count(*) FROM list_budget_history(2)")=='0'
+ sql("SET ROLE anon; SELECT * FROM list_budget_history(1);",False)
+ sql("DROP FUNCTION list_budget_history,import_budget_history,undo_budget_history; DROP TABLE imported_transactions,imported_transaction_links;")
+print('PASS: the history migration applies and lists past imports whether import dates are stored as text or as times; anonymous access denied')
