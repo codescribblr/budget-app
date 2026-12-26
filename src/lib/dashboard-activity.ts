@@ -1,4 +1,5 @@
 import { cents, ordinaryEnvelopes } from "./new-look";
+import { daysBetween } from "./recurring-transactions/utils/dates";
 import { calculateMedian } from "./recurring-transactions/utils/stats";
 import { hasPayrollKeyword } from "./recurring-transactions/classification/text-utils";
 import type { Category } from "./types";
@@ -26,6 +27,25 @@ export interface DashboardActivity {
   accountCounts: Record<string, number>;
   paycheckDate: string | null;
   expectedSpending: Record<number, ExpectedSpending>;
+}
+
+/** Purchases are often imported weekly, so a shorter gap is not a sign of missing records. */
+const PURCHASE_RECORDS_STALE_AFTER_DAYS = 7;
+
+/**
+ * The share of a typical month's purchases that can still be ahead. While this month's purchases are
+ * up to date, the ones already recorded show what is left, so nothing is limited. When they are missing
+ * or stop well before today, only the days left in the month (including today) can be counted on.
+ */
+function shareOfMonthAhead(latestPurchase: string, today: string) {
+  const [year, month, day] = today.split("-").map(Number);
+  if (
+    latestPurchase.slice(0, 7) === today.slice(0, 7) &&
+    daysBetween(latestPurchase, today) <= PURCHASE_RECORDS_STALE_AFTER_DAYS
+  )
+    return 1;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return (daysInMonth - day + 1) / daysInMonth;
 }
 
 function looksLikePaycheck(row: ActivityTransaction) {
@@ -57,6 +77,8 @@ export function summarizeDashboardActivity(
   const accountCounts: DashboardActivity["accountCounts"] = {};
   const recordedMonths = new Set<string>();
   const purchases = new Map<number, Map<string, number[]>>();
+  // Across every envelope: one envelope can be quiet while the budget's records are current.
+  let latestPurchase = "";
 
   for (const row of rows) {
     if (row.date > today) continue;
@@ -79,6 +101,7 @@ export function summarizeDashboardActivity(
       }
       continue;
     }
+    if (row.date > latestPurchase) latestPurchase = row.date;
     const purchaseMonth = row.date.slice(0, 7);
     if (purchaseMonth < month) recordedMonths.add(purchaseMonth);
     // One purchase can have two lines charged to the same envelope.
@@ -99,6 +122,7 @@ export function summarizeDashboardActivity(
     }
   }
 
+  const monthAhead = shareOfMonthAhead(latestPurchase, today);
   const expectedSpending: DashboardActivity["expectedSpending"] = {};
   for (const [id, byMonth] of purchases) {
     const history = Array.from(recordedMonths, (m) => byMonth.get(m) ?? []);
@@ -106,8 +130,10 @@ export function summarizeDashboardActivity(
       history.map((charges) => charges.length),
     );
     if (typicalCount < 3) continue;
-    const purchasesLeft =
-      Math.round(typicalCount) - (byMonth.get(month)?.length ?? 0);
+    const purchasesLeft = Math.min(
+      Math.round(typicalCount) - (byMonth.get(month)?.length ?? 0),
+      Math.round(typicalCount * monthAhead),
+    );
     if (purchasesLeft > 0) {
       expectedSpending[id] = {
         purchasesLeft,
