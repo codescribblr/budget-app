@@ -43,9 +43,16 @@ export function detectMapping(data: string[][], analysis: CSVAnalysisResult, kin
   let signsSure = true;
   if (!both && base.amountColumn !== null) {
     const column = base.amountColumn, decimal = commaDecimals(rows.map((row) => row[column]));
-    const typeColumn = findTypeColumn(rows, headers, used(), kind);
+    let typeColumn = findTypeColumn(rows, headers, used(), kind);
     const signed = rows.map((row) => ({ row, amount: parseMoney(row[column], decimal)?.value ?? 0 })).filter((entry) => entry.amount);
     const mixed = signed.some((entry) => entry.amount > 0) && signed.some((entry) => entry.amount < 0);
+    // Some files describe each row only as "Withdrawal" or "Deposit". Then one column is both the description and the type.
+    if (typeColumn === null && !mixed && base.descriptionColumn !== null) {
+      const described = base.descriptionColumn, others = used();
+      others.delete(described);
+      const words = rows.map((row) => row[described]?.trim() ?? "").filter(Boolean), said = new Set(words.map((value) => typeDirection(value, kind)));
+      if (said.has("in") && said.has("out") && words.every((value) => value.split(/\s+/).length <= 3) && findTypeColumn(rows, headers, others, kind) === described) typeColumn = described;
+    }
     const directions = new Set(typeColumn === null ? [] : signed.map((entry) => typeDirection(entry.row[typeColumn], kind)).filter(Boolean));
     if (typeColumn !== null && !mixed && directions.size) {
       // Unsigned amounts: only the type column knows which way each one went.
