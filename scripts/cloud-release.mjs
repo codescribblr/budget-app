@@ -60,15 +60,13 @@ async function request(path, method = "GET", body, headers = {}) {
   });
   if (!response.ok) {
     let reason = "inspect the panel release history";
-    if (path.endsWith("/promote")) {
-      const type = response.headers.get("content-type") || "";
-      const body = type.startsWith("application/json")
-        ? (await response.json().catch(() => null))?.reason
-        : type.startsWith("text/plain") ? await response.text().catch(() => "") : "";
-      if (typeof body === "string" && body.trim()) {
-        reason = body.replaceAll(required("CLOUD_PANEL_DEPLOY_TOKEN"), "[redacted]")
-          .replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim().slice(0, 512);
-      }
+    const type = response.headers.get("content-type") || "";
+    const body = type.startsWith("application/json")
+      ? (await response.json().catch(() => null))?.reason
+      : type.startsWith("text/plain") ? await response.text().catch(() => "") : "";
+    if (typeof body === "string" && body.trim()) {
+      reason = body.replaceAll(required("CLOUD_PANEL_DEPLOY_TOKEN"), "[redacted]")
+        .replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim().slice(0, 512);
     }
     const error = Error(`Panel ${method} ${path.split("?")[0]} failed (HTTP ${response.status}): ${reason}`);
     error.status = response.status;
@@ -239,7 +237,7 @@ async function run() {
   try {
     state = await json(stateFile);
   } catch (error) {
-    if (command === "cleanup-upload" && error.code === "ENOENT") {
+    if (command === "cleanup-unstarted" && error.code === "ENOENT") {
       console.log("No packaged release to clean up");
       return;
     }
@@ -248,29 +246,33 @@ async function run() {
   const id = state.id;
   if (!/^[a-z0-9][a-z0-9_-]{7,127}$/.test(id))
     throw Error("Invalid release state");
-  if (command === "cleanup-upload") {
+  if (command === "cleanup-unstarted") {
     const run = required("GITHUB_RUN_ID");
     const attempt = process.env.GITHUB_RUN_ATTEMPT || "1";
     const commit = required("GITHUB_SHA");
     if (state.ciRunId !== run || state.idempotencyKey !== `${run}:${attempt}` || state.commitSha !== commit)
-      throw Error("Upload cleanup does not belong to this workflow attempt");
+      throw Error("Release cleanup does not belong to this workflow attempt");
     let release;
     try {
       release = await request(`/releases/${id}`);
     } catch (error) {
       if (error.status === 404) {
-        console.log("Release was not reserved; no upload cleanup needed");
+        console.log("Release was not reserved; no cleanup needed");
         return;
       }
       throw error;
     }
     if (release.id !== id || release.ciRunId !== run || release.idempotencyKey !== state.idempotencyKey ||
         release.commitSha !== commit || release.artifactSha256 !== state.artifactSHA || release.envRevision !== state.envRevision)
-      throw Error("Reserved upload identity differs from this workflow attempt");
-    // Only a reservation that has never dispatched an agent task is safe to
-    // abandon automatically. Installation/migration/promotion uncertainty
-    // retains its lock for review; this never restores data or changes traffic.
-    if (release.status !== "uploading" || release.taskId || release.migrationGate) {
+      throw Error("Reserved release identity differs from this workflow attempt");
+    // Its lock would reject every later deployment, including the one that fixes
+    // this failure. A candidate that is only uploaded or staged has never run or
+    // taken traffic. A failed migration is safe to leave: the migration runner
+    // rolls it back, or requires it to be idempotent, and the next deployment
+    // checks for pending migrations again. Once a candidate starts, its state
+    // is uncertain and the lock stays for review.
+    const unstarted = (release.status === "uploading" && !release.taskId) || release.status === "staged";
+    if (!unstarted || release.migrationGate) {
       console.log(`Release ${id}: ${release.status}; preserving state for review`);
       return;
     }
@@ -376,7 +378,7 @@ async function run() {
     return;
   }
   throw Error(
-    "Usage: cloud-release.mjs ci-report running|success|failure|cancelled | config | build COMMAND... | package DIRECTORY ARCHIVE | stage | cleanup-upload | prepare | promote | finalize [failed] | status | abort | reconcile | renew",
+    "Usage: cloud-release.mjs ci-report running|success|failure|cancelled | config | build COMMAND... | package DIRECTORY ARCHIVE | stage | cleanup-unstarted | prepare | promote | finalize [failed] | status | abort | reconcile | renew",
   );
 }
 run().catch((error) => {
