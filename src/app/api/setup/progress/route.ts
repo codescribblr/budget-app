@@ -16,7 +16,8 @@ export async function GET() {
     const after = new Date(new Date(since).getTime() + 1000).toISOString();
     const head = { count: "exact" as const, head: true };
     const [spent, funded, weekly, monthly] = await Promise.all([
-      supabase.from("transactions").select("id", head).eq("budget_account_id", budgetId),
+      // History brought over from another app is not something they recorded here.
+      supabase.from("transactions").select("id", head).eq("budget_account_id", budgetId).eq("is_historical", false),
       supabase.from("category_balance_audit").select("id", head).eq("account_id", budgetId).eq("change_type", "allocation_batch").gt("created_at", after),
       supabase.from("budget_checkins").select("cadence", head).eq("account_id", budgetId).eq("cadence", "weekly").gte("completed_at", since),
       supabase.from("budget_checkins").select("cadence", head).eq("account_id", budgetId).eq("cadence", "monthly").gte("completed_at", since),

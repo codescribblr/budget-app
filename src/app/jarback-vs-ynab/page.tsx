@@ -30,7 +30,7 @@ export default function JarbackVsYnabPage() {
         ["Paid plan trial", "60 days", "34 days"],
         ["Sharing", "Included on Free. Everyone has their own login", "Up to six people on one subscription. Everyone has their own login"],
         ["Bank connections", "Limited pilot. Most budgets can’t connect a bank yet", "Included for some banks in the US, Canada, the UK and the EU"],
-        ["File uploads", "CSV and supported PDF statements, on Free", "CSV, QFX, OFX and QIF"],
+        ["File uploads", "CSV, Excel, PDF, QBO, QFX, OFX, QIF and IIF, on Free", "CSV, QFX, OFX and QIF"],
         ["Phone apps", "No. Use your phone’s browser or add it to your home screen", "iPhone, iPad, Android and Apple Watch"],
         ["Savings goals and loans", "Premium", "Included"],
         ["Net worth", "Premium", "Included"],
@@ -55,7 +55,7 @@ export default function JarbackVsYnabPage() {
               <p>{APP_NAME} is testing direct bank connections with a small group. For now, plan on one of these:</p>
               <ul>
                 <li>Enter purchases as you make them.</li>
-                <li>Upload a CSV or supported PDF statement.</li>
+                <li>Upload a file from your bank, such as a CSV or PDF statement.</li>
                 <li>With Premium, forward bank emails that have transaction files attached.</li>
               </ul>
               <p>You review uploaded and forwarded transactions before they go into your budget.</p>
@@ -74,13 +74,15 @@ export default function JarbackVsYnabPage() {
           title: "Moving from YNAB",
           content: (
             <>
-              <p>You don’t need to bring your history with you. A fresh start takes less time.</p>
+              <p>You can bring your YNAB plan and its history with you.</p>
               <ol>
-                <li><a href="https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9">Export your plan</a> from YNAB’s web app so you have a copy.</li>
-                <li>Create envelopes in {APP_NAME} for the categories you still use.</li>
-                <li>Enter today’s account balances and the amount left in each envelope.</li>
+                <li><a href="https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9">Export your plan</a> from YNAB’s web app. It downloads as a ZIP file.</li>
+                <li>Create your {APP_NAME} account and choose “I already have a budget.” Add the ZIP file as it is.</li>
+                <li>Review the envelopes we suggest. We compare what you planned with what you really spent, and you can change anything before it’s created.</li>
+                <li>Check today’s account balances. We’ll put your money back in the envelopes it was in.</li>
                 <li>Use both for a couple of weeks before you cancel anything.</li>
               </ol>
+              <p>YNAB’s file leaves out targets, scheduled transactions and category notes, so you’ll set those up again.</p>
               <p>New to this way of budgeting? Start with <Link href="/envelope-budgeting">envelope budgeting for beginners</Link>.</p>
             </>
           ),

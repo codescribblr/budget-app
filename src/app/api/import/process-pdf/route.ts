@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { parsePDFFile } from '@/lib/pdf-parser';
 import { checkWriteAccess } from '@/lib/api-helpers';
+import { FILE_LIMIT } from '@/lib/import/files/formats';
 
 export async function POST(request: Request) {
   // Suppress Buffer deprecation warning from pdf-parse library dependencies
@@ -17,20 +18,23 @@ export async function POST(request: Request) {
     const accessCheck = await checkWriteAccess();
     if (accessCheck) return accessCheck;
 
-    const formData = await request.formData();
-    const file = formData.get('file') as File;
+    const formData = await request.formData().catch(() => null);
+    const file = formData?.get('file');
     
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { error: 'No file provided' },
         { status: 400 }
       );
     }
+    if (file.size > FILE_LIMIT) {
+      return NextResponse.json({ error: 'That PDF is larger than 15 MB. Try a shorter date range.' }, { status: 413 });
+    }
 
-    // Check if it's a PDF
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+    // The contents decide. Phones often send a PDF with no extension or type.
+    if (!new TextDecoder('latin1').decode(await file.slice(0, 1024).arrayBuffer()).includes('%PDF-')) {
       return NextResponse.json(
-        { error: 'File must be a PDF' },
+        { error: 'That file isn’t a PDF. Try downloading it again.' },
         { status: 400 }
       );
     }
@@ -41,8 +45,8 @@ export async function POST(request: Request) {
     if (!result.success) {
       return NextResponse.json(
         { 
-          error: result.error || 'Failed to parse PDF',
-          canFallbackToAI: true, // Allow fallback to OpenAI if parsing fails
+          error: result.error || 'We couldn’t read that PDF.',
+          problem: result.problem,
         },
         { status: 400 }
       );
@@ -50,6 +54,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       transactions: result.transactions,
+      account: result.account,
+      balanced: result.balanced ?? null,
       success: true,
       parsedCount: result.transactions.length,
     });
@@ -57,9 +63,7 @@ export async function POST(request: Request) {
     console.error('Error processing PDF:', error);
     return NextResponse.json(
       { 
-        error: error.message || 'Failed to process PDF',
-        canFallbackToAI: true,
-        debugMode: true,
+        error: 'We couldn’t read that PDF. If your bank offers a CSV or QuickBooks download, use that instead.',
       },
       { status: 500 }
     );

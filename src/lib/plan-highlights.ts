@@ -3,7 +3,7 @@ export const freeHighlights = [
   "Plan each paycheck across unlimited envelopes",
   "Track bank accounts and credit cards together",
   "Share a budget with view or edit access",
-  "Import CSVs and supported PDF statements",
+  "Import CSV, Excel, PDF, QuickBooks and Quicken files",
   "Split purchases and catch possible duplicates",
   "See spending by envelope, merchant or tag",
 ];

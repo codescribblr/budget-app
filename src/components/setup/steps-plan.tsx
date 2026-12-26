@@ -7,10 +7,13 @@ import { budgetRequest } from "@/lib/budget-request";
 import { cents } from "@/lib/new-look";
 import { CHANGE_LIMIT, applyChanges, removePlanLine, setPlanAmount, type PlanProposal } from "@/lib/setup/ai";
 import { amountText, applyTrims, dollars, parseAmount, proposeTrims } from "@/lib/setup/plan";
+import { buildFunding } from "@/lib/setup/funding";
 import { longDate, shortDate } from "@/lib/setup/schedule";
 import type { FirstFunding, PlanEnvelope, PlanGroup, SetupAnswers, SetupPlan, SetupResult } from "@/lib/setup/types";
 import { Money, Note, OriginTag, RemoveRow, StepHead, requestMessage } from "./controls";
+import { FinishHistory } from "./finish-history";
 import type { StepProps } from "./setup-flow";
+import type { MoveWork } from "./steps-move";
 import styles from "./setup.module.css";
 
 const groups: { key: PlanGroup; title: string }[] = [
@@ -114,25 +117,34 @@ function PlanLine({ row, answers, plan, replace }: { row: PlanEnvelope; answers:
   );
 }
 
-export function FundStep({ answers, replace, plan, funding }: StepProps & { funding: FirstFunding }) {
-  const [showLater, setShowLater] = useState(false);
+export function FundStep({ answers, replace, plan, funding, today }: StepProps & { funding: FirstFunding }) {
+  const [showLater, setShowLater] = useState(false), [before, setBefore] = useState<Record<string, string> | null>(null);
   const set = (key: string, value: string) => replace({ ...answers, funding: { ...answers.funding, [key]: value } });
   const rows = plan.envelopes.filter((row) => !row.key.startsWith("acct:"));
   const now = rows.filter((row) => (funding.amounts[row.key] ?? 0) > 0 || answers.funding[row.key] !== undefined), later = rows.filter((row) => !now.includes(row));
   const tooMuch = funding.left < 0 && funding.total > 0, payday = plan.nextPayday;
+  const moved = Object.keys(answers.held ?? {}).length > 0;
   const saved = plan.envelopes.reduce((total, row) => total + cents(row.opening), 0) / 100;
+  // Unassigned money stays unassigned until they say otherwise, but one tap covers what's running low.
+  const filled = moved && funding.left > 0 ? buildFunding(answers, plan, today, { fill: true }) : null, extra = filled ? (cents(filled.total) - cents(funding.total)) / 100 : 0;
+  const fill = () => {
+    setBefore(answers.funding);
+    replace({ ...answers, funding: { ...answers.funding, ...Object.fromEntries(Object.entries(filled!.amounts).filter(([key, amount]) => cents(amount) !== cents(funding.amounts[key] ?? 0)).map(([key, amount]) => [key, amountText(amount)])) } });
+  };
   const line = (row: PlanEnvelope) => {
     const amount = funding.amounts[row.key] ?? 0, need = row.minimum ?? row.monthly;
     return (
       <li key={row.key} className={styles.line} data-fund>
-        <span><strong>{row.name}</strong><small>{row.dueDate && row.group !== "yearly" ? `Due ${shortDate(row.dueDate)} · ` : ""}{cents(amount) >= cents(row.monthly) ? "Fully covered" : amount > 0 && cents(amount) >= cents(need) ? "Payment covered" : amount > 0 ? `${dollars(amount)} of ${dollars(row.monthly)}` : `Needs ${dollars(row.monthly)}`}</small></span>
+        <span><strong>{row.name}</strong><small>{row.dueDate && row.group !== "yearly" ? `Due ${shortDate(row.dueDate)} · ` : ""}{row.held && amount > 0 && (row.group === "yearly" || row.group === "savings") ? `${dollars(amount)} saved so far` : cents(amount) >= cents(row.monthly) ? "Fully covered" : amount > 0 && cents(amount) >= cents(need) ? "Payment covered" : amount > 0 ? `${dollars(amount)} of ${dollars(row.monthly)}` : `Needs ${dollars(row.monthly)}`}</small></span>
         <LineAmount row={row.key} value={amount} label={`Put in ${row.name} today`} onSave={(value) => set(row.key, value)} />
       </li>
     );
   };
   return (
     <>
-      <StepHead title="Put today’s money" accent="to work" lead={funding.available > 0
+      <StepHead title="Put today’s money" accent="to work" lead={funding.available > 0 && moved
+        ? <>You have {dollars(funding.available)} to use. We put it back in the envelopes it was in before.</>
+        : funding.available > 0
         ? <>You have {dollars(funding.available)} to use. Food and gas come first, then the bills due soonest{payday ? <>, to get you to payday on {longDate(payday)}</> : ""}.</>
         : "You don’t have spendable money to assign today, so your envelopes will start empty. Your first job is to fill them on payday."} />
       <div className={styles.totals} role="status" aria-label="Funding totals">
@@ -148,13 +160,15 @@ export function FundStep({ answers, replace, plan, funding }: StepProps & { fund
           Calling before the due date to ask for a few extra days often works.
         </Note>
       )}
-      {funding.left > 0 && <Note>{dollars(funding.left)} will wait in <strong style={{ display: "inline" }}>Available to save</strong>. That’s money you have but haven’t given a job. You can assign it any time.</Note>}
+      {funding.left > 0 && <Note>{dollars(funding.left)} will wait in <strong style={{ display: "inline" }}>Available to save</strong>. That’s money you have but haven’t given a job. You can assign it any time.
+        {extra > 0 && <div className={styles.confirm}><button type="button" className={`${styles.secondary} ${styles.small}`} onClick={fill}>Use {dollars(extra)} to fill what’s short</button></div>}</Note>}
+      {before && <p className={styles.fine}>We filled what was short from your unassigned money. <button type="button" className={styles.inlineButton} onClick={() => { replace({ ...answers, funding: before }); setBefore(null); }}>Undo</button></p>}
       {funding.available < 0 && <Note tone="warn">Your cards and accounts are {dollars(-funding.available)} behind, so the first {dollars(-funding.available)} you’re paid goes to catching up.</Note>}
       {now.length > 0 && <section className={styles.group} aria-label="Going into envelopes today"><header><h2>Going in today</h2><span>{dollars(funding.total)}</span></header><ul>{now.map(line)}</ul></section>}
       {saved > 0 && <p className={styles.fine}>The {dollars(saved)} you’ve already saved starts in its own {plan.envelopes.filter((row) => row.opening > 0).length === 1 ? "envelope" : "envelopes"} too.</p>}
       {later.length > 0 && (
-        <section className={styles.group} aria-label="Waiting for payday">
-          <header><h2>Waiting for payday</h2><button type="button" className={styles.quiet} aria-expanded={showLater} onClick={() => setShowLater(!showLater)}>{showLater ? "Hide" : `Show ${later.length}`}</button></header>
+        <section className={styles.group} aria-label={moved ? "Starting empty" : "Waiting for payday"}>
+          <header><h2>{moved ? "Starting empty" : "Waiting for payday"}</h2><button type="button" className={styles.quiet} aria-expanded={showLater} onClick={() => setShowLater(!showLater)}>{showLater ? "Hide" : `Show ${later.length}`}</button></header>
           {showLater && <ul>{later.map(line)}</ul>}
         </section>
       )}
@@ -162,7 +176,7 @@ export function FundStep({ answers, replace, plan, funding }: StepProps & { fund
   );
 }
 
-export function DoneStep({ result }: { result: SetupResult }) {
+export function DoneStep({ result, budgetId, work }: { result: SetupResult; budgetId: number; work: MoveWork | null }) {
   const payday = result.nextPayday;
   return (
     <div className={styles.done}>
@@ -173,6 +187,7 @@ export function DoneStep({ result }: { result: SetupResult }) {
         <div><b>{dollars(result.funded ?? 0)}</b><span>put to work</span></div>
         <div><b>{(result.accounts ?? 0) + (result.cards ?? 0)}</b><span>accounts and cards</span></div>
       </div>
+      {result.move && <FinishHistory result={result} budgetId={budgetId} work={work} />}
       <section className={styles.next}>
         <h2>What happens from here</h2>
         <ol>

@@ -21,6 +21,7 @@ const views = [
   ["/new/imports", "Imports"],
   ["/new/imports/preview", "Import review"],
   ["/new/imports/map-columns", "Column mapping"],
+  ["/new/imports/history", "History from another app"],
   ["/new/income", "Income"],
   ["/new/plan", "Monthly plan"],
   ["/new/payday", "Paycheck allocation"],

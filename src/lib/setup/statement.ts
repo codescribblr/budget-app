@@ -2,7 +2,7 @@ import { extractDisplayName } from "@/lib/merchant-grouping";
 import type { PayFrequency } from "@/lib/types";
 import { billCatalog, newId, nextMonthNumber, spendingCatalog, yearlyCatalog } from "./catalog";
 import { amountText } from "./plan";
-import { daysBetween, isDate, upcomingPayday } from "./schedule";
+import { addDays, daysBetween, isDate, nextDueDate, upcomingPayday } from "./schedule";
 import type { SetupAnswers } from "./types";
 
 /**
@@ -84,8 +84,8 @@ const merchants: [RegExp, List, string][] = [
 const cardIssuers = /(CHASE|CITI|AMEX|AMERICAN EXPRESS|DISCOVER|CAPITAL ONE|BARCLAYS?|SYNCHRONY|\bSYF\b|BANK OF AMERICA|\bBOFA\b|WELLS FARGO|U\.?S\.? BANK|APPLE CARD|CREDIT ONE|COMENITY|MERRICK|TARGET CARD|BREAD)/i;
 const cardPayment = /CREDIT ?C(?:AR|R)D|CARD ?(?:ONLINE|AUTO|PAYMENT|PYMT|PMT|SRVC)|\bCRD\b|E-?PAY\b|\bSYF PAYMN?T|CARDMEMBER SERV|(?:CHASE|CITI|AMEX|DISCOVER|CAPITAL ONE|BARCLAY|AMERICAN EXPRESS|APPLE CARD|SYNCHRONY).*(?:PAYMENT|PYMT|PMT|AUTOPAY|PAYMNT)|PAYMENT.*THANK YOU/i;
 const ownMoney = /TRANSFER (?:TO|FROM)|ONLINE TRANSFER|\bXFER\b|\bTFR\b|TO SAVINGS|FROM SAVINGS|WEALTHFRONT|VANGUARD|FIDELITY|SCHWAB|ROBINHOOD|ACORNS|COINBASE|BETTERMENT|E\*?TRADE|BROKERAGE/i;
-const payroll = /PAYROLL|DIR(?:ECT)? ?DEP|SALARY|\bPAY ?CHECK|\bWAGES?\b|\bADP\b|GUSTO|PAYCHEX|PAYLOCITY|PAYCOM|\bUKG\b|INTUIT.*PAY|\bSSA\b|SOC SEC|PENSION|\bVA BENEF|UNEMPLOY/i;
-const notIncome = /REFUND|RETURN|REVERSAL|INTEREST|CASH ?BACK|REWARD|CREDIT ADJ|DISPUTE/i;
+export const payroll = /PAYROLL|DIR(?:ECT)? ?DEP|SALARY|\bPAY ?CHECK|\bWAGES?\b|\bADP\b|GUSTO|PAYCHEX|PAYLOCITY|PAYCOM|\bUKG\b|INTUIT.*PAY|\bSSA\b|SOC SEC|PENSION|\bVA BENEF|UNEMPLOY/i;
+export const notIncome = /REFUND|RETURN|REVERSAL|INTEREST|CASH ?BACK|REWARD|CREDIT ADJ|DISPUTE/i;
 const personal = /ZELLE|VENMO|CASH ?APP|PAYPAL (?:INST|TRANSFER)|CHECK #?\d*|\bATM\b|WITHDRAWAL/i;
 
 /** Banks disagree about which sign means spending. Purchases and card payments on the income side mean this file is reversed. */
@@ -100,7 +100,7 @@ function fixDirection(lines: StatementLine[]) {
   return asIncome > asSpending ? lines.map((line) => ({ ...line, transaction_type: line.transaction_type === "income" ? "expense" as const : "income" as const })) : lines;
 }
 
-const median = (values: number[]) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.floor((sorted.length - 1) / 2)]; };
+export const median = (values: number[]) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.floor((sorted.length - 1) / 2)]; };
 const round = (value: number) => Math.round(value * 100) / 100;
 const dayOf = (date: string) => Number(date.slice(8, 10));
 
@@ -117,16 +117,42 @@ function payFrequency(dates: string[]): { frequency: PayFrequency; sure: boolean
   if (!gaps.length) return { frequency: "monthly", sure: false };
   const gap = median(gaps);
   if (gap <= 9) return { frequency: "weekly", sure: gaps.length >= 2 };
-  if (gap === 14) return { frequency: "bi-weekly", sure: gaps.length >= 2 };
-  if (gap <= 18) return { frequency: gaps.every((value) => value === gap) && gap === 14 ? "bi-weekly" : "semi-monthly", sure: gaps.length >= 2 };
+  if (gap <= 18) {
+    // The 4th and the 18th are often exactly 14 days apart, but over a few months the average drifts past 15.
+    const close = gaps.filter((value) => value <= 20), average = close.reduce((sum, value) => sum + value, 0) / close.length;
+    return { frequency: average <= 14.6 ? "bi-weekly" : "semi-monthly", sure: gaps.length >= 2 };
+  }
   return { frequency: "monthly", sure: gaps.length >= 1 && gap <= 33 };
+}
+
+/** Twice-a-month pay keeps its own two days, like the 1st and 15th. A payday that fell on a weekend is outvoted by the others. */
+function twiceMonthly(dates: string[], today: string): string | null {
+  const months = new Map<string, number[]>();
+  for (const date of dates) months.set(date.slice(0, 7), [...months.get(date.slice(0, 7)) ?? [], Number(date.slice(8))]);
+  const pairs = [...months.values()].filter((days) => days.length === 2).map((days) => [...days].sort((a, b) => a - b));
+  if (!pairs.length) return null;
+  const days = [0, 1].map((at) => { const day = Math.round(median(pairs.map((pair) => pair[at]))); return day >= 28 ? 31 : day; });
+  return days.map((day) => nextDueDate(day, addDays(today, 1))).sort()[0];
+}
+/** Turn repeated deposits into paychecks. A single deposit counts only when something says it is pay. */
+export function findPay(deposits: { name: string; lines: Pick<StatementLine, "date" | "amount">[]; sure: boolean }[], today: string): StatementIncome[] {
+  return deposits.filter((entry) => entry.sure || entry.lines.length >= 2).map((entry) => {
+    const amounts = entry.lines.map((line) => line.amount), dates = [...new Set(entry.lines.map((line) => line.date))];
+    const { frequency, sure } = payFrequency(dates);
+    const varies = Math.max(...amounts) > Math.min(...amounts) * 1.15;
+    return { name: entry.name, amount: round(varies ? Math.min(...amounts) : median(amounts)), frequency, varies,
+      nextDate: sure ? (frequency === "semi-monthly" ? twiceMonthly(dates, today) : null) ?? upcomingPayday(dates[dates.length - 1], frequency, today) ?? "" : "", sure };
+  }).filter((entry) => entry.amount >= 50).sort((a, b) => b.amount - a.amount).slice(0, 4);
 }
 
 export function readStatement(input: StatementLine[], today: string): StatementReading | null {
   const lines = fixDirection(input.filter((line) => isDate(line.date) && line.date <= today && Number.isFinite(line.amount) && line.amount > 0))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (lines.length < 3) return null;
-  const from = lines[0].date, to = lines[lines.length - 1].date, days = daysBetween(from, to) + 1;
+  const from = lines[0].date, to = lines[lines.length - 1].date;
+  // Statements for January and June say nothing about the months between them, so those are not averaged in.
+  const missing = lines.slice(1).reduce((sum, line, index) => { const gap = daysBetween(lines[index].date, line.date); return gap > 35 ? sum + gap - 1 : sum; }, 0);
+  const days = daysBetween(from, to) + 1 - missing;
   // A partial month is never stretched into a full one; that would invent spending.
   const months = Math.max(1, days / (365 / 12));
   const cycles = Math.max(1, Math.round(months));
@@ -177,14 +203,7 @@ export function readStatement(input: StatementLine[], today: string): StatementR
   const order = (group: StatementGroup) => ["bills", "spending", "yearly"].indexOf(group.list) * 1e7 - group.amount;
   result.sort((a, b) => order(a) - order(b));
 
-  const income: StatementIncome[] = [...deposits.values()].filter((entry) => entry.payroll || entry.lines.length >= 2)
-    .map((entry) => {
-      const amounts = entry.lines.map((line) => line.amount), dates = [...new Set(entry.lines.map((line) => line.date))];
-      const { frequency, sure } = payFrequency(dates);
-      const varies = Math.max(...amounts) > Math.min(...amounts) * 1.15;
-      return { name: entry.payroll ? "Paycheck" : entry.name, amount: round(varies ? Math.min(...amounts) : median(amounts)), frequency, varies,
-        nextDate: sure ? upcomingPayday(dates[dates.length - 1], frequency, today) ?? "" : "", sure };
-    }).filter((entry) => entry.amount >= 50).sort((a, b) => b.amount - a.amount).slice(0, 4);
+  const income = findPay([...deposits.values()].map((entry) => ({ ...entry, sure: entry.payroll, name: entry.payroll ? "Paycheck" : entry.name })), today);
 
   const places = [...unknown.entries()].map(([name, found], index) => {
     const total = found.reduce((sum, line) => sum + line.amount, 0);
@@ -208,7 +227,29 @@ export const placeChoices = [
 ];
 
 /** Put accepted totals into the form. Anything already typed or said in words stays as it is. */
-export function mergeStatement(answers: SetupAnswers, reading: StatementReading, places: UnknownPlace[], today: string): SetupAnswers {
+/** A balance some files carry with them, such as a QuickBooks download. */
+export interface StatementAccount { label: string; kind: "bank" | "card"; savings: boolean; balance: number; date: string | null }
+/** An older balance would be wrong today, so it is not worth filling in. */
+const isCurrent = (date: string | null, today: string) => !!date && isDate(date) && Math.abs(daysBetween(date, today)) <= 3;
+function mergeBalances(answers: SetupAnswers, found: StatementAccount[], today: string) {
+  const accounts = [...answers.accounts], cards = [...answers.cards], same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const item of found) {
+    if (!isCurrent(item.date, today)) continue;
+    const name = item.label.slice(0, 60);
+    if (item.kind === "card") {
+      const owed = amountText(Math.max(0, item.balance)), at = cards.findIndex((card) => same(card.name, name) || (!card.name.trim() && !card.owed.trim()));
+      if (at < 0) cards.push({ id: newId(), name, owed, limit: "", payoff: null, payment: "", dueDay: "", origin: "statement" });
+      else if (!cards[at].owed.trim() || cards[at].origin === "statement") cards[at] = { ...cards[at], name, owed, origin: "statement" };
+      continue;
+    }
+    const type = item.savings ? "savings" as const : "checking" as const, balance = amountText(item.balance);
+    const at = accounts.findIndex((account) => same(account.name, name) || (account.type === type && !account.balance.trim()));
+    if (at < 0) accounts.push({ id: newId(), name, type, balance, purpose: item.savings ? "emergency" : "everyday", origin: "statement" });
+    else if (!accounts[at].balance.trim() || accounts[at].origin === "statement") accounts[at] = { ...accounts[at], name, balance, origin: "statement" };
+  }
+  return { accounts, cards };
+}
+export function mergeStatement(answers: SetupAnswers, reading: StatementReading, places: UnknownPlace[], today: string, balances: StatementAccount[] = []): SetupAnswers {
   const kept = <T extends { origin?: string }>(list: T[]) => list.filter((row) => row.origin !== "statement");
   const origin = "statement" as const;
   const groups = reading.groups.map((group) => ({ ...group }));
@@ -239,6 +280,7 @@ export function mergeStatement(answers: SetupAnswers, reading: StatementReading,
     cards: [...cards, ...reading.cards.filter((name) => !cards.some((card) => card.name.toLowerCase().includes(name.split(" ")[0].toLowerCase())))
       .map((name) => ({ id: newId(), name, owed: "", limit: "", payoff: null, payment: "", dueDay: "", origin }))],
   };
+  Object.assign(next, mergeBalances(next, balances, today));
   if (next.cards.length) next.noCards = false;
   const has = (...keys: string[]) => groups.some((group) => keys.includes(group.key));
   const home = next.household;

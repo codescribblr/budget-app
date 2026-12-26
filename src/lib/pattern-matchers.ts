@@ -3,6 +3,9 @@
  * Analyzes content patterns to identify dates, amounts, descriptions, etc.
  */
 
+import { parseStatementDate } from './import/files/dates';
+import { parseMoney } from './import/files/money';
+
 export interface DatePattern {
   regex: RegExp;
   format: string;
@@ -58,13 +61,11 @@ export function isDateColumn(values: string[]): { score: number; format: string 
       }
     }
 
-    // Also check if it's a valid date string that JavaScript can parse
-    if (!matched) {
-      const date = new Date(trimmed);
-      if (!isNaN(date.getTime()) && trimmed.length >= 8) {
-        matches++;
-        if (!detectedFormat) detectedFormat = 'auto';
-      }
+    // Written-out months, times, and compact dates. JavaScript's own parser is not used here
+    // because it accepts "CHECK 1234" as a date.
+    if (!matched && parseStatementDate(trimmed)) {
+      matches++;
+      if (!detectedFormat) detectedFormat = 'auto';
     }
   }
 
@@ -98,17 +99,9 @@ export function isAmountColumn(values: string[]): number {
       return false; // This looks like a date, not an amount
     }
 
-    // Check against all amount patterns
-    if (AMOUNT_PATTERNS.some(pattern => pattern.test(trimmed))) {
-      return true;
-    }
-
-    // Check if it's a parseable number (but exclude dates)
-    const cleaned = trimmed.replace(/[$,\s()]/g, '');
-    // Don't match if it contains slashes (likely a date)
-    if (cleaned.includes('/')) return false;
-    const num = parseFloat(cleaned);
-    return !isNaN(num) && Math.abs(num) < 1000000 && !cleaned.includes('/'); // Reasonable transaction amount
+    if (/^(?:19|20)\d{6}$/.test(trimmed)) return false; // 20241101 is a date
+    const money = parseMoney(trimmed);
+    return money !== null && Math.abs(money.value) < 100000000;
   }).length;
 
   return matches / values.length;

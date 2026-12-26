@@ -21,7 +21,7 @@ const allHelpPages = [
   { title: 'Budget Categories (Envelopes)', href: '/help/features/categories', category: 'Features', keywords: ['categories', 'envelopes', 'budget', 'organize'] },
   { title: 'Transactions', href: '/help/features/transactions', category: 'Features', keywords: ['transactions', 'spending', 'expenses', 'record'] },
   { title: 'Money Movement', href: '/help/features/money-movement', category: 'Features', keywords: ['money', 'movement', 'allocate', 'assign', 'distribute'] },
-  { title: 'CSV Import', href: '/help/features/csv-import', category: 'Features', keywords: ['csv', 'import', 'upload', 'bank', 'download'] },
+  { title: 'Importing Files', href: '/help/features/csv-import', category: 'Features', keywords: ['csv', 'excel', 'pdf', 'quickbooks', 'quicken', 'ofx', 'qfx', 'qif', 'import', 'upload', 'bank', 'download', 'ynab', 'everydollar', 'goodbudget', 'monarch', 'mint', 'switch', 'history'] },
   { title: 'Import Queue', href: '/help/features/import-queue', category: 'Features', keywords: ['import', 'queue', 'review', 'approve', 'batch', 'automatic', 'plaid', 'upload', 'csv'] },
   { title: 'Financial Goals', href: '/help/features/goals', category: 'Features', keywords: ['goals', 'savings', 'targets', 'objectives'] },
   { title: 'Merchants & Auto-Categorization', href: '/help/features/merchants', category: 'Features', keywords: ['merchants', 'auto', 'categorization', 'automatic', 'groups'] },

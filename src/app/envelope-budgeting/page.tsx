@@ -123,7 +123,7 @@ const sections: ArticleSection[] = [
     title: `Try it in ${APP_NAME}`,
     content: (
       <>
-        <p>{APP_NAME} is our envelope budgeting app. The free plan includes unlimited envelopes, bank account and card tracking, and a budget you can share with your partner. Enter purchases yourself or upload a CSV or supported PDF statement. <Link href="/features">See everything on Free and Premium</Link>.</p>
+        <p>{APP_NAME} is our envelope budgeting app. The free plan includes unlimited envelopes, bank account and card tracking, and a budget you can share with your partner. Enter purchases yourself or upload a file from your bank. <Link href="/features">See everything on Free and Premium</Link>.</p>
         <p>Still comparing apps? See how {APP_NAME} compares with <Link href="/jarback-vs-ynab">YNAB</Link>, <Link href="/jarback-vs-everydollar">EveryDollar</Link>, <Link href="/jarback-vs-goodbudget">Goodbudget</Link> and <Link href="/jarback-vs-rocket-money">Rocket Money</Link>.</p>
       </>
     ),

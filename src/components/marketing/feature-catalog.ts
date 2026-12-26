@@ -30,7 +30,7 @@ export const catalog: Group[] = [
     id: "imports",
     title: "Imports & review",
     features: [
-      ["CSV & PDF uploads", "Upload a bank or card CSV or a supported PDF statement. Save your CSV column choices to reuse next time.", "both"],
+      ["File uploads", "Upload CSV, Excel, PDF, QuickBooks or Quicken files from your bank or card. If a row can’t be read, you’ll see it and can fix it.", "both"],
       ["Merchant names & categories", "Group different descriptions for the same store and reuse categorization rules so familiar purchases are easier to sort.", "both"],
       ["Duplicate checks", "Review possible matches, correct split amounts and choose which transactions to keep before adding them to the budget.", "both"],
       ["Automatic email imports", "Forward bank emails with supported transaction attachments. The entries wait in your queue for review.", "premium"],

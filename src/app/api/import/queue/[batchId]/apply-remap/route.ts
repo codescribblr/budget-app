@@ -38,13 +38,21 @@ export async function POST(
       templateName: providedTemplateName,
       overwriteTemplateId,
       deleteOldTemplate = false,
+      csvData: correctedData,
+      acceptedRows,
     } = body as {
       mapping: ColumnMapping;
       saveAsTemplate?: boolean;
       templateName?: string;
       overwriteTemplateId?: number;
       deleteOldTemplate?: boolean;
+      csvData?: string[][];
+      acceptedRows?: number[];
     };
+    const isTable = (value: unknown): value is string[][] => Array.isArray(value) && value.every(row => Array.isArray(row) && row.every(cell => typeof cell === 'string'));
+    if (correctedData !== undefined && (!isTable(correctedData) || !Array.isArray(acceptedRows) || !acceptedRows.every(Number.isInteger))) {
+      return NextResponse.json({ error: 'Those corrections could not be read. Reload and try again.' }, { status: 400 });
+    }
     
     let templateName = providedTemplateName;
 
@@ -99,10 +107,17 @@ export async function POST(
     if (!csvData) {
       return NextResponse.json({ error: 'Batch does not have CSV data available for remapping' }, { status: 404 });
     }
-    const csvAnalysis = firstQueuedImport.csv_analysis || analyzeCSV(csvData);
+    // Rows fixed on the mapping page replace the stored table. Removing a row is allowed; adding one is not.
+    if (correctedData) {
+      if (correctedData.length > csvData.length) return NextResponse.json({ error: 'Those corrections could not be read. Reload and try again.' }, { status: 400 });
+      csvData = correctedData;
+    }
+    const storedAnalysis = firstQueuedImport.csv_analysis || analyzeCSV(csvData);
+    const accepted: number[] = acceptedRows ?? storedAnalysis.acceptedRows ?? [];
+    const csvAnalysis = { ...storedAnalysis, acceptedRows: accepted, rowsToFix: 0 };
     const csvFileName = firstQueuedImport.csv_file_name ||
       (sourceType === 'archived' ? 'Archived Account Transactions' : 'unknown.csv');
-    const transactions = await parseCSVWithMapping(csvData, mapping, csvFileName);
+    const transactions = await parseCSVWithMapping(csvData, mapping, csvFileName, { accepted });
 
     if (transactions.length === 0) {
       return NextResponse.json(

@@ -11,6 +11,8 @@ export interface QueuedProcessingStatus {
   defaultAccountId: number | null;
   defaultCreditCardId: number | null;
   isHistorical: boolean;
+  /** Rows in an emailed statement that could not be read, so they are not in the batch. */
+  rowsToFix?: number;
 }
 export interface CheckRequest {
   budgetId: number;

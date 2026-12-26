@@ -34,7 +34,7 @@ export default function JarbackVsEveryDollarPage() {
         ["Planning by paycheck", "Split each paycheck on Free. Suggested splits are Premium", "Premium"],
         ["Sharing", "Included on Free. Everyone has their own login", "Couples share one budget, each with their own login"],
         ["Bank connections", "Limited pilot. Most budgets can’t connect a bank yet", "Premium"],
-        ["File uploads", "CSV and supported PDF statements, on Free", "None listed"],
+        ["File uploads", "CSV, Excel, PDF, QBO, QFX, OFX, QIF and IIF, on Free", "None listed"],
         ["Phone apps", "No. Use your phone’s browser or add it to your home screen", "iPhone and Android"],
         ["Debt payoff tracking", "Premium", "Premium, with coaching"],
       ]}
@@ -45,7 +45,7 @@ export default function JarbackVsEveryDollarPage() {
           content: (
             <>
               <p>EveryDollar Premium costs about $20 a year less if you pay for the whole year. Paid monthly, it comes to about $216 a year. {APP_NAME} Premium costs $100 a year and doesn’t have a monthly option.</p>
-              <p>You can enter purchases yourself on either free plan. {APP_NAME} Free also takes CSV and supported PDF statements, so you don’t have to type in every one. <Link href="/features">Compare Free and Premium</Link>.</p>
+              <p>You can enter purchases yourself on either free plan. {APP_NAME} Free also takes files from your bank, including CSV and PDF statements, so you don’t have to type in every one. <Link href="/features">Compare Free and Premium</Link>.</p>
             </>
           ),
         },
@@ -79,8 +79,9 @@ export default function JarbackVsEveryDollarPage() {
           content: (
             <>
               <ol>
-                <li>Write down the budget lines you use and the balance in each fund. With Premium, you can also export your budget as a CSV.</li>
-                <li>Create an envelope in {APP_NAME} for each one.</li>
+                <li>With EveryDollar’s paid plan, open a month on their website and download its budget and its transactions as CSV files. Three to six months works best.</li>
+                <li>Create your {APP_NAME} account and choose “I already have a budget.” Add all the files together. Without the paid plan, you can paste a list of your budget lines instead.</li>
+                <li>Review the envelopes we suggest, and change anything you like before they’re created.</li>
                 <li>Enter today’s account balances, then divide that money between your envelopes.</li>
                 <li>Use both for a couple of weeks before you cancel anything.</li>
               </ol>

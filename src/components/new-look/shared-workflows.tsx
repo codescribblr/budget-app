@@ -19,13 +19,18 @@ export function GuidedImports() {
             ? "Bring the week into focus"
             : "Bring your spending into focus"
         }
-        description="Upload bank or card CSVs, then review transactions before importing."
+        description="Upload files from your bank or card, then review transactions before importing."
       >
         <Link className="nl-secondary" href={transactionsHref}>
           View transactions →
         </Link>
       </PageHeading>
       <ImportTransactionsPage />
+      <p className="nl-footnote">
+        <Link href="/new/imports/history">
+          Moving from another budgeting app? Bring over your history →
+        </Link>
+      </p>
       <p className="nl-footnote">
         <Link href="/new/settings/automatic-imports">
           Automatic import settings →

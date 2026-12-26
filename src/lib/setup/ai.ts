@@ -235,7 +235,9 @@ export function setPlanAmount(answers: SetupAnswers, key: string, monthly: strin
   if (kind === "save") return { ...answers, savings: { ...answers.savings, [id]: monthly } };
   return answers;
 }
-export function removePlanLine(answers: SetupAnswers, key: string): SetupAnswers {
+export function removePlanLine(current: SetupAnswers, key: string): SetupAnswers {
+  // Money it held in another app goes back to being unassigned.
+  const answers = current.held?.[key] ? { ...current, held: Object.fromEntries(Object.entries(current.held).filter(([name]) => name !== key)) } : current;
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const without = <T extends { id: string }>(list: T[]) => list.filter((row) => row.id !== id);
   if (kind === "bill") return { ...answers, bills: without(answers.bills) };

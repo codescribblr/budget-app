@@ -536,10 +536,10 @@ export const HELP_CONTENT = {
               <strong>Step 3:</strong> Forward transaction emails or bank statements to this address
             </p>
             <p>
-              <strong>Step 4:</strong> The system automatically extracts transactions from CSV or PDF attachments
+              <strong>Step 4:</strong> The app reads the transactions from the attached file
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Supported formats: CSV files, PDF statements from major banks, and transaction emails with attachments
+              Supported files: CSV, Excel (XLSX, XLS), PDF statements, QuickBooks (QBO, IIF) and Quicken (QFX, OFX, QIF)
             </p>
           </div>
         ),

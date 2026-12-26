@@ -67,7 +67,7 @@ export default function ImportingTutorialPage() {
               ),
             },
             {
-              title: 'Upload the CSV File',
+              title: 'Upload the File',
               content: (
                 <>
                   <p>Import the file into the app:</p>
@@ -78,28 +78,28 @@ export default function ImportingTutorialPage() {
                         Import page
                       </Link>
                     </li>
-                    <li>Click "Choose File" or drag and drop your CSV file</li>
-                    <li>The file will upload and you'll see a preview</li>
+                    <li>Click “Choose files” or drag and drop what you downloaded</li>
+                    <li>Choose which account it belongs to</li>
+                    <li>Look over any rows we flagged, then continue</li>
                   </ol>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    If you get an error, make sure the file is a CSV (not Excel) and that it
-                    contains transaction data.
+                    CSV, Excel, PDF, QuickBooks and Quicken files all work. Photos and scanned statements don’t.
                   </p>
                 </>
               ),
             },
             {
-              title: 'Map the Columns',
+              title: 'Match the Columns, If Asked',
               content: (
                 <>
-                  <p>Tell the app which columns contain which data:</p>
+                  <p>We usually work this out for you. If we can’t, tell us which column is which:</p>
                   <ol className="list-decimal list-inside mt-2 space-y-1">
                     <li>You'll see dropdowns for each required field</li>
                     <li>For "Date", select the column that contains the transaction date</li>
                     <li>For "Description", select the column with merchant names</li>
                     <li>For "Amount", select the column with transaction amounts</li>
-                    <li>Optionally map Category, Account, and Notes columns</li>
-                    <li>Click "Next" when done</li>
+                    <li>Check the preview at the bottom</li>
+                    <li>Click “Continue” when it looks right</li>
                   </ol>
                   <Callout type="info" title="Amount column">
                     Some banks use separate columns for debits and credits. If so, map both
@@ -269,8 +269,8 @@ export default function ImportingTutorialPage() {
             <h3 className="font-semibold mb-2">➖ Amounts Are Negative</h3>
             <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
               <li>Some banks show expenses as negative numbers</li>
-              <li>The app should handle this automatically, but check the preview</li>
-              <li>If needed, you can manually flip the sign after importing</li>
+              <li>We work this out from the file, and ask you when it isn’t clear</li>
+              <li>If it’s still backward, open the import, choose Re-map Fields and switch it</li>
             </ul>
           </div>
 
@@ -292,15 +292,14 @@ export default function ImportingTutorialPage() {
         <VisualChecklist
           items={[
             { text: 'Create a separate template for each bank' },
-            { text: 'Download CSV files from all banks' },
-            { text: 'Import them one at a time, selecting the appropriate template' },
+            { text: 'Download files from all your banks' },
+            { text: 'Upload them together. Saved column choices are used automatically' },
             { text: 'Make sure to select the correct account for each import' },
           ]}
         />
 
         <Callout type="tip" title="Batch processing">
-          You can import multiple CSV files in one session. Just repeat the process for each
-          file. The app will remember your templates!
+          You can choose several files at once. A file that covers more than one account is split up for you.
         </Callout>
 
         <h2>Managing Duplicates After Import</h2>

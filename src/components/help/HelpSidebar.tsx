@@ -47,7 +47,7 @@ const navigationSections: NavSection[] = [
       { label: 'Budget Categories', href: '/help/features/categories' },
       { label: 'Transactions', href: '/help/features/transactions' },
       { label: 'Money Movement', href: '/help/features/money-movement' },
-      { label: 'CSV Import', href: '/help/features/csv-import' },
+      { label: 'Importing Files', href: '/help/features/csv-import' },
       { label: 'Import Queue', href: '/help/features/import-queue' },
       { label: 'Merchants', href: '/help/features/merchants' },
       { label: 'Goals', href: '/help/features/goals' },

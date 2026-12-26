@@ -88,7 +88,7 @@ export function DaySelect({ value, onChange, label }: { value: string; onChange:
   );
 }
 
-const originText: Partial<Record<Origin, string>> = { story: "From your words", statement: "From your statement", guess: "Our guess" };
+const originText: Partial<Record<Origin, string>> = { story: "From your words", statement: "From your statement", app: "From your old budget", guess: "Our guess" };
 /** Says where a figure came from, so nobody mistakes a guess for a fact. */
 export function OriginTag({ origin, check }: { origin?: Origin; check?: boolean }) {
   if (check) return <span className={styles.tag} data-check>Please check this</span>;

@@ -4,7 +4,7 @@ import { TransactionFlowAmount } from "@/components/new-look/transaction-flow-am
 import { freshFetch as fetch } from "@/lib/view-freshness";
 import { useImportPaths } from './use-import-paths';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -25,163 +25,17 @@ import type { CSVAnalysisResult, ColumnAnalysis } from '@/lib/column-analyzer';
 import type { ColumnMapping } from '@/lib/mapping-templates';
 import { CheckCircle2, AlertCircle, XCircle, ArrowLeft, Info } from 'lucide-react';
 import { saveTemplate } from '@/lib/mapping-templates';
-import { parseCSVWithMapping, detectStatusColumnIndex, resolveStatusColumnIndex, shouldExcludeTransactionByStatus } from '@/lib/csv-parser-helpers';
+import { resolveStatusColumnIndex } from '@/lib/csv-parser-helpers';
+import { detectMapping } from '@/lib/import/detect-mapping';
+import { clearHandoff, takeHandoff } from '@/lib/import/handoff';
+import type { RowFixes } from '@/lib/import/issues';
+import { applyFixes, readRows, type RowReading } from '@/lib/import/read-rows';
+import RowIssues, { importCount } from './RowIssues';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/lib/utils';
 
 type FieldType = 'date' | 'amount' | 'description' | 'debit' | 'credit' | 'status' | 'ignore';
-
-/**
- * Parse amount string to number (helper function)
- */
-function parseAmount(amountStr: string): number {
-  if (!amountStr) return 0;
-
-  let cleaned = amountStr.trim();
-
-  // Handle negative amounts in parentheses: (123.45)
-  if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
-    cleaned = '-' + cleaned.slice(1, -1);
-  }
-
-  // Remove currency symbols and spaces
-  cleaned = cleaned.replace(/[$,\s]/g, '');
-
-  // Handle European format
-  if (/^\d{1,3}(\.\d{3})+(,\d{2})?$/.test(cleaned)) {
-    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
-  }
-
-  const amount = parseFloat(cleaned);
-  return isNaN(amount) ? 0 : amount;
-}
-
-/**
- * Detect amount sign convention from CSV data
- * Returns 'positive_is_income' if most amounts are negative (checking account style)
- * Returns 'positive_is_expense' if most amounts are positive (credit card style)
- */
-function detectAmountSignConvention(
-  data: string[][],
-  amountColumn: number | null,
-  hasHeaders: boolean
-): 'positive_is_expense' | 'positive_is_income' {
-  if (amountColumn === null) {
-    return 'positive_is_expense'; // Default fallback
-  }
-
-  const startRow = hasHeaders ? 1 : 0;
-  const sampleSize = Math.min(20, data.length - startRow); // Sample up to 20 rows
-  let negativeCount = 0;
-  let positiveCount = 0;
-  let validAmounts = 0;
-
-  for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-    const row = data[i];
-    if (!row || row.length <= amountColumn) continue;
-
-    const amountStr = row[amountColumn]?.trim();
-    if (!amountStr) continue;
-
-    const amount = parseAmount(amountStr);
-    if (amount === 0 || isNaN(amount)) continue;
-
-    validAmounts++;
-    if (amount < 0) {
-      negativeCount++;
-    } else {
-      positiveCount++;
-    }
-  }
-
-  // Need at least 3 valid amounts to make a determination
-  if (validAmounts < 3) {
-    return 'positive_is_expense'; // Default fallback
-  }
-
-  // If most amounts are negative, it's likely a checking account (negative = expense)
-  // So convention should be positive_is_income (positive = income, negative = expense)
-  if (negativeCount > positiveCount * 1.5) {
-    return 'positive_is_income';
-  }
-
-  // Otherwise default to positive_is_expense (credit card style)
-  return 'positive_is_expense';
-}
-
-/**
- * Detect if a column contains transaction type values (credit/debit/income/expense)
- * Returns the column index if found, null otherwise
- */
-function detectTransactionTypeColumn(
-  data: string[][],
-  columns: ColumnAnalysis[],
-  hasHeaders: boolean,
-  excludeColumns: Set<number>
-): number | null {
-  const transactionTypeValues = ['CREDIT', 'DEBIT', 'CR', 'DB', 'INCOME', 'EXPENSE', 'DEPOSIT', 'WITHDRAWAL', '+', '-'];
-  const startRow = hasHeaders ? 1 : 0;
-  const sampleSize = Math.min(20, data.length - startRow);
-
-  for (const col of columns) {
-    if (excludeColumns.has(col.columnIndex)) continue;
-
-    // Check header first
-    if (hasHeaders && col.headerName) {
-      const headerUpper = col.headerName.toUpperCase().trim();
-      if (['TYPE', 'TRANSACTION TYPE', 'TXN TYPE', 'TRANS TYPE'].includes(headerUpper)) {
-        // Check if values match transaction type patterns
-        let matchCount = 0;
-        let validValues = 0;
-
-        for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-          const row = data[i];
-          if (!row || row.length <= col.columnIndex) continue;
-
-          const value = row[col.columnIndex]?.trim();
-          if (!value) continue;
-
-          validValues++;
-          const valueUpper = value.toUpperCase();
-          if (transactionTypeValues.some(pattern => valueUpper.includes(pattern))) {
-            matchCount++;
-          }
-        }
-
-        // If at least 70% of values match transaction type patterns, consider it a match
-        if (validValues >= 3 && matchCount / validValues >= 0.7) {
-          return col.columnIndex;
-        }
-      }
-    }
-
-    // Check values even if header doesn't match
-    let matchCount = 0;
-    let validValues = 0;
-
-    for (let i = startRow; i < startRow + sampleSize && i < data.length; i++) {
-      const row = data[i];
-      if (!row || row.length <= col.columnIndex) continue;
-
-      const value = row[col.columnIndex]?.trim();
-      if (!value) continue;
-
-      validValues++;
-      const valueUpper = value.toUpperCase();
-      if (transactionTypeValues.some(pattern => valueUpper.includes(pattern))) {
-        matchCount++;
-      }
-    }
-
-    // If at least 70% of values match transaction type patterns, consider it a match
-    if (validValues >= 3 && matchCount / validValues >= 0.7) {
-      return col.columnIndex;
-    }
-  }
-
-  return null;
-}
 
 export default function MapColumnsPage() {
   const router = useRouter();
@@ -197,6 +51,9 @@ export default function MapColumnsPage() {
   const [error, setError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<CSVAnalysisResult | null>(null);
   const [sampleData, setSampleData] = useState<string[][]>([]);
+  const [tableRows, setTableRows] = useState<string[][]>([]);
+  const [fixes, setFixes] = useState<RowFixes>({});
+  const [isHistorical, setIsHistorical] = useState(false);
   const [fileName, setFileName] = useState<string>('');
   const [transactionTypeColumn, setTransactionTypeColumn] = useState<number | null>(null);
   const [statusColumn, setStatusColumn] = useState<number | null>(null);
@@ -227,13 +84,10 @@ export default function MapColumnsPage() {
   }, [isEditor, permissionsLoading, router]);
 
   useEffect(() => {
-    // Load CSV data from sessionStorage or remap API
+    // Load the table from the upload page or from a saved import
+    // Loading again once access was known used to undo choices made in the meantime.
+    if (permissionsLoading || !isEditor) return;
     const loadData = async () => {
-      if (!permissionsLoading && !isEditor) {
-        router.push(importPath());
-        return;
-      }
-
       try {
         let analysisData: CSVAnalysisResult;
         let csvData: string[][];
@@ -242,6 +96,7 @@ export default function MapColumnsPage() {
         let templateId: number | null = null;
         let templateName: string | null = null;
         let batchId: string | null = null;
+        let targetKind: 'bank' | 'card' | null = null;
 
         if (isRemap) {
           // Load from remap API - prefer batchId from URL, fallback to sessionStorage
@@ -282,32 +137,21 @@ export default function MapColumnsPage() {
           setCurrentTemplateName(templateName);
           setTargetAccountId(remapData.targetAccountId ?? null);
           setTargetCreditCardId(remapData.targetCreditCardId ?? null);
-
-          // Store in sessionStorage for template dialog
-          sessionStorage.setItem('csvData', JSON.stringify(csvData));
-          sessionStorage.setItem('csvAnalysis', JSON.stringify(analysisData));
-          sessionStorage.setItem('csvFileName', fileNameStr);
+          targetKind = remapData.targetCreditCardId ? 'card' : remapData.targetAccountId ? 'bank' : null;
         } else {
-          // Load from sessionStorage
-          const csvAnalysisStr = sessionStorage.getItem('csvAnalysis');
-          const csvDataStr = sessionStorage.getItem('csvData');
-          fileNameStr = sessionStorage.getItem('csvFileName') || '';
-          const targetAccountIdStr = sessionStorage.getItem('csvTargetAccountId') || '';
-          const targetCreditCardIdStr = sessionStorage.getItem('csvTargetCreditCardId') || '';
-
-          if (!csvAnalysisStr || !csvDataStr) {
+          // Handed over by the upload page
+          const handoff = takeHandoff();
+          if (!handoff) {
             router.push(importPath());
             return;
           }
-
-          analysisData = JSON.parse(csvAnalysisStr);
-          csvData = JSON.parse(csvDataStr);
-
-          // Target account for template save and queue (from sessionStorage for normal flow)
-          const tid = targetAccountIdStr ? parseInt(targetAccountIdStr, 10) : null;
-          const cid = targetCreditCardIdStr ? parseInt(targetCreditCardIdStr, 10) : null;
-          setTargetAccountId(isNaN(tid as number) ? null : tid);
-          setTargetCreditCardId(isNaN(cid as number) ? null : cid);
+          analysisData = handoff.analysis;
+          csvData = handoff.rows;
+          fileNameStr = handoff.fileName;
+          setTargetAccountId(handoff.accountId);
+          setTargetCreditCardId(handoff.cardId);
+          setIsHistorical(handoff.historical);
+          targetKind = handoff.cardId ? 'card' : handoff.accountId ? 'bank' : null;
         }
 
         // Validate data structure
@@ -320,6 +164,8 @@ export default function MapColumnsPage() {
 
         setAnalysis(analysisData);
         setSampleData(csvData.slice(0, 5));
+        setTableRows(csvData);
+        setFixes({});
         setFileName(fileNameStr);
 
         // Initialize mappings from current mapping or analysis
@@ -338,99 +184,18 @@ export default function MapColumnsPage() {
           setStatusColumn(savedStatus);
           if (savedStatus !== null) initialMappings[savedStatus] = 'status';
         } else {
-          // Initialize from analysis - only use the best match for each field type
-          // The analysis already finds the highest confidence column for each type
-          const mappedColumns = new Set<number>();
-
-          if (analysisData.dateColumn !== null) {
-            initialMappings[analysisData.dateColumn] = 'date';
-            mappedColumns.add(analysisData.dateColumn);
-          }
-          if (analysisData.descriptionColumn !== null) {
-            initialMappings[analysisData.descriptionColumn] = 'description';
-            mappedColumns.add(analysisData.descriptionColumn);
-          }
-
-          // Detect amount sign convention and handle special cases
-          let detectedConvention: 'positive_is_expense' | 'positive_is_income' | 'separate_column' | 'separate_debit_credit' = 'positive_is_expense';
-          let detectedTransactionTypeColumn: number | null = null;
-
-          // Case 1: If both debit and credit columns exist, use separate_debit_credit convention
-          if (analysisData.debitColumn !== null && analysisData.creditColumn !== null) {
-            detectedConvention = 'separate_debit_credit';
-            initialMappings[analysisData.debitColumn] = 'debit';
-            mappedColumns.add(analysisData.debitColumn);
-            initialMappings[analysisData.creditColumn] = 'credit';
-            mappedColumns.add(analysisData.creditColumn);
-          }
-          // Case 2: If there's an amount column, check for transaction type column
-          else if (analysisData.amountColumn !== null) {
-            // Check if there's a transaction type column
-            const transactionTypeCol = detectTransactionTypeColumn(
-              csvData,
-              analysisData.columns || [],
-              analysisData.hasHeaders,
-              mappedColumns
-            );
-
-            if (transactionTypeCol !== null) {
-              // Use separate_column convention
-              detectedConvention = 'separate_column';
-              detectedTransactionTypeColumn = transactionTypeCol;
-              initialMappings[analysisData.amountColumn] = 'amount';
-              mappedColumns.add(analysisData.amountColumn);
-              // Note: transactionTypeColumn is stored separately, not in mappings
-              // The column will be shown in the UI but doesn't need to be in initialMappings
-            } else {
-              // Use standard amount column with sign convention detection
-              initialMappings[analysisData.amountColumn] = 'amount';
-              mappedColumns.add(analysisData.amountColumn);
-              detectedConvention = detectAmountSignConvention(
-                csvData,
-                analysisData.amountColumn,
-                analysisData.hasHeaders
-              );
-            }
-          }
-          // Case 3: Only debit or credit column exists (shouldn't happen often, but handle it)
-          else if (analysisData.debitColumn !== null || analysisData.creditColumn !== null) {
-            // If only one exists, we can't use separate_debit_credit, so fall back to amount detection
-            if (analysisData.debitColumn !== null) {
-              initialMappings[analysisData.debitColumn] = 'debit';
-              mappedColumns.add(analysisData.debitColumn);
-            }
-            if (analysisData.creditColumn !== null) {
-              initialMappings[analysisData.creditColumn] = 'credit';
-              mappedColumns.add(analysisData.creditColumn);
-            }
-            // Note: This case is unusual - typically both debit and credit should exist together
-          }
-
-          // Explicitly set all other columns to "ignore" for clarity
-          // This makes it clear which columns are being used and which should be ignored
-          if (Array.isArray(analysisData.columns)) {
-            analysisData.columns.forEach((col: ColumnAnalysis) => {
-              if (col && !mappedColumns.has(col.columnIndex)) {
-                initialMappings[col.columnIndex] = 'ignore';
-              }
-            });
-          }
-
-          // Set the detected convention and transaction type column
-          setAmountSignConvention(detectedConvention);
-          if (detectedTransactionTypeColumn !== null) {
-            setTransactionTypeColumn(detectedTransactionTypeColumn);
-          }
-
-          const detectedStatusColumn = detectStatusColumnIndex(
-            csvData,
-            analysisData.hasHeaders,
-            mappedColumns
-          );
-          if (detectedStatusColumn !== null) {
-            setStatusColumn(detectedStatusColumn);
-            initialMappings[detectedStatusColumn] = 'status';
-          }
+          // The same detection every other screen uses, so the answers always agree.
+          const { mapping } = detectMapping(csvData, analysisData, targetKind);
+          (analysisData.columns ?? []).forEach((col: ColumnAnalysis) => { initialMappings[col.columnIndex] = 'ignore'; });
+          if (mapping.dateColumn !== null) initialMappings[mapping.dateColumn] = 'date';
+          if (mapping.descriptionColumn !== null) initialMappings[mapping.descriptionColumn] = 'description';
+          if (mapping.amountColumn !== null) initialMappings[mapping.amountColumn] = 'amount';
+          if (mapping.debitColumn !== null) initialMappings[mapping.debitColumn] = 'debit';
+          if (mapping.creditColumn !== null) initialMappings[mapping.creditColumn] = 'credit';
+          setAmountSignConvention(mapping.amountSignConvention);
+          setTransactionTypeColumn(mapping.transactionTypeColumn);
+          setStatusColumn(mapping.statusColumn);
+          if (mapping.statusColumn !== null) initialMappings[mapping.statusColumn] = 'status';
         }
 
         setMappings(initialMappings);
@@ -476,28 +241,15 @@ export default function MapColumnsPage() {
 
   const handleCancel = () => {
     toast.dismiss('csv-template-mapping');
-    // Clear session storage and go back
-    sessionStorage.removeItem('csvAnalysis');
-    sessionStorage.removeItem('csvData');
-    sessionStorage.removeItem('csvFileName');
+    clearHandoff();
     router.push(importPath());
   };
 
   const handleConfirm = async () => {
     if (!analysis) return;
 
-    const mapping: ColumnMapping = {
-      dateColumn: findColumnForField('date'),
-      amountColumn: findColumnForField('amount'),
-      descriptionColumn: findColumnForField('description'),
-      debitColumn: findColumnForField('debit'),
-      creditColumn: findColumnForField('credit'),
-      transactionTypeColumn: amountSignConvention === 'separate_column' ? transactionTypeColumn : null,
-      statusColumn: statusColumn ?? findColumnForField('status'),
-      amountSignConvention,
-      dateFormat: analysis.dateFormat,
-      hasHeaders: analysis.hasHeaders,
-    };
+    const mapping = currentChoice;
+    if (!mapping) return;
 
     // Validate required fields
     if (mapping.dateColumn === null || mapping.descriptionColumn === null) {
@@ -532,15 +284,10 @@ export default function MapColumnsPage() {
     setError(null);
 
     try {
-      // Get full CSV data from sessionStorage
-      const csvDataStr = sessionStorage.getItem('csvData');
-      if (!csvDataStr) {
-        throw new Error('CSV data not found');
-      }
-      const csvData = JSON.parse(csvDataStr);
-
-      // Parse CSV with the provided mapping
-      const transactions = await parseCSVWithMapping(csvData, mapping, fileName);
+      // Corrections are written into the table, so they survive any later re-mapping.
+      const { data: csvData, accepted } = applyFixes(tableRows, mapping, reading.issues, fixes, acceptedRows);
+      const { transactions } = readRows(csvData, mapping, { accepted });
+      const savedAnalysis = { ...analysis, acceptedRows: accepted };
 
       if (transactions.length === 0) {
         setError('No transactions found in the file');
@@ -556,6 +303,8 @@ export default function MapColumnsPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             mapping,
+            csvData: Object.keys(fixes).length ? csvData : undefined,
+            acceptedRows: Object.keys(fixes).length ? accepted : undefined,
             saveAsTemplate: templateSaveMode !== 'none',
             ...getRemapGuard(),
             templateName: templateSaveMode === 'new' ? (templateName || undefined) : undefined,
@@ -601,7 +350,6 @@ export default function MapColumnsPage() {
         mappingName = generateAutomaticMappingName(analysis, fileName);
       }
 
-      // csvData is already parsed from sessionStorage above, use it directly
       // Queue transactions (NOT processed - let queue handle that)
       const queueResponse = await fetch('/api/import/queue-manual', {
         method: 'POST',
@@ -611,9 +359,9 @@ export default function MapColumnsPage() {
           fileName,
           targetAccountId: targetAccountId ?? undefined,
           targetCreditCardId: targetCreditCardId ?? undefined,
-          isHistorical: sessionStorage.getItem('csvIsHistorical') === 'true',
-          csvData, // csvData is already parsed from sessionStorage above
-          csvAnalysis: analysis,
+          isHistorical,
+          csvData,
+          csvAnalysis: savedAnalysis,
           csvFingerprint: analysis.fingerprint,
           csvMappingTemplateId: savedTemplateId,
           csvMappingName: mappingName,
@@ -637,10 +385,8 @@ export default function MapColumnsPage() {
 
   const openBatchReview = (batchId: string) => {
     toast.dismiss('csv-template-mapping');
+    clearHandoff();
     sessionStorage.setItem('queuedBatchId', batchId);
-    for (const key of ['csvAnalysis', 'csvData', 'csvFileName', 'remapBatchId', 'csvIsHistorical']) {
-      sessionStorage.removeItem(key);
-    }
     router.push(importPath(`/${encodeURIComponent(batchId)}`));
   };
 
@@ -674,180 +420,35 @@ export default function MapColumnsPage() {
     }
   };
 
-  // Generate preview transactions - try to get one income and one expense
-  const getPreviewTransactions = () => {
-    if (!analysis || sampleData.length === 0) return [];
-
-    const mapping: ColumnMapping = {
-      dateColumn: findColumnForField('date'),
-      amountColumn: findColumnForField('amount'),
-      descriptionColumn: findColumnForField('description'),
-      debitColumn: findColumnForField('debit'),
-      creditColumn: findColumnForField('credit'),
-      transactionTypeColumn: amountSignConvention === 'separate_column' ? transactionTypeColumn : null,
-      statusColumn: statusColumn ?? findColumnForField('status'),
-      amountSignConvention,
-      dateFormat: analysis.dateFormat,
-      hasHeaders: analysis.hasHeaders,
-    };
-
-    const startRow = analysis.hasHeaders ? 1 : 0;
-    const previews: Array<{
-      date: string;
-      description: string;
-      amount: string;
-      amountValue: number;
-      transactionType: 'income' | 'expense';
-      isValid: boolean;
-    }> = [];
-
-    const effectiveStatusColumn = resolveStatusColumnIndex(sampleData, mapping);
-
-    // Helper function to parse a single row
-    const parseRow = (dataRow: string[]) => {
-      const dateValue = mapping.dateColumn !== null ? dataRow[mapping.dateColumn] : null;
-      const descriptionValue = mapping.descriptionColumn !== null ? dataRow[mapping.descriptionColumn] : null;
-
-      let amount = 0;
-      let transactionType: 'income' | 'expense' = 'expense';
-      let amountDisplay = '';
-
-      if (amountSignConvention === 'separate_debit_credit') {
-        const debitValue = mapping.debitColumn !== null ? dataRow[mapping.debitColumn] : '';
-        const creditValue = mapping.creditColumn !== null ? dataRow[mapping.creditColumn] : '';
-        const debitAmount = parseAmount(debitValue);
-        const creditAmount = parseAmount(creditValue);
-
-        if (debitAmount > 0) {
-          amount = debitAmount;
-          transactionType = 'expense';
-          amountDisplay = `Debit: ${debitValue}`;
-        } else if (creditAmount > 0) {
-          amount = creditAmount;
-          transactionType = 'income';
-          amountDisplay = `Credit: ${creditValue}`;
-        } else {
-          amountDisplay = 'No amount';
-        }
-      } else if (amountSignConvention === 'separate_column') {
-        const amountValue = mapping.amountColumn !== null ? dataRow[mapping.amountColumn] : '';
-        const typeValue = mapping.transactionTypeColumn !== null ? dataRow[mapping.transactionTypeColumn] : '';
-        amount = parseAmount(amountValue);
-
-        if (amount > 0) {
-          // Determine type from column value
-          const typeStr = (typeValue || '').toUpperCase();
-          if (typeStr.includes('INCOME') || typeStr.includes('CREDIT') || typeStr.includes('DEPOSIT')) {
-            transactionType = 'income';
-          } else {
-            transactionType = 'expense';
-          }
-          amountDisplay = `${amountValue} (${typeValue || 'N/A'})`;
-        } else {
-          amountDisplay = 'No amount';
-        }
-      } else {
-        const amountValue = mapping.amountColumn !== null ? dataRow[mapping.amountColumn] : '';
-        amount = parseAmount(amountValue);
-
-        if (amount !== 0) {
-          if (amountSignConvention === 'positive_is_income') {
-            transactionType = amount > 0 ? 'income' : 'expense';
-          } else {
-            transactionType = amount > 0 ? 'expense' : 'income';
-          }
-          amountDisplay = amountValue;
-        } else {
-          amountDisplay = 'No amount';
-        }
-      }
-
-      if (effectiveStatusColumn !== null) {
-        const statusValue = dataRow[effectiveStatusColumn]?.trim() || null;
-        if (shouldExcludeTransactionByStatus(statusValue) === true) {
-          return {
-            date: dateValue || 'Not mapped',
-            description: descriptionValue || 'Not mapped',
-            amount: amountDisplay,
-            amountValue: amount,
-            transactionType,
-            isValid: false,
-          };
-        }
-      }
-
-      return {
-        date: dateValue || 'Not mapped',
-        description: descriptionValue || 'Not mapped',
-        amount: amountDisplay,
-        amountValue: amount,
-        transactionType,
-        isValid: !!(dateValue && descriptionValue && amount !== 0),
-      };
-    };
-
-    // Try to find one income and one expense
-    let incomeFound = false;
-    let expenseFound = false;
-
-    for (let i = startRow; i < sampleData.length && previews.length < 2; i++) {
-      const dataRow = sampleData[i];
-      if (!dataRow) continue;
-
-      const preview = parseRow(dataRow);
-
-      // Skip invalid rows
-      if (!preview.isValid) continue;
-
-      // If we haven't found an income yet and this is income, add it
-      if (!incomeFound && preview.transactionType === 'income') {
-        previews.push(preview);
-        incomeFound = true;
-      }
-      // If we haven't found an expense yet and this is expense, add it
-      else if (!expenseFound && preview.transactionType === 'expense') {
-        previews.push(preview);
-        expenseFound = true;
-      }
-      // If we've found both types, we're done
-      else if (incomeFound && expenseFound) {
-        break;
-      }
-      // If we haven't found both types and this is the first row, add it
-      else if (previews.length === 0) {
-        previews.push(preview);
-        if (preview.transactionType === 'income') incomeFound = true;
-        else expenseFound = true;
-      }
-    }
-
-    // If we only found one type, try to get a second row of any type
-    if (previews.length === 1) {
-      for (let i = startRow; i < sampleData.length && previews.length < 2; i++) {
-        const dataRow = sampleData[i];
-        if (!dataRow) continue;
-
-        const preview = parseRow(dataRow);
-
-        // Skip invalid rows or rows we've already added
-        if (!preview.isValid) continue;
-
-        // Check if this row is different from what we already have
-        const alreadyAdded = previews.some(p =>
-          p.date === preview.date &&
-          p.description === preview.description &&
-          p.amountValue === preview.amountValue
-        );
-
-        if (!alreadyAdded) {
-          previews.push(preview);
-          break;
-        }
-      }
-    }
-
-    return previews;
-  };
+  const acceptedRows = useMemo(() => (analysis as { acceptedRows?: number[] } | null)?.acceptedRows ?? [], [analysis]);
+  const currentChoice = useMemo<ColumnMapping | null>(() => analysis && {
+    dateColumn: findColumnForField('date'),
+    amountColumn: findColumnForField('amount'),
+    descriptionColumn: findColumnForField('description'),
+    debitColumn: findColumnForField('debit'),
+    creditColumn: findColumnForField('credit'),
+    transactionTypeColumn: amountSignConvention === 'separate_column' ? transactionTypeColumn : null,
+    statusColumn: statusColumn ?? findColumnForField('status'),
+    amountSignConvention,
+    dateFormat: analysis.dateFormat,
+    hasHeaders: analysis.hasHeaders,
+  }, [analysis, mappings, amountSignConvention, transactionTypeColumn, statusColumn]);
+  // Exactly what the import will do with these choices, for the whole file.
+  const reading = useMemo<RowReading>(() => {
+    const none = { transactions: [], issues: [], warnings: [] };
+    if (!currentChoice || currentChoice.dateColumn === null || currentChoice.descriptionColumn === null) return none;
+    if (currentChoice.amountSignConvention === 'separate_debit_credit' ? currentChoice.debitColumn === null || currentChoice.creditColumn === null : currentChoice.amountColumn === null) return none;
+    if (currentChoice.amountSignConvention === 'separate_column' && currentChoice.transactionTypeColumn === null) return none;
+    try { return readRows(tableRows, currentChoice, { accepted: acceptedRows }); } catch { return none; }
+  }, [currentChoice, tableRows, acceptedRows]);
+  // Corrections answered a question about one way of reading the file. A new mapping asks different ones.
+  useEffect(() => { setFixes({}); }, [currentChoice]);
+  const readyCount = importCount(reading.transactions.length, reading.issues, fixes);
+  // One of each kind, so it is easy to see whether money in and money out are the right way around.
+  const previews = useMemo(() => {
+    const expense = reading.transactions.find((row) => row.transaction_type === 'expense'), income = reading.transactions.find((row) => row.transaction_type === 'income');
+    return [...new Set([expense, income, ...reading.transactions].filter((row) => !!row))].slice(0, expense && income ? 2 : 3);
+  }, [reading]);
 
   if (!analysis) {
     if (modern) return <PageSkeleton view="import-mapping" />;
@@ -864,13 +465,13 @@ export default function MapColumnsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl md:text-3xl font-bold">Map CSV Columns</h1>
+      <h1 className="text-2xl md:text-3xl font-bold">Match your columns</h1>
 
       <Card>
         <CardHeader>
-          <CardTitle>Map CSV Columns</CardTitle>
+          <CardTitle>Which column is which?</CardTitle>
           <CardDescription>
-            Review the detected columns and adjust the mapping if needed. At minimum, you need to map Date, Amount, and Description columns.
+            These are our best guesses. Every file needs a date, a description and an amount.
           </CardDescription>
           {/* Show helpful message for API imports */}
           {fileName.includes('Account Transactions') && (
@@ -1042,100 +643,58 @@ export default function MapColumnsPage() {
           </Card>
 
           {/* Preview Rows */}
-          {(() => {
-            const previews = getPreviewTransactions();
-            if (previews.length === 0) return null;
-
-            const hasInvalid = previews.some(p => !p.isValid);
-
-            return (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Preview</CardTitle>
-                  <CardDescription>
-                    How transactions will appear with your current mappings
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="border rounded-md overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="border-border">
-                          <TableHead className="whitespace-nowrap">Date</TableHead>
-                          <TableHead className="whitespace-nowrap">Description</TableHead>
-                          <TableHead className="text-right whitespace-nowrap">Amount</TableHead>
-                          {!modern && <TableHead className="whitespace-nowrap">Type</TableHead>}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Preview</CardTitle>
+              <CardDescription>
+                {readyCount ? `${readyCount} ${readyCount === 1 ? 'transaction is' : 'transactions are'} ready with these choices. Check that money in and money out are the right way around.` : 'No transactions yet. Choose the columns for the date, description and amount above.'}
+              </CardDescription>
+            </CardHeader>
+            {(previews.length > 0 || reading.issues.length > 0) && (
+              <CardContent className="space-y-4">
+                {previews.length > 0 && <div className="border rounded-md overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-border">
+                        <TableHead className="whitespace-nowrap">Date</TableHead>
+                        <TableHead className="whitespace-nowrap">Description</TableHead>
+                        <TableHead className="text-right whitespace-nowrap">Amount</TableHead>
+                        {!modern && <TableHead className="whitespace-nowrap">Type</TableHead>}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {previews.map((preview) => (
+                        <TableRow key={preview.hash}>
+                          <TableCell className="whitespace-nowrap text-xs">{preview.date}</TableCell>
+                          <TableCell className="font-medium text-sm max-w-[250px] truncate">{preview.description}</TableCell>
+                          <TableCell className={`text-right font-semibold text-sm whitespace-nowrap ${
+                            preview.transaction_type === 'income'
+                              ? 'text-green-600 theme-text-accent dark:text-green-400'
+                              : 'text-red-600 theme-text-danger dark:text-red-400'
+                          }`}>
+                            {modern ? (
+                              <TransactionFlowAmount amount={preview.amount} transactionType={preview.transaction_type} />
+                            ) : (
+                              <>{preview.transaction_type === 'income' ? '+' : '-'}{formatCurrency(preview.amount)}</>
+                            )}
+                          </TableCell>
+                          {!modern && <TableCell className="whitespace-nowrap">
+                            <Badge variant={preview.transaction_type === 'income' ? 'default' : 'secondary'} className="text-xs">
+                              {preview.transaction_type === 'income' ? 'Income' : 'Expense'}
+                            </Badge>
+                          </TableCell>}
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {previews.map((preview, index) => (
-                          <TableRow key={index}>
-                            <TableCell className={`whitespace-nowrap text-xs ${preview.date === 'Not mapped' ? 'text-red-600 theme-text-danger dark:text-red-400' : ''}`}>
-                              {preview.date === 'Not mapped' ? (
-                                <span className="italic text-muted-foreground">Not mapped</span>
-                              ) : (
-                                preview.date
-                              )}
-                            </TableCell>
-                            <TableCell className={`font-medium text-sm max-w-[250px] truncate ${preview.description === 'Not mapped' ? 'text-red-600 theme-text-danger dark:text-red-400' : ''}`}>
-                              {preview.description === 'Not mapped' ? (
-                                <span className="italic text-muted-foreground">Not mapped</span>
-                              ) : (
-                                preview.description
-                              )}
-                            </TableCell>
-                            <TableCell className={`text-right font-semibold text-sm whitespace-nowrap ${
-                              preview.transactionType === 'income'
-                                ? 'text-green-600 theme-text-accent dark:text-green-400'
-                                : 'text-red-600 theme-text-danger dark:text-red-400'
-                            } ${preview.amount === 'No amount' ? 'text-red-600 theme-text-danger dark:text-red-400' : ''}`}>
-                              {preview.amount === 'No amount' ? (
-                                <span className="italic text-muted-foreground">Not mapped</span>
-                              ) : modern ? (
-                                <TransactionFlowAmount amount={preview.amountValue} transactionType={preview.transactionType} />
-                              ) : preview.amount.includes('(') ? (
-                                // Show full amount with type column value in parentheses
-                                <span>
-                                  {preview.transactionType === 'income' ? '+' : '-'}
-                                  {formatCurrency(Math.abs(preview.amountValue))}
-                                  {' '}
-                                  <span className="text-xs text-muted-foreground">
-                                    ({preview.amount.match(/\(([^)]+)\)/)?.[1] || ''})
-                                  </span>
-                                </span>
-                              ) : preview.amount.includes('Debit:') || preview.amount.includes('Credit:') ? (
-                                // Show debit/credit with formatted amount
-                                <span>
-                                  {preview.transactionType === 'income' ? '+' : '-'}
-                                  {formatCurrency(Math.abs(preview.amountValue))}
-                                </span>
-                              ) : (
-                                // Regular amount formatting
-                                <>
-                                  {preview.transactionType === 'income' ? '+' : '-'}
-                                  {formatCurrency(Math.abs(preview.amountValue))}
-                                </>
-                              )}
-                            </TableCell>
-                            {!modern && <TableCell className="whitespace-nowrap">
-                              <Badge variant={preview.transactionType === 'income' ? 'default' : 'secondary'} className="text-xs">
-                                {preview.transactionType === 'income' ? 'Income' : 'Expense'}
-                              </Badge>
-                            </TableCell>}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                  {hasInvalid && (
-                    <div className="mt-4 p-2 bg-amber-50 theme-surface-warning dark:bg-amber-950 border border-amber-200 theme-border-warning dark:border-amber-800 rounded text-xs text-amber-800 theme-text-warning dark:text-amber-200">
-                      ⚠️ Some required fields are not mapped. Please map Date, Description, and Amount columns.
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })()}
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>}
+                {reading.warnings.map((warning) => (
+                  <div key={warning} className="p-3 bg-amber-50 theme-surface-warning dark:bg-amber-950 border border-amber-200 theme-border-warning dark:border-amber-800 rounded text-sm text-amber-800 theme-text-warning dark:text-amber-200">{warning}</div>
+                ))}
+                <RowIssues issues={reading.issues} fixes={fixes} onChange={setFixes} disabled={isProcessing} />
+              </CardContent>
+            )}
+          </Card>
 
           {/* Only show this checkbox for non-remap flows */}
           {!isRemap && (

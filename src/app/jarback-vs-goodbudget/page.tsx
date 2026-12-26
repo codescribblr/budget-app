@@ -17,7 +17,7 @@ export default function JarbackVsGoodbudgetPage() {
       chooseJarback={[
         "More than 20 envelopes, or more than one account, for free",
         "Separate logins, with a choice of view or edit access",
-        "To upload PDF statements as well as CSVs",
+        "To upload PDF and Excel files as well as CSVs",
       ]}
       chooseCompetitor={[
         "An iPhone or Android app",
@@ -33,7 +33,7 @@ export default function JarbackVsGoodbudgetPage() {
         ["Paid price", "$100 a year", "$80 a year or $10 a month"],
         ["Sharing", "Everyone has their own login", "Everyone uses the same household login"],
         ["Bank connections", "Limited pilot. Most budgets can’t connect a bank yet", "Premium, for US banks only"],
-        ["File uploads", "CSV and supported PDF statements, on Free", "CSV, QFX and OFX"],
+        ["File uploads", "CSV, Excel, PDF, QBO, QFX, OFX, QIF and IIF, on Free", "CSV, QFX and OFX"],
         ["Phone apps", "No. Use your phone’s browser or add it to your home screen", "iPhone and Android"],
         ["Debt tracking", "Premium", "Included on Free"],
       ]}
@@ -71,9 +71,10 @@ export default function JarbackVsGoodbudgetPage() {
           content: (
             <>
               <ol>
-                <li>Export your transactions as a CSV from Goodbudget’s website so you have a copy.</li>
-                <li>Write down your envelopes and what’s left in each one.</li>
-                <li>Create the same envelopes in {APP_NAME}, then enter those amounts and today’s account balances.</li>
+                <li>Export your transactions as a CSV from Goodbudget’s website.</li>
+                <li>Write down what’s left in each envelope. The export doesn’t include it.</li>
+                <li>Create your {APP_NAME} account, choose “I already have a budget,” and add the file. We’ll suggest envelopes from what you really spent.</li>
+                <li>Review them, then enter today’s account balances and divide that money between your envelopes.</li>
                 <li>Use both for a couple of weeks before you decide.</li>
               </ol>
               <p>Want a refresher first? Read <Link href="/envelope-budgeting">envelope budgeting for beginners</Link>.</p>

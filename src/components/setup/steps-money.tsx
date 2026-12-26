@@ -19,9 +19,12 @@ export const newAccount = (type: DraftAccount["type"]): DraftAccount => ({ id: n
 export function AccountsStep({ answers, update }: StepProps) {
   const set = (id: string, patch: Partial<DraftAccount>) => update({ accounts: edit(answers.accounts, id, patch) });
   const add = (type: DraftAccount["type"]) => update({ accounts: [...answers.accounts, newAccount(type)] });
+  // Counting it again as savings would put the same dollars in two envelopes.
+  const divided = (id: string) => Object.keys(answers.held ?? {}).length > 0 && !!answers.move?.accounts.some((entry) => entry.row === id);
+  const worked = answers.accounts.some((row) => row.origin === "app" && row.balance.trim());
   return (
     <>
-      <StepHead title="How much do you have" accent="right now?" lead="Open your bank app and type today’s balance for each account you use. A close number is fine." />
+      <StepHead title="How much do you have" accent="right now?" lead={worked ? "We worked these out from your old budget. Compare each one with your bank app and fix any that are off." : "Open your bank app and type today’s balance for each account you use. A close number is fine."} />
       <div className={styles.rows}>
         {answers.accounts.map((account) => (
           <section key={account.id} className={styles.card} data-check={account.check || undefined} aria-label={account.name || "Account"}>
@@ -31,7 +34,8 @@ export function AccountsStep({ answers, update }: StepProps) {
               <Field label="Name"><input value={account.name} maxLength={60} onChange={(event) => set(account.id, { name: event.target.value })} /></Field>
               <Field label="Balance today"><Money value={account.balance} invalid={bad(account.balance)} onChange={(balance) => set(account.id, { balance })} /></Field>
             </div>
-            {account.type === "savings" && (
+            {account.type === "savings" && divided(account.id) && <p className={styles.fine}>This money is already divided among the envelopes from your old budget.</p>}
+            {account.type === "savings" && !divided(account.id) && (
               <>
                 <Choices legend="What is this money for?" columns={3} value={account.purpose} onChange={(purpose) => set(account.id, { purpose })}
                   options={[{ value: "emergency", title: "Emergencies" }, { value: "other", title: "Something specific" }, { value: "everyday", title: "Bills and spending" }]} />
@@ -199,7 +203,7 @@ export function YearlyStep({ answers, update, today }: StepProps) {
       <div className={styles.rows}>
         <Head kind="yearly" columns={["What for", "Total cost", "How often", "Next due"]} />
         {answers.yearly.map((row) => {
-          const item = yearlyCatalog.find((entry) => entry.key === row.key), pace = (parseAmount(row.amount) ?? 0) > 0 ? yearlyPace(row, today) : null;
+          const item = yearlyCatalog.find((entry) => entry.key === row.key), pace = (parseAmount(row.amount) ?? 0) > 0 ? yearlyPace(row, today, parseAmount(answers.held?.[`yearly:${row.id}`]) ?? 0) : null;
           return (
             <div key={row.id} className={styles.row} data-kind="yearly" data-check={row.check || undefined} role="group" aria-label={row.name || "New cost"}>
               <div className={styles.name}><input aria-label="Name" placeholder="What is it for?" maxLength={60} value={row.name} onChange={(event) => set(row.id, { name: event.target.value })} />

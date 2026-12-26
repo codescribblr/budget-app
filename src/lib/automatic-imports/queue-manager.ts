@@ -168,9 +168,6 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
     processingTasks,
   } = options;
 
-  // Get existing hashes to check for duplicates
-  const hashes = transactions.map(t => t.hash);
-  
   // First, deduplicate within the current batch (same hash appearing multiple times in transactions array)
   const seenInBatch = new Set<string>();
   const deduplicatedTransactions = transactions.filter(t => {
@@ -181,29 +178,44 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
     return true;
   });
 
+  // Manual imports keep every row for the person to review, so none of the lookups below apply.
+  // Skipping them matters: they run once per row, which made a year of transactions crawl.
+  const isManualImport = sourceBatchId.startsWith('manual-');
+  const hashChunks = isManualImport ? [] : chunkValues(Array.from(seenInBatch), 100);
+
   // Check against imported_transactions
-  const { data: existingImported } = await supabase
-    .from('imported_transactions')
-    .select('hash')
-    .eq('account_id', accountId)
-    .in('hash', Array.from(seenInBatch));
+  const existingImported: { hash: string }[] = [];
+  for (const chunk of hashChunks) {
+    const { data, error } = await supabase
+      .from('imported_transactions')
+      .select('hash')
+      .eq('account_id', accountId)
+      .in('hash', chunk);
+    if (error) throw error;
+    existingImported.push(...(data ?? []));
+  }
 
   // Check against queued_imports (get all statuses to check transaction_type)
   // IMPORTANT: Also exclude queued_imports that have already been imported (status='imported')
   // because those transactions already exist in the transactions table
   // NOTE: We now check INCLUDING the current batch to catch duplicates within the same batch
   // This prevents unique constraint violations when appending to existing batches or refetching
-  const { data: existingQueued } = await supabase
-    .from('queued_imports')
-    .select('hash, source_batch_id, automatic_import_origin_batch, status, transaction_type')
-    .eq('account_id', accountId)
-    .in('hash', Array.from(seenInBatch))
-    .neq('status', 'imported'); // Exclude already-imported transactions
+  const existingQueued: { hash: string; source_batch_id: string; automatic_import_origin_batch: string | null; status: string; transaction_type: string }[] = [];
+  for (const chunk of hashChunks) {
+    const { data, error } = await supabase
+      .from('queued_imports')
+      .select('hash, source_batch_id, automatic_import_origin_batch, status, transaction_type')
+      .eq('account_id', accountId)
+      .in('hash', chunk)
+      .neq('status', 'imported'); // Exclude already-imported transactions
+    if (error) throw error;
+    existingQueued.push(...(data ?? []));
+  }
 
   // CRITICAL FIX: Also check if transactions already exist in transactions table
   // This catches cases where transactions were imported but queued_imports status wasn't updated
   // We need to check by date + amount + description since transactions table doesn't have hash
-  const transactionsToCheck = deduplicatedTransactions.map(t => ({
+  const transactionsToCheck = (isManualImport ? [] : deduplicatedTransactions).map(t => ({
     hash: t.hash,
     date: t.date,
     amount: Math.abs(t.amount),
@@ -276,7 +288,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   const currentBatchDuplicates = new Set<string>(); // Hashes that exist in current batch
   const otherBatchHashInfo = new Map<string, { status: string; transaction_type: string }>(); // Hashes in other batches
   
-  existingQueued?.forEach(t => {
+  existingQueued.forEach(t => {
     if ((t.automatic_import_origin_batch ?? t.source_batch_id) === sourceBatchId) {
       // Exact duplicate in current batch - always skip to avoid unique constraint violation
       currentBatchDuplicates.add(t.hash);
@@ -293,7 +305,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   const existingHashes = new Set<string>();
   
   // Add imported transaction hashes (can't check transaction_type here, so treat as duplicates)
-  existingImported?.forEach(t => {
+  existingImported.forEach(t => {
     existingHashes.add(t.hash);
   });
   
@@ -329,7 +341,6 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
 
   // Filter out duplicates (both within batch and across batches)
   // For manual imports (sourceBatchId starts with "manual-"), allow duplicates to be queued for review
-  const isManualImport = sourceBatchId.startsWith('manual-');
   const newTransactions = isManualImport 
     ? deduplicatedTransactions // Allow all transactions for manual imports (user can review duplicates)
     : deduplicatedTransactions.filter(t => !existingHashes.has(t.hash)); // Filter duplicates for automatic imports
@@ -342,18 +353,6 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   // Use per-transaction is_historical if provided, otherwise fall back to batch-level isHistorical
   // CSV data fields are stored only once per batch (on first transaction), others get null
   const queuedImports = newTransactions.map((txn, index) => {
-    // Check if this transaction is a duplicate (for manual imports, we still queue them but mark status)
-    const isDuplicate = existingHashes.has(txn.hash);
-    // Check if duplicate is rejected (only relevant for manual imports from other batches)
-    const queuedInfo = otherBatchHashInfo.get(txn.hash);
-    const isRejected = queuedInfo?.status === 'rejected';
-    
-    // For manual imports, mark duplicates as 'pending' so user can review them
-    // For automatic imports, duplicates are already filtered out above
-    const status = (isManualImport && isDuplicate && !isRejected) 
-      ? 'pending' as const  // Allow duplicates for manual review
-      : 'pending' as const; // Default status
-    
     // Prepare CSV data for first transaction
     const csvDataForInsert = index === 0 ? csvData : null;
     const csvAnalysisForInsert = index === 0 ? csvAnalysis : null;
@@ -372,7 +371,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
       suggested_merchant: txn.merchant || null,
       target_account_id: txn.account_id || null,
       target_credit_card_id: txn.credit_card_id || null,
-      status,
+      status: 'pending' as const,
       is_historical: txn.is_historical !== undefined ? txn.is_historical : isHistorical,
       source_batch_id: sourceBatchId,
       source_fetched_at: new Date().toISOString(),
@@ -389,12 +388,9 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   });
 
   // Insert queued imports
-  // Note: We don't select CSV fields in the insert response because PostgREST may not return them
-  // Instead, we'll verify by querying back after insert
-  const { data: insertedData, error } = await supabase
+  const { error } = await supabase
     .from('queued_imports')
-    .insert(queuedImports)
-    .select('id, source_batch_id');
+    .insert(queuedImports);
 
   if (error) {
     // Handle unique constraint violations gracefully
@@ -413,18 +409,6 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
     console.error('Error queueing transactions:', error);
     console.error('Error details:', JSON.stringify(error, null, 2));
     throw error;
-  }
-
-  // Verify CSV data was stored by querying back the first inserted record
-  if (insertedData && insertedData.length > 0 && sourceBatchId) {
-    const firstInsertedId = insertedData[0].id;
-    const { data: verifyData, error: verifyError } = await supabase
-      .from('queued_imports')
-      .select('id, csv_data, csv_analysis, csv_file_name, csv_mapping_name, csv_mapping_template_id')
-      .eq('id', firstInsertedId)
-      .single();
-    
-    // CSV data verification complete
   }
 
   return newTransactions.length;

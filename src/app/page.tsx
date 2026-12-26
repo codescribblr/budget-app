@@ -66,7 +66,7 @@ const plans = [
 const questions = [
   ["What’s a digital envelope?", "Think of a cash envelope labeled “Groceries.” You put money in on payday and take some out each time you shop. A digital envelope works the same way, while your money stays in your bank account."],
   ["Why the name Jarback?", "Picture a kitchen shelf with a jar for rent, another for groceries and one for a trip. You can see what’s spoken for and choose what to do with the rest. That’s the idea behind Jarback. A few simple jars give you that choice back."],
-  ["Do I have to connect my bank?", "No. On Free, enter purchases yourself or upload a CSV or supported PDF statement. With Premium, you can forward bank emails with transaction files or connect a supported bank where available. You review the entries before they go into your budget."],
+  ["Do I have to connect my bank?", "No. On Free, enter purchases yourself or upload a CSV, Excel, PDF, QuickBooks or Quicken file from your bank. With Premium, you can forward bank emails with transaction files or connect a supported bank where available. You review the entries before they go into your budget."],
   ["Can I budget with my partner?", "Yes. Invite your partner to view or edit the same budget. Sharing is included in the free plan."],
   ["What if I spend more than I planned?", "Move money from another envelope to cover the difference. You’ll see the new balances in both envelopes so you know what’s available for the rest of the month."],
   ["What happens after the Premium trial?", "A Premium subscription renews at $100 per year after the 60-day trial unless you cancel before it ends. You can use the free plan without starting a trial."],

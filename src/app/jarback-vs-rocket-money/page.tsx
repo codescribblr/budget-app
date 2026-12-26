@@ -80,9 +80,9 @@ export default function JarbackVsRocketMoneyPage() {
           content: (
             <>
               <ol>
-                <li>Look at last month’s spending in Rocket Money to see how much each envelope needs.</li>
-                <li>If you have Premium, export your transactions as a CSV so you have a copy.</li>
-                <li>Create your envelopes in {APP_NAME} and enter today’s account balances.</li>
+                <li>If you have Premium, export your transactions as a CSV.</li>
+                <li>Create your {APP_NAME} account, choose “I already have a budget,” and add the file. We’ll suggest envelopes from what you really spent. Without Premium, you can answer a few questions instead.</li>
+                <li>Review the envelopes, then enter today’s account balances.</li>
                 <li>Divide the money you have between your envelopes, starting with the bills due soonest.</li>
               </ol>
               <p>New to envelopes? Start with <Link href="/envelope-budgeting">envelope budgeting for beginners</Link>.</p>

@@ -107,6 +107,7 @@ export default function ImportTransactionsPage() {
             <FileUpload
               onFileUploaded={handleFileUploaded}
               disabled={!isEditor || permissionsLoading}
+              checkingAccess={permissionsLoading}
               compact
               onBatchQueued={handleBatchQueued}
             />

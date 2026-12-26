@@ -111,6 +111,69 @@ describe("dashboard envelope attention", () => {
   });
 });
 
+describe("expected spending and the time left in the month", () => {
+  // Five $34 purchases a month, with the history ending November 24.
+  const history = ["09", "10", "11"].flatMap((month) =>
+    ["02", "08", "13", "19", "24"].map((day) =>
+      expense(`2026-${month}-${day}`, 1, 34),
+    ),
+  );
+  const activityOn = (today: string, ...extra: ActivityTransaction[]) =>
+    summarizeDashboardActivity([...history, ...extra], today);
+  const expectedOn = (today: string, ...extra: ActivityTransaction[]) =>
+    activityOn(today, ...extra).expectedSpending[1];
+  const shownOn = (today: string, balance: number) =>
+    envelopesNeedingAttention([envelope(1, balance)], activityOn(today)).length;
+
+  it("limits the forecast to the days left when nothing is recorded near month end", () => {
+    expect(expectedOn("2026-12-25")).toEqual({ purchasesLeft: 1, amount: 34 });
+    expect(shownOn("2026-12-25", 33)).toBe(1);
+    // Enough for the one purchase still likely, though not for a whole month of them.
+    expect(shownOn("2026-12-25", 34)).toBe(0);
+    expect(expectedOn("2026-12-31")).toBeUndefined();
+    expect(shownOn("2026-12-31", 1)).toBe(0);
+    expect(shownOn("2026-12-31", -1)).toBe(1);
+  });
+  it("still expects a whole month when nothing is recorded yet on the 1st", () => {
+    expect(expectedOn("2026-12-01")).toEqual({ purchasesLeft: 5, amount: 170 });
+    expect(shownOn("2026-12-01", 169)).toBe(1);
+    expect(shownOn("2026-12-01", 170)).toBe(0);
+  });
+  it("subtracts recorded purchases without a time limit while records are up to date", () => {
+    const recorded = [
+      expense("2026-12-04", 1, 34),
+      expense("2026-12-14", 1, 34),
+    ];
+    expect(expectedOn("2026-12-15", ...recorded)).toEqual({
+      purchasesLeft: 3,
+      amount: 102,
+    });
+    // A purchase from any envelope shows the budget's records are current.
+    expect(expectedOn("2026-12-25", expense("2026-12-24", 2))).toEqual({
+      purchasesLeft: 5,
+      amount: 170,
+    });
+  });
+  it("limits the forecast once this month's purchases stop more than a week before today", () => {
+    const recorded = expense("2026-12-16", 1, 34);
+    expect(expectedOn("2026-12-23", recorded).purchasesLeft).toBe(4);
+    expect(expectedOn("2026-12-24", recorded).purchasesLeft).toBe(1);
+  });
+  it("never expects more than the usual count leaves after the purchases already recorded", () => {
+    const recorded = ["01", "02", "03", "04"].map((day) =>
+      expense(`2026-12-${day}`, 1, 34),
+    );
+    expect(expectedOn("2026-12-12", ...recorded).purchasesLeft).toBe(1);
+  });
+  it("does not treat a deposit as proof that purchases are up to date", () => {
+    const deposit = {
+      ...expense("2026-12-24"),
+      transaction_type: "income",
+    };
+    expect(expectedOn("2026-12-25", deposit).purchasesLeft).toBe(1);
+  });
+});
+
 describe("dashboard paycheck activity", () => {
   const deposit = {
     ...expense("2026-11-29"),

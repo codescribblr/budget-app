@@ -29,6 +29,7 @@ export type SkeletonView =
   | "imports"
   | "import-review"
   | "import-mapping"
+  | "import-history"
   | "income"
   | "plan"
   | "payday"
@@ -96,10 +97,11 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   imports: [
     "Import & review",
     "Bring your spending into focus",
-    "Upload bank or card CSVs, then review transactions before importing.",
+    "Upload files from your bank or card, then review transactions before importing.",
   ],
   "import-review": ["Import & review", "Review transactions", ""],
   "import-mapping": ["Import & review", "Map CSV Columns", ""],
+  "import-history": ["Import & review", "Bring over your history", "Add past transactions from another budgeting app, with their categories. They show up in your reports and never change what’s in an envelope."],
   income: [
     "Income planning",
     "Know what you can plan with",
@@ -175,6 +177,8 @@ export function skeletonViewForPath(path: string): SkeletonView {
   if (area === "imports")
     return detail === "map-columns"
       ? "import-mapping"
+      : detail === "history"
+      ? "import-history"
       : detail
         ? "import-review"
         : "imports";
@@ -489,6 +493,13 @@ function ViewContent({
           <SkeletonRows kind="transactions" count={6} />
           <SkeletonLine width="100%" height={72} />
         </>
+      );
+    case "import-history":
+      return (
+        <div className="nl-history">
+          <Panel title="Choose your files"><SkeletonFields count={1} /><SkeletonRows count={3} /></Panel>
+          <Panel title="Earlier imports"><SkeletonRows count={1} /></Panel>
+        </div>
       );
     case "import-mapping":
       return (
