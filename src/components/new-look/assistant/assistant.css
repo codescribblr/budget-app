@@ -107,11 +107,23 @@
   padding: 7px 9px;
   border-bottom: 1px solid var(--border);
 }
-.ba-search input {
+.ba-search:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+/* The row draws the underline and focus ring, so the field inside has neither. */
+.new-look .ba-search input {
   min-width: 0;
   width: 100%;
+  min-height: 30px;
+  border: 0;
+  padding: 0;
   font-size: 13px;
   background: transparent;
+}
+.new-look .ba-search input:focus-visible {
+  outline: none;
 }
 .ba-row {
   display: flex;
@@ -311,14 +323,18 @@
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-.ba-compose textarea {
+/* The form draws the border and focus ring, so the field inside has neither. */
+.new-look .ba-compose textarea {
   flex: 1;
   min-width: 0;
-  outline: none;
+  border: 0;
   resize: none;
   background: transparent;
   padding: 3px 5px;
   line-height: 1.4;
+}
+.new-look .ba-compose textarea:focus-visible {
+  outline: none;
 }
 .ba-send {
   justify-content: center;
