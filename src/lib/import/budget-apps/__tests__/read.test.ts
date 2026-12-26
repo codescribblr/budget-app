@@ -110,6 +110,23 @@ describe("other apps", () => {
     expect(budget.transactions).toHaveLength(2);
     expect(budget.issues).toHaveLength(1);
   });
+  it("knows Goodbudget pay by its details, not its empty envelope", async () => {
+    const header = ["Date", "Envelope", "Account", "Name", "Notes", "Check #", "Amount", "Status", "Details"];
+    const budget = await open(file("history.csv", csv([header,
+      ["09/01/2026", "", "Checking", "Acme Payroll", "", "", "2,000.00", "CLR", "[Available]|2,000.00"],
+      ["09/15/2026", "", "Checking", "Acme Payroll", "", "", "1,800.00", "CLR", "Home: Rent|1,400.00||Living: Groceries|400.00"],
+      ["09/02/2026", "Home: Rent", "Checking", "Oak Street", "", "", "-1,400.00", "CLR", ""],
+      ["09/03/2026", "Living: Groceries", "[none]", "Corner Market", "", "", "-90.00", "", ""],
+      ["09/04/2026", "", "Checking", "Corner Market", "", "", "12.00", "CLR", "Living: Groceries|12.00"],
+      ["09/01/2026", "", "[none]", "September Budget", "", "", "500.00", "", "Living: Groceries|400.00||Home: Rent|100.00"]])));
+    expect(budget.warnings).toEqual([]);
+    expect(budget.transactions.filter((row) => row.payee === "Acme Payroll").map((row) => [row.kind, row.direction, row.amount])).toEqual([["income", "in", 2000], ["income", "in", 1800]]);
+    // Money back for one envelope is still a refund.
+    expect(budget.transactions.find((row) => row.amount === 12)).toMatchObject({ kind: "spend", direction: "in", parts: [{ category: "|living: groceries", amount: 12 }] });
+    expect(budget.accounts.map((row) => row.name)).toEqual(["Checking"]);
+    expect(budget.transactions).toHaveLength(5);
+    expect(budget.issues.map((row) => row.message)).toEqual(["Money moved between envelopes, not a transaction"]);
+  });
   it("reads Quicken's file with its categories", async () => {
     const budget = await open(file("quicken.qif", "!Account\nNJoint Checking\nTBank\n^\n!Type:Bank\nD8/1/2026\nT-60.00\nPFuel Stop\nLAuto:Fuel\n^\nD8/2/2026\nT-500.00\nPMove\nL[Savings]\n^\nD8/3/2026\nT1,800.00\nPAcme\nLSalary\n^\n"));
     expect(budget.app).toBe("quicken");

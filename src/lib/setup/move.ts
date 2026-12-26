@@ -115,12 +115,16 @@ export function planMove(budget: OldBudget, today: string): MoveProposal {
       return row("saving", planned ?? 0, held ? `${dollars(held)} saved so far${planned ? `, adding about ${dollars(planned)} a month` : ""}` : planned ? `You were adding about ${dollars(planned)} a month` : "No plan for it yet");
 
     const often = active.size / span.length;
+    // In a few months of files, a yearly bill looks like a small monthly one. Seen once and planned for just that month, or seen once and not again since, it is not monthly.
+    const only = active.size === 1 && span.length >= 3 && span.length < 6 && yearTotal >= 40 ? [...active][0] : null, lines = budget.plan.filter((line) => line.category === item.key && line.month);
+    const plannedOnce = lines.length >= 3 && lines.every((line) => ((line.planned ?? 0) > 0) === (line.month === only));
+    const single = !!only && (plannedOnce || !spending && only < span[span.length - 1] && yearTotal > (planned ?? 0) * 2);
     // Something that shows up a few times a year is the classic budget-breaker, whatever it was filed under.
-    if (yearly && often <= 0.6 || (span.length >= 6 && often <= 0.34 && latest.length > 0 && yearTotal >= 40 && !(bill && active.has(end.slice(0, 7)) && span.length < 9))) {
+    if (yearly && often <= 0.6 || single || (span.length >= 6 && often <= 0.34 && latest.length > 0 && yearTotal >= 40 && !(bill && active.has(end.slice(0, 7)) && span.length < 9))) {
       if (!latest.length) return row("yearly", upTo((planned || held / 12) * 12, 5), planned ? `You were setting aside ${dollars(planned)} a month` : `${dollars(held)} saved so far`, { key: yearly?.key, nextMonth: yearly?.month ? nextMonthNumber(yearly.month, today) : "" });
       const cycle = findCycle(latest, span.length), when = [...active].sort(), once = when.length === 1 || cycle;
       const amount = cycle ? cycle.amount : yearTotal;
-      return row("yearly", upTo(amount, 5), cycle ? `${dollars(cycle.amount)} every ${cycle.every === "half" ? "6" : "3"} months` : when.length === 1 ? `${dollars(yearTotal)} in ${ago(when[0], today)}` : `${dollars(yearTotal)} over ${when.length} months of the past ${span.length >= 12 ? "year" : `${span.length} months`}`,
+      return row("yearly", upTo(amount, 5), cycle ? `${dollars(cycle.amount)} every ${cycle.every === "half" ? "6" : "3"} months` : when.length === 1 ? `${dollars(yearTotal)} in ${ago(when[0], today)}${single && !yearly ? ", so we guessed it’s yearly" : ""}` : `${dollars(yearTotal)} over ${when.length} months of the past ${span.length >= 12 ? "year" : `${span.length} months`}`,
         { key: yearly?.key, every: cycle?.every ?? "year", nextMonth: cycle ? nextAfter(when[when.length - 1], cycle.every === "half" ? 6 : 3, today) : yearly?.month ? nextMonthNumber(yearly.month, today) : once ? nextAfter(when[0], 12, today) : "" });
     }
     const amounts = latest.slice(-6).map((use) => use.amount), newest = amounts.slice(-2);

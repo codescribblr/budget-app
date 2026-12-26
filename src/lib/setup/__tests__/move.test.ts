@@ -59,6 +59,22 @@ describe("a better budget from an old one", () => {
     const rows = [...household().filter((row) => row.group === "Everyday"), ...steady("Orchestra lessons", 60, "11", spring)];
     expect(find(planMove(await read(monarch(rows)), today).rows, "Orchestra")).toMatchObject({ list: "bills", amount: 60, dueDay: 11 });
   });
+  it("does not turn a yearly bill into a monthly one when the files are short", async () => {
+    // Five months, as EveryDollar gives them: planned and paid once, in May.
+    const food = spring.flatMap((month) => steady("Groceries", 500, "10", [month])), paid = [...food, ...steady("Homeowners policy", 960, "11", ["2026-05"])];
+    const files = spring.flatMap((month) => [
+      file(`x-${month.slice(5)}-2026-EveryDollar-BudgetItems.csv`, csv([["Group", "Item", "Planned", "Spent", "Remaining"], ["Food", "Groceries", 500, -500, 0], ["Insurance", "Homeowners policy", month === "2026-05" ? 960 : 0, month === "2026-05" ? -960 : 0, 0]])),
+      file(`x-${month.slice(5)}-2026-EveryDollar-Transactions.csv`, csv([["Group", "Item", "Type", "Date", "Merchant", "Account", "Amount", "Note"], ...paid.filter((row) => row.date.startsWith(month)).map((row) => [row.category === "Groceries" ? "Food" : "Insurance", row.category, "Expense", `${row.date.slice(5, 7)}/${row.date.slice(8)}/2026`, "Store", "Checking", row.amount, ""])]))]);
+    const yearly = { list: "yearly", amount: 960, every: "year", nextMonth: "2027-05", reason: "$960 in May, so we guessed it’s yearly" };
+    expect(find(planMove(await read(...files), today).rows, "Homeowners")).toMatchObject(yearly);
+    // The same without any planned amounts to go on.
+    expect(find(planMove(await read(monarch(paid)), today).rows, "Homeowners")).toMatchObject(yearly);
+  });
+  it("does not call everyday or brand new spending yearly", async () => {
+    const food = steady("Groceries", 500, "10", spring), rows = planMove(await read(monarch([...food, ...steady("Clothing", 90, "05", ["2026-05"]), ...steady("Orchestra lessons", 60, "11", ["2026-08"])])), today).rows;
+    expect(find(rows, "Clothing").list).toBe("spending");
+    expect(find(rows, "Orchestra").list).not.toBe("yearly");
+  });
   it("uses the new price when a bill went up", async () => {
     const rows = [...steady("Rent", 1200, "01", [...spring, "2026-03"].slice(0, 3).concat("2026-03")), ...steady("Rent", 1300, "01", ["2026-07", "2026-08"])];
     expect(find(planMove(await read(monarch(rows)), today).rows, "Rent")).toMatchObject({ list: "bills", amount: 1300 });
