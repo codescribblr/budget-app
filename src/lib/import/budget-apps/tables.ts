@@ -254,10 +254,10 @@ function readBalances(table: Table, result: OldFiles) {
 const roundCents = (value: number) => Math.round(value * 100) / 100;
 /** Apps where a purchase is written as a positive number. Everywhere else money out is negative. */
 const spendingIsPositive = new Set<AppId>(["rocket", "copilot"]);
-/** "Groceries|-40.00||Household|-12.50" */
+/** "Groceries|-40.00||Household|-12.50", or one envelope alone. */
 function goodbudgetParts(details: string, total: number, result: OldFiles): OldPart[] | null {
   const parts = details.split("||").map((piece) => piece.match(/^\s*(.+?)\s*\|\s*([-+$\d.,()]+)\s*$/)).map((found) => found && { name: found[1], amount: parseMoney(found[2])?.value ?? null });
-  if (parts.length < 2 || parts.some((part) => !part || part.amount === null)) return null;
+  if (parts.some((part) => !part || part.amount === null)) return null;
   const sum = parts.reduce((value, part) => value + part!.amount!, 0);
   if (Math.abs(Math.abs(sum) - Math.abs(total)) > 0.01) return null;
   return parts.map((part) => ({ category: addCategory(result, null, part!.name), amount: roundCents(part!.amount!) }));
@@ -272,7 +272,7 @@ function readTransactions(table: Table, result: OldFiles) {
   const lines: Line[] = [];
   for (const raw of table.rows) {
     const original = originalText(raw), date = cell(raw, "date"), leave = (message: string) => { result.leftOut.push({ message, original }); };
-    const category = nameCategory(table, raw, result), account = cell(raw, "account") || null;
+    const category = nameCategory(table, raw, result), account = cell(raw, "account").replace(/^\[none\]$/i, "") || null;
     const payee = cell(raw, "better") || cell(raw, "payee") || cell(raw, "bank"), memo = cell(raw, "memo");
     if (/^pending$/i.test(cell(raw, "status"))) { leave(`Still pending in ${app === "other" ? "your old app" : appName(app)}`); continue; }
     let value: number | null, text: string;
@@ -283,7 +283,8 @@ function readTransactions(table: Table, result: OldFiles) {
       if (!value && [[outText, out], [inText, into]].some(([said, read]) => said && !read)) value = null;
       text = outText && !out ? `-${outText}` : inText || outText;
     } else { text = cell(raw, "amount"); value = parseMoney(text, decimal)?.value ?? null; }
-    if (app === "goodbudget" && fillName.test(payee) || app === "goodbudget" && !account && !category && !value) { leave("Money moved between envelopes, not a transaction"); continue; }
+    // Filling envelopes can be renamed, such as "June Budget", but it never belongs to an account.
+    if (app === "goodbudget" && (fillName.test(payee) || !account && !category && (!value || /\b(?:budget|fill)\b/i.test(payee)))) { leave("Money moved between envelopes, not a transaction"); continue; }
     const record: OldRecord = {
       account, payee, memo, bankText: cell(raw, "bank") !== payee ? cell(raw, "bank") : "", parts: category ? [{ category, amount: Math.abs(value ?? 0) }] : [],
       tags: app === "ynab" ? [cell(raw, "tags")].filter(Boolean) : cell(raw, "tags").split(/[,;|]/).map(clean).filter(Boolean).slice(0, 12),
@@ -336,7 +337,10 @@ function readTransactions(table: Table, result: OldFiles) {
       }
     }
     const details = app === "goodbudget" ? cell(line.raw, "details") : "";
-    if (details.includes("|") && line.value) {
+    if (details.includes("|") && !line.category && line.value && line.value > 0 && (details.includes("||") || /^\s*\[available\]/i.test(details))) {
+      // Pay waits in [Available] or goes straight into several envelopes. Read as refunds, it would cancel out real spending.
+      line.record.parts = [{ category: addCategory(result, null, "[Available]"), amount: line.value }];
+    } else if (details.includes("|") && line.value) {
       const parts = goodbudgetParts(details, line.value, result);
       if (parts && parts.every((part) => Math.sign(part.amount) === Math.sign(parts[0].amount))) line.record.parts = parts.map((part) => ({ ...part, amount: Math.abs(part.amount) }));
       else if (parts || !line.record.parts.length) undivided++;
