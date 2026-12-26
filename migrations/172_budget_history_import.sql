@@ -120,13 +120,14 @@ REVOKE ALL ON FUNCTION public.undo_budget_history(bigint,uuid) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION public.undo_budget_history(bigint,uuid) TO authenticated;
 
 -- Earlier imports, so one can still be undone later. Row security decides who can see them.
+-- import_date is text in supabase-schema.sql but timestamptz in 001_initial_schema.sql, so read it as a time either way.
 CREATE OR REPLACE FUNCTION public.list_budget_history(p_budget_id bigint)
 RETURNS TABLE(import_id text,app text,imported_at timestamptz,transactions bigint,first_date text,last_date text) LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
-  SELECT split_part(i.source_identifier,':',3),split_part(i.source_identifier,':',2),max(i.import_date),count(*),min(i.transaction_date),max(i.transaction_date)
+  SELECT split_part(i.source_identifier,':',3),split_part(i.source_identifier,':',2),max(i.import_date::timestamptz),count(*),min(i.transaction_date),max(i.transaction_date)
   FROM public.imported_transactions i
   WHERE i.account_id=p_budget_id AND i.source_identifier LIKE 'history:%' AND (i.metadata->>'created')::boolean
     AND EXISTS (SELECT 1 FROM public.imported_transaction_links l WHERE l.imported_transaction_id=i.id)
-  GROUP BY i.source_identifier ORDER BY max(i.import_date) DESC LIMIT 20
+  GROUP BY i.source_identifier ORDER BY max(i.import_date::timestamptz) DESC LIMIT 20
 $$;
 REVOKE ALL ON FUNCTION public.list_budget_history(bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.list_budget_history(bigint) TO authenticated;
