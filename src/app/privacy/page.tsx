@@ -106,7 +106,7 @@ const sections = [
         </p>
         <ul>
           <li><strong>Service Providers:</strong> With trusted third-party services that help us operate our application (e.g., hosting, payment processing)</li>
-          <li><strong>AI Agents You Connect:</strong> When you allow an AI agent (e.g., Claude, Gemini or Grok) to read a budget, we send it the budget information it asks for, which that company handles under its own privacy policy. You can disconnect it at any time in Settings</li>
+          <li><strong>AI Agents You Connect:</strong> When you allow an AI agent (e.g., ChatGPT, Claude, Gemini or Grok) to read a budget, we send it the budget information it asks for, which that company handles under its own privacy policy. You can disconnect it at any time in Settings</li>
           <li><strong>Legal Requirements:</strong> When required by law or to protect our rights and safety</li>
           <li><strong>Business Transfers:</strong> In connection with a merger, acquisition, or sale of assets</li>
         </ul>

@@ -46,7 +46,7 @@ const settingsNavItems = [
     title: 'AI Agents',
     href: '/settings/ai-agents',
     icon: Bot,
-    description: 'Ask Claude, Gemini or Grok about your budget',
+    description: 'Ask ChatGPT, Claude, Gemini or Grok about your budget',
   },
   {
     title: 'API Keys',

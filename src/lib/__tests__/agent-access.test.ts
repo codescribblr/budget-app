@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAllowedRedirect, matchesRedirect, returnUrl } from "../agents/oauth";
+import { resourceMetadata, signInMetadata } from "../agents/config";
 import { limitRegistrations } from "../agents/http";
 import { AGENT_TOOLS, inTurn } from "../agents/server";
 import { hasScope } from "../external-api/scopes";
@@ -29,6 +30,19 @@ describe("where an agent may send people back to", () => {
   it("keeps the app's own query and state, and says who answered", () => {
     const url = new URL(returnUrl("https://a.test/cb?keep=1", "https://jarback.test", "a b+c&d", { code: "x" }));
     expect(Object.fromEntries(url.searchParams)).toEqual({ keep: "1", code: "x", iss: "https://jarback.test", state: "a b+c&d" });
+  });
+});
+
+it("tells ChatGPT what it needs to sign in and stay signed in", async () => {
+  const site = "https://jarback.test";
+  const [resource, signIn] = await Promise.all([resourceMetadata(site).json(), signInMetadata(site).json()]);
+  expect(resource).toMatchObject({ resource: `${site}/mcp`, authorization_servers: [signIn.issuer], scopes_supported: ["budget:read"] });
+  expect(signIn).toMatchObject({
+    issuer: site,
+    registration_endpoint: `${site}/oauth/register`,
+    scopes_supported: ["budget:read", "offline_access"],
+    code_challenge_methods_supported: ["S256"],
+    authorization_response_iss_parameter_supported: true,
   });
 });
 

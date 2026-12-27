@@ -3,6 +3,12 @@ import { publicRequestUrl } from '@/lib/deployment/request-url';
 /** The one thing an agent can be allowed to do. */
 export const AGENT_SCOPE = 'budget:read';
 
+/**
+ * What an app may ask for when a person signs in. Every connection stays signed
+ * in, but ChatGPT only counts on that when `offline_access` is listed.
+ */
+export const SIGN_IN_SCOPES = [AGENT_SCOPE, 'offline_access'];
+
 /** This site's address as agents see it, which is also the sign-in issuer. */
 export const agentOrigin = (request: { url: string }) => publicRequestUrl(request).origin;
 export const agentAddress = (origin: string) => `${origin}/mcp`;
@@ -33,7 +39,7 @@ export const signInMetadata = (origin: string) =>
       token_endpoint: `${origin}/oauth/token`,
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
-      scopes_supported: [AGENT_SCOPE],
+      scopes_supported: SIGN_IN_SCOPES,
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
