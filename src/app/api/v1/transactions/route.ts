@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { withExternalApi, externalApiData } from '@/lib/external-api/handler';
 import {
+  BANK_ROW_LINKS,
   ExternalApiValidationError,
   getExternalDb,
   parsePagination,
+  requireOwnLinks,
 } from '@/lib/external-api/query-helpers';
 import { buildIlikePattern, sanitizeSearchQuery } from '@/lib/external-api/search-sanitize';
 import {
@@ -26,7 +28,8 @@ export const GET = withExternalApi('transactions', async (request, context) => {
   let query = supabase
     .from('transactions')
     .select(TRANSACTION_MERCHANT_SELECT, { count: 'exact' })
-    .eq('budget_account_id', context.budgetAccountId);
+    .eq('budget_account_id', context.budgetAccountId)
+    .eq('merchant_groups.account_id', context.budgetAccountId);
 
   if (startDate) query = query.gte('date', startDate);
   if (endDate) query = query.lte('date', endDate);
@@ -80,31 +83,7 @@ export const POST = withExternalApi('transactions', async (request, context) => 
     throw new ExternalApiValidationError('One or more categories do not belong to this account');
   }
 
-  if (plan.transaction.account_id != null) {
-    const { data: account, error: accountError } = await supabase
-      .from('accounts')
-      .select('id')
-      .eq('id', plan.transaction.account_id)
-      .eq('account_id', context.budgetAccountId)
-      .maybeSingle();
-    if (accountError) throw accountError;
-    if (!account) {
-      throw new ExternalApiValidationError('account_id does not belong to this account');
-    }
-  }
-
-  if (plan.transaction.credit_card_id != null) {
-    const { data: card, error: cardError } = await supabase
-      .from('credit_cards')
-      .select('id')
-      .eq('id', plan.transaction.credit_card_id)
-      .eq('account_id', context.budgetAccountId)
-      .maybeSingle();
-    if (cardError) throw cardError;
-    if (!card) {
-      throw new ExternalApiValidationError('credit_card_id does not belong to this account');
-    }
-  }
+  await requireOwnLinks(context.budgetAccountId, plan.transaction, BANK_ROW_LINKS);
 
   const { data: transaction, error: txError } = await supabase
     .from('transactions')

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withExternalApi, externalApiData } from '@/lib/external-api/handler';
-import { getExternalDb, listByAccountId } from '@/lib/external-api/query-helpers';
+import { BANK_ROW_LINKS, getExternalDb, requireOwnLinks } from '@/lib/external-api/query-helpers';
 
 export const GET = withExternalApi('recurring_transactions', async (request, context) => {
   const supabase = getExternalDb();
@@ -24,6 +24,7 @@ export const GET = withExternalApi('recurring_transactions', async (request, con
 
 export const POST = withExternalApi('recurring_transactions', async (request, context) => {
   const body = await request.json();
+  await requireOwnLinks(context.budgetAccountId, body, BANK_ROW_LINKS);
   const supabase = getExternalDb();
 
   const { data, error } = await supabase

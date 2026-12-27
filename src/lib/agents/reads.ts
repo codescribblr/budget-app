@@ -18,7 +18,10 @@ import {
   type MoneySource,
 } from './spending';
 
-/** One budget, read with the server's client. Every query must filter by `budgetId`. */
+/**
+ * One budget, read with the server's client, which can see every budget. Every
+ * query must filter by `budgetId`, and so must each linked record it selects.
+ */
 export interface BudgetReader {
   db: SupabaseClient;
   budgetId: number;
@@ -271,6 +274,9 @@ export async function readRecurring({ db, budgetId }: BudgetReader) {
       .from('recurring_transactions')
       .select('merchant_name,transaction_type,frequency,interval,expected_amount,is_amount_variable,is_confirmed,last_occurrence_date,next_expected_date,categories(name),accounts(name),credit_cards(name)')
       .eq('budget_account_id', budgetId)
+      .eq('categories.account_id', budgetId)
+      .eq('accounts.account_id', budgetId)
+      .eq('credit_cards.account_id', budgetId)
       .eq('is_active', true)
       .order('next_expected_date', { ascending: true })
   );

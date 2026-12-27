@@ -133,6 +133,7 @@ async function getPaymentSourceBalance(
       .from('accounts')
       .select('balance')
       .eq('id', rt.account_id)
+      .eq('account_id', rt.budget_account_id)
       .maybeSingle();
 
     if (account) {
@@ -149,6 +150,7 @@ async function getPaymentSourceBalance(
       .from('credit_cards')
       .select('credit_limit, current_balance')
       .eq('id', rt.credit_card_id)
+      .eq('account_id', rt.budget_account_id)
       .maybeSingle();
 
     if (creditCard) {

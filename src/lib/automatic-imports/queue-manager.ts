@@ -743,6 +743,7 @@ export async function convertQueuedImportToParsedTransaction(queuedImport: any):
       .from('categories')
       .select('id, name')
       .eq('id', queuedImport.suggested_category_id)
+      .eq('account_id', queuedImport.account_id)
       .single();
     
     if (category) {
@@ -799,6 +800,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
       .from('queued_imports')
       .select('source_batch_id')
       .in('id', queuedImportIds)
+      .eq('account_id', accountId)
       .limit(1)
       .single();
     
@@ -958,7 +960,8 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
         status: 'imported',
         imported_at: new Date().toISOString(),
       })
-      .in('id', importedQueuedIds);
+      .in('id', importedQueuedIds)
+      .eq('account_id', accountId);
   }
 
   return {

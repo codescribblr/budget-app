@@ -35,7 +35,9 @@ export async function loadBudgetReviewRows(
         .select(
           "id,date,total_amount,transaction_type,description,account_id,credit_card_id,merchant_group_id,merchant_override_id,merchant_groups(display_name,global_merchants(display_name,status)),merchant_override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(category_id,amount)",
         )
-        .eq("budget_account_id", accountId);
+        .eq("budget_account_id", accountId)
+        // The server's client can see every budget, so hold linked records to this one.
+        .eq("merchant_groups.account_id", accountId);
       if (start) query = query.gte("date", start);
       if (end) query = query.lte("date", end);
       const { data, error } = await query

@@ -4,7 +4,7 @@ import { logApiKeyUsage } from '@/lib/external-api/auth';
 import { mapExternalApiErrorToBody, mapExternalApiErrorToStatus } from '@/lib/external-api/errors';
 import { runWithExternalApiContext } from '@/lib/external-api/operation-context';
 import { ExternalApiValidationError, getExternalDb } from '@/lib/external-api/query-helpers';
-import { checkExternalApiRateLimit } from '@/lib/external-api/rate-limiter';
+import { checkExternalApiRateLimit, RateLimitExceededError } from '@/lib/external-api/rate-limiter';
 import { hasScope } from '@/lib/external-api/scopes';
 import type { ApiScopeSection, ExternalApiContext } from '@/lib/external-api/types';
 import {
@@ -193,6 +193,36 @@ export const AGENT_TOOLS = [
   }),
 ];
 
+// A question about all of history loads every transaction. An agent can also ask
+// many things at once, so a few reads run and the rest wait their turn.
+const READS_AT_ONCE = 4;
+const CALLS_PER_CONNECTION = 8;
+const calls = new Map<string, number>();
+const waiting: (() => void)[] = [];
+let reading = 0;
+
+export async function inTurn<T>(connection: string, read: () => Promise<T>): Promise<T> {
+  const open = calls.get(connection) ?? 0;
+  if (open >= CALLS_PER_CONNECTION) throw new RateLimitExceededError(5);
+  calls.set(connection, open + 1);
+  try {
+    if (reading < READS_AT_ONCE) reading += 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await read();
+    } finally {
+      // Hand this place to whoever has waited longest.
+      const next = waiting.shift();
+      if (next) next();
+      else reading -= 1;
+    }
+  } finally {
+    const left = calls.get(connection)! - 1;
+    if (left) calls.set(connection, left);
+    else calls.delete(connection);
+  }
+}
+
 interface Caller {
   context: ExternalApiContext;
   ipAddress: string | null;
@@ -204,9 +234,11 @@ export async function callTool({ name, read }: (typeof AGENT_TOOLS)[number], inp
   const { context } = caller;
   let statusCode = 200;
   try {
-    await checkExternalApiRateLimit(context.apiKeyId);
     const reader = { db: getExternalDb(), budgetId: context.budgetAccountId };
-    const result = await runWithExternalApiContext(context, async () => read(reader, input));
+    const result = await inTurn(context.apiKeyId, async () => {
+      await checkExternalApiRateLimit(context.apiKeyId);
+      return runWithExternalApiContext(context, async () => read(reader, input));
+    });
     return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
   } catch (error) {
     statusCode = mapExternalApiErrorToStatus(error);

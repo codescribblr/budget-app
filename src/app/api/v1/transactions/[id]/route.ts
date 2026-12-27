@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
 import { externalApiData } from '@/lib/external-api/handler';
-import { ExternalApiNotFoundError, getExternalDb } from '@/lib/external-api/query-helpers';
+import {
+  BANK_ROW_LINKS,
+  ExternalApiNotFoundError,
+  getExternalDb,
+  requireOwnLinks,
+} from '@/lib/external-api/query-helpers';
 import {
   TRANSACTION_MERCHANT_SELECT,
   withResolvedMerchantName,
@@ -14,6 +19,7 @@ export const GET = externalApiIdRoute('transactions', async (_request, context, 
     .select(TRANSACTION_MERCHANT_SELECT)
     .eq('id', id)
     .eq('budget_account_id', context.budgetAccountId)
+    .eq('merchant_groups.account_id', context.budgetAccountId)
     .maybeSingle();
 
   if (error) throw error;
@@ -34,6 +40,7 @@ export const PATCH = externalApiIdRoute('transactions', async (request, context,
     transaction_splits,
     ...updates
   } = body;
+  await requireOwnLinks(context.budgetAccountId, updates, BANK_ROW_LINKS);
 
   const { data, error } = await supabase
     .from('transactions')
@@ -49,7 +56,7 @@ export const PATCH = externalApiIdRoute('transactions', async (request, context,
 
 export const DELETE = externalApiIdRoute('transactions', async (_request, context, id) => {
   const supabase = getExternalDb();
-  await supabase.from('transaction_splits').delete().eq('transaction_id', id);
+  // Its splits go with it.
   const { error } = await supabase
     .from('transactions')
     .delete()

@@ -100,7 +100,16 @@ sql(f"INSERT INTO api_keys(name) VALUES('Ordinary key'); INSERT INTO agent_codes
 sql("INSERT INTO agent_clients(name,redirect_uris) VALUES('No way back','{}')",False)
 for role in ('anon','authenticated'):
  for table in ('agent_clients','agent_codes','agent_tokens'):sql(f"SET ROLE {role}; SELECT * FROM {table};",False)
-sql(f"DELETE FROM api_keys WHERE id='{link}'")
+ sql(f"SET ROLE {role}; SELECT clean_agent_records();",False)
+# The daily cleanup keeps every approved app, however old, and lets unapproved ones go.
+sql("GRANT ALL ON api_keys TO service_role; UPDATE agent_codes SET expires_at=now()-interval '2 days'; UPDATE agent_clients SET last_used_at=now()-interval '1 year'; INSERT INTO agent_clients(name,redirect_uris,last_used_at) SELECT v.name,'{https://agent.test/callback}',now()-v.age FROM (VALUES('Forgotten',interval '91 days'),('Waiting',interval '89 days')) v(name,age)")
+assert sql("SET ROLE service_role; SELECT clean_agent_records()")=='3'
+assert sql("SELECT string_agg(name,',' ORDER BY name) FROM agent_clients")=='Agent,Waiting'
+assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FROM agent_codes)")=='0,0'
+sql("INSERT INTO agent_clients(name,redirect_uris) SELECT 'Flood','{https://agent.test/callback}' FROM generate_series(1,20005)")
+assert sql("SET ROLE service_role; SELECT clean_agent_records()")=='6'
+assert sql("SELECT count(*)||','||count(*) FILTER(WHERE name='Agent')||','||count(*) FILTER(WHERE name='Waiting') FROM agent_clients")=='20001,1,0'
+sql(f"INSERT INTO agent_tokens(token_hash,api_key_id,kind,expires_at) VALUES('t2','{link}','access',now()); DELETE FROM api_keys WHERE id='{link}'")
 assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FROM agent_codes)||','||(SELECT string_agg(name,',') FROM api_keys)")=='0,0,Ordinary key'
-sql("DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
-print('PASS: agent sign-in records are server-only, rerun safe, and leave with their connection; ordinary keys unaffected')
+sql("DROP FUNCTION clean_agent_records; DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
+print('PASS: agent sign-in records are server-only, rerun safe, cleaned up daily, and leave with their connection; ordinary keys unaffected')

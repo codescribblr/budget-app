@@ -20,6 +20,61 @@ export function getExternalDb(): SupabaseClient {
   return createServiceRoleClient();
 }
 
+/** Columns a caller can set that point at another record, and the table each one points to. */
+const LINKS: Record<string, string> = {
+  linked_account_id: 'accounts',
+  target_account_id: 'accounts',
+  category_id: 'categories',
+  linked_category_id: 'categories',
+  funding_category_id: 'categories',
+  suggested_category_id: 'categories',
+  credit_card_id: 'credit_cards',
+  linked_credit_card_id: 'credit_cards',
+  target_credit_card_id: 'credit_cards',
+  linked_loan_id: 'loans',
+  linked_non_cash_asset_id: 'non_cash_assets',
+  linked_goal_id: 'goals',
+  merchant_group_id: 'merchant_groups',
+  tag_id: 'tags',
+};
+
+/** On transactions and recurring transactions, `account_id` is the bank account and not the budget. */
+export const BANK_ROW_LINKS = { ...LINKS, account_id: 'accounts' };
+
+/**
+ * Refuses records from another budget. API keys use the server's client, which
+ * can reach every budget.
+ */
+export async function requireOwnIds(budgetId: number, table: string, ids: unknown[], name: string) {
+  const wanted = [...new Set(ids.filter((id) => id != null).map(Number))];
+  if (!wanted.length) return;
+  const { data, error } = await getExternalDb()
+    .from(table)
+    .select('id')
+    .eq('account_id', budgetId)
+    .in('id', wanted.filter(Number.isSafeInteger));
+  if (error) throw error;
+  if (data.length !== wanted.length) {
+    throw new ExternalApiValidationError(`${name} does not belong to this account`);
+  }
+}
+
+export async function requireOwnLinks(budgetId: number, values: object, links = LINKS) {
+  const linked = Object.entries(values).filter(([column]) => Object.hasOwn(links, column));
+  await Promise.all(linked.map(([column, id]) => requireOwnIds(budgetId, links[column], [id], column)));
+}
+
+/** The same check for rows a caller sends along when it approves an import. */
+export async function requireOwnImportRows(budgetId: number, rows: any[]) {
+  const splits = rows.flatMap((row) => row.splits ?? []);
+  await Promise.all([
+    requireOwnIds(budgetId, 'categories', splits.map((split) => split.categoryId), 'categoryId'),
+    requireOwnIds(budgetId, 'accounts', rows.map((row) => row.account_id), 'account_id'),
+    requireOwnIds(budgetId, 'credit_cards', rows.map((row) => row.credit_card_id), 'credit_card_id'),
+    requireOwnIds(budgetId, 'tags', rows.flatMap((row) => row.tag_ids ?? []), 'tag_ids'),
+  ]);
+}
+
 export function parseIdParam(value: string, label = 'ID'): number {
   const id = parseInt(value, 10);
   if (Number.isNaN(id)) {

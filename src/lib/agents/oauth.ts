@@ -159,6 +159,7 @@ export async function checkAuthorization(params: AuthorizationParams, origin: st
     throw invalid('This app left out a required security check (PKCE with S256).');
   }
   checkResource(params.resource, origin);
+  await keepClient(client);
   return { client, redirectUri: params.redirect_uri, codeChallenge: params.code_challenge! };
 }
 
@@ -201,18 +202,25 @@ async function endConnection(id: string) {
   if (error) throw error;
 }
 
+/** Marks an app as in use, so the cleanup leaves it alone. */
+async function keepClient(client: AgentClient) {
+  const { error } = await createServiceRoleClient()
+    .from('agent_clients')
+    .update({ last_used_at: new Date().toISOString() })
+    .eq('id', client.id);
+  if (error) throw error;
+}
+
 async function issueTokens(connectionId: string, client: AgentClient, withRefresh: boolean) {
-  const db = createServiceRoleClient();
   const access = newSecret(ACCESS_TOKEN_PREFIX);
   const refresh = withRefresh ? newSecret(REFRESH_TOKEN_PREFIX) : null;
   const rows = [{ token_hash: digest(access), api_key_id: connectionId, kind: 'access', expires_at: fromNow(ACCESS_MINUTES * 60_000) }];
   if (refresh) {
     rows.push({ token_hash: digest(refresh), api_key_id: connectionId, kind: 'refresh', expires_at: fromNow(REFRESH_DAYS * 86_400_000) });
   }
-  const { error } = await db.from('agent_tokens').insert(rows);
+  const { error } = await createServiceRoleClient().from('agent_tokens').insert(rows);
   if (error) throw error;
-  const used = await db.from('agent_clients').update({ last_used_at: new Date().toISOString() }).eq('id', client.id);
-  if (used.error) throw used.error;
+  await keepClient(client);
   return {
     access_token: access,
     token_type: 'Bearer',
@@ -252,8 +260,10 @@ async function exchangeCode(client: AgentClient, form: URLSearchParams) {
       created_by: code.user_id,
       agent_client_id: client.id,
       name: client.name,
-      // No key can match this row. Only the tokens below open it.
-      key_prefix: 'agent',
+      agent_host: new URL(code.redirect_uri).hostname,
+      // Only the tokens below open this row. A key is looked up by its first 20
+      // characters, so a longer prefix never matches one.
+      key_prefix: 'signed-in agent, no key',
       key_hash: 'none',
       permissions: API_SCOPE_PRESETS.find((preset) => preset.id === 'read_only_assistant')!.permissions,
     })
@@ -352,25 +362,9 @@ export async function authenticateAccessToken(token: string): Promise<ExternalAp
   return contextForKey(connection);
 }
 
-/** Drops expired tokens and codes, and apps that registered but were never approved. */
+/** Drops expired tokens and codes, and apps nobody approved. */
 export async function cleanupAgentRecords(): Promise<number> {
-  const db = createServiceRoleClient();
-  const now = new Date().toISOString();
-  const results = [
-    await db.from('agent_tokens').delete({ count: 'exact' }).lt('expires_at', now),
-    await db.from('agent_codes').delete({ count: 'exact' }).lt('expires_at', new Date(Date.now() - 86_400_000).toISOString()),
-  ];
-  const { data: unused, error } = await db
-    .from('agent_clients')
-    .select('id,connections:api_keys(id)')
-    .is('connections', null)
-    .lt('last_used_at', new Date(Date.now() - 7 * 86_400_000).toISOString())
-    .limit(1000);
+  const { data, error } = await createServiceRoleClient().rpc('clean_agent_records');
   if (error) throw error;
-  if (unused.length) {
-    results.push(await db.from('agent_clients').delete({ count: 'exact' }).in('id', unused.map((client) => client.id)));
-  }
-  const failed = results.find((result) => result.error);
-  if (failed) throw failed.error;
-  return results.reduce((sum, result) => sum + (result.count ?? 0), 0);
+  return data;
 }

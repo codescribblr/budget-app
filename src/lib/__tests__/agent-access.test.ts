@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isAllowedRedirect, matchesRedirect, returnUrl } from "../agents/oauth";
 import { limitRegistrations } from "../agents/http";
-import { AGENT_TOOLS } from "../agents/server";
+import { AGENT_TOOLS, inTurn } from "../agents/server";
 import { hasScope } from "../external-api/scopes";
 import { getExternalApiAccountOverride, runWithExternalApiOverride } from "../external-api-overrides";
 
@@ -32,12 +32,44 @@ describe("where an agent may send people back to", () => {
   });
 });
 
-it("limits how many apps one address can register in an hour", () => {
+it("limits how many apps can register in an hour, from one address and in all", () => {
   const from = (ip: string) => new Request("https://jarback.test", { headers: { "cf-connecting-ip": ip } });
-  for (let i = 0; i < 60; i++) limitRegistrations(from("192.0.2.1"), 0);
+  for (let i = 0; i < 300; i++) limitRegistrations(from("192.0.2.1"), 0);
   expect(() => limitRegistrations(from("192.0.2.1"), 0)).toThrow("Too many new apps");
   expect(() => limitRegistrations(from("192.0.2.2"), 0)).not.toThrow();
-  expect(() => limitRegistrations(from("192.0.2.1"), 3_600_001)).not.toThrow();
+  const later = 3_600_001;
+  expect(() => limitRegistrations(from("192.0.2.1"), later)).not.toThrow();
+  for (let i = 1; i < 2000; i++) limitRegistrations(from(`address ${i}`), later);
+  expect(() => limitRegistrations(from("192.0.2.3"), later)).toThrow("Too many new apps");
+});
+
+describe("an agent asking many things at once", () => {
+  const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+
+  it("has every question answered, a few at a time", async () => {
+    let [running, most] = [0, 0];
+    const read = async () => {
+      most = Math.max(most, ++running);
+      await pause();
+      running--;
+    };
+    await Promise.all(["a", "b", "c"].flatMap((connection) => Array.from({ length: 8 }, () => inTurn(connection, read))));
+    expect([running, most]).toEqual([0, 4]);
+  });
+
+  it("is turned away at the ninth, without holding up anyone else", async () => {
+    const eight = Array.from({ length: 8 }, () => inTurn("a", pause));
+    await expect(inTurn("a", pause)).rejects.toThrow("Rate limit exceeded");
+    await inTurn("b", pause);
+    await Promise.all(eight);
+    await inTurn("a", pause);
+  });
+
+  it("gives its place back when a read fails", async () => {
+    const fail = () => inTurn("a", async () => { throw new Error("no"); });
+    for (let i = 0; i < 9; i++) await expect(fail()).rejects.toThrow("no");
+    await inTurn("a", pause);
+  });
 });
 
 it("offers an agent only the tools its key may read", () => {

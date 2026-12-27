@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS public.agent_clients (
 
 ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS agent_client_id uuid
   REFERENCES public.agent_clients(id) ON DELETE CASCADE;
+-- The site the owner was sent back to on approval. An app picks its own name and
+-- may register several addresses, so this is what tells an owner who is connected.
+ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS agent_host text;
 CREATE INDEX IF NOT EXISTS api_keys_agent_client ON public.api_keys(agent_client_id) WHERE agent_client_id IS NOT NULL;
 
 -- One approval, waiting a few minutes to be exchanged once. Only hashes are stored.
@@ -57,4 +60,33 @@ ALTER TABLE public.agent_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agent_tokens ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.agent_clients, public.agent_codes, public.agent_tokens FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.agent_clients, public.agent_codes, public.agent_tokens TO service_role;
+
+-- Run daily. Apps can register freely, so ones nobody approved go after 90 days,
+-- or sooner when there are more than 20,000 of them.
+CREATE OR REPLACE FUNCTION public.clean_agent_records() RETURNS integer
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  total integer := 0;
+  gone integer;
+BEGIN
+  DELETE FROM public.agent_tokens WHERE expires_at < now();
+  GET DIAGNOSTICS gone = ROW_COUNT;
+  total := total + gone;
+  -- Kept a day longer, so a code used twice can still end what it opened.
+  DELETE FROM public.agent_codes WHERE expires_at < now() - interval '1 day';
+  GET DIAGNOSTICS gone = ROW_COUNT;
+  total := total + gone;
+  DELETE FROM public.agent_clients WHERE id IN (
+    SELECT id FROM (
+      SELECT c.id, c.last_used_at, row_number() OVER (ORDER BY c.last_used_at DESC) AS place
+      FROM public.agent_clients c
+      WHERE NOT EXISTS (SELECT 1 FROM public.api_keys k WHERE k.agent_client_id = c.id)
+    ) unused
+    WHERE last_used_at < now() - interval '90 days' OR place > 20000
+  );
+  GET DIAGNOSTICS gone = ROW_COUNT;
+  RETURN total + gone;
+END $$;
+REVOKE ALL ON FUNCTION public.clean_agent_records() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clean_agent_records() TO service_role;
 COMMIT;
