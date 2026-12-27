@@ -1,9 +1,8 @@
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { isPremiumUser, PremiumRequiredError } from '@/lib/subscription-utils';
-import type { ExternalApiContext } from './types';
+import type { ApiKeyRecord, ApiScope, ExternalApiContext } from './types';
 import { InvalidApiKeyError } from './scopes';
 import { extractBearerToken, getKeyPrefix, verifyApiKey } from './key-crypto';
-import type { ApiScope } from './types';
 import { EXTERNAL_API_PREMIUM_DISABLED_MESSAGE } from './constants';
 
 export async function authenticateApiKeyRequest(
@@ -37,13 +36,22 @@ export async function authenticateApiKeyRequest(
     throw new InvalidApiKeyError('API key has expired');
   }
 
+  return contextForKey(keyRecord);
+}
+
+/** What a verified key or agent connection may do, once its budget is known to have Premium. */
+export async function contextForKey(keyRecord: ApiKeyRecord): Promise<ExternalApiContext> {
   await requirePremiumAccount(keyRecord.budget_account_id);
 
-  // Update last_used_at asynchronously (best effort)
-  void supabase
+  // Best effort. A query only runs once something waits on it, so don't drop the `then`.
+  const now = new Date().toISOString();
+  createServiceRoleClient()
     .from('api_keys')
-    .update({ last_used_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('id', keyRecord.id);
+    .update({ last_used_at: now, updated_at: now })
+    .eq('id', keyRecord.id)
+    .then(({ error }) => {
+      if (error) console.error('Error recording API key use:', error);
+    });
 
   return {
     apiKeyId: keyRecord.id,

@@ -1,32 +1,23 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-let authOverride: { userId: string; supabase: SupabaseClient } | null = null;
-let accountOverride: number | null = null;
-
-export function setExternalApiAuthOverride(
-  userId: string | null,
-  supabase: SupabaseClient | null
-): void {
-  if (userId && supabase) {
-    authOverride = { userId, supabase };
-  } else {
-    authOverride = null;
-  }
+interface ExternalApiOverride {
+  auth: { userId: string; supabase: SupabaseClient };
+  accountId: number;
 }
 
-export function getExternalApiAuthOverride(): { userId: string; supabase: SupabaseClient } | null {
-  return authOverride;
+// Scoped to one request's async work. A module variable here would leak one
+// caller's budget into every other request the same process is serving.
+const storage = new AsyncLocalStorage<ExternalApiOverride>();
+
+export function runWithExternalApiOverride<T>(override: ExternalApiOverride, fn: () => Promise<T>): Promise<T> {
+  return storage.run(override, fn);
 }
 
-export function setExternalApiAccountOverride(accountId: number | null): void {
-  accountOverride = accountId;
+export function getExternalApiAuthOverride(): ExternalApiOverride['auth'] | null {
+  return storage.getStore()?.auth ?? null;
 }
 
 export function getExternalApiAccountOverride(): number | null {
-  return accountOverride;
-}
-
-export function clearExternalApiOverrides(): void {
-  authOverride = null;
-  accountOverride = null;
+  return storage.getStore()?.accountId ?? null;
 }

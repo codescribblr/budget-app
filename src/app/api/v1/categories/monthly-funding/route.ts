@@ -9,7 +9,8 @@ export const GET = withExternalApiService('reports', async (request, context) =>
   let query = supabase
     .from('category_monthly_funding')
     .select('*, categories(name)')
-    .eq('account_id', context.budgetAccountId);
+    .eq('account_id', context.budgetAccountId)
+    .eq('categories.account_id', context.budgetAccountId);
 
   if (month) {
     query = query.eq('month', month.endsWith('-01') ? month : `${month}-01`);

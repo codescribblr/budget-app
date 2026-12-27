@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from './supabase/server';
 import type {
   Category,
@@ -377,6 +378,8 @@ export async function updateCategoriesOrder(
   categoryOrders: Array<{ id: number; sort_order: number }>
 ): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   // Update each category's sort_order
   // Note: Supabase doesn't support batch updates in a single query,
@@ -389,6 +392,7 @@ export async function updateCategoriesOrder(
         updated_at: new Date().toISOString()
       })
       .eq('id', id)
+      .eq('account_id', accountId)
   );
 
   const results = await Promise.all(updatePromises);
@@ -1634,6 +1638,11 @@ export async function searchTransactions(
       )
     `)
     .eq('budget_account_id', accountId)
+    // The server's client can see every budget, so hold linked records to this one.
+    .eq('merchant_groups.account_id', accountId)
+    .eq('accounts.account_id', accountId)
+    .eq('credit_cards.account_id', accountId)
+    .eq('transaction_tags.tags.account_id', accountId)
     .ilike('description', `%${query}%`)
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
@@ -1657,6 +1666,7 @@ export async function searchTransactions(
         name
       )
     `)
+    .eq('categories.account_id', accountId)
     .in('transaction_id', transactionIds);
 
   if (splitError) throw splitError;
@@ -3106,6 +3116,7 @@ export async function importTransactions(
   const { data: initialCategories } = await supabase
     .from('categories')
     .select('id, current_balance, is_system')
+    .eq('account_id', accountId)
     .in('id', Array.from(allCategoryIds));
 
   const initialBalanceMap = new Map<number, number>();
@@ -3209,6 +3220,7 @@ export async function importTransactions(
     const { data: categories, error: catError } = await supabase
       .from('categories')
       .select('id, current_balance, is_system')
+      .eq('account_id', accountId)
       .in('id', categoryIds);
 
     if (catError) throw catError;
@@ -3223,7 +3235,8 @@ export async function importTransactions(
         return supabase
           .from('categories')
           .update({ current_balance: newBalance })
-          .eq('id', cat.id);
+          .eq('id', cat.id)
+          .eq('account_id', accountId);
       });
 
     const updateResults = await Promise.all(updatePromises);
@@ -3295,12 +3308,13 @@ export async function importTransactions(
 // GOALS
 // =====================================================
 
-export async function getAllGoals(): Promise<GoalWithDetails[]> {
-  const { supabase, user } = await getAuthenticatedUser();
-  const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
-  
-  const { data: goals, error } = await supabase
+/**
+ * Goals with the records they follow. The database hides another budget's
+ * records from signed-in people, but not from the server's client that API keys
+ * and agents read with, so each linked record is held to this budget here.
+ */
+const selectGoals = (supabase: SupabaseClient, accountId: number) =>
+  supabase
     .from('goals')
     .select(`
       *,
@@ -3312,6 +3326,20 @@ export async function getAllGoals(): Promise<GoalWithDetails[]> {
       linked_non_cash_asset:non_cash_assets!goals_linked_non_cash_asset_id_fkey(*)
     `)
     .eq('account_id', accountId)
+    .eq('linked_account.account_id', accountId)
+    .eq('linked_category.account_id', accountId)
+    .eq('linked_credit_card.account_id', accountId)
+    .eq('linked_loan.account_id', accountId)
+    .eq('funding_category.account_id', accountId)
+    .eq('linked_non_cash_asset.account_id', accountId);
+
+/** `readOnly` skips saving a status that changed with the date or balance. */
+export async function getAllGoals({ readOnly = false } = {}): Promise<GoalWithDetails[]> {
+  const { supabase, user } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
+
+  const { data: goals, error } = await selectGoals(supabase, accountId)
     .order('sort_order')
     .order('created_at', { ascending: false });
   
@@ -3358,7 +3386,7 @@ export async function getAllGoals(): Promise<GoalWithDetails[]> {
       const status = calculateGoalStatus(goal, currentBalance);
       
       // Update status if it changed
-      if (status !== goal.status) {
+      if (!readOnly && status !== goal.status) {
         try {
           await supabase
             .from('goals')
@@ -3398,19 +3426,8 @@ export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
   
-  const { data: goal, error } = await supabase
-    .from('goals')
-    .select(`
-      *,
-      linked_account:accounts!goals_linked_account_id_fkey(*),
-      linked_category:categories!goals_linked_category_id_fkey(*),
-      linked_credit_card:credit_cards!goals_linked_credit_card_id_fkey(*),
-      linked_loan:loans!goals_linked_loan_id_fkey(*),
-      funding_category:categories!goals_funding_category_id_fkey(*),
-      linked_non_cash_asset:non_cash_assets!goals_linked_non_cash_asset_id_fkey(*)
-    `)
+  const { data: goal, error } = await selectGoals(supabase, accountId)
     .eq('id', id)
-    .eq('account_id', accountId)
     .single();
   
   if (error) {

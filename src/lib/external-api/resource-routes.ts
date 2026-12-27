@@ -8,6 +8,7 @@ import {
   getExternalDb,
   listByAccountId,
   parseIdParam,
+  requireOwnLinks,
 } from '@/lib/external-api/query-helpers';
 
 export function externalApiIdRoute(
@@ -62,6 +63,7 @@ export function createCrudHandlers(
         [accountColumn]: context.budgetAccountId,
         user_id: context.createdBy,
       };
+      await requireOwnLinks(context.budgetAccountId, payload);
 
       const supabase = getExternalDb();
       const { data, error } = await supabase.from(table).insert(payload).select('*').single();
@@ -92,6 +94,7 @@ export function createIdCrudHandlers(
         created_at,
         ...updates
       } = body;
+      await requireOwnLinks(context.budgetAccountId, updates);
 
       const supabase = getExternalDb();
       const { data, error } = await supabase

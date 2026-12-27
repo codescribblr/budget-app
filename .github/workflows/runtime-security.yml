@@ -38,6 +38,17 @@ on:
       - src/components/automatic-imports/PlaidConnections.tsx
       - src/lib/deployment/**
       - src/lib/scheduled-jobs/**
+      - src/app/api/v1/**
+      - src/app/mcp/**
+      - src/app/oauth/**
+      - src/lib/agents/**
+      - src/lib/external-api/**
+      - src/lib/supabase-queries.ts
+      - src/lib/budget-review-data.ts
+      - src/lib/recurring-transactions/**
+      - src/lib/automatic-imports/queue-manager.ts
+      - src/lib/__tests__/agent-*.test.ts
+      - src/lib/__tests__/budget-isolation.test.ts
       - src/hooks/use-version-check.ts
       - src/middleware.ts
       - next.config.ts

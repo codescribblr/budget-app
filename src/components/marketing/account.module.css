@@ -143,6 +143,30 @@
 .panel p { margin-top: 8px; }
 .panel .action { margin-top: 16px; }
 .aside { text-align: center; text-wrap: pretty; }
+.budgets { display: grid; gap: 8px; min-width: 0; }
+.budgets legend { font-size: 14px; font-weight: 570; margin-bottom: 7px; }
+.budgets label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.budgets label:has(:checked) { border-color: var(--primary); }
+.budgets label:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+.budgets label:has(:disabled) { cursor: not-allowed; color: var(--copy); }
+.budgets input { flex: none; width: 18px; height: 18px; accent-color: var(--primary); outline: none; }
+.budgets span { min-width: 0; font-weight: 550; }
+.budgets small { margin-left: auto; flex: none; font-size: 13px; color: var(--copy); }
+.access { display: grid; gap: 9px; font-size: 15px; line-height: 1.45; }
+.access li { display: flex; gap: 10px; }
+.access svg { flex: none; margin-top: 2px; color: var(--primary); }
+.access li + li svg { color: var(--copy); }
+.plain { text-align: left; }
 .skeleton { display: grid; gap: 20px; }
 .skeleton i { background: var(--secondary); border-radius: 9px; height: 50px; }
 .skeleton i:first-of-type { width: 81%; }

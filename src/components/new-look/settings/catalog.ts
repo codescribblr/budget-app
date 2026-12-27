@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bot,
   UserRound,
   KeyRound,
   Sparkles,
@@ -38,7 +39,7 @@ export const settingsGroups = [
     id: "connections",
     title: "Connected services",
     description:
-      "Connect property valuations or give your own tools access to your budget.",
+      "Connect AI agents and property valuations, or give your own tools access to your budget.",
   },
 ] as const;
 export const settingsSections = [
@@ -182,6 +183,17 @@ export const settingsSections = [
     icon: Crown,
     keywords: "billing premium upgrade payment trial cancel",
     scope: "Your subscription",
+  },
+  {
+    id: "ai-agents",
+    group: "connections",
+    title: "AI agents",
+    description: "Ask Claude, Gemini or Grok about your budget.",
+    detail:
+      "Let an AI app you already use read your live budget. You choose the budget and can disconnect it any time.",
+    icon: Bot,
+    keywords: "claude gemini grok chatgpt mcp connector assistant ai agent",
+    scope: "Current budget",
   },
   {
     id: "integrations",

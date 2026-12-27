@@ -17,6 +17,7 @@ import {
   RefreshCw,
   FileText,
   Bell,
+  Bot,
   LayoutGrid,
   Code2,
   Plug,
@@ -40,6 +41,12 @@ const settingsNavItems = [
     href: '/settings/subscription',
     icon: Crown,
     description: 'Manage your subscription',
+  },
+  {
+    title: 'AI Agents',
+    href: '/settings/ai-agents',
+    icon: Bot,
+    description: 'Ask Claude, Gemini or Grok about your budget',
   },
   {
     title: 'API Keys',

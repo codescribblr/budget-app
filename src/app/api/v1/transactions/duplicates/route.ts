@@ -15,6 +15,7 @@ export const GET = withExternalApiService('transactions', async (_request, conte
       splits:transaction_splits(id, category_id, amount, category:categories(name))
     `)
     .eq('budget_account_id', accountId)
+    .eq('splits.category.account_id', accountId)
     .order('date', { ascending: false });
 
   if (error) throw error;

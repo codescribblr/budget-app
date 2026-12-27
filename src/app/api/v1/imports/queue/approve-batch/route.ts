@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withExternalApiService, externalApiData } from '@/lib/external-api/handler';
-import { ExternalApiValidationError } from '@/lib/external-api/query-helpers';
+import { ExternalApiValidationError, requireOwnImportRows } from '@/lib/external-api/query-helpers';
 import { approveAndImportQueuedTransactions } from '@/lib/automatic-imports/queue-manager';
 
 export const POST = withExternalApiService('imports', async (request, context) => {
@@ -13,6 +13,8 @@ export const POST = withExternalApiService('imports', async (request, context) =
     throw new ExternalApiValidationError('ids array is required');
   }
 
-  const result = await approveAndImportQueuedTransactions(ids, body.transactionsWithSplits);
+  const rows = Array.isArray(body.transactionsWithSplits) ? body.transactionsWithSplits : [];
+  await requireOwnImportRows(context.budgetAccountId, rows);
+  const result = await approveAndImportQueuedTransactions(ids, rows);
   return NextResponse.json(externalApiData(result, context));
 });

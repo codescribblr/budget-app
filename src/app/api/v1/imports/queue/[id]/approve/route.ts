@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withExternalApiService, externalApiData } from '@/lib/external-api/handler';
-import { ExternalApiValidationError } from '@/lib/external-api/query-helpers';
+import { ExternalApiValidationError, requireOwnImportRows } from '@/lib/external-api/query-helpers';
 import { approveAndImportQueuedTransactions } from '@/lib/automatic-imports/queue-manager';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
 
@@ -14,6 +14,8 @@ export const POST = externalApiIdRoute('imports', async (request, context, id) =
     throw new ExternalApiValidationError('No valid queued import IDs provided');
   }
 
-  const result = await approveAndImportQueuedTransactions(ids, body.transactionsWithSplits);
+  const rows = Array.isArray(body.transactionsWithSplits) ? body.transactionsWithSplits : [];
+  await requireOwnImportRows(context.budgetAccountId, rows);
+  const result = await approveAndImportQueuedTransactions(ids, rows);
   return NextResponse.json(externalApiData(result, context));
 });

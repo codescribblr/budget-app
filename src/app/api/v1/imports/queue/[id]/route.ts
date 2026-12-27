@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { externalApiData } from '@/lib/external-api/handler';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
-import { ExternalApiNotFoundError, getExternalDb } from '@/lib/external-api/query-helpers';
+import { ExternalApiNotFoundError, getExternalDb, requireOwnLinks } from '@/lib/external-api/query-helpers';
 
 export const GET = externalApiIdRoute('imports', async (_request, context, id) => {
   const supabase = getExternalDb();
@@ -27,6 +27,7 @@ export const PATCH = externalApiIdRoute('imports', async (request, context, id) 
   if (body.suggested_category_id !== undefined) {
     updateData.suggested_category_id = body.suggested_category_id;
   }
+  await requireOwnLinks(context.budgetAccountId, updateData);
 
   const supabase = getExternalDb();
   const { data, error } = await supabase
