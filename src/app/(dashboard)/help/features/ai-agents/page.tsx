@@ -21,7 +21,7 @@ export default function AiAgentsHelpPage() {
       <div>
         <h1 className="text-3xl font-bold mb-2">AI Agents</h1>
         <p className="text-lg text-muted-foreground">
-          Ask Claude, Gemini, Grok or another AI app about your budget and get answers from your live numbers
+          Ask ChatGPT, Claude, Gemini, Grok or another AI app about your budget and get answers from your live numbers
         </p>
       </div>
 

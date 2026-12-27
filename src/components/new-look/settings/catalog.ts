@@ -188,7 +188,7 @@ export const settingsSections = [
     id: "ai-agents",
     group: "connections",
     title: "AI agents",
-    description: "Ask Claude, Gemini or Grok about your budget.",
+    description: "Ask ChatGPT, Claude, Gemini or Grok about your budget.",
     detail:
       "Let an AI app you already use read your live budget. You choose the budget and can disconnect it any time.",
     icon: Bot,

@@ -1,6 +1,6 @@
 # AI agents
 
-People ask an AI app they already use (Claude, Gemini, Grok) about their budget, and it answers from live data. Jarback runs one read-only MCP server at `/mcp`, with its own sign-in.
+People ask an AI app they already use (ChatGPT, Claude, Gemini, Grok) about their budget, and it answers from live data. Jarback runs one read-only MCP server at `/mcp`, with its own sign-in.
 
 ## Who uses it and why
 
@@ -26,7 +26,7 @@ GitHub and Google approval screens do the same job. From them: name the app, sho
 - `src/app/mcp` answers agents. `src/lib/agents/server.ts` holds the tools, `reads.ts` loads the data and `spending.ts` does the totals with the same math as the Reports page.
 - `src/lib/agents/oauth.ts` holds the sign-in rules: apps register themselves, PKCE is required, and codes, tokens and app secrets are stored only as hashes.
 - A connection is a row in `api_keys` with `agent_client_id` set, so it shares the API's rate limit, usage log and disconnect action. Its tokens open `/mcp` only, never `/api/v1`. Ordinary API keys also work at `/mcp` and see only the tools their permissions allow.
-- An access token lasts an hour. A refresh token lasts 180 days from its last use. It is replaced on each use for apps without a secret; using a replaced one more than a minute later ends the connection. Apps that have a secret or return to Google keep one refresh token, because Google's account linking doesn't accept a new one.
+- An access token lasts an hour. A refresh token lasts 180 days from its last use. It is replaced on each use for apps without a secret; using a replaced one more than a minute later ends the connection. Apps that have a secret or return to Google keep one refresh token, because Google's account linking doesn't accept a new one. `offline_access` is listed as a sign-in scope because ChatGPT may not renew its access without it.
 - Every request checks that the person who approved it still owns the budget and that the budget still has Premium.
 - Settings names the site the owner was sent back to on approval, kept in `api_keys.agent_host`. An app picks its own name and can register several addresses, so nothing else it sends says who it is.
 - A connection can have 8 calls open at once. Across all connections 4 reads run at a time and the rest wait, because one question about all of history loads every transaction.

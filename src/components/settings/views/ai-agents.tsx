@@ -27,6 +27,16 @@ const ADDRESS = new URL("/mcp", process.env.NEXT_PUBLIC_APP_URL || APP_URL).toSt
 
 const GUIDES = [
   {
+    name: "ChatGPT",
+    steps: [
+      "On a computer, open chatgpt.com/plugins, press +, then choose Add custom MCP server. If it isn’t there, your ChatGPT plan or workspace doesn’t allow it.",
+      `Name it ${APP_NAME} and paste the address as the server URL.`,
+      "Under Authentication, pick OAuth. Accept the warning, then choose Create as a plugin.",
+      "Sign in when it asks, allow it here, then install the plugin.",
+      `In a chat, type @ and pick ${APP_NAME}.`,
+    ],
+  },
+  {
     name: "Claude",
     steps: [
       "On claude.ai, open Customize, then Connectors.",
@@ -175,7 +185,7 @@ export default function AiAgentsSettings() {
   return (
     <PremiumFeatureGate
       featureName="AI agents"
-      featureDescription="Ask Claude, Gemini or Grok about your budget and get answers from your live numbers."
+      featureDescription="Ask ChatGPT, Claude, Gemini or Grok about your budget and get answers from your live numbers."
     >
       <div className="space-y-6">
         <Card>

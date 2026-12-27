@@ -5,7 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server';
 import { API_SCOPE_PRESETS, InvalidApiKeyError } from '@/lib/external-api/scopes';
 import { contextForKey } from '@/lib/external-api/auth';
 import type { ExternalApiContext } from '@/lib/external-api/types';
-import { AGENT_SCOPE, agentAddress } from './config';
+import { SIGN_IN_SCOPES, agentAddress } from './config';
 
 /** Access tokens open the agent address only, never the /api/v1 endpoints. */
 export const ACCESS_TOKEN_PREFIX = 'jbk_at_';
@@ -97,7 +97,7 @@ export async function registerClient(body: unknown) {
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     token_endpoint_auth_method,
-    scope: AGENT_SCOPE,
+    scope: SIGN_IN_SCOPES.join(' '),
   };
 }
 
@@ -226,7 +226,7 @@ async function issueTokens(connectionId: string, client: AgentClient, withRefres
     token_type: 'Bearer',
     expires_in: ACCESS_MINUTES * 60,
     ...(refresh ? { refresh_token: refresh } : {}),
-    scope: AGENT_SCOPE,
+    scope: SIGN_IN_SCOPES.join(' '),
   };
 }
 

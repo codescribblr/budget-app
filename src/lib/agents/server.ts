@@ -7,6 +7,7 @@ import { ExternalApiValidationError, getExternalDb } from '@/lib/external-api/qu
 import { checkExternalApiRateLimit, RateLimitExceededError } from '@/lib/external-api/rate-limiter';
 import { hasScope } from '@/lib/external-api/scopes';
 import type { ApiScopeSection, ExternalApiContext } from '@/lib/external-api/types';
+import { AGENT_SCOPE } from './config';
 import {
   readAccounts,
   readEnvelopes,
@@ -273,6 +274,8 @@ const handler = createMcpHandler(
           description: item.description,
           inputSchema: item.input,
           annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          // ChatGPT reads this to know when to ask a person to sign in.
+          _meta: { securitySchemes: [{ type: 'oauth2', scopes: [AGENT_SCOPE] }] },
         },
         (input) => callTool(item, input, caller)
       );
