@@ -10,8 +10,10 @@ type Rule = (stream: Stream, context: RuleContext) => Decision | null;
 const text = (stream: Stream) =>
   stream.purchases.map((p) => `${p.merchant} ${p.description}`).join(" ");
 const often = (stream: Stream) => stream.rhythm === "weekly" || stream.rhythm === "every-2-weeks";
-const timesPaid = (stream: Stream) =>
-  `You've paid this ${stream.purchases.length} times, ${rhythms[stream.rhythm!].label.toLowerCase()}`;
+const timesPaid = ({ purchases, rhythm }: Stream) => {
+  const often = rhythms[rhythm!].label.toLowerCase().replace(/^(week|month|year)ly$/, "once a $1");
+  return `You’ve paid this ${purchases.length} times, about ${often}`;
+};
 
 /**
  * PLUG IN HERE: the rules, in order. The first one with an answer decides.
@@ -24,7 +26,7 @@ export const rules: Rule[] = [
     if (!choice) return null;
     return choice === "keep"
       ? { answer: "yes", rule: "you-said", because: "You told us you pay this regularly." }
-      : { answer: "no", rule: "you-said", because: "You told us this isn't one." };
+      : { answer: "no", rule: "you-said", because: "You told us this isn’t one." };
   },
   function knownShop({ fact }) {
     return fact?.bills === "never"
@@ -62,5 +64,5 @@ export function decide(stream: Stream, context: RuleContext): Decision {
     const decision = rule(stream, context);
     if (decision) return decision;
   }
-  return { answer: "no", rule: "nothing-repeats", because: "This doesn't repeat." };
+  return { answer: "no", rule: "nothing-repeats", because: "This doesn’t repeat." };
 }

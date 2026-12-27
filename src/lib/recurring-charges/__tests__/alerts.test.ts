@@ -28,7 +28,7 @@ describe("increased", () => {
     expect(alert).toMatchObject({ type: "increased", cents: 1799, usualCents: 1599 });
     expect(alertWords(alert, netflix, today)).toEqual({
       title: "Netflix went up $2.00",
-      detail: "Now $17.99 a month, up from $15.99. That's $24.00 more a year.",
+      detail: "Now $17.99 a month, up from $15.99. That’s $24.00 more a year.",
     });
   });
   it("catches a few dollars year over year", () => {

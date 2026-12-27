@@ -48,6 +48,9 @@ on:
       - src/lib/supabase-queries.ts
       - src/lib/budget-review-data.ts
       - src/lib/recurring-transactions/**
+      - src/lib/recurring-charges/**
+      - src/components/new-look/subscriptions/**
+      - src/app/(dashboard)/new/subscriptions/**
       - src/lib/automatic-imports/queue-manager.ts
       - src/lib/__tests__/agent-*.test.ts
       - src/lib/__tests__/budget-isolation.test.ts

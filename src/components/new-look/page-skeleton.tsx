@@ -13,6 +13,11 @@ import {
   GoalCardsSkeleton,
 } from "./skeleton-sections";
 import { settingsSections } from "./settings/catalog";
+import {
+  SubscriptionAlertsSkeleton,
+  SubscriptionDetailSkeleton,
+  SubscriptionsSkeleton,
+} from "./subscriptions/skeleton";
 
 export type SkeletonView =
   | "envelopes"
@@ -26,6 +31,9 @@ export type SkeletonView =
   | "account-setup"
   | "duplicates"
   | "transactions"
+  | "subscriptions"
+  | "subscription-detail"
+  | "subscription-alerts"
   | "imports"
   | "import-review"
   | "import-mapping"
@@ -93,6 +101,17 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Your spending history",
     "Transactions",
     "Find a purchase, see where it belongs, and make the details right.",
+  ],
+  subscriptions: [
+    "Found for you",
+    "Subscriptions & bills",
+    "We find these in your transactions, so there’s nothing to set up or keep up with.",
+  ],
+  "subscription-detail": ["Subscriptions & bills", "Details", ""],
+  "subscription-alerts": [
+    "Just for you",
+    "Alerts",
+    "Everyone in this budget picks their own. You’ll get one message a day at most, however many things there are.",
   ],
   imports: [
     "Import & review",
@@ -174,6 +193,12 @@ export function skeletonViewForPath(path: string): SkeletonView {
         ? "cash-detail"
         : "accounts";
   if (area === "credit-cards") return "card-detail";
+  if (area === "subscriptions")
+    return detail === "alerts"
+      ? "subscription-alerts"
+      : detail
+        ? "subscription-detail"
+        : "subscriptions";
   if (area === "imports")
     return detail === "map-columns"
       ? "import-mapping"
@@ -461,6 +486,12 @@ function ViewContent({
           </Panel>
         </>
       );
+    case "subscriptions":
+      return <SubscriptionsSkeleton />;
+    case "subscription-detail":
+      return <SubscriptionDetailSkeleton />;
+    case "subscription-alerts":
+      return <SubscriptionAlertsSkeleton />;
     case "imports":
       return (
         <>
@@ -693,7 +724,10 @@ export function PageSkeleton({
   const [eyebrow, title, description] = headings[kind];
   const cashDetail = kind === "cash-detail" || kind === "card-detail";
   const dynamicTitle =
-    kind === "envelope-detail" || kind === "holding-detail" || cashDetail;
+    kind === "envelope-detail" ||
+    kind === "holding-detail" ||
+    kind === "subscription-detail" ||
+    cashDetail;
   return (
     <SkeletonRegion
       label={`Loading ${section?.title ?? kind.replaceAll("-", " ")}`}

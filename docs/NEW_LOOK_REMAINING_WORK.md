@@ -9,7 +9,7 @@ This tracks useful workflows still missing or incomplete in `/new`, rather than 
 - Keep the focused pages and daily/weekly/monthly check-in cadence. Put less frequent management actions in contextual menus or settings.
 - Global merchant identity is managed centrally by admins. Users should not maintain local merchant groups or a merchant-to-category rules directory.
 - Categorization is personal to the active budget. Recognizing a merchant does not establish what was bought. Replace item 1 from the original audit with trustworthy suggestions and efficient import review. Include both budget-history categorization and the existing AI categorization tool in the first release; AI is a core capability, not deferred research.
-- Recurring bills remain **on hold** pending a replacement plan. Income scenario planning remains **intentionally omitted**.
+- Recurring bills have a [replacement plan and a local preview](SUBSCRIPTIONS.md), not released. Income scenario planning remains **intentionally omitted**.
 - Reuse production data and APIs where appropriate. Any shared infrastructure changes must keep classic compatible while both interfaces remain available.
 - Every new view follows [loading standards](NEW_LOOK_LOADING.md) and [freshness/safe-editing contracts](NEW_LOOK_SYNC_PLAN.md).
 
@@ -139,7 +139,7 @@ The shared first-login wizard still runs, but parts of setup and help use classi
 
 ## Deliberately outside the immediate backlog
 
-- **Recurring bills:** held until a replacement is designed.
+- **Recurring bills:** see [Subscriptions & bills](SUBSCRIPTIONS.md).
 - **Income scenarios:** omitted by product decision.
 - **User-managed merchant grouping/category-rule directory:** not the intended product direction.
 - **AI assistant:** classic-only; lower priority than completing core budget workflows. The AI categorization tool is separate from the chat assistant and is included in N01's first review release.

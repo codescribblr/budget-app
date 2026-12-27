@@ -5,6 +5,8 @@ import type { Alert, DateOnly, RecurringCharge } from "./types";
 
 /** The words for every alert and row, so a page and a notification always say the same thing. */
 export const dollars = (cents: number) => money(cents / 100);
+/** For estimates. Cents would look like a promise. */
+export const aboutDollars = (cents: number) => `About $${Math.round(cents / 100).toLocaleString("en-US")}`;
 
 const format = (date: DateOnly, options: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
@@ -45,7 +47,7 @@ export function alertWords(alert: Alert, charge: RecurringCharge, today: DateOnl
   const rise = alert.cents - alert.usualCents!;
   if (charge.price === "fixed") {
     const { perYear } = rhythms[charge.rhythm];
-    const yearly = perYear > 1 ? ` That's ${dollars(rise * perYear)} more a year.` : "";
+    const yearly = perYear > 1 ? ` That’s ${dollars(rise * perYear)} more a year.` : "";
     return {
       title: `${alert.name} went up ${dollars(rise)}`,
       detail: `Now ${amountEach(charge)}, up from ${dollars(alert.usualCents!)}.${yearly}`,
@@ -54,10 +56,10 @@ export function alertWords(alert: Alert, charge: RecurringCharge, today: DateOnl
   const { lastYear, lastTime } = alert;
   const compared = [
     lastYear && alert.cents > lastYear.cents && `${dollars(alert.cents - lastYear.cents)} more than last ${month(lastYear.date)}`,
-    lastTime && alert.cents > lastTime.cents && `${dollars(alert.cents - lastTime.cents)} more than the bill before it`,
+    lastTime && alert.cents > lastTime.cents && `${dollars(alert.cents - lastTime.cents)} more than the one before`,
   ].filter(Boolean);
   return {
     title: `${alert.name} was higher than usual`,
-    detail: `${dollars(alert.cents)} this time.${compared.length ? ` That's ${compared.join(" and ")}.` : ""}`,
+    detail: `${[`${dollars(alert.cents)} this time`, compared.join(" and ")].filter(Boolean).join(", ")}.`,
   };
 }
