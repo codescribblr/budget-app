@@ -161,3 +161,5 @@ alert(owner,1,'import_completed')
 claim=f"INSERT INTO recurring_charge_alerts(user_id,charge_id,type,occasion) VALUES('{owner}',{charge},'upcoming','2026-12-28') ON CONFLICT DO NOTHING RETURNING 1"
 assert (sql(claim),sql(claim))==('1','')
 print('PASS: a budget moves once and can go back; no person can get old and new recurring alerts; the same alert is never given twice')
+# The write barrier test runs next in the same database and makes its own auth schema.
+sql("DROP TABLE recurring_charge_alerts,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,merchant_billing_facts,notifications,notification_types,ai_usage_tracking,recurring_transactions,transactions,global_merchants,merchant_groups,account_users,budget_accounts; DROP FUNCTION one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")
