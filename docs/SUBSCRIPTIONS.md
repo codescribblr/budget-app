@@ -1,6 +1,6 @@
 # Subscriptions & bills
 
-**Status: a local preview on made-up data.** No one can see it on jarback.com, nothing is sent, and no AI is called. The database update is a proposal and hasn't been approved.
+**Status: a local preview on made-up data.** The search has been tuned on one real budget, read-only. No one can see the pages on jarback.com, nothing is sent, and no AI is called. The database update is a proposal and hasn't been approved.
 
 This replaces recurring transactions in the new interface. In code it's called "recurring charges", because "subscription" already means a person's Jarback plan.
 
@@ -30,7 +30,7 @@ Two folded sections sit at the bottom of the list. "Not sure" holds guesses you 
 | It only searches when someone presses Detect. | Search every day and after each import. |
 | Every guess waits for you to confirm it. | Show it right away. Hide is one tap. |
 | One charge gives no next date, so no reminder. | A known subscription counts after one charge. |
-| It splits a merchant's history by amount, so a price increase looks like a different item. | Keep one history per merchant. Split only when two charges from it overlap. |
+| It splits a merchant's history by amount, so a price increase looks like a different item. | Follow each bill from one charge to the next, through price changes. Two bills from one company stay separate. |
 | The "amount changed" alert can never fire. It only looks at charges within the greater of $5 or 5%, then only alerts on a bigger change than that. | Compare each charge with the usual one. |
 | After a bigger price change it says the payment was missed, then turns the item off. | A new price is still the same bill. |
 | It only reads transactions added by one person. | Read the whole budget, whoever imported it. |
@@ -39,20 +39,37 @@ Two folded sections sit at the bottom of the list. "Not sure" holds guesses you 
 
 ## How it finds them
 
-Rules go first and are free. They run in this order, and the first one with an answer decides. They live in [`rules.ts`](../src/lib/recurring-charges/rules.ts).
+First it leaves out what isn't a purchase: income, transfers, card payments, and money moved to savings ([`purchases.ts`](../src/lib/recurring-charges/purchases.ts)).
+
+Then it follows the trail ([`streams.ts`](../src/lib/recurring-charges/streams.ts)). For each merchant, it links every charge to the one it most likely continues as, using the date, the amount, the account number in the bank's text, and the card. It keeps the longest believable trail, sets it aside, and looks again at what's left. That's how it tells apart two houses on one electric company, or several web domains that renew on different days.
+
+A trail has to be more than luck:
+
+- A shop needs six matching charges, all close to the day.
+- A price that shows up most weeks always has a match a month or a year later, so that proves nothing.
+- Something that repeats once or twice a year has to match closely on date and price.
+
+Then the rules decide. They're free, and the first one with an answer wins ([`rules.ts`](../src/lib/recurring-charges/rules.ts)).
 
 1. **You said so.** Keep or hide always wins.
 2. **It's a shop.** Kroger every Friday isn't a bill.
-3. **It only sells subscriptions.** Netflix counts after one charge.
-4. **It reads like a bill and it's on a schedule.** Three charges a month apart from an electric company count, even if the amount changes.
-5. **Same amount, on a schedule.** Three or more times counts.
-6. **Maybe.** It repeated, but the rules can't be sure. This is the only case AI sees.
+3. **It only bills on a schedule.** Netflix counts after one charge. The price tells a monthly plan from a yearly one.
+4. **It reads like a bill and it's on a schedule.** Three charges a month apart from an electric company count, even if the amount changes. So do two a year apart.
+5. **Same amount, on a schedule.** Three or more times counts, or twice for a yearly charge.
+6. **Same day, amount moves.** A monthly one takes at least six, with little else from that merchant.
+7. **Maybe.** It repeated, but the rules can't be sure. This is the only case AI sees.
 
 Anything else isn't recurring. An item in "maybe" never sends an alert.
 
-It also keeps a normal gap apart from a real stop. A charge only counts as missed if newer purchases came in from the same card or account. Otherwise you just haven't imported yet.
+It also keeps a normal gap apart from a real stop. A charge only counts as missed if newer purchases came in from the same card or account. Otherwise you just haven't imported yet. A card with nothing new for three months, while others are busy, counts as closed.
 
-**Known weak spots:** a Costco membership paid at the register looks like groceries, store and app bundles (Apple, Google) hide what was bought, and the merchant list is short.
+**Known weak spots:**
+
+- A merchant that isn't on our list needs two or three charges before it shows up.
+- After the last charge, an item you canceled looks active until the next one is well overdue.
+- A plan that changes its schedule, such as monthly to yearly, shows the old one until then too.
+- A Costco membership paid at the register looks like groceries, and app stores (Apple, Google) hide what was bought.
+- It has only been tuned on one real budget. Other banks write their text differently.
 
 ### What AI does
 
@@ -86,7 +103,7 @@ The numbers are in [`alerts.ts`](../src/lib/recurring-charges/alerts.ts) and are
 | Alert | When | Example |
 | --- | --- | --- |
 | **Due soon** | 3 days before. 7 for quarterly. 14 for yearly and twice a year, so there's time to cancel. | "Costco membership is due in 14 days." |
-| **Price went up** | A fixed price rises at least 50¢ and 1%, compared with the price it had settled on. | "Netflix went up $2.00." |
+| **Price went up** | A fixed price rises at least 50¢ and 1%, compared with the price it had settled on and the last charge. | "Netflix went up $2.00." |
 | **Much higher than usual** | A bill that varies is over its usual by $20 or more, by 20% or more, and by three times its normal wobble. Without a year of history: $25 and 30%. A fixed price that jumps $20 and 40% counts too. | "Riverbend Electric was higher than usual. $75.20 more than last December." |
 
 - **"Usual" for a power bill** is the same time last year, adjusted for how this year has been running. A cold January isn't a surprise. With less than a year of history, it's the middle of the last six.
@@ -137,7 +154,7 @@ Nothing is built for this. Here's where it fits:
 | --- | --- |
 | Search, rules, dates, alert decisions, wording | Works on plain data, with tests |
 | Pages | Work, on made-up purchases run through the real search |
-| Merchant list | Short starter list |
+| Merchant list | More than 50 national brands, plus the setup page's list of common bills and shops |
 | AI question | Limits and privacy filter work. Nothing calls an AI. |
 | Daily run (`run.ts`) | Written, not connected to a job or the database |
 | Saving | Only changes the open page |
@@ -147,9 +164,9 @@ To see the pages: run the app locally and open `/new/subscriptions`. The Preview
 
 ## Before release
 
-1. Tune the search on real history until it's accurate.
+1. Tune the search on more real budgets, with other banks, until it's accurate.
 2. Approve the database update, give it the next number, and move it to `migrations/`.
-3. Fill the pages from the database (`data.tsx`) and connect the daily run and the after-import run.
+3. Fill the pages from the database (`data.tsx`) and connect the daily run and the after-import run. Match each saved item to a new result by the payments they share, not by `key`, which can change. Otherwise a "hide" could land on the wrong one of two similar bills.
 4. Make the old job skip budgets that moved, and make the old Detect button and API refuse them.
 5. Point these at the new data for budgets that moved, so none of it goes stale: the AI agents' `get_recurring`, `/api/v1/recurring-transactions` and the export, category reports, dashboard activity, and the help pages. `get_recurring` also returns paychecks today, so keep those coming from Income.
 6. Add the new tables to backups, restore, account deletion, and merchant merging.

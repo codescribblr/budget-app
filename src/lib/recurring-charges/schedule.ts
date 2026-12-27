@@ -1,8 +1,17 @@
 import type { DateOnly, Purchase, Rhythm } from "./types";
 
 const DAY = 86_400_000;
-const time = (date: DateOnly) => Date.parse(`${date}T00:00:00Z`);
-const toDate = (value: number) => new Date(value).toISOString().slice(0, 10);
+/** The search compares the same few thousand dates millions of times, so each is worked out once. */
+function once<From, To>(work: (value: From) => To) {
+  const known = new Map<From, To>();
+  return (value: From) => {
+    const answer = known.get(value) ?? work(value);
+    known.set(value, answer);
+    return answer;
+  };
+}
+const time = once((date: DateOnly) => Date.parse(`${date}T00:00:00Z`));
+const toDate = once((value: number) => new Date(value).toISOString().slice(0, 10));
 
 export const daysBetween = (from: DateOnly, to: DateOnly) =>
   Math.round((time(to) - time(from)) / DAY);
@@ -33,7 +42,7 @@ export const rhythms: Record<Rhythm, RhythmInfo> = {
   "every-2-weeks": { label: "Every 2 weeks", days: 14, slack: 3, perYear: 26, grace: 4, needs: 4 },
   monthly: { label: "Monthly", days: 30.4, slack: 6, months: 1, perYear: 12, grace: 7, needs: 3 },
   "every-2-months": { label: "Every 2 months", days: 60.9, slack: 8, months: 2, perYear: 6, grace: 10, needs: 3 },
-  quarterly: { label: "Every 3 months", days: 91.3, slack: 12, months: 3, perYear: 4, grace: 14, needs: 3 },
+  quarterly: { label: "Every 3 months", days: 91.3, slack: 15, months: 3, perYear: 4, grace: 14, needs: 3 },
   "twice-a-year": { label: "Twice a year", days: 182.6, slack: 16, months: 6, perYear: 2, grace: 21, needs: 2 },
   yearly: { label: "Yearly", days: 365.25, slack: 25, months: 12, perYear: 1, grace: 30, needs: 2 },
 };

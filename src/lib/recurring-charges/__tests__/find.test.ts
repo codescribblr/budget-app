@@ -56,7 +56,7 @@ describe("finding recurring charges", () => {
     expect(found.map((charge) => charge.expectedCents).sort((a, b) => a - b)).toEqual([299, 1099]);
   });
   it("finds an unknown company that charges the same every month", () => {
-    const [found] = find(monthly("Cedar Lawn Care", "2026-12-04", [55, 55, 55]));
+    const [found] = find(monthly("Cedar Studio", "2026-12-04", [55, 55, 55]));
     expect(found).toMatchObject({ status: "active", rule: "same-amount" });
   });
   it("never treats a favorite shop as a bill", () => {

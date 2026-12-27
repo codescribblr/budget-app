@@ -1,18 +1,24 @@
-import { billWords, subscriptionWords } from "./merchants";
+import { readsLike, subscriptionWords } from "./merchants";
 import { rhythms } from "./schedule";
-import type { Choice, Decision, Stream } from "./types";
+import type { Choice, Decision, Kind, Stream } from "./types";
 
 export interface RuleContext {
   choices: Map<string, Choice>;
 }
 type Rule = (stream: Stream, context: RuleContext) => Decision | null;
 
-const text = (stream: Stream) =>
-  stream.purchases.map((p) => `${p.merchant} ${p.description}`).join(" ");
+const latest = ({ purchases }: Stream) => purchases[purchases.length - 1];
+const text = (stream: Stream) => `${latest(stream).merchant} ${latest(stream).description}`;
 const often = (stream: Stream) => stream.rhythm === "weekly" || stream.rhythm === "every-2-weeks";
 const timesPaid = ({ purchases, rhythm }: Stream) => {
   const often = rhythms[rhythm!].label.toLowerCase().replace(/^(week|month|year)ly$/, "once a $1");
   return `You’ve paid this ${purchases.length} times, about ${often}`;
+};
+/** Nobody has a $500-a-month subscription. That's a loan, rent or tuition. */
+const kindOf = (stream: Stream): Kind => {
+  const like = readsLike(latest(stream));
+  if (like === "bill" || like === "subscription") return like;
+  return stream.price === "varies" || latest(stream).cents >= 50_000 ? "bill" : "subscription";
 };
 
 /**
@@ -38,23 +44,25 @@ export const rules: Rule[] = [
       ? { answer: "yes", rule: "known-biller", because: `${fact.name} always bills on a schedule.`, kind: fact.kind }
       : null;
   },
-  function wordsAndRhythm(stream) {
-    if (!stream.rhythmSure || often(stream)) return null;
-    const bill = billWords.test(text(stream));
-    if (!bill && !subscriptionWords.test(text(stream))) return null;
-    return { answer: "yes", rule: "bill-words", because: `${timesPaid(stream)}.`, kind: bill ? "bill" : "subscription" };
-  },
-  function sameAmountOnSchedule(stream) {
+  function onSchedule(stream) {
     // Weekly habits, like a coffee, can cost the same every time too.
-    return stream.rhythmSure && stream.price === "fixed" && !often(stream)
-      ? { answer: "yes", rule: "same-amount", because: `${timesPaid(stream)}, for the same amount.`, kind: "subscription" }
-      : null;
+    if (!stream.rhythmSure || often(stream)) return null;
+    const because = timesPaid(stream);
+    const kind = kindOf(stream);
+    const like = readsLike(latest(stream));
+    if (like === "bill" || like === "subscription") return { answer: "yes", rule: "bill-words", because: `${because}.`, kind };
+    return stream.price === "fixed"
+      ? { answer: "yes", rule: "same-amount", because: `${because}, for the same amount.`, kind }
+      : { answer: "yes", rule: "same-day", because: `${because}, on nearly the same day.`, kind };
   },
   function worthAsking(stream) {
-    const repeats = stream.rhythm && stream.purchases.length >= 2 && !often(stream);
-    const saysSo = subscriptionWords.test(text(stream));
-    return repeats || saysSo
-      ? { answer: "ask", rule: "maybe", because: "This might be something you pay regularly." }
+    if (latest(stream).cents < 100) return null;
+    const repeats = stream.rhythm && stream.purchases.length >= 2;
+    // Every week for the same real money could be daycare. A coffee isn't worth asking about.
+    if (repeats && often(stream) && (stream.price === "varies" || stream.purchases.length < 8 || stream.purchases[0].cents < 2_000))
+      return null;
+    return repeats || subscriptionWords.test(text(stream))
+      ? { answer: "ask", rule: "maybe", because: "This might be something you pay regularly.", kind: kindOf(stream) }
       : null;
   },
 ];

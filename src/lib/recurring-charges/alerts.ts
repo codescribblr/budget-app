@@ -86,7 +86,8 @@ export function changeAlert(charge: RecurringCharge, today: DateOnly): Alert | n
 function fixedPriceRise({ purchases }: RecurringCharge): { type: AlertType; usual: number } | null {
   const before = purchases.slice(0, -1);
   const usual = settledPrice(before);
-  const rise = purchases[purchases.length - 1].cents - usual;
+  // Measured against the last charge too, so one increase isn't news again next month.
+  const rise = purchases[purchases.length - 1].cents - Math.max(usual, purchases[purchases.length - 2].cents);
   // A price in another currency moves a little every month. A real increase is a step.
   const steps = before.slice(1).map((p, i) => Math.abs(p.cents - before[i].cents));
   const wobble = steps.length ? median(steps) : 0;

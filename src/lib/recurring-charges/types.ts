@@ -47,6 +47,8 @@ export interface MerchantFact {
   kind?: Kind;
   rhythm?: Rhythm;
   price?: Price;
+  /** One charge of this many cents or more is the longer plan. */
+  longer?: { from: number; rhythm: Rhythm };
 }
 
 /** Charges that look like the same thing being paid again. */
@@ -66,6 +68,7 @@ export type RuleId =
   | "known-biller"
   | "bill-words"
   | "same-amount"
+  | "same-day"
   | "maybe"
   | "nothing-repeats"
   | "ai";
