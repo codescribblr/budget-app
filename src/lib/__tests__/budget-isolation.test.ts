@@ -3,7 +3,13 @@ import { fileURLToPath } from "node:url";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_TOOLS, callTool } from "../agents/server";
+import * as merchants from "../db/merchant-groups";
+import * as tagRules from "../db/tag-rules";
+import * as tags from "../db/tags";
+import { runWithExternalApiContext } from "../external-api/operation-context";
 import { API_SCOPE_PRESETS } from "../external-api/scopes";
+import type { ExternalApiContext } from "../external-api/types";
+import * as categoryRules from "../merchant-category-rules";
 import { processRecurringNotifications } from "../recurring-transactions/recurring-notification-check";
 import { formatDateISO } from "../recurring-transactions/utils/dates";
 
@@ -13,15 +19,16 @@ import { formatDateISO } from "../recurring-transactions/utils/dates";
 const BUDGET = 101;
 const OWN = `eq.${BUDGET}`;
 const context = vi.hoisted(() => ({
-  apiKeyId: "key", budgetAccountId: 101, createdBy: "11111111-1111-4111-8111-111111111111", permissions: [] as unknown[],
+  apiKeyId: "key", keyName: "Key", budgetAccountId: 101, createdBy: "11111111-1111-4111-8111-111111111111", permissions: [] as ExternalApiContext["permissions"],
 }));
 context.permissions = API_SCOPE_PRESETS.find((preset) => preset.id === "full_access")!.permissions;
 
-type Sent = { method: string; table: string; params: URLSearchParams };
-const db = vi.hoisted(() => ({ sent: [] as Sent[], rows: {} as Record<string, object[]> }));
+type Sent = { method: string; table: string; params: URLSearchParams; rows: Record<string, unknown>[] };
+type Rows = object[] | ((params: URLSearchParams) => object[]);
+const db = vi.hoisted(() => ({ sent: [] as Sent[], rows: {} as Record<string, Rows>, taken: [] as string[], after: [] as Promise<unknown>[] }));
 const ROW = {
   id: 1, name: "Row", date: "2026-03-04", snapshot_date: "2026-03-04", month: "2026-03-01", frequency: "monthly",
-  goal_type: "envelope", status: "active", target_amount: 10, current_balance: 5, total_amount: 10, description: "Shop",
+  goal_type: "envelope", status: "active", target_amount: 10, current_balance: 5, total_amount: 10, description: "Shop", merchant_group_id: 1,
 };
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -31,8 +38,12 @@ vi.mock("@/lib/supabase/server", async () => {
     if (url.pathname.startsWith("/auth/")) return Response.json({ id: context.createdBy });
     const table = url.pathname.split("/").pop()!;
     const method = init.method ?? "GET";
-    db.sent.push({ method, table, params: url.searchParams });
-    const rows = db.rows[table] ?? [ROW];
+    const sent: Record<string, unknown>[] = init.body ? [JSON.parse(String(init.body))].flat() : [];
+    db.sent.push({ method, table, params: url.searchParams, rows: sent });
+    if (method === "POST" && db.taken.includes(table)) return Response.json({ code: "23505", message: "Taken" }, { status: 409 });
+    const wanted = url.searchParams.get("id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [ROW.id];
+    const stored = db.rows[table] ?? wanted.map((id) => ({ ...ROW, id: Number(id) }));
+    const rows = method === "POST" ? sent.map((row) => ({ id: 1, ...row })) : typeof stored === "function" ? stored(url.searchParams) : stored;
     const headers = { "content-range": `0-0/${rows.length}` };
     if (method === "HEAD") return new Response(null, { headers });
     if (!new Headers(init.headers).get("accept")?.includes("pgrst.object")) return Response.json(rows, { headers });
@@ -51,8 +62,16 @@ vi.mock("@/lib/notifications/helpers", async (original) => ({
   createRecurringTransactionNotification: async () => {},
 }));
 
+vi.mock("@/lib/budget/budget-alert-check", async (original) => {
+  const real = await original<typeof import("../budget/budget-alert-check")>();
+  // It runs on after the answer is sent, so keep it to wait for.
+  return { ...real, scheduleCategoryOverBudgetCheck: (id: number, categoryIds?: number[]) => { db.after.push(real.checkCategoryOverBudgetAlerts(id, { categoryIds })); } };
+});
+
 beforeEach(() => {
   db.sent = [];
+  db.after = [];
+  db.taken = [];
   db.rows = { plaid_pilots: [], plaid_items: [], duplicate_group_reviews: [] };
 });
 
@@ -84,11 +103,17 @@ function links(select: string, parent = ""): { path: string; table: string }[] {
 
 const BUDGET_RECORDS = new Set(["accounts", "categories", "credit_cards", "goals", "loans", "merchant_groups", "non_cash_assets", "tags"]);
 /** Not kept per budget, or loaded by the ids of rows that already passed. */
-const NOT_BY_BUDGET = new Set(["notification_types", "user_notification_preferences", "transaction_splits"]);
+const NOT_BY_BUDGET = new Set([
+  "notification_types", "user_notification_preferences", "transaction_splits", "transaction_tags", "imported_transaction_links",
+]);
+/** One list for every budget. Anyone may read it, but a change to it reaches everyone. */
+const SHARED = new Set(["global_merchants", "global_merchant_patterns"]);
 /** Here `account_id` is the bank account, so it says nothing about the budget. */
 const BANK_ROWS = ["transactions", "recurring_transactions"];
 
-function isHeldToBudget({ table, params }: Sent) {
+function isHeldToBudget({ method, table, params, rows }: Sent) {
+  if (SHARED.has(table)) return method === "GET";
+  if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.budget_account_id ?? row.account_id) === BUDGET);
   const joined = BANK_ROWS.filter((parent) => params.get("select")?.includes(`${parent}!inner(`));
   const columns = ["budget_account_id", ...joined.map((parent) => `${parent}.budget_account_id`)];
   if (!BANK_ROWS.includes(table)) columns.push("account_id");
@@ -99,7 +124,8 @@ function isHeldToBudget({ table, params }: Sent) {
 /** Checks everything sent so far, and returns the linked records it asked for. */
 function expectOwnBudgetOnly() {
   return new Set(db.sent.flatMap((sent) => {
-    if (!NOT_BY_BUDGET.has(sent.table)) expect(isHeldToBudget(sent), `${sent.table}: ${sent.params}`).toBe(true);
+    const joined = BANK_ROWS.some((table) => sent.params.get("select")?.includes(`${table}!inner(`));
+    if (joined || !NOT_BY_BUDGET.has(sent.table)) expect(isHeldToBudget(sent), `${sent.method} ${sent.table}: ${sent.params}`).toBe(true);
     return links(sent.params.get("select") ?? "").filter((link) => BUDGET_RECORDS.has(link.table)).map(({ path }) => {
       expect(sent.params.get(`${path}.account_id`), `${path} on ${sent.table}: ${sent.params}`).toBe(OWN);
       return `${sent.table}: ${path}`;
@@ -109,8 +135,17 @@ function expectOwnBudgetOnly() {
 
 describe("one budget never reaches another's records", () => {
   it("in anything an API key reads", async () => {
-    for (const address of addresses) await call(address, "GET");
+    for (const address of addresses) {
+      // An address that fails early would hide the queries it never got to.
+      expect((await call(address, "GET"))?.status ?? 200, address).toBeLessThan(500);
+    }
     expect(expectOwnBudgetOnly()).toEqual(new Set([
+      "goals: linked_account",
+      "goals: linked_category",
+      "goals: linked_credit_card",
+      "goals: linked_loan",
+      "goals: funding_category",
+      "goals: linked_non_cash_asset",
       "category_monthly_funding: categories",
       "transactions: merchant_groups",
       "transactions: accounts",
@@ -172,6 +207,146 @@ describe("one budget never reaches another's records", () => {
     expect((await call("transactions/[id]", "PATCH", { merchant_group_id: 1, account_id: 1 })).status).toBe(200);
     expect((await call("goals", "POST", { name: "Goal", goal_type: "envelope", target_amount: 1, linked_account_id: 1 })).status).toBe(201);
     expect(db.sent.filter((sent) => sent.method !== "GET").map((sent) => sent.table)).toEqual(["transactions", "goals"]);
+  });
+
+  const written = () => new Set(db.sent.filter((sent) => sent.method !== "GET" && sent.method !== "HEAD").map((sent) => sent.table));
+  const waiting = {
+    ...ROW, account_id: BUDGET, hash: "hash", status: "approved", transaction_date: ROW.date, merchant: "Shop", amount: 10,
+    transaction_type: "expense", suggested_category_id: 1, source_batch_id: "batch", csv_mapping_template_id: 1, tag_ids: [1],
+  };
+  const fresh: Record<string, Rows> = {
+    // Nothing else from this file is in yet.
+    queued_imports: (params) => (params.get("status") === "eq.imported" ? [] : [waiting]),
+    imported_transactions: [], imported_transaction_links: [], merchant_mappings: [], global_merchant_patterns: [],
+  };
+  const shared = { global_merchant_patterns: [{ id: 1, global_merchant_id: 1 }], global_merchants: [{ id: 1, display_name: "Shop", status: "active" }] };
+  const group = { id: 1, display_name: "SHOP", global_merchant_id: null };
+  it.each<[string, Record<string, Rows>]>([
+    ["from a merchant it has not seen", { merchant_groups: [] }],
+    ["from a merchant it has seen", { merchant_mappings: [{ id: 1, merchant_group_id: 1 }] }],
+    ["from a merchant like one it has seen", { merchant_mappings: (params) => (params.has("pattern") ? [] : [{ merchant_group_id: 1, normalized_pattern: "SHOP" }]), merchant_groups: [group] }],
+    ["from a merchant everyone shares", { ...shared, merchant_groups: [] }],
+    ["from a shared merchant it already groups", { ...shared, merchant_groups: [group] }],
+    ["from a shared merchant it groups by name", { ...shared, merchant_groups: (params) => (params.get("global_merchant_id") === "eq.1" ? [] : [group]) }],
+    ["that stopped halfway before", { imported_transactions: [{ id: 1, hash: "hash", account_id: BUDGET }], transactions: [{ ...ROW, merchant_group_id: null }], merchant_groups: [] }],
+  ])("when an API key approves an import %s", async (_name, rows) => {
+    const own = [{ id: "queued-1", splits: [{ categoryId: 1, amount: 10 }] }];
+    for (const [path, body] of [["[id]/approve", {}], ["approve-batch", { ids: [1] }], ["approve-batch", { ids: [1], transactionsWithSplits: own }]] as const) {
+      db.sent = [];
+      db.rows = { ...db.rows, ...fresh, ...rows };
+      const response = await call(`imports/queue/${path}`, "POST", body);
+      expect([response.status, (await response.json()).data?.imported]).toEqual([200, 1]);
+      await Promise.all(db.after);
+      expectOwnBudgetOnly();
+      // Every step ran, from the first record to the last tag.
+      for (const table of ["transaction_splits", "categories", "imported_transaction_links", "transaction_tags", "csv_import_templates", "queued_imports"]) expect(written(), table).toContain(table);
+    }
+  });
+
+  it("when an API key rejects an import or tags transactions", async () => {
+    expect((await call("imports/queue/[id]/reject", "POST", {})).status).toBe(200);
+    expect((await call("tags/bulk-assign", "POST", { transaction_ids: [1, 2], tag_ids: [3] })).status).toBe(200);
+    expect(written()).toEqual(new Set(["queued_imports", "transaction_tags"]));
+    expectOwnBudgetOnly();
+  });
+
+  it("when an API key names another budget's import, transaction or tag", async () => {
+    db.rows = { queued_imports: [] };
+    expect((await call("imports/queue/[id]/reject", "POST", {})).status).toBe(404);
+    db.sent = [];
+    for (const table of ["transactions", "tags"]) {
+      db.rows = { [table]: [] };
+      expect((await call("tags/bulk-assign", "POST", { transaction_ids: [1], tag_ids: [1] })).status, table).toBe(400);
+    }
+    expect(written()).toEqual(new Set());
+  });
+
+  // An address can call any of these, so each has to hold itself to the budget.
+  const TAGGING: Record<string, () => Promise<unknown>> = {
+    addTagsToTransaction: () => tags.addTagsToTransaction(1, [1]),
+    setTransactionTags: () => tags.setTransactionTags(1, [1]),
+    removeTagFromTransaction: () => tags.removeTagFromTransaction(1, 1),
+    bulkAssignTags: () => tags.bulkAssignTags([1, 2], [1]),
+    bulkRemoveTags: () => tags.bulkRemoveTags([1, 2], [1]),
+  };
+  const FUNCTIONS: Record<string, () => Promise<unknown>> = {
+    ...TAGGING,
+    getTags: () => tags.getTags(),
+    getTagsWithStats: () => tags.getTagsWithStats(),
+    getTotalUniqueTaggedTransactions: () => tags.getTotalUniqueTaggedTransactions(),
+    getTotalUniqueTaggedAmount: () => tags.getTotalUniqueTaggedAmount(),
+    getTagById: () => tags.getTagById(1),
+    createTag: () => tags.createTag({ name: "Tag" }),
+    updateTag: () => tags.updateTag(1, { name: "Tag" }),
+    deleteTag: () => tags.deleteTag(1, true),
+    mergeTags: () => tags.mergeTags([1], 2),
+    getTransactionTags: () => tags.getTransactionTags(1),
+    searchTags: () => tags.searchTags("tag"),
+    getTagRules: () => tagRules.getTagRules(),
+    getTagRuleById: () => tagRules.getTagRuleById(1),
+    createTagRule: () => tagRules.createTagRule({ tag_id: 1, rule_type: "merchant", rule_value: "shop" }),
+    updateTagRule: () => tagRules.updateTagRule(1, { priority: 1 }),
+    deleteTagRule: () => tagRules.deleteTagRule(1),
+    applyTagRulesToTransaction: () => tagRules.applyTagRulesToTransaction(1),
+    getMerchantGroups: () => merchants.getMerchantGroups(),
+    getMerchantGroupsWithStats: () => merchants.getMerchantGroupsWithStats(),
+    getMerchantGroupStats: () => merchants.getMerchantGroupStats([1]),
+    getMerchantGroup: () => merchants.getMerchantGroup(1),
+    getGlobalMerchantForGroup: () => merchants.getGlobalMerchantForGroup(1),
+    createMerchantGroup: () => merchants.createMerchantGroup("Shop"),
+    updateMerchantGroup: () => merchants.updateMerchantGroup(1, "Shop"),
+    deleteMerchantGroup: () => merchants.deleteMerchantGroup(1),
+    getMerchantMappings: () => merchants.getMerchantMappings(),
+    getMerchantMappingByPattern: () => merchants.getMerchantMappingByPattern("Shop"),
+    getMappingsForGroup: () => merchants.getMappingsForGroup(1),
+    createMerchantMapping: () => merchants.createMerchantMapping("Shop", "SHOP", 1),
+    updateMerchantMapping: () => merchants.updateMerchantMapping(1, { merchant_group_id: 1 }),
+    deleteMerchantMapping: () => merchants.deleteMerchantMapping(1),
+    ensureGlobalPatternMapped: async () => {
+      await merchants.ensureGlobalPatternMapped("Shop", 1);
+      expect(written()).toEqual(new Set());
+      await merchants.getMerchantGroups();
+    },
+    getMerchantGroupForDescription: () => merchants.getMerchantGroupForDescription("Shop"),
+    getOrCreateMerchantGroup: () => merchants.getOrCreateMerchantGroup("Shop"),
+    resolveMerchantGroupIdsForImport: () => merchants.resolveMerchantGroupIdsForImport(["Shop", "SHOP #12"]),
+    getMerchantGroupId: () => categoryRules.getMerchantGroupId("Shop"),
+    findBestCategoryForMerchant: () => categoryRules.findBestCategoryForMerchant("Shop"),
+    learnFromTransaction: () => categoryRules.learnFromTransaction("Shop", 1),
+    learnFromImportedTransactions: () => categoryRules.learnFromImportedTransactions([{ merchant: "Shop", categoryId: 1 }]),
+    getAllCategoryRules: () => categoryRules.getAllCategoryRules(),
+    updateRuleCategory: () => categoryRules.updateRuleCategory(1, 2),
+    deleteCategoryRule: () => categoryRules.deleteCategoryRule(1),
+  };
+  it("in any tag, merchant or rule function an API key can reach", async () => {
+    const { normalizeMerchant: _text, ...rules } = categoryRules;
+    expect(Object.keys(FUNCTIONS).sort()).toEqual(Object.keys({ ...tags, ...tagRules, ...merchants, ...rules }).sort());
+    const mapped = { ...ROW, global_merchant_id: 1, usage_count: 1, confidence_score: 50, display_name: "Shop", normalized_pattern: "SHOP" };
+    const known = { merchant_groups: [mapped], merchant_mappings: [mapped], merchant_category_rules: [mapped], global_merchants: [{ ...mapped, status: "active" }], global_merchant_patterns: [mapped] };
+    const situations: { rows: Record<string, Rows>; taken?: string[] }[] = [
+      { rows: known },
+      { rows: { ...known, merchant_mappings: [], merchant_category_rules: [] } },
+      // A rule kept by the merchant's name, with no other rule to merge it into.
+      { rows: { ...known, merchant_mappings: [], global_merchant_patterns: [], merchant_category_rules: (params) => (params.get("id")?.startsWith("neq") ? [] : [mapped]) } },
+      // Another import added the same merchant a moment earlier.
+      { rows: known, taken: ["merchant_groups", "merchant_mappings"] },
+    ];
+    for (const [name, run] of Object.entries(FUNCTIONS)) {
+      for (const { rows, taken = [] } of situations) {
+        Object.assign(db, { sent: [], rows, taken });
+        await runWithExternalApiContext(context, run).catch((error) => { if (rows === known) throw error; });
+        expect(db.sent.length, name).toBeGreaterThan(0);
+        expectOwnBudgetOnly();
+      }
+    }
+  });
+
+  it.each(Object.entries(TAGGING))("so %s refuses another budget's transactions and tags", async (name, run) => {
+    for (const table of name === "removeTagFromTransaction" ? ["transactions"] : ["transactions", "tags"]) {
+      db.rows = { [table]: [] };
+      await expect(runWithExternalApiContext(context, run)).rejects.toThrow(`One or more ${table} do not belong`);
+    }
+    expect(written()).toEqual(new Set());
   });
 
   it("when an API key deletes a transaction or reorders envelopes", async () => {

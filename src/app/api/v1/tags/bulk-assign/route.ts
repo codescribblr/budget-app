@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { withExternalApiService, externalApiData } from '@/lib/external-api/handler';
 import { bulkAssignTags } from '@/lib/db/tags';
-import { ExternalApiValidationError } from '@/lib/external-api/query-helpers';
+import { ExternalApiValidationError, requireOwnIds } from '@/lib/external-api/query-helpers';
 
 export const POST = withExternalApiService('tags', async (request, context) => {
   const body = await request.json();
@@ -15,6 +15,12 @@ export const POST = withExternalApiService('tags', async (request, context) => {
     throw new ExternalApiValidationError('tag_ids must be a non-empty array');
   }
 
-  const count = await bulkAssignTags(transactionIds, tagIds);
+  const transactions = transactionIds.map(Number);
+  const tags = tagIds.map(Number);
+  await Promise.all([
+    requireOwnIds(context.budgetAccountId, 'transactions', transactions, 'transaction_ids'),
+    requireOwnIds(context.budgetAccountId, 'tags', tags, 'tag_ids'),
+  ]);
+  const count = await bulkAssignTags(transactions, tags);
   return NextResponse.json(externalApiData({ success: true, updated_count: count }, context));
 });

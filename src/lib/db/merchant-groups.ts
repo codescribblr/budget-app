@@ -1,15 +1,14 @@
-import { createClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MerchantGroup, MerchantMapping, MerchantGroupWithStats } from '@/lib/types';
 import { getActiveAccountId } from '@/lib/account-context';
+import { getExternalApiAuthOverride } from '@/lib/external-api-overrides';
+import { getAuthenticatedUser } from '@/lib/supabase-queries';
 
 /**
  * Get all merchant groups for the current user
  */
 export async function getMerchantGroups(): Promise<MerchantGroup[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -29,10 +28,7 @@ export async function getMerchantGroups(): Promise<MerchantGroup[]> {
  * Get merchant groups with statistics
  */
 export async function getMerchantGroupsWithStats(): Promise<MerchantGroupWithStats[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -127,10 +123,7 @@ export async function getMerchantGroupStats(
   logo_url?: string | null;
   icon_name?: string | null;
 }>> {
-  const supabase = await createClient();
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -233,10 +226,7 @@ export async function getMerchantGroupStats(
  * Get a single merchant group by ID
  */
 export async function getMerchantGroup(id: number): Promise<MerchantGroup | null> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -272,10 +262,7 @@ export async function getMerchantGroup(id: number): Promise<MerchantGroup | null
 export async function getGlobalMerchantForGroup(
   merchantGroupId: number
 ): Promise<{ logo_url: string | null; icon_name: string | null } | null> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -324,10 +311,7 @@ export async function getGlobalMerchantForGroup(
  * Handles duplicate key errors gracefully (can happen during parallel imports)
  */
 export async function createMerchantGroup(displayName: string): Promise<MerchantGroup> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -371,10 +355,7 @@ export async function updateMerchantGroup(
   id: number,
   displayName: string
 ): Promise<MerchantGroup> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -429,6 +410,7 @@ export async function updateMerchantGroup(
     .update(updateData)
     .eq('id', id)
     .eq('user_id', user.id)
+    .eq('account_id', accountId)
     .select()
     .single();
 
@@ -440,16 +422,17 @@ export async function updateMerchantGroup(
  * Delete a merchant group
  */
 export async function deleteMerchantGroup(id: number): Promise<void> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
+
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { error } = await supabase
     .from('merchant_groups')
     .delete()
     .eq('id', id)
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .eq('account_id', accountId);
 
   if (error) throw error;
 }
@@ -458,10 +441,7 @@ export async function deleteMerchantGroup(id: number): Promise<void> {
  * Get all merchant mappings for the current user
  */
 export async function getMerchantMappings(): Promise<MerchantMapping[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -483,10 +463,7 @@ export async function getMerchantMappings(): Promise<MerchantMapping[]> {
 export async function getMerchantMappingByPattern(
   pattern: string
 ): Promise<MerchantMapping | null> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -511,10 +488,7 @@ export async function getMerchantMappingByPattern(
  * Get all mappings for a specific merchant group
  */
 export async function getMappingsForGroup(groupId: number): Promise<MerchantMapping[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -542,10 +516,7 @@ export async function createMerchantMapping(
   isAutomatic: boolean = true,
   confidenceScore: number = 0
 ): Promise<MerchantMapping> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -596,16 +567,17 @@ export async function updateMerchantMapping(
     confidence_score?: number;
   }
 ): Promise<MerchantMapping> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
+
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { data, error } = await supabase
     .from('merchant_mappings')
     .update(updates)
     .eq('id', id)
     .eq('user_id', user.id)
+    .eq('account_id', accountId)
     .select()
     .single();
 
@@ -617,16 +589,17 @@ export async function updateMerchantMapping(
  * Delete a merchant mapping
  */
 export async function deleteMerchantMapping(id: number): Promise<void> {
-  const supabase = await createClient();
+  const { supabase, user } = await getAuthenticatedUser();
 
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { error } = await supabase
     .from('merchant_mappings')
     .delete()
     .eq('id', id)
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .eq('account_id', accountId);
 
   if (error) throw error;
 }
@@ -636,10 +609,9 @@ export async function deleteMerchantMapping(id: number): Promise<void> {
  * Returns the global merchant if found, null otherwise
  */
 async function getGlobalMerchantForDescription(
+  supabase: SupabaseClient,
   description: string
 ): Promise<{ id: number; display_name: string; logo_url: string | null; icon_name: string | null } | null> {
-  const supabase = await createClient();
-
   const { normalizeGlobalMerchantPattern } = await import('@/lib/merchant-pattern-normalize');
   // Stronger shared normalizer (dates, processor prefixes, city/state, etc.)
   const normalized = normalizeGlobalMerchantPattern(description);
@@ -713,14 +685,19 @@ async function getGlobalMerchantForDescription(
  * linked to the given global merchant (so future imports auto-match).
  * When a pattern is newly mapped, sync existing transactions onto the
  * user's group for that global merchant (same path as admin mappings).
+ *
+ * Every budget shares these patterns, and only administrators may change them.
+ * The database enforces that for signed-in people. An API key's client skips
+ * that rule and would relabel other budgets' transactions, so it stops here.
  */
 export async function ensureGlobalPatternMapped(
   description: string,
   globalMerchantId: number
 ): Promise<void> {
   if (!description?.trim() || !globalMerchantId) return;
+  if (getExternalApiAuthOverride()) return;
 
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const { normalizeGlobalMerchantPattern } = await import(
     '@/lib/merchant-pattern-normalize'
   );
@@ -825,10 +802,7 @@ export async function ensureGlobalPatternMapped(
 export async function getMerchantGroupForDescription(
   description: string
 ): Promise<MerchantGroup | null> {
-  const supabase = await createClient();
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -862,10 +836,7 @@ export async function getOrCreateMerchantGroup(
   description: string,
   autoCreate: boolean = true
 ): Promise<{ group: MerchantGroup | null; isNew: boolean; confidence: number }> {
-  const supabase = await createClient();
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   // Check for exact pattern match in user's mappings first (user overrides take precedence)
   const existingGroup = await getMerchantGroupForDescription(description);
@@ -878,7 +849,7 @@ export async function getOrCreateMerchantGroup(
   }
 
   // Check global merchants (exact + normalized pattern) before creating new user groups
-  const globalMerchant = await getGlobalMerchantForDescription(description);
+  const globalMerchant = await getGlobalMerchantForDescription(supabase, description);
   if (globalMerchant) {
     const accountId = await getActiveAccountId();
     if (!accountId) throw new Error('No active account');
@@ -916,7 +887,8 @@ export async function getOrCreateMerchantGroup(
           await supabase
             .from('merchant_groups')
             .update({ display_name: globalMerchant.display_name })
-            .eq('id', userGroup.id);
+            .eq('id', userGroup.id)
+            .eq('account_id', accountId);
           userGroup = { ...userGroup, display_name: globalMerchant.display_name };
         }
       }
@@ -946,7 +918,8 @@ export async function getOrCreateMerchantGroup(
             global_merchant_id: globalMerchant.id,
             display_name: globalMerchant.display_name,
           })
-          .eq('id', matchByNorm.id);
+          .eq('id', matchByNorm.id)
+          .eq('account_id', accountId);
         if (linkError) throw linkError;
         userGroup = {
           ...(matchByNorm as MerchantGroup),

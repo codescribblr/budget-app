@@ -24,7 +24,9 @@ export async function POST(
     const body = await request.json();
     const { reviewNotes } = body;
 
-    await updateQueuedImportStatus(queuedImportId, 'rejected', reviewNotes);
+    if (!(await updateQueuedImportStatus(queuedImportId, 'rejected', reviewNotes))) {
+      return NextResponse.json({ error: 'Queued import not found' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

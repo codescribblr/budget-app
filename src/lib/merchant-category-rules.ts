@@ -1,6 +1,6 @@
-import { createClient } from './supabase/server';
 import type { MerchantCategoryRule } from './types';
 import { getActiveAccountId } from './account-context';
+import { getAuthenticatedUser } from './supabase-queries';
 
 /**
  * Normalize merchant name for consistent matching
@@ -20,9 +20,7 @@ export function normalizeMerchant(merchant: string): string {
  * Searches by both exact pattern match and normalized pattern match
  */
 export async function getMerchantGroupId(merchant: string): Promise<number | null> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -62,9 +60,7 @@ export async function getMerchantGroupId(merchant: string): Promise<number | nul
 export async function findBestCategoryForMerchant(
   merchant: string
 ): Promise<{ categoryId: number; confidence: number; source: 'group' | 'pattern' } | null> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
@@ -86,6 +82,7 @@ export async function findBestCategoryForMerchant(
       `)
       .eq('user_id', user.id)
       .eq('account_id', accountId)
+      .eq('categories.account_id', accountId)
       .eq('merchant_group_id', merchantGroupId)
       .order('usage_count', { ascending: false })
       .order('confidence_score', { ascending: false });
@@ -113,6 +110,7 @@ export async function findBestCategoryForMerchant(
     `)
     .eq('user_id', user.id)
     .eq('account_id', accountId)
+    .eq('categories.account_id', accountId)
     .not('pattern', 'is', null)
     .order('usage_count', { ascending: false })
     .order('confidence_score', { ascending: false });
@@ -188,9 +186,7 @@ export async function learnFromTransaction(
   merchant: string,
   categoryId: number
 ): Promise<void> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return;
@@ -221,7 +217,8 @@ export async function learnFromTransaction(
           confidence_score: Math.min(existing.confidence_score + 5, 100),
           last_used: now,
         })
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .eq('account_id', accountId);
     } else {
       // Create new rule for this merchant group
       await supabase
@@ -256,7 +253,8 @@ export async function learnFromTransaction(
           confidence_score: Math.min(existing.confidence_score + 5, 100),
           last_used: now,
         })
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .eq('account_id', accountId);
     } else {
       // Create new pattern-based rule
       await supabase
@@ -290,9 +288,7 @@ export async function learnFromImportedTransactions(
  * Get all category rules for a user
  */
 export async function getAllCategoryRules(): Promise<MerchantCategoryRule[]> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return [];
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -312,9 +308,9 @@ export async function getAllCategoryRules(): Promise<MerchantCategoryRule[]> {
  * Update the category of a rule
  */
 export async function updateRuleCategory(id: number, newCategoryId: number): Promise<void> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
+  const { supabase, user } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   // First, get the rule we're updating
   const { data: ruleToUpdate } = await supabase
@@ -322,6 +318,7 @@ export async function updateRuleCategory(id: number, newCategoryId: number): Pro
     .select('*')
     .eq('id', id)
     .eq('user_id', user.id)
+    .eq('account_id', accountId)
     .single();
 
   if (!ruleToUpdate) {
@@ -333,6 +330,7 @@ export async function updateRuleCategory(id: number, newCategoryId: number): Pro
     .from('merchant_category_rules')
     .select('*')
     .eq('user_id', user.id)
+    .eq('account_id', accountId)
     .eq('category_id', newCategoryId)
     .neq('id', id); // Don't match the rule we're updating
 
@@ -357,21 +355,24 @@ export async function updateRuleCategory(id: number, newCategoryId: number): Pro
         ),
         last_used: new Date().toISOString(),
       })
-      .eq('id', existingRule.id);
+      .eq('id', existingRule.id)
+      .eq('account_id', accountId);
 
     // Delete the rule we were trying to update
     await supabase
       .from('merchant_category_rules')
       .delete()
       .eq('id', id)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .eq('account_id', accountId);
   } else {
     // No existing rule, just update the category
     await supabase
       .from('merchant_category_rules')
       .update({ category_id: newCategoryId })
       .eq('id', id)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .eq('account_id', accountId);
   }
 }
 
@@ -379,15 +380,16 @@ export async function updateRuleCategory(id: number, newCategoryId: number): Pro
  * Delete a category rule
  */
 export async function deleteCategoryRule(id: number): Promise<void> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  const { supabase, user } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) return;
 
   await supabase
     .from('merchant_category_rules')
     .delete()
     .eq('id', id)
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .eq('account_id', accountId);
 }
 
 

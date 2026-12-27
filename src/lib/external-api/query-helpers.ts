@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { chunkValues } from '@/lib/supabase/fetch-all-pages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ExternalApiContext } from './types';
 
@@ -48,14 +49,17 @@ export const BANK_ROW_LINKS = { ...LINKS, account_id: 'accounts' };
 export async function requireOwnIds(budgetId: number, table: string, ids: unknown[], name: string) {
   const wanted = [...new Set(ids.filter((id) => id != null).map(Number))];
   if (!wanted.length) return;
-  const { data, error } = await getExternalDb()
-    .from(table)
-    .select('id')
-    .eq('account_id', budgetId)
-    .in('id', wanted.filter(Number.isSafeInteger));
-  if (error) throw error;
-  if (data.length !== wanted.length) {
-    throw new ExternalApiValidationError(`${name} does not belong to this account`);
+  const budgetColumn = table === 'transactions' ? 'budget_account_id' : 'account_id';
+  for (const chunk of chunkValues(wanted, 200)) {
+    const { data, error } = await getExternalDb()
+      .from(table)
+      .select('id')
+      .eq(budgetColumn, budgetId)
+      .in('id', chunk.filter(Number.isSafeInteger));
+    if (error) throw error;
+    if (data.length !== chunk.length) {
+      throw new ExternalApiValidationError(`${name} does not belong to this account`);
+    }
   }
 }
 

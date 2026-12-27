@@ -3066,6 +3066,7 @@ export async function importTransactions(
     const { data: currentGroups, error: currentGroupsError } = await supabase
       .from('transactions')
       .select('id, merchant_group_id')
+      .eq('budget_account_id', accountId)
       .in('id', relinkIds);
 
     if (currentGroupsError) throw currentGroupsError;
@@ -3092,6 +3093,7 @@ export async function importTransactions(
       const { error: relinkError } = await supabase
         .from('transactions')
         .update({ merchant_group_id: groupId })
+        .eq('budget_account_id', accountId)
         .in('id', ids)
         .is('merchant_group_id', null);
       if (relinkError) {
