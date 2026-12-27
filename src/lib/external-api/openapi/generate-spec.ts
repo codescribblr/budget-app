@@ -115,6 +115,16 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
       { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
     ],
   },
+  'POST /api/v1/imports/queue/{id}/approve': {
+    summary: 'Import a queued transaction',
+    description:
+      'Imports it once its status is `approved` and it has a suggested_category_id. Set both with PATCH /api/v1/imports/queue/{id}. Anything else is left in the queue and `imported` is 0.',
+  },
+  'POST /api/v1/imports/queue/approve-batch': {
+    summary: 'Import queued transactions',
+    description:
+      'Imports each one whose status is `approved` and which has a suggested_category_id. Set both with PATCH /api/v1/imports/queue/{id}. The rest are left in the queue.',
+  },
   'POST /api/v1/backups/{id}/restore': {
     summary: 'Restore a backup',
     description:

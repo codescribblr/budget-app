@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { withExternalApi, externalApiData } from '@/lib/external-api/handler';
+import { withExternalApi, withExternalApiService, externalApiData } from '@/lib/external-api/handler';
 import type { ExternalApiContext } from '@/lib/external-api/types';
 import type { ApiScopeSection } from '@/lib/external-api/types';
 import {
@@ -18,7 +18,7 @@ export function externalApiIdRoute(
   return async (request: NextRequest, routeContext: { params: Promise<{ id: string }> }) => {
     const { id: idParam } = await routeContext.params;
     const id = parseIdParam(idParam);
-    return withExternalApi(section, (req, ctx) => handler(req, ctx, id))(request);
+    return withExternalApiService(section, (req, ctx) => handler(req, ctx, id))(request);
   };
 }
 

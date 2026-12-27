@@ -1,15 +1,40 @@
-import { createClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Tag, TagWithStats } from '@/lib/types';
 import { getActiveAccountId } from '@/lib/account-context';
+import { getAuthenticatedUser } from '@/lib/supabase-queries';
+import { chunkValues } from '@/lib/supabase/fetch-all-pages';
+
+const BUDGET_COLUMN = { tags: 'account_id', transactions: 'budget_account_id' };
+
+/**
+ * Refuses tags or transactions from another budget. The database does this for
+ * signed-in people, but not for the server's client that API keys use.
+ */
+async function requireOwn(
+  supabase: SupabaseClient,
+  accountId: number,
+  table: keyof typeof BUDGET_COLUMN,
+  ids: number[]
+): Promise<void> {
+  for (const chunk of chunkValues([...new Set(ids)], 200)) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('id')
+      .in('id', chunk)
+      .eq(BUDGET_COLUMN[table], accountId);
+
+    if (error) throw error;
+    if (data.length !== chunk.length) {
+      throw new Error(`One or more ${table} do not belong to the active account`);
+    }
+  }
+}
 
 /**
  * Get all tags for the current account
  */
 export async function getTags(includeStats: boolean = false): Promise<Tag[] | TagWithStats[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -32,10 +57,7 @@ export async function getTags(includeStats: boolean = false): Promise<Tag[] | Ta
  * Get tags with statistics (transaction count, total amount, last used)
  */
 export async function getTagsWithStats(): Promise<TagWithStats[]> {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
@@ -102,7 +124,7 @@ export async function getTagsWithStats(): Promise<TagWithStats[]> {
  * This is useful for summary statistics to avoid double-counting
  */
 export async function getTotalUniqueTaggedTransactions(): Promise<number> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return 0;
 
@@ -127,7 +149,7 @@ export async function getTotalUniqueTaggedTransactions(): Promise<number> {
  * This avoids double-counting transactions with multiple tags
  */
 export async function getTotalUniqueTaggedAmount(): Promise<number> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return 0;
 
@@ -166,7 +188,7 @@ export async function getTotalUniqueTaggedAmount(): Promise<number> {
  * Get tag by ID
  */
 export async function getTagById(id: number): Promise<Tag | null> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
 
@@ -185,9 +207,7 @@ export async function getTagById(id: number): Promise<Tag | null> {
  * Create a new tag
  */
 export async function createTag(data: { name: string; color?: string; description?: string }): Promise<Tag> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -218,7 +238,7 @@ export async function updateTag(
   id: number,
   data: Partial<Pick<Tag, 'name' | 'color' | 'description'>>
 ): Promise<Tag> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
@@ -248,15 +268,16 @@ export async function deleteTag(
   id: number,
   force: boolean = false
 ): Promise<{ success: boolean; deleted_transactions_count?: number }> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
   // Get count of affected transactions
   const { count } = await supabase
     .from('transaction_tags')
-    .select('*', { count: 'exact', head: true })
-    .eq('tag_id', id);
+    .select('*, tags!inner(account_id)', { count: 'exact', head: true })
+    .eq('tag_id', id)
+    .eq('tags.account_id', accountId);
 
   if (!force && count && count > 0) {
     throw new Error(`Tag is used by ${count} transactions. Use force=true to delete anyway.`);
@@ -279,7 +300,7 @@ export async function mergeTags(
   sourceTagIds: number[],
   targetTagId: number
 ): Promise<{ success: boolean; merged_count: number }> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
@@ -342,7 +363,7 @@ export async function mergeTags(
  * Get tags for a transaction
  */
 export async function getTransactionTags(transactionId: number): Promise<Tag[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
 
@@ -360,34 +381,14 @@ export async function getTransactionTags(transactionId: number): Promise<Tag[]> 
  * Add tags to a transaction
  */
 export async function addTagsToTransaction(transactionId: number, tagIds: number[]): Promise<Tag[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
   if (tagIds.length === 0) return [];
 
-  // Verify tags belong to active account
-  const { data: tags } = await supabase
-    .from('tags')
-    .select('id')
-    .in('id', tagIds)
-    .eq('account_id', accountId);
-
-  if (!tags || tags.length !== tagIds.length) {
-    throw new Error('One or more tags do not belong to the active account');
-  }
-
-  // Verify transaction belongs to active account
-  const { data: transaction } = await supabase
-    .from('transactions')
-    .select('id')
-    .eq('id', transactionId)
-    .eq('budget_account_id', accountId)
-    .single();
-
-  if (!transaction) {
-    throw new Error('Transaction does not belong to the active account');
-  }
+  await requireOwn(supabase, accountId, 'tags', tagIds);
+  await requireOwn(supabase, accountId, 'transactions', [transactionId]);
 
   // Insert transaction_tags (ignore conflicts using upsert)
   const { error: insertError } = await supabase
@@ -404,10 +405,14 @@ export async function addTagsToTransaction(transactionId: number, tagIds: number
 
 /**
  * Remove tag from transaction
- * RLS policies ensure transaction and tag belong to user's account
  */
 export async function removeTagFromTransaction(transactionId: number, tagId: number): Promise<boolean> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
+
+  await requireOwn(supabase, accountId, 'transactions', [transactionId]);
+
   const { error } = await supabase
     .from('transaction_tags')
     .delete()
@@ -422,30 +427,20 @@ export async function removeTagFromTransaction(transactionId: number, tagId: num
  * Replace all tags on a transaction
  */
 export async function setTransactionTags(transactionId: number, tagIds: number[]): Promise<Tag[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
-  // Verify tags belong to active account (RLS handles transaction validation)
-  if (tagIds.length > 0) {
-    const { data: tags } = await supabase
-      .from('tags')
-      .select('id')
-      .in('id', tagIds)
-      .eq('account_id', accountId);
+  await requireOwn(supabase, accountId, 'tags', tagIds);
+  await requireOwn(supabase, accountId, 'transactions', [transactionId]);
 
-    if (!tags || tags.length !== tagIds.length) {
-      throw new Error('One or more tags do not belong to the active account');
-    }
-  }
-
-  // Delete existing tags (RLS ensures transaction belongs to user's account)
+  // Delete existing tags
   await supabase
     .from('transaction_tags')
     .delete()
     .eq('transaction_id', transactionId);
 
-  // Insert new tags (use upsert to handle duplicates, RLS ensures transaction/tag belong to user's account)
+  // Insert new tags (use upsert to handle duplicates)
   if (tagIds.length > 0) {
     const { error: insertError } = await supabase
       .from('transaction_tags')
@@ -464,22 +459,14 @@ export async function setTransactionTags(transactionId: number, tagIds: number[]
  * Bulk assign tags to multiple transactions
  */
 export async function bulkAssignTags(transactionIds: number[], tagIds: number[]): Promise<number> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
   if (tagIds.length === 0 || transactionIds.length === 0) return 0;
 
-  // Verify tags belong to active account
-  const { data: tags } = await supabase
-    .from('tags')
-    .select('id')
-    .in('id', tagIds)
-    .eq('account_id', accountId);
-
-  if (!tags || tags.length !== tagIds.length) {
-    throw new Error('One or more tags do not belong to the active account');
-  }
+  await requireOwn(supabase, accountId, 'tags', tagIds);
+  await requireOwn(supabase, accountId, 'transactions', transactionIds);
 
   // Insert all combinations (ignore conflicts)
   const inserts = transactionIds.flatMap(txId =>
@@ -508,33 +495,12 @@ export async function bulkAssignTags(transactionIds: number[], tagIds: number[])
  * Bulk remove tags from multiple transactions
  */
 export async function bulkRemoveTags(transactionIds: number[], tagIds: number[]): Promise<number> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
-  // Verify transactions belong to active account
-  const { data: transactions } = await supabase
-    .from('transactions')
-    .select('id')
-    .in('id', transactionIds)
-    .eq('budget_account_id', accountId);
-
-  if (!transactions || transactions.length !== transactionIds.length) {
-    throw new Error('One or more transactions do not belong to the active account');
-  }
-
-  // Verify tags belong to active account
-  if (tagIds.length > 0) {
-    const { data: tags } = await supabase
-      .from('tags')
-      .select('id')
-      .in('id', tagIds)
-      .eq('account_id', accountId);
-
-    if (!tags || tags.length !== tagIds.length) {
-      throw new Error('One or more tags do not belong to the active account');
-    }
-  }
+  await requireOwn(supabase, accountId, 'transactions', transactionIds);
+  await requireOwn(supabase, accountId, 'tags', tagIds);
 
   const { count } = await supabase
     .from('transaction_tags')
@@ -550,7 +516,7 @@ export async function bulkRemoveTags(transactionIds: number[], tagIds: number[])
  * Search tags by name
  */
 export async function searchTags(query: string): Promise<Tag[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
 

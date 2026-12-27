@@ -43,6 +43,8 @@ on:
       - src/app/oauth/**
       - src/lib/agents/**
       - src/lib/external-api/**
+      - src/lib/db/**
+      - src/lib/merchant-category-rules.ts
       - src/lib/supabase-queries.ts
       - src/lib/budget-review-data.ts
       - src/lib/recurring-transactions/**

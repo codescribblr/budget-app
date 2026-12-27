@@ -692,14 +692,16 @@ export async function getQueuedImportBatches(mergeWaiting = false) {
 }
 
 /**
- * Update queued import status
+ * Update queued import status. Returns false if this budget has no such import.
  */
 export async function updateQueuedImportStatus(
   queuedImportId: number,
   status: 'pending' | 'reviewing' | 'approved' | 'rejected',
   reviewNotes?: string
-) {
+): Promise<boolean> {
   const { supabase, user } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const updateData: any = {
     status,
@@ -715,15 +717,18 @@ export async function updateQueuedImportStatus(
     updateData.review_notes = reviewNotes;
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('queued_imports')
     .update(updateData)
-    .eq('id', queuedImportId);
+    .eq('id', queuedImportId)
+    .eq('account_id', accountId)
+    .select('id');
 
   if (error) {
     console.error('Error updating queued import status:', error);
     throw error;
   }
+  return data.length > 0;
 }
 
 /**
@@ -776,6 +781,9 @@ export async function convertQueuedImportToParsedTransaction(queuedImport: any):
     tag_ids: queuedImport.tag_ids || [],
   };
 }
+
+/** Nothing could be imported, and nothing was saved. The message says why. */
+export class NothingImportedError extends Error {}
 
 /**
  * Approve and import queued transactions
@@ -839,7 +847,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
   const validTransactions = transactions.filter(txn => txn.splits && txn.splits.length > 0);
   
   if (validTransactions.length === 0) {
-    throw new Error('No transactions with category splits to import');
+    throw new NothingImportedError('No transactions with category splits to import');
   }
 
   // Import using existing import function
@@ -860,7 +868,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
       .slice(0, 5)
       .map(item => `${item.description}: ${item.reason}`)
       .join('; ');
-    throw new Error(
+    throw new NothingImportedError(
       importResult.errors[0]
         || (detail ? `No transactions were imported. ${detail}` : 'No transactions were imported')
     );
@@ -934,6 +942,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
               .from('csv_import_templates')
               .select('usage_count, user_id')
               .eq('id', templateId)
+              .eq('account_id', accountId)
               .single();
             
             if (template) {
@@ -944,6 +953,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
                   last_used: new Date().toISOString(),
                 })
                 .eq('id', templateId)
+                .eq('account_id', accountId)
                 .eq('user_id', template.user_id);
             }
           } catch (err) {

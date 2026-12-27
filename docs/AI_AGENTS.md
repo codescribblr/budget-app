@@ -39,3 +39,4 @@ GitHub and Google approval screens do the same job. From them: name the app, sho
 - Return totals, not only rows. Agents add up long lists badly.
 - Never return street addresses, VINs, account numbers or private notes.
 - Queries run with the service role, which skips the database's own access rules, so every one must filter by the budget in `reader.budgetId`. So must every linked record it selects, as in `.eq('merchant_groups.account_id', budgetId)`. The same goes for `/api/v1`, which also checks each link it saves with `requireOwnLinks`. `src/lib/__tests__/budget-isolation.test.ts` checks every query both of them send.
+- Every budget shares the global merchants and their patterns. An API key may read them but never change them, because a change relabels other budgets' transactions.

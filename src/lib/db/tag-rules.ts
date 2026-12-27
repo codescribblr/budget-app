@@ -1,13 +1,13 @@
-import { createClient } from '@/lib/supabase/server';
 import type { TagRule } from '@/lib/types';
 import { getActiveAccountId } from '@/lib/account-context';
+import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { resolveMerchantDisplayName } from '@/lib/merchant-grouping';
 
 /**
  * Get all tag rules for the current account
  */
 export async function getTagRules(): Promise<TagRule[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
 
@@ -27,7 +27,7 @@ export async function getTagRules(): Promise<TagRule[]> {
  * Get tag rule by ID
  */
 export async function getTagRuleById(id: number): Promise<TagRule | null> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return null;
 
@@ -52,9 +52,7 @@ export async function createTagRule(data: {
   priority?: number;
   is_active?: boolean;
 }): Promise<TagRule> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -96,7 +94,7 @@ export async function updateTagRule(
   id: number,
   data: Partial<Pick<TagRule, 'tag_id' | 'rule_type' | 'rule_value' | 'priority' | 'is_active'>>
 ): Promise<TagRule> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
@@ -124,7 +122,7 @@ export async function updateTagRule(
  * Delete a tag rule
  */
 export async function deleteTagRule(id: number): Promise<boolean> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
 
@@ -143,7 +141,7 @@ export async function deleteTagRule(id: number): Promise<boolean> {
  * Returns array of tag IDs that should be assigned
  */
 export async function applyTagRulesToTransaction(transactionId: number): Promise<number[]> {
-  const supabase = await createClient();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
 
@@ -160,6 +158,8 @@ export async function applyTagRulesToTransaction(transactionId: number): Promise
     `)
     .eq('id', transactionId)
     .eq('budget_account_id', accountId)
+    .eq('transaction_splits.categories.account_id', accountId)
+    .eq('merchant_groups.account_id', accountId)
     .single();
 
   if (!transaction) return [];

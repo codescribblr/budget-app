@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withExternalApiService, externalApiData } from '@/lib/external-api/handler';
+import { externalApiData } from '@/lib/external-api/handler';
 import { calculateGoalProgress } from '@/lib/goals/calculations';
 import { getGoalById } from '@/lib/supabase-queries';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
