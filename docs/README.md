@@ -4,6 +4,10 @@ This directory contains comprehensive documentation for the Budget App project.
 
 ## 📚 Documentation Index
 
+### Features
+
+- [AI agents](./AI_AGENTS.md): how Claude, Gemini and Grok read a budget, and the rules for changing it
+
 ### Implementation Plans
 
 #### [Variable Income Enhancements](./VARIABLE_INCOME_IMPLEMENTATION.md)

@@ -30,6 +30,7 @@ const allHelpPages = [
   { title: 'Income Buffer', href: '/help/features/income-buffer', category: 'Features', keywords: ['income', 'buffer', 'irregular', 'variable', 'freelance'] },
   { title: 'Retirement Planning', href: '/help/features/retirement-planning', category: 'Features', keywords: ['retirement', 'planning', 'forecast', 'net worth', 'rmd', 'social security', 'distribution'] },
   { title: 'Reports & Analytics', href: '/help/features/reports', category: 'Features', keywords: ['reports', 'analytics', 'charts', 'graphs', 'trends'] },
+  { title: 'AI Agents', href: '/help/features/ai-agents', category: 'Features', keywords: ['ai', 'agent', 'claude', 'gemini', 'grok', 'chatgpt', 'mcp', 'connect', 'assistant'] },
   
   // Tutorials
   { title: 'Setting Up Your First Budget', href: '/help/tutorials/first-budget', category: 'Tutorials', keywords: ['tutorial', 'first', 'budget', 'setup', 'walkthrough'] },

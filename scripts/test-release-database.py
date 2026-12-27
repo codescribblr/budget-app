@@ -87,3 +87,20 @@ for kind in ('text','timestamptz'):
  sql("SET ROLE anon; SELECT * FROM list_budget_history(1);",False)
  sql("DROP FUNCTION list_budget_history,import_budget_history,undo_budget_history; DROP TABLE imported_transactions,imported_transaction_links;")
 print('PASS: the history migration applies and lists past imports whether import dates are stored as text or as times; anonymous access denied')
+
+# An agent connection is an api_keys row that no key opens. Its sign-in records
+# belong to the server alone and go when the connection goes.
+# Supabase gives service_role BYPASSRLS, so match it here.
+sql("ALTER ROLE service_role BYPASSRLS; CREATE SCHEMA IF NOT EXISTS auth; CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY); CREATE TABLE IF NOT EXISTS budget_accounts(id bigserial PRIMARY KEY); CREATE TABLE api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL)")
+for _ in range(2):sql((root/'migrations/173_agent_connections.sql').read_text())
+sql(f"INSERT INTO auth.users(id) VALUES('{tokens[0]}') ON CONFLICT DO NOTHING; INSERT INTO budget_accounts(id) VALUES(900) ON CONFLICT DO NOTHING")
+app=sql("SET ROLE service_role; INSERT INTO agent_clients(name,redirect_uris) VALUES('Agent','{https://agent.test/callback}') RETURNING id")
+link=sql(f"INSERT INTO api_keys(name,agent_client_id) VALUES('Agent','{app}') RETURNING id")
+sql(f"INSERT INTO api_keys(name) VALUES('Ordinary key'); INSERT INTO agent_codes(code_hash,client_id,user_id,budget_account_id,redirect_uri,code_challenge,expires_at,api_key_id) VALUES('c','{app}','{tokens[0]}',900,'https://agent.test/callback','x',now(),'{link}'); INSERT INTO agent_tokens(token_hash,api_key_id,kind,expires_at) VALUES('t','{link}','access',now())")
+sql("INSERT INTO agent_clients(name,redirect_uris) VALUES('No way back','{}')",False)
+for role in ('anon','authenticated'):
+ for table in ('agent_clients','agent_codes','agent_tokens'):sql(f"SET ROLE {role}; SELECT * FROM {table};",False)
+sql(f"DELETE FROM api_keys WHERE id='{link}'")
+assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FROM agent_codes)||','||(SELECT string_agg(name,',') FROM api_keys)")=='0,0,Ordinary key'
+sql("DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
+print('PASS: agent sign-in records are server-only, rerun safe, and leave with their connection; ordinary keys unaffected')

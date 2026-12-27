@@ -35,6 +35,7 @@ const allPages = [
   { label: 'Income Buffer', href: '/help/features/income-buffer', section: 'Features' },
   { label: 'Retirement Planning', href: '/help/features/retirement-planning', section: 'Features' },
   { label: 'Reports', href: '/help/features/reports', section: 'Features' },
+  { label: 'AI Agents', href: '/help/features/ai-agents', section: 'Features' },
 
   // Tutorials
   { label: 'Setting Up Your First Budget', href: '/help/tutorials/first-budget', section: 'Tutorials' },

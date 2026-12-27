@@ -3,6 +3,13 @@ import { fetchAllPages } from "./supabase/fetch-all-pages";
 import { resolveMerchantDisplayName } from "./merchant-grouping";
 import type { ReportTransaction } from "./budget-review";
 
+export interface BudgetReviewRow extends ReportTransaction {
+  description: string;
+  merchant_name: string;
+  account_id: number | null;
+  credit_card_id: number | null;
+}
+
 export async function loadBudgetReviewRows(
   supabase: SupabaseClient,
   accountId: number,
@@ -26,7 +33,7 @@ export async function loadBudgetReviewRows(
       let query = supabase
         .from("transactions")
         .select(
-          "id,date,total_amount,transaction_type,description,merchant_group_id,merchant_override_id,merchant_groups(display_name,global_merchants(display_name,status)),merchant_override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(category_id,amount)",
+          "id,date,total_amount,transaction_type,description,account_id,credit_card_id,merchant_group_id,merchant_override_id,merchant_groups(display_name,global_merchants(display_name,status)),merchant_override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(category_id,amount)",
         )
         .eq("budget_account_id", accountId);
       if (start) query = query.gte("date", start);
@@ -49,6 +56,6 @@ export async function loadBudgetReviewRows(
       row.merchant_groups?.display_name,
     ),
     splits: row.splits || [],
-  })) as ReportTransaction[];
+  })) as BudgetReviewRow[];
   return { categories, transactions };
 }

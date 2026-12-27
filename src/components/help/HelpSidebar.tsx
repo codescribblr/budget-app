@@ -56,6 +56,7 @@ const navigationSections: NavSection[] = [
       { label: 'Income Buffer', href: '/help/features/income-buffer' },
       { label: 'Retirement Planning', href: '/help/features/retirement-planning' },
       { label: 'Reports', href: '/help/features/reports' },
+      { label: 'AI Agents', href: '/help/features/ai-agents' },
     ],
   },
   {

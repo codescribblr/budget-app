@@ -49,6 +49,8 @@ export async function GET() {
       .from('api_keys')
       .select('id, name, key_prefix, permissions, expires_at, last_used_at, revoked_at, created_at')
       .eq('budget_account_id', accountId)
+      // Signed-in AI agents have their own settings page.
+      .is('agent_client_id', null)
       .order('created_at', { ascending: false });
 
     if (error) throw error;

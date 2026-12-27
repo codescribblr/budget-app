@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
     '/*': ['./email-templates/**/*', './public/version.json'],
     '/api/import/process-pdf': ['./node_modules/pdf-parse/lib/pdf.js/v1.10.100/**/*'],
   },
+  // Another site must not be able to load the approval page under its own buttons.
+  headers: async () => [{
+    source: '/oauth/authorize',
+    headers: [
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+    ],
+  }],
   experimental: {
     // Default 10MB truncates large backup imports (middleware buffers the full body).
     middlewareClientMaxBodySize: '100mb',

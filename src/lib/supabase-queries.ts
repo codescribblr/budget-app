@@ -3295,7 +3295,8 @@ export async function importTransactions(
 // GOALS
 // =====================================================
 
-export async function getAllGoals(): Promise<GoalWithDetails[]> {
+/** `readOnly` skips saving a status that changed with the date or balance. */
+export async function getAllGoals({ readOnly = false } = {}): Promise<GoalWithDetails[]> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
@@ -3358,7 +3359,7 @@ export async function getAllGoals(): Promise<GoalWithDetails[]> {
       const status = calculateGoalStatus(goal, currentBalance);
       
       // Update status if it changed
-      if (status !== goal.status) {
+      if (!readOnly && status !== goal.status) {
         try {
           await supabase
             .from('goals')

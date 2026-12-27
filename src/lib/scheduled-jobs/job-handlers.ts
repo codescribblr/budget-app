@@ -2,6 +2,7 @@
  * Job handlers for scheduled jobs
  */
 
+import { cleanupAgentRecords } from '@/lib/agents/oauth';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { cleanupApiKeyUsageLogs } from '@/lib/external-api/auth';
 import { cleanupIdempotencyRecords } from '@/lib/external-api/idempotency';
@@ -463,16 +464,17 @@ export async function handleCleanupEmptyMerchantGroups(): Promise<JobResult> {
 
 /**
  * Handler for cleanup_api_key_logs job
- * Deletes usage logs older than 90 days and stale idempotency records
+ * Deletes usage logs older than 90 days, stale idempotency records and expired agent sign-ins
  */
 export async function handleCleanupApiKeyLogs(): Promise<JobResult> {
   try {
     const usageDeleted = await cleanupApiKeyUsageLogs(EXTERNAL_API_USAGE_LOG_RETENTION_DAYS);
     const idempotencyDeleted = await cleanupIdempotencyRecords(EXTERNAL_API_IDEMPOTENCY_TTL_HOURS);
+    const agentDeleted = await cleanupAgentRecords();
 
     return {
       success: true,
-      message: `Deleted ${usageDeleted} usage log(s) and ${idempotencyDeleted} idempotency record(s)`,
+      message: `Deleted ${usageDeleted} usage log(s), ${idempotencyDeleted} idempotency record(s) and ${agentDeleted} expired agent record(s)`,
     };
   } catch (error: any) {
     console.error('Error in cleanup_api_key_logs job:', error);
