@@ -16,13 +16,16 @@ SET LOCAL lock_timeout = '5s';
 CREATE TABLE IF NOT EXISTS public.usage_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  budget_account_id bigint NOT NULL REFERENCES public.budget_accounts(id) ON DELETE CASCADE,
+  -- This and category_id aren't foreign keys on purpose. Checking one would lock the
+  -- budget or envelope row, and a money move needs those rows. The daily cleanup
+  -- removes what's left when a budget or an envelope is deleted.
+  budget_account_id bigint NOT NULL,
   event text NOT NULL CHECK (event IN ('page_opened', 'envelope_opened', 'feature_used')),
   -- The server only accepts names on its list. This also refuses digits, spaces
   -- and capitals, so an amount or a sentence can't be saved here by mistake.
   page text NOT NULL CHECK (page ~ '^[a-z_]{2,30}$'),
   feature text CHECK (feature ~ '^[a-z_]{2,30}$'),
-  category_id bigint REFERENCES public.categories(id) ON DELETE CASCADE,
+  category_id bigint,
   device text NOT NULL CHECK (device IN ('phone', 'desktop')),
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((event = 'feature_used') = (feature IS NOT NULL)),
@@ -30,8 +33,6 @@ CREATE TABLE IF NOT EXISTS public.usage_events (
 );
 CREATE INDEX IF NOT EXISTS idx_usage_events_user ON public.usage_events(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_usage_events_created ON public.usage_events(created_at);
-CREATE INDEX IF NOT EXISTS idx_usage_events_budget ON public.usage_events(budget_account_id);
-CREATE INDEX IF NOT EXISTS idx_usage_events_envelope ON public.usage_events(category_id) WHERE category_id IS NOT NULL;
 
 -- One row for each person who has picked on or off. No row means the usual setting.
 CREATE TABLE IF NOT EXISTS public.usage_choices (
@@ -106,7 +107,8 @@ DECLARE
 BEGIN
   DELETE FROM public.usage_events u
   WHERE u.created_at < now() - interval '13 months'
-    OR EXISTS (SELECT 1 FROM public.budget_accounts b WHERE b.id = u.budget_account_id AND b.deleted_at IS NOT NULL);
+    OR NOT EXISTS (SELECT 1 FROM public.budget_accounts b WHERE b.id = u.budget_account_id AND b.deleted_at IS NULL)
+    OR (u.category_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = u.category_id));
   GET DIAGNOSTICS gone = ROW_COUNT;
   RETURN gone;
 END $$;
@@ -160,7 +162,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     WINDOW w AS (PARTITION BY user_id, device, visit ORDER BY created_at, id)
   ), visits AS (
     SELECT device, min(day) AS day,
-      bool_or(page = 'classic') AS classic, bool_or(page <> 'classic') AS modern,
+      -- Both interfaces share the help and notification pages, so those count for neither.
+      bool_or(page = 'classic') AS classic, bool_or(page NOT IN ('classic', 'help', 'notifications')) AS modern,
       bool_or(page = 'payday') AS fund_opened, bool_or(feature = 'fund_envelopes') AS fund_done,
       bool_or(feature = 'choose_import_file') AS import_opened, bool_or(feature = 'save_import') AS import_done,
       bool_or(page = 'import_review') AS review_opened, bool_or(feature = 'approve_import') AS review_done
@@ -177,7 +180,10 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT c.cadence, c.completed_at IS NOT NULL AS done,
       (SELECT i.key FROM jsonb_each_text(c.items) i ORDER BY i.value DESC, i.key LIMIT 1) AS last_step
     FROM public.budget_checkins c
-    WHERE c.period_start >= (SELECT first_day FROM period) AND c.items <> '{}'
+    -- By the last step they did, because a month's check-in always starts on the 1st.
+    -- Steps are saved as text like 2026-01-31T09:00:00.000Z, which sorts in time order.
+    WHERE (SELECT max(i.value COLLATE "C") FROM jsonb_each_text(c.items) i)
+        >= (SELECT to_char(since AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') FROM period)
       AND c.user_id IS DISTINCT FROM p_without AND public.usage_is_on(c.user_id)
   ), looks AS (
     SELECT s.user_id, s.category_id, count(*) AS times, EXISTS (

@@ -35,6 +35,8 @@ export const pageLabels = {
   checkin_done: "Check-in finished",
   setup: "First-time setup",
   settings: "Settings",
+  help: "Help",
+  notifications: "Notifications",
   classic: "Classic interface",
   other: "Anything else",
 } as const;
@@ -47,13 +49,13 @@ export const featureLabels = {
   add_transaction: "Add a transaction",
   edit_transaction: "Change a transaction",
   review_duplicates: "Settle a duplicate",
-  edit_account: "Add or change an account",
+  edit_account: "Update an account or card",
   edit_loan: "Add or change a loan",
   edit_investment: "Add or change an investment",
   edit_goal: "Add or change a goal",
   edit_income: "Add or change income",
   edit_pending_check: "Add or change a pending check",
-  answer_subscription: "Keep or hide a subscription",
+  edit_subscriptions: "Change subscriptions or their alerts",
   choose_import_file: "Choose a file to import",
   save_import: "Save a file to review",
   approve_import: "Approve imported purchases",
@@ -100,13 +102,15 @@ const pagePaths: [RegExp, UsagePage][] = [
   [/^\/new\/check-in\/complete$/, "checkin_done"],
   [/^\/new\/setup$/, "setup"],
   [/^\/new\/settings(\/|$)/, "settings"],
+  // Both interfaces share these two.
+  [/^\/help(\/|$)/, "help"],
+  [/^\/notifications(\/|$)/, "notifications"],
 ];
 
 /** The page's name, never its address. An address can hold a search or a filter. */
 export function usagePage(path: string): UsagePage {
   const clean = path.replace(/\/+$/, "");
-  if (clean !== "/new" && !clean.startsWith("/new/")) return "classic";
-  return pagePaths.find(([pattern]) => pattern.test(clean))?.[1] ?? "other";
+  return pagePaths.find(([pattern]) => pattern.test(clean))?.[1] ?? (/^\/new(\/|$)/.test(clean) ? "other" : "classic");
 }
 
 /** The envelope on screen, on its own page or in the panel over a list. */
@@ -131,7 +135,7 @@ const saves: [RegExp, UsageFeature][] = [
   [/^\w+ \/api\/goals(\/|$)/, "edit_goal"],
   [/^\w+ \/api\/income-streams(\/|$)/, "edit_income"],
   [/^\w+ \/api\/pending-checks(\/|$)/, "edit_pending_check"],
-  [/^POST \/api\/new\/subscriptions$/, "answer_subscription"],
+  [/^POST \/api\/new\/subscriptions$/, "edit_subscriptions"],
 ];
 
 /** Which tool a save belongs to, from where it was sent. Never from what was in it. */

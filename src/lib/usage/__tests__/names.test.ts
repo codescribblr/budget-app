@@ -25,6 +25,9 @@ describe("the list of names", () => {
     expect(usagePage("/new/something-nobody-named")).toBe("other");
     expect(usagePage("/transactions")).toBe("classic");
     expect(usagePage("/newsletter")).toBe("classic");
+    // The new look links to these too, so they say nothing about which one someone uses.
+    expect(usagePage("/help/features/imports")).toBe("help");
+    expect(usagePage("/notifications")).toBe("notifications");
   });
 
   it("finds the envelope on its own page and in the panel over a list, and nowhere else", () => {
@@ -46,7 +49,7 @@ describe("the list of names", () => {
       ["PATCH", "/api/credit-cards/7", "edit_account"],
       ["POST", "/api/non-cash-assets/7/rentcast/sync", "edit_investment"],
       ["POST", "/api/goals", "edit_goal"],
-      ["POST", "/api/new/subscriptions", "answer_subscription"],
+      ["POST", "/api/new/subscriptions", "edit_subscriptions"],
     ]) expect(usageFeature(url, method), `${method} ${url}`).toBe(feature);
     for (const url of ["/api/checkins", "/api/interface-feedback", "/api/usage", "/api/setup", "/api/new/budget-snapshot?today=2026-12-27"]) expect(usageFeature(url, "POST")).toBeNull();
   });

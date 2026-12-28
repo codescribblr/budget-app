@@ -67,8 +67,7 @@ With only a few people using Jarback, a total can still point to one person. The
 
 - **13 months**, so a month can be compared with the same month last year. A daily job deletes older records.
 - **Someone deletes their account:** their records go with it, right away.
-- **Someone deletes a budget:** its records go in the next daily cleanup, for everyone who used it.
-- **Someone deletes an envelope:** the looks at it go too.
+- **Someone deletes a budget or an envelope:** the records about it go in the next daily cleanup, for everyone who used it.
 - **Backups people download or restore:** these records aren't in them, because a backup belongs to a budget and these belong to a person. Restoring makes new envelopes, so looks at the old ones are lost.
 - **Our own encrypted copies of the whole database** do include them until those copies are removed. See [backups](BACKUP_AND_ROLLBACK.md).
 
@@ -88,13 +87,15 @@ The first time, everyone should also get one message in the app. An admin can se
 
 ## Staying out of the way
 
-The page finishes its own work first. Events wait about 4 seconds and go together, at low priority. If sending fails, they're dropped without a message or another try. We'd rather lose some than bother anyone. A page can hold at most 40 at once, and one person can save about 3,000 a day.
+The page finishes its own work first. Events wait about 4 seconds and go together, at low priority. If sending fails, they're dropped without a message or another try. We'd rather lose some than bother anyone. A page can hold at most 40 at once, and one person can save about 3,000 a day. Saving them never locks a budget or an envelope, so it can't hold up a money move.
 
 This also means the numbers are close, not exact. Someone who loses their connection or blocks the request won't be counted.
 
 ## Good to know when reading the numbers
 
 - A visit ends after 30 minutes without doing anything.
+- "Phone" means a screen up to 700 pixels wide, the same as in the rest of the new look. A small window on a computer counts too.
+- Both interfaces share the help and notification pages, so those count for neither one.
 - Scrolling past an envelope in a list isn't a look. Only opening it counts.
 - Several saves within 3 seconds of each other count as one use.
 - Changing a filter or a tab isn't a new page.

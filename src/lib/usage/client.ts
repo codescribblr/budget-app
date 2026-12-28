@@ -15,6 +15,7 @@ let off = false;
 let path = "";
 let envelope: number | null = null;
 let hiddenAt = 0;
+let leaving: ReturnType<typeof setTimeout> | undefined;
 const lastUsed = new Map<UsageFeature, number>();
 
 function quietly(work: () => void) {
@@ -82,8 +83,22 @@ export function noteSave(url: string, method: string) {
   });
 }
 
+/**
+ * Someone left the app or signed out without a reload, so nothing carries over to
+ * whoever comes next. The server still knows if that person turned this off.
+ */
+function forget() {
+  sendUsage();
+  off = false;
+  path = "";
+  envelope = null;
+  hiddenAt = 0;
+  lastUsed.clear();
+}
+
 /** Sends what's waiting when the page is hidden, and counts coming back much later as a new visit. */
 export function watchVisibility() {
+  clearTimeout(leaving);
   const change = () => quietly(() => {
     if (document.hidden) {
       hiddenAt = Date.now();
@@ -101,5 +116,7 @@ export function watchVisibility() {
   return () => {
     document.removeEventListener("visibilitychange", change);
     window.removeEventListener("pagehide", sendUsage);
+    // React can remove this and put it straight back, which isn't leaving.
+    leaving = setTimeout(forget, 0);
   };
 }

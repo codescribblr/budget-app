@@ -48,11 +48,11 @@ export function everyDay(report: Pick<UsageReport, "firstDay" | "days">, count: 
   });
 }
 
-/** A long period is easier to read by week than as hundreds of thin lines. */
+/** A long period is easier to read by week than as hundreds of thin lines. The newest week is always a full one. */
 export function byWeek(days: UsageReport["days"]) {
   const weeks: UsageReport["days"] = [];
   days.forEach((day, index) => {
-    if (index % 7 === 0) weeks.push({ ...day });
+    if (!index || (days.length - index) % 7 === 0) weeks.push({ ...day });
     else {
       const week = weeks[weeks.length - 1];
       week.phone += day.phone;

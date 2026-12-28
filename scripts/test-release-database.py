@@ -267,10 +267,15 @@ sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_
 assert record(owner,page('home'))=='t' and total()=='3000'
 sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_id,event,page,device,created_at) SELECT '{owner}',b,'page_opened','home','phone',now()-t::interval FROM (VALUES(1,'14 months'),(1,'12 months'),(2,'1 day')) v(b,t); UPDATE budget_accounts SET deleted_at=now() WHERE id=2")
 assert server("SELECT clean_usage_events()")=='2' and total()=='1'
-record(owner,looked(10));record(editor,page('home'));sql("DELETE FROM categories WHERE id=10");assert total()=='2'
+record(owner,looked(10));record(editor,page('home'));sql("DELETE FROM categories WHERE id=10");assert server("SELECT clean_usage_events()")=='1' and total()=='2'
 sql(f"DELETE FROM auth.users WHERE id='{editor}'");assert total()=='1'
 sql(f"DELETE FROM usage_events; INSERT INTO auth.users VALUES('{editor}'); INSERT INTO categories VALUES(10,1,'Sample one')")
-print('PASS: off stops and deletes, even mid-save; daily limit holds; rows leave after 13 months or with their person, budget or envelope')
+# Saving never waits for the rows a money move has locked, or locks them itself.
+with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+ move=pool.submit(sql,"BEGIN; SELECT 1 FROM budget_accounts WHERE id=1 FOR UPDATE; SELECT 1 FROM categories WHERE id=10 FOR UPDATE; SELECT pg_sleep(3); COMMIT;")
+ time.sleep(1);sql(f"SET lock_timeout='500ms'; SET ROLE service_role; SELECT record_usage('{owner}',1,'phone','{json.dumps([page('home'),looked(10)])}')");assert not move.done();move.result()
+sql("DELETE FROM usage_events")
+print('PASS: off stops and deletes, even mid-save; saves never touch rows that money needs; daily limit holds; rows leave after 13 months or with their person, budget or envelope')
 # Made-up use with known answers: noon two days ago and yesterday, so no day line is crossed.
 def past(user,days,minutes,event,name,feature=None,envelope=None,device='phone'):
  sql(f"INSERT INTO usage_events(user_id,budget_account_id,event,page,feature,category_id,device,created_at) VALUES('{user}',1,'{event}','{name}',{repr(feature) if feature else 'NULL'},{envelope or 'NULL'},'{device}',(current_date-{days}+time '12:00')+interval '{minutes} minutes')")
@@ -281,7 +286,7 @@ past(owner,2,60,'page_opened','payday')                                     # 31
 past(owner,1,0,'page_opened','envelopes',device='desktop');past(owner,1,1,'feature_used','envelopes','move_money',device='desktop')
 past(owner,1,2,'envelope_opened','envelopes',envelope=11,device='desktop')
 past(editor,1,0,'page_opened','classic');past(editor,1,1,'feature_used','classic','move_money')
-sql(f"INSERT INTO transactions VALUES(1,1,current_date::text),(2,1,current_date::text),(3,1,'2020-01-01'); INSERT INTO transaction_splits VALUES(1,11),(2,11),(3,10); INSERT INTO ai_usage_tracking VALUES('{owner}','chat'),('{owner}','prediction'); INSERT INTO budget_setups VALUES('{owner}','draft','bills'),('{editor}','complete','done'); INSERT INTO budget_checkins VALUES('{owner}','weekly',current_date,'{{\"accounts\":\"2026-01-01T10:00\",\"review\":\"2026-01-01T10:05\"}}',NULL)")
+sql(f"INSERT INTO transactions VALUES(1,1,current_date::text),(2,1,current_date::text),(3,1,'2020-01-01'); INSERT INTO transaction_splits VALUES(1,11),(2,11),(3,10); INSERT INTO ai_usage_tracking VALUES('{owner}','chat'),('{owner}','prediction'); INSERT INTO budget_setups VALUES('{owner}','draft','bills'),('{editor}','complete','done'); INSERT INTO budget_checkins SELECT '{owner}','weekly',current_date,jsonb_build_object('accounts',to_char(t-interval '5 minutes',f),'review',to_char(t,f)),NULL FROM (SELECT now() AT TIME ZONE 'UTC' AS t,'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"' AS f) x")
 report=json.loads(server("SELECT usage_report(30,'UTC')"))
 assert [report[k] for k in ('people','cameBack','activeDays','turnedOff')]==[2,1,3,0], report
 assert report['visits']=={'all':4,'phone':3,'desktop':1,'modern':3,'classic':1}, report['visits']
@@ -293,6 +298,10 @@ assert {f['feature']:(f['uses'],f['people'],f['cameBack']) for f in report['feat
 assert report['flows']=={'fund':[2,1],'import':[0,0],'review':[0,0]}, report['flows']
 assert {(s['status'],s['step']) for s in report['setups']}=={('draft','bills'),('complete',None)}
 assert report['checkins']==[{'cadence':'weekly','done':False,'lastStep':'review','times':1}]
+# A month's check-in starts on the 1st, so it's the day of the last step that counts, even in a short period.
+sql(f"""INSERT INTO budget_checkins VALUES('{owner}','monthly',current_date-26,jsonb_build_object('reports',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),now()),('{owner}','daily',current_date-26,jsonb_build_object('accounts',to_char((now()-interval '26 days') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),NULL)""")
+assert [c['cadence'] for c in json.loads(server("SELECT usage_report(7,'UTC')"))['checkins'] if c['cadence']!='weekly']==['monthly']
+sql("DELETE FROM budget_checkins WHERE cadence<>'weekly'")
 assert report['envelopes']=={'looks':2,'people':1,'opened':2,'withoutBuying':1}
 text=json.dumps(report)
 assert not any(private in text for private in (owner,editor,'Sample','example.test'))

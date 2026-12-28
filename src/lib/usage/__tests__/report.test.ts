@@ -6,7 +6,7 @@ describe("the admin page's numbers", () => {
     const days = everyDay({ firstDay: "2026-02-26", days: [{ day: "2026-03-01", phone: 2, desktop: 1 }] }, 10);
     expect(days.map((day) => day.day)).toEqual(["2026-02-26", "2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07"]);
     expect(days[3]).toEqual({ day: "2026-03-01", phone: 2, desktop: 1 });
-    expect(byWeek(days)).toEqual([{ day: "2026-02-26", phone: 2, desktop: 1 }, { day: "2026-03-05", phone: 0, desktop: 0 }]);
+    expect(byWeek(days)).toEqual([{ day: "2026-02-26", phone: 0, desktop: 0 }, { day: "2026-03-01", phone: 2, desktop: 1 }]);
     expect(days[0]).toEqual({ day: "2026-02-26", phone: 0, desktop: 0 });
   });
 

@@ -221,8 +221,8 @@ function Table({ head, rows }: { head: string[]; rows: [string, ...number[]][] }
     <table className="w-full text-sm">
       <thead><tr className="border-b text-xs text-muted-foreground">{head.map((name, index) => <th key={name} scope="col" className={cn("pb-2 font-medium", index ? "pl-3 text-right" : "text-left")}>{name}</th>)}</tr></thead>
       <tbody>
-        {rows.map(([name, ...values]) => (
-          <tr key={name} className="border-b last:border-0">
+        {rows.map(([name, ...values], place) => (
+          <tr key={`${place} ${name}`} className="border-b last:border-0">
             <th scope="row" className="py-2 text-left font-normal">{name}</th>
             {values.map((value, index) => <td key={head[index + 1]} className={cn("py-2 pl-3 text-right tabular-nums", !value && "text-muted-foreground")}>{number.format(value)}</td>)}
           </tr>

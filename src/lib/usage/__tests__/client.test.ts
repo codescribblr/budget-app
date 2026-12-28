@@ -48,6 +48,35 @@ describe("recording use", () => {
     ] });
   });
 
+  it("starts over when someone leaves the app or signs out", async () => {
+    const { notePage, usageTurned, watchVisibility } = await fresh();
+    notePage("/new", "");
+    watchVisibility()();
+    vi.advanceTimersByTime(1);
+    expect(events()).toHaveLength(1); // What was waiting goes out under the person who did it.
+    notePage("/new", "");
+    const leave = watchVisibility();
+    vi.advanceTimersByTime(4_000);
+    expect(events()).toHaveLength(2);
+    // One person turned it off. The next one in the same tab starts from their own choice.
+    usageTurned(false);
+    leave();
+    vi.advanceTimersByTime(1);
+    notePage("/new", "");
+    vi.advanceTimersByTime(4_000);
+    expect(events()).toHaveLength(3);
+  });
+
+  it("doesn't count React putting the tracker straight back as leaving", async () => {
+    const { notePage, watchVisibility } = await fresh();
+    notePage("/new", "");
+    watchVisibility()();
+    notePage("/new", "");
+    watchVisibility();
+    vi.advanceTimersByTime(4_000);
+    expect(events()).toEqual([{ event: "page_opened", page: "home" }]);
+  });
+
   it("never sends what was in an address or a save", async () => {
     const { notePage, noteSave, sendUsage } = await fresh();
     notePage("/new/transactions", "search=Corner+Market&min=42.50");
