@@ -1,6 +1,7 @@
-import { guardedTransactionUpdate } from "@/lib/guarded-transaction-route";
+import { guardedTransactionUpdate, refusedResponse } from "@/lib/guarded-transaction-route";
 import { NextRequest, NextResponse } from 'next/server';
-import { getTransactionById, updateTransaction, deleteTransaction } from '@/lib/supabase-queries';
+import { getTransactionById } from '@/lib/supabase-queries';
+import { updateTransaction, deleteTransaction } from '@/lib/save-transaction';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import type { UpdateTransactionRequest } from '@/lib/types';
 
@@ -58,6 +59,8 @@ export async function PATCH(
 
     return NextResponse.json(transaction);
   } catch (error: any) {
+    const refused = refusedResponse(error);
+    if (refused) return refused;
     console.error('Error updating transaction:', error);
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -86,6 +89,8 @@ export async function DELETE(
     await deleteTransaction(transactionId);
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    const refused = refusedResponse(error);
+    if (refused) return refused;
     console.error('Error deleting transaction:', error);
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -46,6 +46,11 @@ describe("envelope activity context", () => {
     expect(envelopeActivityDetails({ ...record, change_type: "transaction_update", metadata: { update_phase: "apply" } }).label).toBe("Assigned to this envelope");
   });
 
+  it("tells an envelope that lost or gained a transaction from one whose amount changed", () => {
+    const label = (category_id: number) => envelopeActivityDetails({ ...record, category_id, change_type: "transaction_update", metadata: { previous_splits: [{ category_id: 3, amount: 30 }, { category_id: 4, amount: 5 }], new_splits: [{ category_id: 4, amount: 15 }, { category_id: 5, amount: 20 }] } }).label;
+    expect([3, 4, 5].map(label)).toEqual(["Removed from this envelope", "Transaction updated", "Assigned to this envelope"]);
+  });
+
   it("handles old entries without optional metadata or valid dates", () => {
     const detail = envelopeActivityDetails({ ...record, change_type: "legacy", description: null, transaction: null, metadata: null, transaction_date: "bad date", created_at: "bad date" });
     expect(detail.label).toBe("Balance change");

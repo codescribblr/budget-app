@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { envelopeMove } from '@/lib/envelope-activity';
 import { formatCurrency } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ArrowUp, ArrowDown, Minus, ExternalLink } from 'lucide-react';
@@ -55,16 +56,8 @@ const CHANGE_TYPE_LABELS: Record<string, string> = {
 
 function getChangeTypeLabel(record: AuditRecord): string {
   const base = CHANGE_TYPE_LABELS[record.change_type] || record.change_type;
-  const phase = record.metadata?.update_phase;
-
-  if (record.change_type === 'transaction_update' && phase === 'reverse') {
-    return `${base} (removed from category)`;
-  }
-  if (record.change_type === 'transaction_update' && phase === 'apply') {
-    return `${base} (assigned to category)`;
-  }
-
-  return base;
+  const move = envelopeMove(record);
+  return move ? `${base} (${move === 'removed' ? 'removed from' : 'assigned to'} category)` : base;
 }
 
 function getTransactionDateLabel(record: AuditRecord): string | null {

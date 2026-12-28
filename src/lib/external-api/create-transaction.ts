@@ -1,3 +1,4 @@
+import { cents } from '@/lib/new-look';
 import { ExternalApiValidationError } from './query-helpers';
 
 export type ExternalCreateTransactionBody = {
@@ -9,19 +10,9 @@ export type ExternalCreateTransactionBody = {
   category_id?: number | null;
   merchant?: string | null;
   transaction_type?: 'income' | 'expense';
+  is_historical?: boolean;
   notes?: string | null;
   splits?: Array<{ category_id?: unknown; amount?: unknown }>;
-};
-
-export type ExternalTransactionInsert = {
-  budget_account_id: number;
-  user_id: string;
-  description: string;
-  total_amount: number;
-  date: string;
-  account_id: number | null;
-  credit_card_id: number | null;
-  transaction_type: 'income' | 'expense';
 };
 
 export type ExternalSplitInsert = {
@@ -29,20 +20,26 @@ export type ExternalSplitInsert = {
   amount: number;
 };
 
-export type ExternalTransactionCreatePlan = {
-  transaction: ExternalTransactionInsert;
+/** What save_transaction_command takes. It adds up the total from the splits. */
+export type ExternalTransactionCreate = {
+  description: string;
+  date: string;
+  account_id: number | null;
+  credit_card_id: number | null;
+  transaction_type: 'income' | 'expense';
+  is_historical: boolean;
   splits: ExternalSplitInsert[];
 };
 
-function parsePositiveAmount(value: unknown, label: string): number {
-  const amount = Number(value);
+export function parsePositiveAmount(value: unknown, label: string): number {
+  const amount = cents(Math.abs(Number(value))) / 100;
   if (!Number.isFinite(amount) || amount === 0) {
     throw new ExternalApiValidationError(`${label} must be a non-zero number`);
   }
-  return Math.abs(amount);
+  return amount;
 }
 
-function parseCategoryId(value: unknown, label: string): number {
+export function parseCategoryId(value: unknown, label: string): number {
   const categoryId = Number(value);
   if (!Number.isInteger(categoryId) || categoryId <= 0) {
     throw new ExternalApiValidationError(`${label} must be a positive integer`);
@@ -50,10 +47,14 @@ function parseCategoryId(value: unknown, label: string): number {
   return categoryId;
 }
 
-export function buildExternalTransactionCreate(
-  body: ExternalCreateTransactionBody,
-  context: { budgetAccountId: number; createdBy: string }
-): ExternalTransactionCreatePlan {
+export function parseSplits(splits: Array<{ category_id?: unknown; amount?: unknown }>): ExternalSplitInsert[] {
+  return splits.map((split, index) => ({
+    category_id: parseCategoryId(split?.category_id, `splits[${index}].category_id`),
+    amount: parsePositiveAmount(split?.amount, `splits[${index}].amount`),
+  }));
+}
+
+export function buildExternalTransactionCreate(body: ExternalCreateTransactionBody): ExternalTransactionCreate {
   if (!body.description?.trim() || !body.date) {
     throw new ExternalApiValidationError('description, amount, and date are required');
   }
@@ -68,10 +69,7 @@ export function buildExternalTransactionCreate(
   let splits: ExternalSplitInsert[];
 
   if (rawSplits.length > 0) {
-    splits = rawSplits.map((split, index) => ({
-      category_id: parseCategoryId(split.category_id, `splits[${index}].category_id`),
-      amount: parsePositiveAmount(split.amount, `splits[${index}].amount`),
-    }));
+    splits = parseSplits(rawSplits);
   } else if (body.category_id != null && body.amount !== undefined) {
     splits = [
       {
@@ -85,27 +83,13 @@ export function buildExternalTransactionCreate(
     );
   }
 
-  const totalAmount = splits.reduce((sum, split) => sum + split.amount, 0);
-  const transactionType = body.transaction_type === 'income' ? 'income' : 'expense';
-
   return {
-    transaction: {
-      budget_account_id: context.budgetAccountId,
-      user_id: context.createdBy,
-      description: body.description.trim(),
-      total_amount: totalAmount,
-      date: body.date,
-      account_id: body.account_id ?? null,
-      credit_card_id: body.credit_card_id ?? null,
-      transaction_type: transactionType,
-    },
+    description: body.description.trim(),
+    date: body.date,
+    account_id: body.account_id ?? null,
+    credit_card_id: body.credit_card_id ?? null,
+    transaction_type: body.transaction_type === 'income' ? 'income' : 'expense',
+    is_historical: body.is_historical === true,
     splits,
   };
-}
-
-export function categoryBalanceChange(
-  transactionType: 'income' | 'expense',
-  amount: number
-): number {
-  return transactionType === 'income' ? amount : -amount;
 }

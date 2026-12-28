@@ -140,6 +140,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
   },
   'POST /api/v1/income-buffer/add': {
     summary: 'Add funds to income buffer',
+    description: 'Answers 400 when the amount is more than is available to save.',
     requestBody: {
       required: true,
       content: {
@@ -170,6 +171,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
   },
   'POST /api/v1/allocations/manual': {
     summary: 'Manually allocate funds to a category',
+    description: 'Answers 400 when the amount is more than is available to save, and 404 for an archived or system category.',
     requestBody: {
       required: true,
       content: {

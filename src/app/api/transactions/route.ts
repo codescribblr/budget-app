@@ -1,6 +1,7 @@
-import { guardedTransactionUpdate } from "@/lib/guarded-transaction-route";
+import { guardedTransactionUpdate, refusedResponse } from "@/lib/guarded-transaction-route";
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllTransactions, createTransaction, getTransactionsPaginated } from '@/lib/supabase-queries';
+import { getAllTransactions, getTransactionsPaginated } from '@/lib/supabase-queries';
+import { createTransaction } from '@/lib/save-transaction';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import type { CreateTransactionRequest } from '@/lib/types';
 import { resolveMerchantDisplayName } from '@/lib/merchant-grouping';
@@ -285,6 +286,8 @@ export async function POST(request: NextRequest) {
     const transaction = await createTransaction(body);
     return NextResponse.json(transaction, { status: 201 });
   } catch (error: any) {
+    const refused = refusedResponse(error);
+    if (refused) return refused;
     console.error('Error creating transaction:', error);
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
