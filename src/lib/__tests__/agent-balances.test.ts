@@ -96,6 +96,12 @@ describe("when a balance was last known to be right", () => {
     expect(age(check("2026-12-24T11:50:00.000Z", "2026-12-24T12:00:00Z"))).toEqual({ as_of: SAVED, source: null });
   });
 
+  it("stays the same when only the name changed after the check", () => {
+    const before = "2026-12-20T11:50:00.000Z";
+    expect(age({ ...check(before, "2026-12-20T12:00:00Z"), balance: 5 })).toEqual({ as_of: before, source: "bank_website" });
+    expect(age({ ...check(before, "2026-12-20T12:00:00Z"), balance: 6 })).toEqual({ as_of: SAVED, source: null });
+  });
+
   it("is newer when a bank feed that updates it shows the same amount later", () => {
     const feed = { ...none, updates_balance: true, balance_as_of: "2026-12-27T00:00:00.000Z" };
     expect(age(undefined, feed, 5)).toEqual({ as_of: "2026-12-27T00:00:00.000Z", source: "bank_feed" });
