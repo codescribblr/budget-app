@@ -187,7 +187,8 @@ describe("one budget never reaches another's records", () => {
     recurring_charges: [{ id: 1, search_key: "m1", choice: null, recurring_charge_transactions: [{ transaction_id: 1 }], recurring_charge_preferences: [] }],
     recurring_transactions: [],
     transactions: [{ ...ROW, date: today, description: "NETFLIX.COM", transaction_type: "expense", merchant_groups: { display_name: "Netflix" }, transaction_splits: [] }],
-    budget_accounts: [{ owner_id: context.createdBy }], account_users: [], user_notification_preferences: [], income_streams: [], recurring_charge_messages: [],
+    budget_accounts: [{ owner_id: context.createdBy }], account_users: [], user_notification_preferences: [], recurring_charge_messages: [],
+    income_streams: [{ name: "Paycheck", annual_income: "52000", tax_rate: "0", pay_frequency: "weekly", pre_tax_deduction_items: "[]" }],
   };
   const fromTransactions = ["transactions: merchant_groups", "transactions: accounts", "transactions: credit_cards", "transactions: transaction_splits.categories"];
   it("in anything read or sent about subscriptions and bills", async () => {
@@ -196,7 +197,7 @@ describe("one budget never reaches another's records", () => {
     for (const address of ["recurring-transactions", "recurring-transactions/[id]"]) await call(address, "GET");
     const agent = AGENT_TOOLS.find((tool) => tool.name === "get_recurring")!;
     const result = await callTool(agent, {}, { context, ipAddress: null, userAgent: null } as never);
-    expect(JSON.stringify(result)).toContain("Netflix");
+    expect(JSON.stringify(result)).toMatch(/Netflix.*Paycheck/);
     await store.readSubscriptions(server, BUDGET, context.createdBy, today);
     await store.backUpCharges(server, BUDGET, context.createdBy);
     await store.restoreCharges(server, BUDGET, context.createdBy, [], new Map());

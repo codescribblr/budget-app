@@ -5,11 +5,10 @@ import { loadBudgetReviewRows } from '@/lib/budget-review-data';
 import { getCreditCardBalanceOwed } from '@/lib/credit-card-balance';
 import { computeNetWorthBreakdown } from '@/lib/net-worth';
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
-import { getAllGoals, getDashboardSummary } from '@/lib/supabase-queries';
+import { getAllGoals, getAllIncomeStreams, getDashboardSummary } from '@/lib/supabase-queries';
 import { calculateStreamMonthlyNet, getPaychecksPerMonth } from '@/lib/income-calculations';
 import { oldFrequency } from '@/lib/recurring-charges/old-api';
 import { chargesOf } from '@/lib/recurring-charges/store';
-import type { IncomeStream } from '@/lib/types';
 import { toMonthlyEquivalent } from '@/lib/recurring-transactions/monthly-equivalent';
 import { cents } from '@/lib/new-look';
 import {
@@ -282,7 +281,7 @@ export async function readRecurring(reader: BudgetReader, today: string) {
 async function readSubscriptionsAndIncome({ db, budgetId }: BudgetReader, today: string) {
   const charges = await chargesOf(db, budgetId, today, { save: false });
   if (!charges) return null;
-  const income: IncomeStream[] = await rowsOf(db.from('income_streams').select('*').eq('account_id', budgetId).eq('include_in_budget', true).order('sort_order'));
+  const income = (await getAllIncomeStreams()).filter((stream) => stream.include_in_budget);
   return [
     ...charges
       .filter((charge) => charge.status === 'active' && charge.choice !== 'hide')

@@ -85,14 +85,14 @@ export default function FirstBudgetPage() {
       ),
     },
     {
-      title: 'Set Up Recurring Transactions (Optional)',
+      title: 'See Your Subscriptions & Bills (Optional)',
       content: (
         <>
-          <p>If you have regular, predictable expenses, you can set up recurring transactions.</p>
+          <p>Once your transactions are in, Jarback finds what repeats. There&apos;s nothing to set up.</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>Go to <Link href="/transactions" className="text-primary hover:underline">Transactions</Link></li>
-            <li>Add transactions for bills that are the same every month</li>
-            <li>This helps you see upcoming expenses in your budget</li>
+            <li>Turn on Subscriptions &amp; Bills in your features. It&apos;s part of Premium.</li>
+            <li>Open <Link href="/recurring-transactions" className="text-primary hover:underline">Subscriptions &amp; Bills</Link> to see what&apos;s due next and what it all costs</li>
+            <li>You&apos;ll hear from us when a price goes up</li>
           </ul>
         </>
       ),

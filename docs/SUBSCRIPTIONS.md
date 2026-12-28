@@ -1,8 +1,8 @@
 # Subscriptions & bills
 
-**Status: a local preview on made-up data.** The search has been tuned on one real budget, read-only. No one can see the pages on jarback.com, nothing is sent, and no AI is called. The database update is a proposal and hasn't been approved.
+This replaces recurring transactions. It's a Premium feature, and it lives in the new interface.
 
-This replaces recurring transactions in the new interface. In code it's called "recurring charges", because "subscription" already means a person's Jarback plan.
+The old recurring transactions pages stay until every budget has moved. See [What's left](#whats-left). In code it's called "recurring charges", because "subscription" already means a person's Jarback plan.
 
 ## The idea
 
@@ -28,7 +28,7 @@ Two folded sections sit at the bottom of the list. "Not sure" holds guesses you 
 
 | Old behavior | What we do instead |
 | --- | --- |
-| It only searches when someone presses Detect. | Search every day and after each import. |
+| It only searches when someone presses Detect. | Search every day, and again when someone opens the page after transactions change. |
 | Every guess waits for you to confirm it. | Show it right away. Hide is one tap. |
 | One charge gives no next date, so no reminder. | A known subscription counts after one charge. |
 | It splits a merchant's history by amount, so a price increase looks like a different item. | Follow each bill from one charge to the next, through price changes. Two bills from one company stay separate. |
@@ -58,7 +58,7 @@ Then the rules decide. They're free, and the first one with an answer wins ([`ru
 4. **It reads like a bill and it's on a schedule.** Three charges a month apart from an electric company count, even if the amount changes. So do two a year apart.
 5. **Same amount, on a schedule.** Three or more times counts, or twice for a yearly charge.
 6. **Same day, amount moves.** A monthly one takes at least six, with little else from that merchant.
-7. **Maybe.** It repeated, but the rules can't be sure. This is the only case AI sees.
+7. **Maybe.** It repeated, but the rules can't be sure. It waits in "Not sure" until the next charge settles it or someone answers.
 
 Anything else isn't recurring. An item in "maybe" never sends an alert.
 
@@ -73,15 +73,15 @@ It also keeps a normal gap apart from a real stop. A charge only counts as misse
 - A Costco membership paid at the register looks like groceries, and app stores (Apple, Google) hide what was bought.
 - It has only been tuned on one real budget. Other banks write their text differently.
 
-### What AI does
+### AI isn't connected
 
-For a "maybe", it answers one question: does this merchant normally bill on a schedule? It sees the merchant's name, a rounded dollar amount, how often, and how many times. It never sees dates, accounts, the bank's text, or payments to a person such as Zelle.
+No AI is called. The limits and the privacy filter are written and tested in [`ai.ts`](../src/lib/recurring-charges/ai.ts), so it can be added if "Not sure" gets long.
 
-AI is off when the budget has AI features turned off. The rules still work, and the maybes stay in "Not sure".
+For a "maybe", it would answer one question: does this merchant normally bill on a schedule? It would see the merchant's name, a rounded dollar amount, how often, and how many times. It would never see dates, accounts, the bank's text, or payments to a person such as Zelle. It would stay off for a budget with AI features turned off.
 
-### What AI costs
+### What AI would cost
 
-**This is an estimate, not a bill.** It uses Gemini 3.1 Flash-Lite at $0.25 per million tokens in and $1.50 per million out. A token is about three quarters of a word. Those prices came from third-party trackers, so check Google's page before release.
+**This is an estimate, not a bill.** It uses Gemini 3.1 Flash-Lite at $0.25 per million tokens in and $1.50 per million out. A token is about three quarters of a word. Those prices came from third-party trackers, so check Google's page first.
 
 | | Estimate |
 | --- | --- |
@@ -113,7 +113,7 @@ The numbers are in [`alerts.ts`](../src/lib/recurring-charges/alerts.ts) and are
 - **Yearly and twice-a-year charges show up twice:** once 14 to 20 days ahead under "Renewing soon", so there's time to cancel, and again the week they're due.
 - **A week with nothing due sends nothing.** If the daily job misses the day, the roundup can still go out up to 2 days late.
 - **One message a day at most** for each budget. A price change found on roundup day rides along in the roundup. One found later that day waits until tomorrow.
-- **The first look is silent,** and importing old statements never sets off alerts.
+- **Moving over is quiet.** Price changes from before a budget moved, or before someone joined it, never set off an alert. Neither does importing old statements.
 - **Settings are per person.** Each item follows your usual settings until you change it there.
 
 ### Turning things off from an email
@@ -122,11 +122,11 @@ Every email ends with "Don't want all of these? Choose which ones you get." The 
 
 Someone can also turn the roundup off and switch single items back on. Then it only has those.
 
-The link asks for a sign-in if you're signed out, then goes to the page. That way, forwarding an email doesn't let anyone else see or change your alerts.
+The link asks for a sign-in if you're signed out, then goes to the page and opens the budget the email was about. That way, forwarding an email doesn't let anyone else see or change your alerts.
 
 ## What we store
 
-The proposed update is [`migrations/proposed/recurring_charges.sql`](../migrations/proposed/recurring_charges.sql). Nothing runs files in that folder. Its tests run with the other database tests in `scripts/test-release-database.py`.
+The tables come from [`175_recurring_charges.sql`](../migrations/175_recurring_charges.sql), tested in `scripts/test-release-database.py`.
 
 | Table | Holds |
 | --- | --- |
@@ -136,7 +136,8 @@ The proposed update is [`migrations/proposed/recurring_charges.sql`](../migratio
 | `recurring_charge_messages` | Messages sent, one a day and one roundup a week at most |
 | `recurring_charge_alerts` | What each message said, so nothing repeats and the email's link can list it |
 | `recurring_charge_budgets` | Whether a budget uses the old or new system |
-| `merchant_billing_facts` | AI answers about merchants in the shared directory. No budget data. |
+
+The list is a saved copy of what the search found. When transactions change, or a new day starts, the next look searches again and updates it ([`store.ts`](../src/lib/recurring-charges/store.ts)). Each new result is matched to a saved item by the payments they share ([`match.ts`](../src/lib/recurring-charges/match.ts)), so a "hide" stays on the right one of two similar bills.
 
 Any member of a budget can see its list. Owners and editors can hide or keep. Viewers can still set their own alerts. A person can belong to several budgets, and nothing here stops budgets from being linked later.
 
@@ -153,39 +154,28 @@ A budget with no old items just starts on the new one.
 
 **Nobody gets both.** Each budget is on one system. If you're in two budgets and one is still on the old system with active items, you keep the old alerts and the new ones wait until that budget moves too. The jobs check this, and the database refuses a notification from the wrong system as a backstop.
 
+**Nothing goes stale for a budget that moved.** The old pages send people to the new one. The old Detect button and API refuse changes, and reading through the API gives the new items in the old shape. AI agents, exports, backups and category reports all use the new items. `get_recurring` takes paychecks from Income.
+
 ## Later: help canceling
 
 Nothing is built for this. Here's where it fits:
 
 - **Where:** a "Cancel this" button on an item's page, under Next charge. The roundup's "Renewing soon" part could link to it.
-- **What it needs:** a table of actions tied to `recurring_charges` (who asked, what was sent, what came back), and how to cancel each merchant, next to `merchant_billing_facts`.
+- **What it needs:** a table of actions tied to `recurring_charges` (who asked, what was sent, what came back), and how to cancel each merchant.
 - **A good first step:** "I canceled this." The search already notices when charges stop, so it could warn you if one comes back.
 
-## What works and what's a stub
+## How it runs
 
-| Piece | State |
+| Piece | Where |
 | --- | --- |
-| Search, rules, dates, alert decisions, wording | Works on plain data, with tests |
-| Emails | Built with the app's own email template. Nothing sends them. |
-| Pages | Work, on made-up purchases run through the real search |
-| Merchant list | More than 50 national brands, plus the setup page's list of common bills and shops |
-| AI question | Limits and privacy filter work. Nothing calls an AI. |
-| Daily run (`run.ts`) | Written, not connected to a job or the database |
-| Saving | Only changes the open page |
-| Database | Proposed and tested locally |
+| Search, rules, dates, alert decisions, wording | Plain functions in [`src/lib/recurring-charges/`](../src/lib/recurring-charges/), tested without a database |
+| Reading and saving | [`store.ts`](../src/lib/recurring-charges/store.ts). It uses the server's access for reads, so it always filters by budget. |
+| The daily check | [`run.ts`](../src/lib/recurring-charges/run.ts), inside the old `check_recurring_transactions` job, at 8:00 UTC |
+| Pages | [`data.tsx`](../src/components/new-look/subscriptions/data.tsx) and `/api/new/subscriptions` |
 
-To see the pages: run the app locally and open `/new/subscriptions`. The Preview menu at the top switches between states.
+If one budget's check fails, the others still run and the next day tries again.
 
-## Before release
+## What's left
 
-1. Tune the search on more real budgets, with other banks, until it's accurate.
-2. Approve the database update, give it the next number, and move it to `migrations/`.
-3. Fill the pages from the database (`data.tsx`) and connect the daily run and the after-import run. Match each saved item to a new result by the payments they share, not by `key`, which can change. Otherwise a "hide" could land on the wrong one of two similar bills.
-4. Make the old job skip budgets that moved, and make the old Detect button and API refuse them.
-5. Point these at the new data for budgets that moved, so none of it goes stale: the AI agents' `get_recurring`, `/api/v1/recurring-transactions` and the export, category reports, dashboard activity, and the help pages. `get_recurring` also returns paychecks today, so keep those coming from Income.
-6. Add the new tables to backups, restore, account deletion, and merchant merging.
-7. Send people to the right page when they switch between classic and new.
-8. Link Alerts from Settings → Notifications, and point the "Manage notification preferences" line in these emails at it. It stays a Premium feature, like the old one.
-9. Make an email's link open in the budget it's about, even if another one is open.
-10. Turn on `release.ts`.
-11. Once everyone has moved, delete the old pages, job, tables, and the three `RECURRING_TRANSACTIONS_*` plans.
+1. Try the search on budgets with other banks, and tune it.
+2. Once every budget has moved, delete the old pages, API writes, job, tables, and the three `RECURRING_TRANSACTIONS_*` plans.

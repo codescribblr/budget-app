@@ -64,7 +64,7 @@ const navigationSections = [
       { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
       { label: "Budgets", path: "/categories", icon: Mail },
       { label: "Transactions", path: "/transactions", icon: Receipt },
-      { label: "Recurring Transactions", path: "/recurring-transactions", icon: Repeat, featureKey: "recurring_transactions" },
+      { label: "Subscriptions & Bills", path: "/recurring-transactions", icon: Repeat, featureKey: "recurring_transactions" },
       { label: "Import", path: "/imports", icon: Upload },
       { label: "Money Movement", path: "/money-movement", icon: ArrowLeftRight },
       { label: "Goals", path: "/goals", icon: Target, featureKey: "goals" },

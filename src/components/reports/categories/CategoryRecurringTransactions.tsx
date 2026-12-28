@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Calendar, Repeat } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import { parseLocalDate } from '@/lib/date-utils';
 import type { Category } from '@/lib/types';
 import { useFeature } from '@/contexts/FeatureContext';
 
@@ -15,6 +16,7 @@ interface RecurringTransactionSummary {
   id: number;
   merchant_name: string;
   frequency: string;
+  interval?: number;
   expected_amount: number;
   transaction_type: 'income' | 'expense';
   next_expected_date: string | null;
@@ -83,7 +85,7 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
       rt.frequency === 'quarterly' ? 1 / 3 :
       rt.frequency === 'bimonthly' ? 1 / 2 :
       1;
-    return sum + sign * amount * multiplier;
+    return sum + (sign * amount * multiplier) / (rt.interval || 1);
   }, 0);
 
   return (
@@ -91,10 +93,10 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
       <CardHeader className="pb-3 md:pb-6">
         <CardTitle className="text-base md:text-lg flex items-center gap-2">
           <Repeat className="h-5 w-5" />
-          Recurring Transactions
+          Subscriptions & Bills
         </CardTitle>
         <CardDescription className="text-xs md:text-sm">
-          Active recurring charges and income in this category
+          What repeats in this category
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -104,9 +106,9 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
           </div>
         ) : recurringTransactions.length === 0 ? (
           <div className="py-8 text-center text-sm text-muted-foreground">
-            <p>No active recurring transactions in {category.name}.</p>
+            <p>Nothing in {category.name} repeats right now.</p>
             <Button variant="link" asChild className="mt-2 px-0">
-              <Link href="/recurring-transactions">Detect recurring patterns</Link>
+              <Link href="/recurring-transactions">See all subscriptions and bills</Link>
             </Button>
           </div>
         ) : (
@@ -135,7 +137,7 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {FREQUENCY_LABELS[rt.frequency] || rt.frequency}
+                        {rt.frequency === 'monthly' && (rt.interval ?? 1) > 1 ? `Every ${rt.interval} months` : FREQUENCY_LABELS[rt.frequency] || rt.frequency}
                       </p>
                     </div>
                     <div className="text-right shrink-0 space-y-1">
@@ -146,7 +148,7 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
                       {rt.next_expected_date && (
                         <p className="text-xs text-muted-foreground flex items-center justify-end gap-1">
                           <Calendar className="h-3 w-3" />
-                          {new Date(rt.next_expected_date).toLocaleDateString()}
+                          {parseLocalDate(rt.next_expected_date)?.toLocaleDateString()}
                         </p>
                       )}
                     </div>
@@ -155,7 +157,7 @@ export default function CategoryRecurringTransactions({ category }: CategoryRecu
               ))}
             </ul>
             <Button variant="outline" size="sm" asChild className="w-full">
-              <Link href="/recurring-transactions">View all recurring transactions</Link>
+              <Link href="/recurring-transactions">See all subscriptions and bills</Link>
             </Button>
           </div>
         )}

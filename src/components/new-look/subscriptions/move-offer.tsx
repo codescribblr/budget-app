@@ -19,9 +19,9 @@ export function MoveOffer() {
   const { comesOver, staysHidden, checkedAgain } = planMove(oldItems);
   const quiet = comesOver.filter((item) => !item.remind);
   const steps = [
-    { icon: Check, items: comesOver, title: `${comesOver.length} you confirmed come with you`, more: quiet.length ? ` Reminders stay off for ${names(quiet)}.` : "" },
-    { icon: EyeOff, items: staysHidden, title: `${staysHidden.length} you dismissed stay hidden`, more: "" },
-    { icon: RefreshCw, items: checkedAgain, title: `${checkedAgain.length} old guesses get a fresh look`, more: "" },
+    { icon: Check, items: comesOver, title: `${comesOver.length} you confirmed ${comesOver.length === 1 ? "comes" : "come"} with you`, more: quiet.length ? ` Reminders stay off for ${names(quiet)}.` : "" },
+    { icon: EyeOff, items: staysHidden, title: `${staysHidden.length} you dismissed ${staysHidden.length === 1 ? "stays" : "stay"} hidden`, more: "" },
+    { icon: RefreshCw, items: checkedAgain, title: `${checkedAgain.length} that stopped or you never confirmed ${checkedAgain.length === 1 ? "gets" : "get"} a fresh look`, more: "" },
   ];
   return (
     <>

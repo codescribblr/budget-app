@@ -275,6 +275,8 @@ export const OPENAPI_COMPONENT_SCHEMAS: Record<string, Record<string, unknown>> 
   },
   RecurringTransaction: {
     type: 'object',
+    description:
+      'A subscription or bill. Budgets on Subscriptions & bills find these by themselves: reading works the same, and changes are refused with a 409.',
     additionalProperties: true,
     properties: {
       id: { type: 'integer' },

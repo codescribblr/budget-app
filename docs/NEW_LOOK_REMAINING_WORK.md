@@ -9,7 +9,7 @@ This tracks useful workflows still missing or incomplete in `/new`, rather than 
 - Keep the focused pages and daily/weekly/monthly check-in cadence. Put less frequent management actions in contextual menus or settings.
 - Global merchant identity is managed centrally by admins. Users should not maintain local merchant groups or a merchant-to-category rules directory.
 - Categorization is personal to the active budget. Recognizing a merchant does not establish what was bought. Replace item 1 from the original audit with trustworthy suggestions and efficient import review. Include both budget-history categorization and the existing AI categorization tool in the first release; AI is a core capability, not deferred research.
-- Recurring bills have a [replacement plan and a local preview](SUBSCRIPTIONS.md), not released. Income scenario planning remains **intentionally omitted**.
+- Recurring bills are now [Subscriptions & bills](SUBSCRIPTIONS.md). Income scenario planning remains **intentionally omitted**.
 - Reuse production data and APIs where appropriate. Any shared infrastructure changes must keep classic compatible while both interfaces remain available.
 - Every new view follows [loading standards](NEW_LOOK_LOADING.md) and [freshness/safe-editing contracts](NEW_LOOK_SYNC_PLAN.md).
 
