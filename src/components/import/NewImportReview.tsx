@@ -5,6 +5,7 @@ import {
 } from "./QueuedDuplicateReview";
 import { useShiftClickSelection } from "@/hooks/useShiftClickSelection";
 import type { QueuedMatch } from "@/lib/duplicate-review";
+import { uploadWarning } from "@/lib/import/batch-duplicates";
 import { importInBatches } from "@/lib/import/import-batches";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
@@ -145,6 +146,9 @@ export default function NewImportReview({
     return record && record.revision === t.revision ? record.matches : [];
   };
   const flagged = items.filter((t) => findMatches(t).length);
+  const warningFor = (t: ParsedTransaction) =>
+    findMatches(t).length ? null : uploadWarning(t.originalData);
+  const possible = flagged.length + items.filter(warningFor).length;
   const showComparison = (row: ParsedTransaction) =>
     compare({ row, matches: findMatches(row), batch: batchId });
   function finishComparison(action: string) {
@@ -701,8 +705,8 @@ export default function NewImportReview({
             ? "Duplicate check unavailable"
             : scan.initial
               ? "Checking for duplicates…"
-              : flagged.length
-                ? `${flagged.length} possible ${flagged.length === 1 ? "duplicate" : "duplicates"}`
+              : possible
+                ? `${possible} possible ${possible === 1 ? "duplicate" : "duplicates"}`
                 : "No possible duplicates found"}
         </span>
         {scan.error ? (
@@ -981,6 +985,11 @@ export default function NewImportReview({
                             "No account assigned"}
                           {t.is_historical && " · Historical"}
                         </span>
+                        {warningFor(t) && (
+                          <span className="nl-category-warning">
+                            Possible duplicate. {warningFor(t)}
+                          </span>
+                        )}
                         <span className="nl-category-details-link">
                           {findMatches(t)[0]
                             ? findMatches(t)[0].strength + " · Compare"

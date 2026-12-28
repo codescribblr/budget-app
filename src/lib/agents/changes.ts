@@ -2,7 +2,7 @@ import { ExternalApiValidationError } from '@/lib/external-api/query-helpers';
 import { cents } from '@/lib/new-look';
 import type { BudgetReader } from './reads';
 
-/** One change, as `change_budget_for_agent` (migration 187) takes it. */
+/** One change, as `change_budget_for_agent` (migration 188) takes it. */
 export type Step =
   | { do: 'transaction'; id: number; patch: object }
   | { do: 'money'; command: object }
@@ -10,7 +10,8 @@ export type Step =
   | { do: 'account'; kind: 'account' | 'card'; id: number; patch: object }
   | { do: 'goal' | 'envelope' | 'income'; values: object }
   | { do: 'import'; batchId: string; items: object[] }
-  | { do: 'checks'; checks: object[] };
+  | { do: 'checks'; checks: object[] }
+  | { do: 'upload'; upload: { rows: object[]; file: object; bring_back: number[] } };
 
 type Versioned = { id: number; revision: string };
 
