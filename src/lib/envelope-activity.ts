@@ -3,6 +3,7 @@ import { money } from "./new-look";
 
 export interface EnvelopeActivityRecord {
   id: number;
+  category_id?: number;
   old_balance: number;
   new_balance: number;
   change_amount: number;
@@ -38,12 +39,21 @@ function metadataText(record: EnvelopeActivityRecord, key: string) {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** Whether an edit took a transaction out of this envelope or put it in. Null when it was there before and after. */
+export function envelopeMove(record: { category_id?: number; change_type: string; metadata: Record<string, unknown> | null }): "removed" | "assigned" | null {
+  if (record.change_type !== "transaction_update") return null;
+  const { update_phase: phase, previous_splits: before, new_splits: after } = record.metadata ?? {};
+  // Older edits wrote one entry for each half.
+  if (phase) return phase === "reverse" ? "removed" : "assigned";
+  const has = (splits: unknown) => Array.isArray(splits) && splits.some((split) => split.category_id === record.category_id);
+  if (has(before) === has(after)) return null;
+  return has(before) ? "removed" : "assigned";
+}
+
 export function envelopeActivityDetails(record: EnvelopeActivityRecord) {
   let label = labels[record.change_type] || "Balance change";
-  if (record.change_type === "transaction_update") {
-    if (record.metadata?.update_phase === "reverse") label = "Removed from this envelope";
-    if (record.metadata?.update_phase === "apply") label = "Assigned to this envelope";
-  }
+  const move = envelopeMove(record);
+  if (move) label = move === "removed" ? "Removed from this envelope" : "Assigned to this envelope";
   // Audit descriptions/dates retain the event's context after a transaction is
   // edited or deleted. The live transaction is only a fallback.
   const description = record.description || metadataText(record, "transaction_description") || record.transaction?.description;
