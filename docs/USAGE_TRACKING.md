@@ -25,7 +25,7 @@ There are only three events. Each one holds the person, the budget, the time, th
 | `envelope_opened` | Someone opens one envelope, on its own page or in the panel over a list. | The envelope's internal number |
 | `feature_used` | Someone finishes using a tool, like moving money. | The tool's name |
 
-Page and tool names come from a fixed list in [`names.ts`](../src/lib/usage/names.ts), 29 pages and 18 tools. To add one, add it there. A test fails if a new page doesn't have a name.
+Page and tool names come from a fixed list in [`names.ts`](../src/lib/usage/names.ts). To add one, add it there. A test fails if a new page doesn't have a name.
 
 **Balance changes** now say who made them: `person`, `bank`, `agent` (an AI agent or another app, through our API) or `app` (Jarback itself). Older ones stay blank unless we know for sure.
 
