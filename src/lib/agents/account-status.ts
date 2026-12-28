@@ -99,8 +99,9 @@ const time = (value: string | null | undefined) => (value && !Number.isNaN(Date.
 const later = (a: string | null, b: string | null) => (!a || (b && Date.parse(b) > Date.parse(a)) ? b : a);
 
 /**
- * When a saved balance was last known to be right, and who said so. A check counts
- * unless something saved the record after it. A feed counts when it shows the same amount.
+ * When a saved balance was last known to be right, and who said so. A check counts until
+ * something else changes the balance, so a new name doesn't make an old balance look new.
+ * A feed counts when it shows the same amount.
  */
 export function balanceAge(
   record: { updated_at: string | null; balance: number },
@@ -108,7 +109,8 @@ export function balanceAge(
   feed: BankFeed,
   feedAmount: number | null
 ): { as_of: string | null; source: string | null } {
-  const checked = check?.observed_at && (!record.updated_at || Date.parse(check.checked_at) >= Date.parse(record.updated_at)) ? check : undefined;
+  const same = check?.balance != null && cents(Number(check.balance)) === cents(record.balance);
+  const checked = check?.observed_at && (same || !record.updated_at || Date.parse(check.checked_at) >= Date.parse(record.updated_at)) ? check : undefined;
   const own = time(checked ? checked.observed_at : record.updated_at);
   const fed = feed.updates_balance && feedAmount !== null && cents(feedAmount) === cents(record.balance);
   if (fed && later(own, feed.balance_as_of) !== own) return { as_of: feed.balance_as_of, source: 'bank_feed' };

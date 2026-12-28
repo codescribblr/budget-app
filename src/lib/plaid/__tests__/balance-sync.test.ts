@@ -3,10 +3,11 @@ import { mapAccounts, sealedAccess, sync } from "../service";
 import type { BankAccount, Call, Item } from "../provider";
 
 const rpc = vi.hoisted(() => vi.fn());
-const account = vi.hoisted(() => ({ updatedAt: "" }));
+const account = vi.hoisted(() => ({ updatedAt: "", looks: [] as object[] }));
 vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => ({
-    rpc,
+    rpc: (name: string, input: unknown) =>
+      name === "latest_account_checks" ? { data: account.looks } : rpc(name, input),
     from: (table: string) => {
       const query = {
         select: () => query,
@@ -82,6 +83,7 @@ beforeEach(() => {
   vi.stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
   rpc.mockResolvedValue({ data: true });
   account.updatedAt = "2026-11-30T00:00:00Z";
+  account.looks = [];
   bankStatus = { transactions: { last_successful_update: asOf } };
   item = {
     id: "id",
@@ -130,6 +132,16 @@ it("keeps a newer balance when a webhook replays older bank data", async () => {
   const applied = rpc.mock.calls[0][1];
   expect(applied.p_mappings[0].balanceSnapshot).toEqual(snapshot);
   expect(applied.p_updates[0].current).toBeNull();
+});
+it.each([
+  ["bank_account", "balance", "2026-12-01T12:00:00Z", null],
+  ["bank_account", "balance", "2026-12-01T07:00:00Z", 40],
+  ["bank_account", "transactions", "2026-12-01T12:00:00Z", 40],
+  ["loan", "balance", "2026-12-01T12:00:00Z", 40],
+])("never replaces what someone saw at the bank later (%s %s %s)", async (kind, topic, observed_at, current) => {
+  account.looks = [{ kind, record_id: 1, topic, result: "verified", observed_at }];
+  await sync(pilot, item, { force: true });
+  expect(rpc.mock.calls[0][1].p_updates[0].current).toBe(current);
 });
 it("calls the live endpoint once on request and respects paused balance updates", async () => {
   item.mappings[0].holdBalance = true;
