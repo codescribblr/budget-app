@@ -45,18 +45,20 @@ CREATE TABLE IF NOT EXISTS public.account_checks (
     WHEN 'balance' THEN observed_at IS NOT NULL AND balance IS NOT NULL
     ELSE covers_from IS NOT NULL AND covers_to IS NOT NULL AND covers_from <= covers_to END)
 );
-CREATE INDEX IF NOT EXISTS account_checks_latest ON public.account_checks(budget_account_id, kind, record_id, topic, result, id DESC);
+CREATE INDEX IF NOT EXISTS account_checks_latest ON public.account_checks(budget_account_id, kind, record_id, topic, result);
 CREATE INDEX IF NOT EXISTS account_checks_action ON public.account_checks(action_id);
 ALTER TABLE public.account_checks ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.account_checks FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON SEQUENCE public.account_checks_id_seq FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.account_checks TO service_role;
 
--- The newest check of each kind for each account.
+-- The newest check of each kind for each account. What the bank showed last counts,
+-- even when something seen earlier was sent after it.
 CREATE OR REPLACE FUNCTION public.latest_account_checks(p_budget bigint)
 RETURNS SETOF public.account_checks LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT DISTINCT ON (c.kind, c.record_id, c.topic, c.result) c.* FROM public.account_checks c
-  WHERE c.budget_account_id = p_budget ORDER BY c.kind, c.record_id, c.topic, c.result, c.id DESC
+  WHERE c.budget_account_id = p_budget
+  ORDER BY c.kind, c.record_id, c.topic, c.result, COALESCE(c.observed_at, c.checked_at) DESC, c.id DESC
 $$;
 REVOKE ALL ON FUNCTION public.latest_account_checks(bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.latest_account_checks(bigint) TO service_role;
