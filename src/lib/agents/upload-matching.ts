@@ -278,13 +278,15 @@ export async function loadKnownRows({ db, budgetId }: BudgetReader, place: Sourc
       unsure: row.status !== 'imported' && !row.imported_transaction_id && !!row.original_data?._possibleDuplicate,
       looks: [queueLook(row)],
     })),
-    ...remembered.map((row): KnownRow => {
-      // The script that did this job before named each batch after its account.
+    ...remembered.flatMap((row): KnownRow[] => {
+      // The script that did this job before named each batch after its account. Others don't say.
       const [, kind, id] = /^bank-activity-(checking|savings|credit_card)-(\d+)-/.exec(row.metadata?.batchId ?? '') ?? [];
-      return {
-        id: null, status: 'left_out_before', sameAccount: Number(id) === place.id && (kind === 'credit_card') === (place.kind === 'card'), uploaded: true,
+      const sameAccount = Number(id) === place.id && (kind === 'credit_card') === (place.kind === 'card');
+      if (id && !sameAccount) return [];
+      return [{
+        id: null, status: 'left_out_before', sameAccount, uploaded: true,
         looks: [lookOf({ hash: plainHash(row.hash), type: null, amount: row.amount, date: row.transaction_date, description: row.description })],
-      };
+      }];
     }),
   ];
 }
