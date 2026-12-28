@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byWeek, everyDay, featureLabel, pageLabel, setupStep, startedAndFinished, unusedFeatures } from "../report";
+import { byWeek, everyDay, setupStep, startedAndFinished, unusedFeatures } from "../report";
 
 describe("the admin page's numbers", () => {
   it("fills in quiet days and adds up weeks", () => {
@@ -12,7 +12,7 @@ describe("the admin page's numbers", () => {
 
   it("says how many finished and where the rest stopped", () => {
     const rows = startedAndFinished({
-      flows: { fund: [4, 3], import: [2, 2], review: [0, 0] },
+      flows: { fund: [4, 3], import: [2, 2] },
       setups: [{ status: "complete", step: null, times: 3 }, { status: "draft", step: "bills", times: 2 }, { status: "draft", step: "someday", times: 1 }, { status: "skipped", step: null, times: 9 }],
       checkins: [{ cadence: "weekly", done: true, lastStep: null, times: 5 }, { cadence: "weekly", done: false, lastStep: "reports", times: 2 }],
     });
@@ -24,11 +24,11 @@ describe("the admin page's numbers", () => {
     expect(rows[5].stopped).toEqual([{ at: "Spending", times: 2 }]);
   });
 
-  it("lists what nobody used, and shows plain names", () => {
+  it("lists what nobody used", () => {
     const unused = unusedFeatures({ features: [{ feature: "move_money", uses: 1, people: 1, cameBack: 0 }, { feature: "assistant", uses: 1, people: 1, cameBack: 0 }] });
     expect(unused).not.toContain("Move money between envelopes");
     expect(unused).not.toContain("Ask the assistant");
     expect(unused).toContain("Have AI pick envelopes");
-    expect([pageLabel("home"), pageLabel("retired_page"), featureLabel("ai_envelope_picks"), setupStep(null)]).toEqual(["Home", "retired_page", "Have AI pick envelopes", "Another step"]);
+    expect(setupStep(null)).toBe("Another step");
   });
 });

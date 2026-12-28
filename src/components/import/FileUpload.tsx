@@ -30,7 +30,6 @@ import type { Direction } from '@/lib/import/direction';
 import type { CSVImportTemplate } from '@/lib/mapping-templates';
 import type { ParsedTransaction } from '@/lib/import-types';
 import type { Account, CreditCard } from '@/lib/types';
-import { noteFeature } from '@/lib/usage/client';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 import RowIssues, { importCount } from './RowIssues';
@@ -136,7 +135,6 @@ export default function FileUpload({
         }
       } catch { /* Not a budget export. The regular reader explains any problem. */ }
     }
-    noteFeature('choose_import_file');
     const found: Item[] = [], problems: string[] = [];
     const [bank, cards] = await loadChoices();
     for (const file of files) {
@@ -231,7 +229,6 @@ export default function FileUpload({
       setWorking(null);
       return;
     }
-    if (saved) noteFeature('save_import');
     onBatchQueued?.();
     if (saved === 1 && !several) {
       sessionStorage.setItem('queuedBatchId', last);

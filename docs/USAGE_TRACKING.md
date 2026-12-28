@@ -1,118 +1,131 @@
 # How people use Jarback
 
-This records which pages and tools get used, so decisions about what to build, fix or remove rest on what people really do. It never records money, names or anything typed.
+The app records what people do in it, on its own, so decisions about what to build, fix or remove rest on real use. It never records money, the names people give things, or anything typed.
 
-## The questions
+## The idea
 
-| Question | Where the answer comes from |
-| --- | --- |
-| Which pages do people open, how often, and what first? | Recorded here |
-| What do they do next, and where do they give up? | Recorded here, plus the setup and check-in progress the app already saves |
-| Which envelopes does someone look at, and which do they buy from? | Looks are recorded here. Purchases are already in the budget. |
-| Which tools get used, by how many people, and do they come back to them? | Recorded here, plus the app's existing log of AI use |
-| Did a person, the bank or an AI agent do it? | A new "made by" label on each balance change |
-| How often do people come back? Phone or desktop? New look or classic? | Recorded here |
+**Record everything the same way, and decide later what it means.** One small watcher sits in the signed-in layout and notes every page, tap, field, panel, save and failure. Nothing in a page or a button has to call it. A new feature is recorded the day it ships, and a removed one simply stops showing up.
 
-Admins see the answers at `/admin/usage`.
+The reports are separate. They read those records, and they can go stale when the app changes. Fixing or replacing a report never changes what's recorded.
 
 ## What we record
 
-There are only three events. Each one holds the person, the budget, the time, the page, and whether it was a phone or a desktop.
-
-| Event | When | What else it holds |
+| Event | When | What else it can hold |
 | --- | --- | --- |
-| `page_opened` | Someone opens a page in the new look. For the classic look, just that it was opened. | Nothing |
-| `envelope_opened` | Someone opens one envelope, on its own page or in the panel over a list. | The envelope's internal number |
-| `feature_used` | Someone finishes using a tool, like moving money. | The tool's name |
+| `page_opened` | A page opens | Screen size, dark mode, whether the app is installed |
+| `page_left` | They leave it or hide the app | Seconds on screen, how far down they scrolled |
+| `page_returned` | They come back to it | |
+| `item_opened` | Something opens over a list, like one envelope | Its internal number |
+| `tapped` | Any button, link, tab or menu item, or a spot that does nothing | Our words on it, what it was inside, where a link goes |
+| `field_used` | The first change to a field | The field's label, never what's in it |
+| `panel_opened`, `panel_closed` | A dialog or side panel | Its title |
+| `saved` | A save works | What it was sent to, like `POST /api/goals`, and how long it took |
+| `failed` | A save or a load doesn't work | The same, and the error number |
+| `problem` | The page breaks | What sort of error, never its message |
 
-Page and tool names come from a fixed list in [`names.ts`](../src/lib/usage/names.ts). To add one, add it there. A test fails if a new page doesn't have a name.
+Every row also has the person, the budget, the time, the page, phone or desktop, the browser tab, and **the release they were using**. The release lets old rows be read against how the app was then.
 
-**Balance changes** now say who made them: `person`, `bank`, `agent` (an AI agent or another app, through our API) or `app` (Jarback itself). Older ones stay blank unless we know for sure.
+**Balance changes** also say who made them: `person`, `bank`, `agent` (an AI agent or another app, through our API) or `app` (Jarback itself). Older ones stay blank unless we know for sure.
 
-**Already saved elsewhere, so not recorded twice:** where setup and check-ins stop, use of the assistant, and what connected agents ask for.
+## How it stays private
 
-## What we leave out on purpose
+A button can say "Move money", which is ours, or "Edit Groceries", which is partly theirs. So only words our own code wrote are kept.
 
-- Amounts, balances, stores, descriptions, notes, and the names of envelopes or accounts.
-- Search words and filters. We save the page's name, never its address.
-- Messages to the assistant.
-- Every click, mouse movement, and what's on the screen.
-- Which phone or browser it is. Nothing is saved on the device, and there are no cookies for this.
+1. **At every build**, [`generate-app-words.mjs`](../scripts/generate-app-words.mjs) reads the app's code and lists its pages, the addresses it sends to, and the words on its buttons and headings.
+2. **The page** looks up what was tapped in that list. "Edit Groceries" becomes "Edit …". Anything that isn't on the list is left out, and the tap still counts. What's in a field is never read.
+3. **The server** checks against the same list again.
+4. **The database** refuses money signs, long numbers, decimals and email addresses. It also leaves out one of our words when the person uses it as a name, like "Savings".
 
-**How that's enforced.** The table has no place to put any of it. The server refuses a whole request if it holds anything that isn't on the list. The database then refuses anything with a digit, space, capital letter or symbol. Tests try amounts, store names, emails and sentences in every spot.
+Addresses are saved the way our code names them, like `/new/budget/[id]`, with the internal number beside them. Searches and filters are dropped.
 
-## Where it's kept
+Tests try amounts, store names, emails and sentences in every spot.
 
-In our own database, in `usage_events`. We compared that with an outside service.
+## Where it's kept, and for how long
 
-| | Our own database | An outside service |
-| --- | --- | --- |
-| Who gets the data | Only us | Another company too |
-| Joining it with the budget, like "looked at but never bought from" | Easy | We'd have to send them purchases |
-| Turning it off, deleting an account | One delete | Has to be asked for and checked somewhere else |
-| Charts | We build the few we need | Ready made, with many more |
-| Extra code on each page | Very little | Their script |
+- **Where:** in our own database, in `usage_events`.
+- **How long:** indefinitely. Nothing deletes old rows.
+- **Someone deletes their account:** their rows go with it, right away.
+- **Someone deletes a budget or an envelope:** the rows stay, with only an internal number that points to nothing.
+- **Backups people download or restore:** these rows aren't in them, because a backup belongs to a budget and these belong to a person.
+- **Size:** about 270 bytes a row. Someone who makes 500 a day adds about 50 MB a year.
 
-**We picked our own database.** The one thing we give up is ready-made charts, and one page covers the questions above. An event takes about 250 bytes, so someone who records 100 a day adds about 9 MB a year.
+There's no switch to turn it off. The privacy policy says we do this.
 
 ## Who can see it
 
-- **You** can read your own records. This is also how a page like home can use them for you.
+- **Admins** see totals at `/admin/usage`, without names, emails or numbers that identify anyone. The one list with names is the admin's own envelopes.
+- **You** can read your own rows. This is also how a page like home can use them for you.
 - **Other people in your budget** can't. It's about a person, not a budget.
-- **Admins** see totals, without names, emails or numbers that identify anyone. The one list with names is the admin's own envelopes.
 
-With only a few people using Jarback, a total can still point to one person. The admin page says so when only one person is counted.
+With only a few people using Jarback, a total can still point to one person.
 
-## How long it's kept
+## LogRocket
 
-- **13 months**, so a month can be compared with the same month last year. A daily job deletes older records.
-- **Someone deletes their account:** their records go with it, right away.
-- **Someone deletes a budget or an envelope:** the records about it go in the next daily cleanup, for everyone who used it.
-- **Backups people download or restore:** these records aren't in them, because a backup belongs to a budget and these belong to a person. Restoring makes new envelopes, so looks at the old ones are lost.
-- **Our own encrypted copies of the whole database** do include them until those copies are removed. See [backups](BACKUP_AND_ROLLBACK.md).
+LogRocket replays one visit, which is the best way to see what led to a problem someone reports. Our own records answer questions across everyone and over time. [LogRocket's settings](../src/lib/logrocket-options.ts) hide the text on the screen and in fields, and keep the contents of requests out.
 
-## Telling people, and turning it off
+## When the app changes
 
-It's on until someone turns it off, and there's one switch in Settings under Privacy, in both interfaces. Off means off for that person only. It stops recording, deletes what was saved, and leaves them out of every number on the admin page.
+| Change | What to do |
+| --- | --- |
+| A new page, button, panel or save | Nothing |
+| Something is renamed or removed | Nothing. Old rows keep the old words. |
+| A nicer name in the reports | Add it to [`names.ts`](../src/lib/usage/names.ts). Without one, the report makes a readable name from the address. |
+| A new "started but didn't finish" | Add its start and end to `flows` in the same file. It works on old rows too. |
+| A new detail, like a count | Add a number or a yes-or-no to `details` in [`events.ts`](../src/lib/usage/events.ts). The database takes it as is. |
+| Old words in a report after a rename | Match both, or split by `version` |
 
-The same page lists what we record and what we don't. The privacy policy says it too.
+One habit helps: put a label on icon-only buttons (`aria-label`). Without one, the tap is saved with no words. Screen readers need it too.
 
-The first time, everyone should also get one message in the app. An admin can send this from `/admin/notifications`:
+## Asking your own questions
 
-> **We're keeping track of which pages get used**
->
-> Jarback now notes which pages and tools you use, so we know what to fix and build next. It never includes amounts, names or anything you type. You can see what we record, or turn it off, in Settings under Privacy.
->
-> Button: **See my choice**, to `/new/settings/privacy`
+The admin page answers the common ones. Anything else can be asked of the rows directly.
+
+What someone did in one visit, in order:
+
+```sql
+SELECT created_at, event, page, label, place, target, details
+FROM usage_events WHERE tab = '…' ORDER BY created_at, id;
+```
+
+When each button was last tapped, oldest first (one that isn't here was never tapped):
+
+```sql
+SELECT label, page, count(*), max(created_at) FROM usage_events
+WHERE event = 'tapped' GROUP BY 1, 2 ORDER BY 4;
+```
+
+Spots people tap that don't do anything:
+
+```sql
+SELECT page, place, count(*) FROM usage_events
+WHERE event = 'tapped' AND kind = 'nothing' GROUP BY 1, 2 ORDER BY 3 DESC;
+```
+
+Slow saves:
+
+```sql
+SELECT target, count(*), percentile_cont(0.9) WITHIN GROUP (ORDER BY (details->>'took')::int) AS slow_ms
+FROM usage_events WHERE event = 'saved' GROUP BY 1 ORDER BY 3 DESC;
+```
 
 ## Staying out of the way
 
-The page finishes its own work first. Events wait about 4 seconds and go together, at low priority. If sending fails, they're dropped without a message or another try. We'd rather lose some than bother anyone. A page can hold at most 40 at once, and one person can save about 3,000 a day. Saving them never locks a budget or an envelope, so it can't hold up a money move.
+Events wait about 10 seconds and go together, at low priority, and once more when the page closes. If sending fails, it tries once more a minute later, then lets go. Nobody sees a message. A page holds at most 400 at once, and one person can save about 20,000 a day. Saving them never locks a budget or an envelope, so it can't hold up a money move.
 
-This also means the numbers are close, not exact. Someone who loses their connection or blocks the request won't be counted.
+The numbers are close, not exact. Someone who loses their connection or blocks the request won't be counted.
 
 ## Good to know when reading the numbers
 
 - A visit ends after 30 minutes without doing anything.
-- "Phone" means a screen up to 700 pixels wide, the same as in the rest of the new look. A small window on a computer counts too.
+- "Phone" means a screen up to 700 pixels wide, so a small window on a computer counts too.
 - Both interfaces share the help and notification pages, so those count for neither one.
-- Scrolling past an envelope in a list isn't a look. Only opening it counts.
 - Several saves within 3 seconds of each other count as one use.
 - Changing a filter or a tab isn't a new page.
-- "Finished" for an import means it was saved for review in the same visit. For a review, it means something was approved.
+- Setup and check-in progress, use of the assistant, and what connected agents ask for were already saved elsewhere. The report reads them from there.
 - Records began when this shipped. There's nothing from before.
 
 ## For a page that wants to use this
 
-- `usage_envelopes(person, budget, days)` gives one person's envelopes with how often they looked and how often the budget bought from each. Only the server can call it. The person's own rows in `usage_events` can also be read directly.
-- When someone turned this off, there are no looks. A page has to work without them.
-- "The bank was checked and nothing changed" was already saved, so nothing was added. It's the latest check for each connection, in `plaid_items.checked_at` and `automatic_import_setups.last_fetch_at`. There's no history of checks.
-
-## Changing the defaults
-
-| To change | Edit |
-| --- | --- |
-| On or off until someone picks | The `true` in `usage_is_on` |
-| How long it's kept | The `13 months` in `clean_usage_events`, plus the wording in Settings and the privacy policy |
-
-Both are in [migration 176](../migrations/176_usage_events.sql). After it ships, a change needs a new migration.
+- `usage_envelopes(person, budget, days)` gives one person's envelopes with how often they looked and how often the budget bought from each. Only the server can call it.
+- The person's own rows in `usage_events` can also be read directly.
+- New people have no rows, so a page has to work without them.

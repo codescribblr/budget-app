@@ -1,6 +1,5 @@
 import { billCatalog, findCatalog, spendingCatalog, yearlyCatalog, type CatalogItem } from "@/lib/setup/catalog";
 import type { MoveResult } from "@/lib/setup/types";
-import { noteFeature } from "@/lib/usage/client";
 import type { AppId } from "./apps";
 import type { OldBudget, OldTransaction } from "./read";
 
@@ -63,7 +62,6 @@ export async function sendHistory(rows: HistoryRow[], options: { budgetId: numbe
     result.added += body.added ?? 0; result.already += body.already ?? 0; result.matched += body.matched ?? 0; result.archived.push(...body.archived ?? []);
     options.onProgress?.(Math.min(rows.length, at + size));
   }
-  noteFeature("bring_history");
   return result;
 }
 export async function undoHistory(budgetId: number, importId: string): Promise<{ removed: number; kept: number }> {

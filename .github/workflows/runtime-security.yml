@@ -60,10 +60,11 @@ on:
       - src/app/api/usage/**
       - src/app/api/admin/usage/**
       - src/app/(dashboard)/layout.tsx
-      - src/app/(dashboard)/new/**/page.tsx
       - src/components/usage/**
+      - scripts/generate-app-words.mjs
+      - src/lib/logrocket-options.ts
+      - src/components/providers/logrocket-provider.tsx
       - src/components/admin/AdminUsagePage.tsx
-      - src/components/settings/views/privacy.tsx
       - src/lib/automatic-imports/queue-manager.ts
       - src/lib/__tests__/agent-*.test.ts
       - src/lib/__tests__/budget-isolation.test.ts

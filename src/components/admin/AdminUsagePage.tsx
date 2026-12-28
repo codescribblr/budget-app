@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { byWeek, everyDay, featureLabel, pageLabel, startedAndFinished, unusedFeatures, type UsageReport } from "@/lib/usage/report";
+import { featureLabel, pageLabel } from "@/lib/usage/names";
+import { byWeek, everyDay, startedAndFinished, unusedFeatures, type UsageReport } from "@/lib/usage/report";
 import { cn } from "@/lib/utils";
 
 const periods = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last year"]] as const;
@@ -81,8 +82,8 @@ function Picker({ label, value, onChange, options }: { label: string; value: str
 }
 
 function Answers({ days, data }: { days: number; data: UsageReport }) {
-  const [every, setEvery] = useState(false);
-  const unused = unusedFeatures(data), pages = every ? data.pages : data.pages.slice(0, 8);
+  const [every, setEvery] = useState(false), [everyTool, setEveryTool] = useState(false);
+  const unused = unusedFeatures(data), tools = everyTool ? data.features : data.features.slice(0, 12), pages = every ? data.pages : data.pages.slice(0, 8);
   const starts = data.pages.filter((page) => page.firsts).sort((a, b) => b.firsts - a.firsts).slice(0, 8);
   if (!data.started) {
     return (
@@ -113,10 +114,19 @@ function Answers({ days, data }: { days: number; data: UsageReport }) {
         <Section title="What do they do next?" note="After opening the page you pick."><NextPages data={data} /></Section>
       </div>
 
-      <Section title="Which pages do they open?" note="How many times each page was opened.">
-        <Bars unit="time" rows={pages.map((page) => ({ id: page.page, name: pageLabel(page.page), note: times(page.people, "person", "people"), value: page.opens }))} />
+      <Section title="Which pages do they open?" note="How many times each page was opened, and how long it was on screen.">
+        <Bars unit="time" rows={pages.map((page) => ({ id: page.page, name: pageLabel(page.page), note: `${times(page.people, "person", "people")}, ${page.minutes >= 1 ? times(page.minutes, "minute") : "under a minute"}`, value: page.opens }))} />
         {data.pages.length > 8 && <Button variant="outline" size="sm" className="mt-4" onClick={() => setEvery(!every)}>{every ? "Show fewer" : `Show all ${data.pages.length}`}</Button>}
       </Section>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section title="What do they tap?" note="The buttons and links used most on the page you pick."><Taps data={data} /></Section>
+        <Section title="What didn’t work?" note="Times the app couldn’t save or load something, or a page broke.">
+          {data.trouble.length > 0
+            ? <Table head={["What happened", "Times", "People"]} rows={data.trouble.map((item) => [`${item.target ? featureLabel(item.target) : "The page broke"}, on ${pageLabel(item.page)}`, item.times, item.people])} />
+            : <Nothing />}
+        </Section>
+      </div>
 
       <Section title="What do they start but not finish?" note="How many got to the end, and where the others stopped.">
         <ul className="grid gap-x-10 gap-y-6 md:grid-cols-2">
@@ -139,9 +149,10 @@ function Answers({ days, data }: { days: number; data: UsageReport }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section title="Which tools do they use?" note="“Came back” means they used it on more than one day.">
-          {data.features.length > 0
-            ? <Table head={["Tool", "Times", "People", "Came back"]} rows={data.features.map((item) => [featureLabel(item.feature), item.uses, item.people, item.cameBack])} />
+          {tools.length > 0
+            ? <Table head={["Tool", "Times", "People", "Came back"]} rows={tools.map((item) => [featureLabel(item.feature), item.uses, item.people, item.cameBack])} />
             : <Nothing />}
+          {data.features.length > 12 && <Button variant="outline" size="sm" className="mt-4" onClick={() => setEveryTool(!everyTool)}>{everyTool ? "Show fewer" : `Show all ${data.features.length}`}</Button>}
           {unused.length > 0 && <p className="mt-4 text-sm text-muted-foreground"><span className="font-medium text-foreground">Nobody used:</span> {unused.join(", ")}.</p>}
         </Section>
         <div className="space-y-6">
@@ -157,7 +168,6 @@ function Answers({ days, data }: { days: number; data: UsageReport }) {
 
       <p className="text-xs text-muted-foreground">
         Recording began {new Date(data.started).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.{" "}
-        {data.turnedOff > 0 && `${times(data.turnedOff, "person", "people")} turned this off and ${data.turnedOff === 1 ? "isn’t" : "aren’t"} counted anywhere here. `}
         Setup, check-ins, AI use and balance changes come from records the app already keeps, so those can go back further.
       </p>
     </>
@@ -211,6 +221,21 @@ function NextPages({ data }: { data: UsageReport }) {
       <Picker label="Page" value={page} onChange={setPicked} options={options} />
       <Bars unit="time" rows={data.next.filter((row) => row.page === page).slice(0, 6).map((row) => ({
         id: row.next, name: row.next === "left" ? "Ended the visit" : row.next === page ? "Opened another one" : pageLabel(row.next), value: row.times, quiet: row.next === "left",
+      }))} />
+    </div>
+  );
+}
+
+function Taps({ data }: { data: UsageReport }) {
+  const [picked, setPicked] = useState("");
+  const options = data.pages.filter((page) => data.taps.some((tap) => tap.page === page.page)).map((page) => [page.page, pageLabel(page.page)] as const);
+  const page = options.some(([id]) => id === picked) ? picked : options[0]?.[0];
+  if (!page) return <Nothing />;
+  return (
+    <div className="space-y-4">
+      <Picker label="Page" value={page} onChange={setPicked} options={options} />
+      <Bars unit="time" rows={data.taps.filter((tap) => tap.page === page).slice(0, 8).map((tap) => ({
+        id: `${tap.kind} ${tap.label} ${tap.place}`, name: tap.label, note: tap.place ? `In “${tap.place}”` : undefined, value: tap.times,
       }))} />
     </div>
   );

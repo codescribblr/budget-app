@@ -49,3 +49,6 @@ next-env.d.ts
 .cloud-release.json
 .release-work/
 __pycache__/
+
+# Made from the code before each build, for usage tracking
+/public/app-words.json

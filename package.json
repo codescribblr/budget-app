@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/generate-app-words.mjs",
     "dev": "next dev --turbopack",
     "prepare": "sh scripts/install-git-hooks.sh",
-    "prebuild": "node scripts/generate-version.js",
+    "prebuild": "node scripts/generate-version.js && node scripts/generate-app-words.mjs",
     "build": "next build",
     "start": "next start",
     "seed": "tsx scripts/seed.ts",

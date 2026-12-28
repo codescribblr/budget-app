@@ -1,47 +1,39 @@
 /**
- * Every page and tool the app may record, and the only words it may record.
- * The server refuses anything else, so an amount, a name or something typed has
- * no way in. docs/USAGE_TRACKING.md explains the rest.
- *
- * Adding one here is enough. The database doesn't need to change.
+ * Plain names for the admin page. Recording doesn't depend on any of this: a page or
+ * a save without a name here is still recorded, and still listed under a name made
+ * from its address. Changing a name also changes how older records read.
  */
-export const pageLabels = {
-  home: "Home",
-  envelopes: "Envelopes",
-  envelope: "One envelope",
-  envelope_setup: "Set up envelopes",
-  envelope_order: "Arrange envelopes",
-  accounts: "Accounts",
-  account: "One account or card",
-  account_setup: "Set up accounts",
-  imports: "Import & review",
-  import_columns: "Match columns",
-  import_review: "Review an import",
-  import_history: "Bring in history",
-  transactions: "Transactions",
-  duplicates: "Duplicates",
-  subscriptions: "Subscriptions",
-  subscription_alerts: "Subscription alerts",
-  reports: "Reports",
-  net_worth: "Net worth",
-  plan: "Monthly plan",
-  income: "Income",
-  payday: "Allocate paycheck",
-  goals: "Goals & buffer",
-  loans: "Loans",
-  investments: "Investments",
-  pending_checks: "Pending checks",
-  assistant: "Assistant",
-  checkin_done: "Check-in finished",
-  setup: "First-time setup",
-  settings: "Settings",
-  help: "Help",
-  notifications: "Notifications",
-  classic: "Classic interface",
+const pageNames: Record<string, string> = {
+  "/new": "Home",
+  "/new/budget": "Envelopes",
+  "/new/budget/[id]": "One envelope",
+  "/new/budget/manage": "Set up envelopes",
+  "/new/budget/organize": "Arrange envelopes",
+  "/new/accounts/[id]": "One account",
+  "/new/accounts/manage": "Set up accounts",
+  "/new/credit-cards/[id]": "One card",
+  "/new/imports": "Import & review",
+  "/new/imports/map-columns": "Match columns",
+  "/new/imports/[batchId]": "Review an import",
+  "/new/imports/history": "Bring in history",
+  "/new/transactions/duplicates": "Duplicates",
+  "/new/subscriptions/[id]": "One subscription",
+  "/new/subscriptions/alerts": "Subscription alerts",
+  "/new/subscriptions/alerts/[message]": "One subscription alert",
+  "/new/reports/net-worth": "Net worth",
+  "/new/plan": "Monthly plan",
+  "/new/payday": "Allocate paycheck",
+  "/new/goals": "Goals & buffer",
+  "/new/loans/[id]": "One loan",
+  "/new/investments/[id]": "One investment",
+  "/new/assistant/reports/[id]": "One assistant report",
+  "/new/check-in/complete": "Check-in finished",
+  "/new/setup": "First-time setup",
+  "/dashboard": "Home (classic)",
   other: "Anything else",
-} as const;
+};
 
-export const featureLabels = {
+const featureNames = {
   move_money: "Move money between envelopes",
   edit_envelope: "Add or change an envelope",
   fund_envelopes: "Put money in envelopes",
@@ -56,77 +48,22 @@ export const featureLabels = {
   edit_income: "Add or change income",
   edit_pending_check: "Add or change a pending check",
   edit_subscriptions: "Change subscriptions or their alerts",
-  choose_import_file: "Choose a file to import",
   save_import: "Save a file to review",
   approve_import: "Approve imported purchases",
   bring_history: "Bring in history",
+  assistant: "Ask the assistant",
+  ai_envelope_picks: "Have AI pick envelopes",
 } as const;
+type Feature = keyof typeof featureNames;
 
-export type UsagePage = keyof typeof pageLabels;
-export type UsageFeature = keyof typeof featureLabels;
-export const usagePages = Object.keys(pageLabels) as [UsagePage, ...UsagePage[]];
-export const usageFeatures = Object.keys(featureLabels) as [UsageFeature, ...UsageFeature[]];
-
-export type UsageEvent =
-  | { event: "page_opened"; page: UsagePage }
-  | { event: "envelope_opened"; page: UsagePage; envelope: number }
-  | { event: "feature_used"; page: UsagePage; feature: UsageFeature };
-
-const pagePaths: [RegExp, UsagePage][] = [
-  [/^\/new$/, "home"],
-  [/^\/new\/budget$/, "envelopes"],
-  [/^\/new\/budget\/manage$/, "envelope_setup"],
-  [/^\/new\/budget\/organize$/, "envelope_order"],
-  [/^\/new\/budget\/[^/]+$/, "envelope"],
-  [/^\/new\/accounts$/, "accounts"],
-  [/^\/new\/accounts\/manage$/, "account_setup"],
-  [/^\/new\/(accounts|credit-cards)\/[^/]+$/, "account"],
-  [/^\/new\/imports$/, "imports"],
-  [/^\/new\/imports\/map-columns$/, "import_columns"],
-  [/^\/new\/imports\/history$/, "import_history"],
-  [/^\/new\/imports\/[^/]+$/, "import_review"],
-  [/^\/new\/transactions$/, "transactions"],
-  [/^\/new\/transactions\/duplicates$/, "duplicates"],
-  [/^\/new\/subscriptions\/alerts(\/|$)/, "subscription_alerts"],
-  [/^\/new\/subscriptions(\/|$)/, "subscriptions"],
-  [/^\/new\/reports$/, "reports"],
-  [/^\/new\/reports\/net-worth$/, "net_worth"],
-  [/^\/new\/plan$/, "plan"],
-  [/^\/new\/income$/, "income"],
-  [/^\/new\/payday$/, "payday"],
-  [/^\/new\/goals$/, "goals"],
-  [/^\/new\/loans(\/|$)/, "loans"],
-  [/^\/new\/investments(\/|$)/, "investments"],
-  [/^\/new\/pending-checks$/, "pending_checks"],
-  [/^\/new\/assistant(\/|$)/, "assistant"],
-  [/^\/new\/check-in\/complete$/, "checkin_done"],
-  [/^\/new\/setup$/, "setup"],
-  [/^\/new\/settings(\/|$)/, "settings"],
-  // Both interfaces share these two.
-  [/^\/help(\/|$)/, "help"],
-  [/^\/notifications(\/|$)/, "notifications"],
-];
-
-/** The page's name, never its address. An address can hold a search or a filter. */
-export function usagePage(path: string): UsagePage {
-  const clean = path.replace(/\/+$/, "");
-  return pagePaths.find(([pattern]) => pattern.test(clean))?.[1] ?? (/^\/new(\/|$)/.test(clean) ? "other" : "classic");
-}
-
-/** The envelope on screen, on its own page or in the panel over a list. */
-export function usageEnvelope(path: string, search: string): number | null {
-  const id = path.match(/^\/new\/budget\/(\d{1,15})\/?$/)?.[1]
-    ?? (/^\/new(\/budget)?\/?$/.test(path) ? new URLSearchParams(search).get("envelope")?.match(/^\d{1,15}$/)?.[0] : undefined);
-  return Number(id) || null;
-}
-
-const saves: [RegExp, UsageFeature][] = [
+/** Which saves make up one tool. An empty name leaves out saves the app makes by itself, or already counts elsewhere. */
+const saves: [RegExp, Feature | ""][] = [
   [/^POST \/api\/transfers\/envelopes$/, "move_money"],
-  [/^POST \/api\/allocations\/batch$/, "fund_envelopes"],
-  [/^\w+ \/api\/income-buffer(\/|$)/, "use_buffer"],
+  [/^POST \/api\/allocations\/(batch|manual)$/, "fund_envelopes"],
+  [/^\w+ \/api\/income-buffer\//, "use_buffer"],
   [/^\w+ \/api\/categories(\/|$)/, "edit_envelope"],
-  [/^POST \/api\/transactions\/duplicate-review$/, "review_duplicates"],
-  [/^POST \/api\/import\/duplicate-review$/, "review_duplicates"],
+  [/^POST \/api\/(transactions|import)\/duplicate-review$/, "review_duplicates"],
+  [/^POST \/api\/transactions\/(delete|merge)-duplicates$/, "review_duplicates"],
   [/^POST \/api\/transactions$/, "add_transaction"],
   [/^\w+ \/api\/transactions\//, "edit_transaction"],
   [/^\w+ \/api\/(accounts|credit-cards)(\/|$)/, "edit_account"],
@@ -135,11 +72,49 @@ const saves: [RegExp, UsageFeature][] = [
   [/^\w+ \/api\/goals(\/|$)/, "edit_goal"],
   [/^\w+ \/api\/income-streams(\/|$)/, "edit_income"],
   [/^\w+ \/api\/pending-checks(\/|$)/, "edit_pending_check"],
-  [/^POST \/api\/new\/subscriptions$/, "edit_subscriptions"],
+  [/^\w+ \/api\/new\/subscriptions$/, "edit_subscriptions"],
+  [/^POST \/api\/import\/queue-manual$/, "save_import"],
+  [/^POST \/api\/(automatic-imports\/queue\/approve-batch|import\/transactions)$/, "approve_import"],
+  [/^POST \/api\/import\/history$/, "bring_history"],
+  [/^\w+ \/api\/(ai|checkins|setup|settings$|push|merchant-group-mappings|import\/(ai-|check|get|process)|subscription\/sync)/, ""],
 ];
 
-/** Which tool a save belongs to, from where it was sent. Never from what was in it. */
-export function usageFeature(url: string, method: string): UsageFeature | null {
-  const sent = `${method.toUpperCase()} ${url.split(/[?#]/)[0]}`;
-  return saves.find(([pattern]) => pattern.test(sent))?.[1] ?? null;
+/** The report's names for every address the app can save to today. */
+export function saveNames(sends: string[]) {
+  const names: Record<string, string> = {};
+  for (const address of sends) for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const save = `${method} ${address}`, name = saves.find(([pattern]) => pattern.test(save))?.[1];
+    if (name !== undefined) names[save] = name;
+  }
+  return names;
 }
+
+/** Things people start, and what counts as finishing. Each is written the way the database sees it: event, kind, address. */
+export const flows = [
+  { key: "import", starts: ["/new/imports", "/imports", "/import"].map((page) => `field_used file ${page}`), ends: ["saved POST /api/import/queue-manual"] },
+  { key: "review", starts: ["page_opened /new/imports/[batchId]"], ends: ["saved POST /api/automatic-imports/queue/approve-batch", "saved POST /api/import/transactions"] },
+  { key: "fund", starts: ["page_opened /new/payday"], ends: ["saved POST /api/allocations/batch"] },
+];
+
+const readable = (address: string) => {
+  const steps = address.split("/").filter(Boolean).map((step) => step.startsWith("[") ? "one item" : step.replaceAll("-", " "));
+  const text = steps.join(", ") || "home";
+  return text[0].toUpperCase() + text.slice(1);
+};
+
+export function pageLabel(page: string) {
+  if (pageNames[page]) return pageNames[page];
+  if (/^\/(new|help|notifications)(\/|$)/.test(page)) return readable(page.replace(/^\/new/, ""));
+  return page.startsWith("/") ? `${readable(page)} (classic)` : page;
+}
+
+const verbs: Record<string, string> = { GET: "Load", POST: "Save", PUT: "Change", PATCH: "Change", DELETE: "Delete" };
+
+/** "POST /api/tag-rules" becomes "Save: tag rules" until someone names it. */
+export function featureLabel(feature: string) {
+  if (feature in featureNames) return featureNames[feature as Feature];
+  const [method, address = ""] = feature.split(" ");
+  return address ? `${verbs[method] ?? method}: ${readable(address.replace(/^\/api/, "")).toLowerCase()}` : feature;
+}
+
+export const namedFeatures = Object.keys(featureNames);

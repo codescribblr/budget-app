@@ -3,7 +3,9 @@ import { z } from "zod";
 import { getActiveAccountId } from "@/lib/account-context";
 import { requireAdmin } from "@/lib/admin";
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { flows, saveNames } from "@/lib/usage/names";
 import type { UsageReport } from "@/lib/usage/report";
+import { knownWords } from "@/lib/usage/server";
 
 const question = z.object({
   days: z.enum(["7", "30", "90", "365"]).default("30").transform(Number),
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
     const supabase = createServiceRoleClient(), budgetId = await getActiveAccountId();
     const scope = { p_days: days, p_zone: zone, p_without: who === "others" ? userId : null };
     const [use, changes, envelopes] = await Promise.all([
-      supabase.rpc("usage_report", scope),
+      supabase.rpc("usage_report", { ...scope, p_names: saveNames(knownWords().sends), p_flows: flows }),
       supabase.rpc("usage_who", scope),
       budgetId ? supabase.rpc("usage_envelopes", { p_user: userId, p_budget: budgetId, p_days: days }) : { data: [], error: null },
     ]);

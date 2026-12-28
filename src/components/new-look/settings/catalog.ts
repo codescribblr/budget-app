@@ -15,7 +15,6 @@ import {
   Archive,
   Plug,
   Code2,
-  ShieldCheck,
 } from "lucide-react";
 export const settingsGroups = [
   {
@@ -174,16 +173,6 @@ export const settingsSections = [
     icon: Bell,
     keywords: "push email alerts reminders device",
     scope: "Your preferences",
-  },
-  {
-    id: "privacy",
-    group: "personal",
-    title: "Privacy",
-    description: "Choose whether we note which pages and tools you use.",
-    detail: "See what we record about how you use the app, and turn it off any time.",
-    icon: ShieldCheck,
-    keywords: "privacy usage tracking analytics data opt out",
-    scope: "Only you",
   },
   {
     id: "subscription",

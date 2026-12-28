@@ -1,21 +1,23 @@
 import type { Cadence } from "@/lib/new-look";
 import { checkinSteps } from "@/lib/checkins";
-import { featureLabels, pageLabels, usageFeatures, type UsageFeature, type UsagePage } from "./names";
+import { featureLabel, namedFeatures } from "./names";
 
 /** What the database adds up (migrations 176 and 177). Totals only. */
 export interface UsageReport {
   firstDay: string;
   started: string | null;
-  turnedOff: number;
   people: number;
   cameBack: number;
   activeDays: number;
   visits: { all: number; phone: number; desktop: number; modern: number; classic: number };
   days: { day: string; phone: number; desktop: number }[];
-  pages: { page: string; opens: number; people: number; firsts: number }[];
+  pages: { page: string; opens: number; people: number; firsts: number; minutes: number }[];
   next: { page: string; next: string; times: number }[];
+  taps: { page: string; kind: string; label: string; place: string | null; times: number; people: number }[];
+  /** Saves and loads that didn't work. No address means something broke in the page itself. */
+  trouble: { page: string; target: string | null; times: number; people: number; last: string }[];
   features: { feature: string; uses: number; people: number; cameBack: number }[];
-  flows: Record<"fund" | "import" | "review", [opened: number, finished: number]>;
+  flows: Partial<Record<string, [started: number, finished: number]>>;
   setups: { status: "draft" | "guided" | "skipped" | "complete"; step: string | null; times: number }[];
   checkins: { cadence: Cadence; done: boolean; lastStep: string | null; times: number }[];
   envelopes: { looks: number; people: number; opened: number; withoutBuying: number };
@@ -25,16 +27,9 @@ export interface UsageReport {
   mine: { category_id: number; name: string; looks: number; last_looked: string | null; purchases: number }[];
 }
 
-// These two come from records the app already keeps about AI use, so nothing extra is sent.
-const fromAiRecords = { assistant: "Ask the assistant", ai_envelope_picks: "Have AI pick envelopes" };
-const features: Record<string, string> = { ...featureLabels, ...fromAiRecords };
-
-export const pageLabel = (page: string) => pageLabels[page as UsagePage] ?? page;
-export const featureLabel = (feature: string) => features[feature as UsageFeature] ?? feature;
-
 export function unusedFeatures(report: Pick<UsageReport, "features">) {
   const used = new Set(report.features.map((item) => item.feature));
-  return [...usageFeatures, ...Object.keys(fromAiRecords)].filter((feature) => !used.has(feature)).map(featureLabel);
+  return namedFeatures.filter((feature) => !used.has(feature)).map(featureLabel);
 }
 
 /** Every day in the period, including the quiet ones. */
@@ -85,7 +80,10 @@ export function startedAndFinished(report: Pick<UsageReport, "flows" | "setups" 
     ["review", "Review purchases", "Opened an import, then approved some of it"],
     ["fund", "Put money in envelopes", "Opened Allocate paycheck, then saved it"],
   ] as const;
-  for (const [key, name, note] of flows) rows.push({ name, note, started: report.flows[key][0], finished: report.flows[key][1], stopped: [] });
+  for (const [key, name, note] of flows) {
+    const [started, finished] = report.flows[key] ?? [0, 0];
+    rows.push({ name, note, started, finished, stopped: [] });
+  }
   for (const cadence of ["daily", "weekly", "monthly"] as const) {
     const found = report.checkins.filter((item) => item.cadence === cadence);
     rows.push({

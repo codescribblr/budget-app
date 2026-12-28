@@ -21,7 +21,6 @@ import {
   LayoutGrid,
   Code2,
   Plug,
-  ShieldCheck,
 } from 'lucide-react';
 
 const settingsNavItems = [
@@ -60,12 +59,6 @@ const settingsNavItems = [
     href: '/settings/integrations',
     icon: Plug,
     description: 'Connect third-party services with your API keys',
-  },
-  {
-    title: 'Privacy',
-    href: '/settings/privacy',
-    icon: ShieldCheck,
-    description: 'Choose whether we note which pages and tools you use',
   },
   {
     title: 'Password',

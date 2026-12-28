@@ -118,7 +118,7 @@ BEGIN
 END $$;
 
 -- Who changed balances, and how often connected apps asked for something, for the
--- admin usage page. Counts only. The same people are left out as in usage_report.
+-- admin usage page. Counts only. p_without leaves one person out.
 CREATE OR REPLACE FUNCTION public.usage_who(p_days integer, p_zone text, p_without uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
   WITH period AS MATERIALIZED (
@@ -136,14 +136,14 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'changes', (SELECT coalesce(jsonb_agg(c ORDER BY c.kind, c.times DESC, c.who), '[]') FROM (
       SELECT kind, coalesce(made_by, 'unknown') AS who, sum(times) AS times FROM counted
-      WHERE user_id IS DISTINCT FROM p_without AND public.usage_is_on(user_id)
+      WHERE user_id IS DISTINCT FROM p_without
       GROUP BY 1, 2) c),
     -- This log is only kept for 90 days.
     'requests', (SELECT jsonb_build_object('agents', count(*) FILTER (WHERE k.agent_client_id IS NOT NULL),
         'apps', count(*) FILTER (WHERE k.agent_client_id IS NULL))
       FROM public.api_key_usage_log l JOIN public.api_keys k ON k.id = l.api_key_id
       WHERE l.created_at >= (SELECT since FROM period)
-        AND k.created_by IS DISTINCT FROM p_without AND public.usage_is_on(k.created_by))
+        AND k.created_by IS DISTINCT FROM p_without)
   )
 $$;
 REVOKE ALL ON FUNCTION public.usage_who(integer, text, uuid) FROM PUBLIC, anon, authenticated;

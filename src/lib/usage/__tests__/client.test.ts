@@ -1,194 +1,226 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usageBatch } from "../events";
 
 const send = vi.fn();
-let place = { pathname: "/new", search: "" };
+const app = {
+  pages: ["/new", "/new/plan", "/new/transactions", "/new/budget", "/new/budget/[id]", "/dashboard"],
+  sends: ["/api/transactions/[id]", "/api/goals/[id]", "/api/transfers/envelopes"],
+  words: ["Move money", "Quick actions"], parts: [["Edit ", ""]],
+};
+let place = { pathname: "/new", search: "", href: "http://localhost/new", origin: "http://localhost" };
 let small = false;
 const listeners = new Map<string, () => void>();
-const page = { hidden: false, addEventListener: (name: string, act: () => void) => listeners.set(name, act), removeEventListener: (name: string) => listeners.delete(name) };
+const page = { hidden: false, documentElement: { classList: { contains: () => false } }, addEventListener: (name: string, act: () => void) => listeners.set(name, act), removeEventListener: (name: string) => listeners.delete(name) };
 
-const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body });
-const events = () => send.mock.calls.flatMap(([, init]) => JSON.parse(init.body).events);
+const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
+let usage: (init: RequestInit) => unknown;
+const batches = () => send.mock.calls.filter(([url]) => url === "/api/usage").map(([, init]) => JSON.parse(init.body));
+const events = () => batches().flatMap((batch) => batch.events);
+const brief = () => events().map(({ event, page: where, item }) => [event, where, item].filter(Boolean).join(" "));
 
+/** Starts over with the word list already loaded, as it is moments after the first page. */
 async function fresh() {
   vi.resetModules();
-  return import("../client");
+  const client = await import("../client"), watch = await import("../watch");
+  return { ...client, ...watch };
 }
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime("2026-12-27T12:00:00Z");
-  send.mockReset().mockResolvedValue(reply({ on: true }));
-  place = { pathname: "/new", search: "" };
+  usage = () => reply({ saved: true });
+  send.mockReset().mockImplementation(async (url: string, init: RequestInit) => url.startsWith("/app-words.json") ? reply(app) : url === "/api/usage" ? usage(init) : reply({ ok: true }));
+  place = { ...place, pathname: "/new", search: "" };
   small = false; page.hidden = false; listeners.clear();
   vi.stubGlobal("fetch", send);
   vi.stubGlobal("document", page);
-  vi.stubGlobal("window", { get location() { return place; }, matchMedia: () => ({ matches: small }), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() });
+  vi.stubGlobal("window", { get location() { return place; }, innerWidth: 390, innerHeight: 844, fetch: send, matchMedia: () => ({ matches: small }), addEventListener: vi.fn(), removeEventListener: vi.fn() });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("recording use", () => {
-  it("waits, then sends what happened together", async () => {
-    const { notePage, noteFeature } = await fresh();
+  it("waits, then sends what happened together, in the shape the server accepts", async () => {
+    const { notePage, note } = await fresh();
     small = true;
     notePage("/new", "");
+    await wait(3_000);
     notePage("/new/budget/42", "tab=activity");
-    place.pathname = "/new/budget/42";
-    noteFeature("move_money");
-    expect(send).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(4_000);
-    expect(send).toHaveBeenCalledTimes(1);
-    const [url, init] = send.mock.calls[0];
-    expect(url).toBe("/api/usage");
-    expect(init).toMatchObject({ method: "POST", keepalive: true, priority: "low" });
-    expect(JSON.parse(init.body)).toEqual({ device: "phone", events: [
-      { event: "page_opened", page: "home" },
-      { event: "page_opened", page: "envelope" },
-      { event: "envelope_opened", page: "envelope", envelope: 42 },
-      { event: "feature_used", page: "envelope", feature: "move_money" },
+    note({ event: "tapped", kind: "button", texts: ["Move money"], places: [["Quick actions"]] });
+    expect(batches()).toHaveLength(0);
+    await wait(10_000);
+    const [batch] = batches();
+    expect(send.mock.calls.find(([url]) => url === "/api/usage")![1]).toMatchObject({ method: "POST", keepalive: true, priority: "low" });
+    expect(usageBatch.safeParse(batch).error).toBeUndefined();
+    expect(batch).toMatchObject({ device: "phone", events: [
+      { event: "page_opened", page: "/new", ago: 10_000, details: { width: 390, height: 844 } },
+      { event: "page_left", page: "/new", ago: 7_000, details: { seconds: 3 } },
+      { event: "page_opened", page: "/new/budget/[id]", item: 42 },
+      { event: "tapped", page: "/new/budget/[id]", kind: "button", label: "Move money", place: "Quick actions", item: 42 },
     ] });
   });
 
-  it("starts over when someone leaves the app or signs out", async () => {
-    const { notePage, usageTurned, watchVisibility } = await fresh();
-    notePage("/new", "");
-    watchVisibility()();
-    vi.advanceTimersByTime(1);
-    expect(events()).toHaveLength(1); // What was waiting goes out under the person who did it.
-    notePage("/new", "");
-    const leave = watchVisibility();
-    vi.advanceTimersByTime(4_000);
-    expect(events()).toHaveLength(2);
-    // One person turned it off. The next one in the same tab starts from their own choice.
-    usageTurned(false);
-    leave();
-    vi.advanceTimersByTime(1);
-    notePage("/new", "");
-    vi.advanceTimersByTime(4_000);
-    expect(events()).toHaveLength(3);
-  });
-
-  it("doesn't count React putting the tracker straight back as leaving", async () => {
-    const { notePage, watchVisibility } = await fresh();
-    notePage("/new", "");
-    watchVisibility()();
-    notePage("/new", "");
-    watchVisibility();
-    vi.advanceTimersByTime(4_000);
-    expect(events()).toEqual([{ event: "page_opened", page: "home" }]);
-  });
-
-  it("never sends what was in an address or a save", async () => {
-    const { notePage, noteSave, sendUsage } = await fresh();
-    notePage("/new/transactions", "search=Corner+Market&min=42.50");
-    place.pathname = "/new/transactions";
-    noteSave("/api/transactions/918273?note=Birthday+gift&amount=42.50", "PATCH");
-    noteSave("/api/goals/Trip%20to%20Rome", "PATCH");
+  it("never sends what was in an address, a button or a save", async () => {
+    const { notePage, note, sendUsage } = await fresh();
+    notePage("/new/transactions", "search=Corner+Market&min=42.50&amount=4250&merchantId=12.50");
+    note({ event: "tapped", kind: "button", texts: ["Edit Corner Market", "$42.50"], places: [["Groceries", "$918.27 left"]] });
+    note({ event: "tapped", kind: "link", texts: ["Trip to Rome"], to: { address: "/new/budget/7" } });
+    note({ event: "saved", to: { method: "PATCH", address: "/api/goals/Trip%20to%20Rome" }, details: { status: 200, took: 12 } });
+    note({ event: "saved", to: { method: "POST", address: "/api/something/Birthday" }, details: { status: 200, took: 12 } });
+    await wait(10_000);
     sendUsage();
-    const body = send.mock.calls[0][1].body;
-    expect(JSON.parse(body).events).toEqual([
-      { event: "page_opened", page: "transactions" },
-      { event: "feature_used", page: "transactions", feature: "edit_transaction" },
-      { event: "feature_used", page: "transactions", feature: "edit_goal" },
+    const sent = JSON.stringify(events());
+    expect(events()).toMatchObject([
+      { event: "page_opened", page: "/new/transactions" },
+      { event: "tapped", label: "Edit …" },
+      { event: "tapped", target: "/new/budget/[id]", item: 7 },
+      { event: "saved", target: "PATCH /api/goals/[id]" },
+      { event: "saved", target: "POST other" },
     ]);
-    expect(body).not.toMatch(/\d|Corner|Birthday|Rome/);
+    expect(events()[2]).not.toHaveProperty("label");
+    expect(sent).not.toMatch(/Corner|Groceries|Rome|Birthday|42\.50|4250|918/);
   });
 
-  it("counts a page once while filters and tabs change, and an envelope again when it's reopened", async () => {
-    const { notePage, sendUsage } = await fresh();
+  it("counts a page once while filters change, and an envelope again when it's reopened", async () => {
+    const { notePage } = await fresh();
     for (const search of ["", "q=a", "envelope=7&tab=adjust", "envelope=7&tab=activity", "", "envelope=7", "envelope=8"]) notePage("/new/budget", search);
-    sendUsage();
-    expect(events().map((item) => item.envelope ?? item.page)).toEqual(["envelopes", 7, 7, 8]);
+    await wait(10_000);
+    expect(events().filter(({ event }) => event !== "page_left").map(({ event, kind, item }) => [event, kind, item].filter(Boolean).join(" ")))
+      .toEqual(["page_opened", "item_opened envelope 7", "item_opened envelope 7", "item_opened envelope 8"]);
   });
 
-  it("notes classic once, and none of its tools", async () => {
-    const { notePage, noteFeature, sendUsage } = await fresh();
-    for (const path of ["/dashboard", "/transactions", "/categories/42"]) notePage(path, "");
-    place.pathname = "/imports";
-    noteFeature("choose_import_file");
-    notePage("/new", "");
-    sendUsage();
-    expect(events()).toEqual([{ event: "page_opened", page: "classic" }, { event: "page_opened", page: "home" }]);
-  });
-
-  it("counts a burst of saves as one use", async () => {
-    const { noteFeature, sendUsage } = await fresh();
-    for (let save = 0; save < 5; save++) { noteFeature("edit_envelope"); vi.advanceTimersByTime(1_000); }
-    vi.advanceTimersByTime(3_000);
-    noteFeature("edit_envelope");
-    sendUsage();
-    expect(events()).toHaveLength(2);
-  });
-
-  it("sends when the page is hidden, and counts a much later return as a new visit", async () => {
-    const { notePage, watchVisibility } = await fresh();
+  it("times only what was on screen, and counts a much later return as a new visit", async () => {
+    const { notePage, noteScroll, watchVisibility } = await fresh();
     const stop = watchVisibility(), change = () => listeners.get("visibilitychange")!();
     notePage("/new", "");
+    await wait(20_000);
+    noteScroll(61.4); noteScroll(30);
     page.hidden = true; change();
-    expect(send).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(10 * 60_000); page.hidden = false; change();
+    await wait(10 * 60_000);
+    page.hidden = false; change();
+    await wait(5_000);
     page.hidden = true; change();
-    vi.advanceTimersByTime(31 * 60_000); page.hidden = false; change();
-    vi.advanceTimersByTime(4_000);
-    expect(events()).toEqual([{ event: "page_opened", page: "home" }, { event: "page_opened", page: "home" }]);
+    await wait(31 * 60_000);
+    page.hidden = false; change();
+    await wait(10_000);
+    expect(brief()).toEqual(["page_opened /new", "page_left /new", "page_returned /new", "page_left /new", "page_opened /new"]);
+    expect(events().filter(({ event }) => event === "page_left").map(({ details }) => details)).toEqual([{ seconds: 20, scrolled: 61 }, { seconds: 5, scrolled: 61 }]);
     stop();
     expect(listeners.size).toBe(0);
+  });
+
+  it("starts over when someone leaves the app or signs out, and not when React puts the tracker straight back", async () => {
+    const { notePage, watchVisibility } = await fresh();
+    notePage("/new", "");
+    watchVisibility()();
+    const leave = watchVisibility();
+    notePage("/new", "");
+    await wait(10_000);
+    expect(brief()).toEqual(["page_opened /new"]);
+    leave();
+    await wait(1);
+    notePage("/new", "");
+    await wait(10_000);
+    expect(brief()).toEqual(["page_opened /new", "page_left /new", "page_opened /new"]);
+    expect(batches()[0].tab).toBe(batches()[1].tab);
+    expect(batches()[2].tab).not.toBe(batches()[0].tab);
+  });
+});
+
+describe("watching saves", () => {
+  it("notes where each one went and if it worked, and reads that matter only when they fail", async () => {
+    const { notePage, watchRequests } = await fresh();
+    notePage("/new/budget", "");
+    send.mockImplementation(async (url: string) => {
+      if (url.startsWith("/app-words.json")) return reply(app);
+      if (url === "/api/goals/9") throw new TypeError("Failed to fetch");
+      if (url === "/api/goals/8") throw Object.assign(new Error("left"), { name: "AbortError" });
+      return reply({ secret: "Corner Market" }, url === "/api/transactions/5" ? 500 : 200);
+    });
+    const stop = watchRequests();
+    await window.fetch("/api/transfers/envelopes", { method: "post", body: "{\"amount\":42.5}" });
+    await window.fetch("/api/transactions/6?note=Birthday");
+    await window.fetch("/api/transactions/5");
+    await window.fetch("/api/goals/9", { method: "DELETE" }).catch(() => {});
+    await window.fetch("/api/goals/8").catch(() => {});
+    await window.fetch("https://elsewhere.example/api/goals/1", { method: "POST" });
+    await window.fetch("/api/version", { method: "POST" });
+    stop();
+    expect(window.fetch).toBe(send);
+    await wait(10_000);
+    expect(events().slice(1)).toMatchObject([
+      { event: "saved", target: "POST /api/transfers/envelopes", details: { status: 200 } },
+      { event: "failed", target: "GET /api/transactions/[id]", item: 5, details: { status: 500 } },
+      { event: "failed", target: "DELETE /api/goals/[id]", item: 9, details: { status: 0 } },
+    ]);
+    expect(JSON.stringify(events())).not.toMatch(/Birthday|Corner|42\.5/);
+  });
+
+  it("hands the app the very same answer and the very same error", async () => {
+    const { watchRequests } = await fresh();
+    const answer = Promise.resolve(reply({}) as unknown as Response), trouble = new TypeError("Failed to fetch");
+    watchRequests();
+    send.mockImplementationOnce(() => answer);
+    expect(window.fetch("/api/transfers/envelopes", { method: "POST" })).toBe(answer);
+    send.mockImplementationOnce(() => Promise.reject(trouble));
+    await expect(window.fetch("/api/transfers/envelopes", { method: "POST" })).rejects.toBe(trouble);
+    // Even an address that can't be read reaches the real one untouched.
+    await window.fetch("http://[", { method: "POST" });
+    expect(send).toHaveBeenLastCalledWith("http://[", { method: "POST" });
+  });
+
+  it("steps aside when something else has added itself since", async () => {
+    const { watchRequests } = await fresh();
+    const stop = watchRequests(), later = vi.fn();
+    window.fetch = later;
+    stop();
+    expect(window.fetch).toBe(later);
   });
 });
 
 describe("staying out of the way", () => {
-  it("drops events when sending fails, without retrying or complaining", async () => {
-    const complain = vi.spyOn(console, "error");
-    const { notePage, sendUsage } = await fresh();
-    for (const failure of [() => send.mockRejectedValueOnce(new Error("offline")), () => send.mockResolvedValueOnce(reply(null, false)), () => send.mockResolvedValueOnce({ ok: true, json: async () => { throw new Error("not JSON"); } }), () => send.mockImplementationOnce(() => { throw new Error("blocked"); })]) {
-      failure();
-      const before = send.mock.calls.length;
+  it("tries once more when sending fails, then lets go, without complaining", async () => {
+    const complain = vi.spyOn(console, "error"), { notePage } = await fresh();
+    for (const failure of [() => { throw new Error("offline"); }, () => reply(null, 500)]) {
+      usage = failure;
+      const before = batches().length;
       notePage(`/new/budget/${before + 1}`, "");
-      expect(() => sendUsage()).not.toThrow();
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(send).toHaveBeenCalledTimes(before + 1);
+      await wait(10 * 60_000);
+      expect(batches()).toHaveLength(before + 2);
     }
+    usage = () => reply(null, 400);
+    const before = batches().length;
+    notePage("/new/plan", "");
+    await wait(10 * 60_000);
+    expect(batches()).toHaveLength(before + 1);
     expect(complain).not.toHaveBeenCalled();
     complain.mockRestore();
   });
 
+  it("holds on for a while when the word list won't load, and never sends without it", async () => {
+    const { notePage } = await fresh();
+    let working = false;
+    send.mockImplementation(async (url: string) => url.startsWith("/app-words.json") ? (working ? reply(app) : reply(null, 503)) : reply({ saved: true }));
+    notePage("/new", "");
+    await wait(60_000);
+    expect(batches()).toHaveLength(0);
+    working = true;
+    await wait(20_000);
+    expect(brief()).toEqual(["page_opened /new"]);
+  });
+
   it("never throws, even where there's no browser", async () => {
-    const { notePage, noteFeature, noteSave, sendUsage } = await fresh();
+    const { notePage, sendUsage, watchUse } = await fresh();
     vi.stubGlobal("window", undefined);
-    expect(() => { noteFeature("move_money"); noteSave("/api/transactions", "POST"); notePage("/new", ""); sendUsage(); }).not.toThrow();
+    vi.stubGlobal("document", undefined);
+    expect(() => { notePage("/new", ""); sendUsage(); watchUse()(); }).not.toThrow();
   });
 
-  it("stops for good once the server says it's off, and when Settings turns it off", async () => {
-    const { notePage, sendUsage, usageTurned } = await fresh();
-    send.mockResolvedValueOnce(reply({ on: false }));
-    notePage("/new", ""); sendUsage();
-    await vi.advanceTimersByTimeAsync(0);
-    notePage("/new/plan", ""); sendUsage();
-    expect(send).toHaveBeenCalledTimes(1);
-    usageTurned(true);
-    notePage("/new/income", "");
-    usageTurned(false);
-    vi.advanceTimersByTime(10_000);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps a limit on how much can wait", async () => {
-    const { notePage, sendUsage } = await fresh();
-    for (let id = 1; id < 200; id++) notePage(`/new/budget/${id}`, "");
-    sendUsage();
-    expect(events()).toHaveLength(40);
-  });
-
-  it("never holds up or fails a real save", async () => {
-    vi.resetModules();
-    const { budgetRequest } = await import("@/lib/budget-request");
-    send.mockImplementation(async (url: string) => {
-      if (url === "/api/usage") throw new Error("offline");
-      return reply({ saved: true });
-    });
-    place.pathname = "/new/budget";
-    await expect(budgetRequest("/api/transfers/envelopes", { amount: 42.5 })).resolves.toEqual({ saved: true });
-    expect(send.mock.calls.map(([url]) => url)).toEqual(["/api/transfers/envelopes"]);
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(JSON.parse(send.mock.calls[1][1].body).events).toEqual([{ event: "feature_used", page: "envelopes", feature: "move_money" }]);
+  it("keeps a limit on how much can wait, and sends it in pieces", async () => {
+    const { notePage, note } = await fresh();
+    notePage("/new", "");
+    for (let tap = 0; tap < 1_000; tap++) note({ event: "tapped", kind: "button" });
+    await wait(11_000);
+    expect(batches().map((batch) => batch.events.length)).toEqual([150, 150, 100]);
   });
 });

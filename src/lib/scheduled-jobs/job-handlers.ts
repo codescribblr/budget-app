@@ -495,13 +495,10 @@ export async function handleCleanupApiKeyLogs(): Promise<JobResult> {
     const usageDeleted = await cleanupApiKeyUsageLogs(EXTERNAL_API_USAGE_LOG_RETENTION_DAYS);
     const idempotencyDeleted = await cleanupIdempotencyRecords(EXTERNAL_API_IDEMPOTENCY_TTL_HOURS);
     const agentDeleted = await cleanupAgentRecords();
-    // Usage records are extra. Trouble with them never fails this job.
-    const { data: useDeleted, error: useError } = await createServiceRoleClient().rpc('clean_usage_events');
-    if (useError) console.error('Could not clean up old usage records:', useError);
 
     return {
       success: true,
-      message: `Deleted ${usageDeleted} usage log(s), ${idempotencyDeleted} idempotency record(s), ${agentDeleted} expired agent record(s) and ${useDeleted ?? 0} old usage record(s)`,
+      message: `Deleted ${usageDeleted} usage log(s), ${idempotencyDeleted} idempotency record(s) and ${agentDeleted} expired agent record(s)`,
     };
   } catch (error: any) {
     console.error('Error in cleanup_api_key_logs job:', error);
