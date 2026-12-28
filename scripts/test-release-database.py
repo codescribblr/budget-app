@@ -113,3 +113,92 @@ sql(f"INSERT INTO agent_tokens(token_hash,api_key_id,kind,expires_at) VALUES('t2
 assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FROM agent_codes)||','||(SELECT string_agg(name,',') FROM api_keys)")=='0,0,Ordinary key'
 sql("DROP FUNCTION clean_agent_records; DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
 print('PASS: agent sign-in records are server-only, rerun safe, cleaned up daily, and leave with their connection; ordinary keys unaffected')
+
+# The tables behind the Subscriptions & bills pages.
+recurring=(root/'migrations/175_recurring_charges.sql').read_text()
+access=(root/'migrations/045_fix_function_search_path.sql').read_text()
+owner,editor,viewer,stranger=[f'00000000-0000-0000-0000-00000000001{n}' for n in range(4)]
+sql("CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; CREATE TABLE budget_accounts(id bigserial PRIMARY KEY,owner_id uuid); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text); CREATE TABLE transactions(id bigserial PRIMARY KEY,budget_account_id bigint); CREATE TABLE recurring_transactions(id bigserial PRIMARY KEY,user_id uuid,budget_account_id bigint,is_active boolean); CREATE TABLE notification_types(id text PRIMARY KEY,name text,description text,category text,default_enabled boolean,default_email_enabled boolean,default_in_app_enabled boolean,default_push_enabled boolean,requires_account_context boolean); CREATE TABLE notifications(id bigserial PRIMARY KEY,user_id uuid,budget_account_id bigint,notification_type_id text,sent_at timestamptz); GRANT ALL ON transactions,recurring_transactions TO service_role")
+for name in ('user_has_account_access','user_has_account_write_access'):
+ start=access.index(f'CREATE OR REPLACE FUNCTION {name}(');sql(access[start:access.index('$$;',start)+3])
+for _ in range(2):sql(recurring)
+sql(f"INSERT INTO auth.users VALUES('{owner}'),('{editor}'),('{viewer}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{owner}'),(2,'{owner}'),(3,'{stranger}'); INSERT INTO account_users VALUES(1,'{editor}','editor','active'),(1,'{viewer}','viewer','active'),(1,'{stranger}','editor','removed'); INSERT INTO transactions SELECT n,CASE WHEN n<4 THEN 1 ELSE 3 END FROM generate_series(1,4) n; INSERT INTO recurring_transactions(user_id,budget_account_id,is_active) VALUES('{owner}',1,true),('{owner}',2,true),('{editor}',1,true)")
+charge=sql("SET ROLE service_role; INSERT INTO recurring_charges(budget_account_id,search_key,name,kind,status,rhythm,price,expected_cents,rule,because) VALUES(1,'sample','Sample','subscription','active','monthly','fixed',1799,'known-biller','Made up') RETURNING id")
+sql(f"INSERT INTO recurring_charge_transactions VALUES(1,{charge})");sql(f"INSERT INTO recurring_charge_transactions VALUES(1,{charge})",False)
+def person(user,source,ok=True):return sql(f"SET ROLE authenticated; SET \"request.jwt.claim.sub\"='{user}'; {source}",ok)
+for user,seen in ((owner,'1'),(editor,'1'),(viewer,'1'),(stranger,'0')):
+ for table in ('recurring_charges','recurring_charge_transactions'):assert person(user,f"SELECT count(*) FROM {table}")==seen
+for user,changed in ((owner,'1'),(editor,'1'),(viewer,'0'),(stranger,'0')):
+ assert person(user,"WITH c AS (UPDATE recurring_charges SET choice='hide' RETURNING 1) SELECT count(*) FROM c")==changed
+# People write their own choices. Everything else belongs to the server.
+person(owner,"UPDATE recurring_charges SET expected_cents=1",False);person(owner,"DELETE FROM recurring_charges",False)
+person(owner,"UPDATE recurring_charge_budgets SET system='new'",False);person(owner,"SELECT save_recurring_charges(1,NULL,NULL,'2026-12-27','[]')",False)
+sql("SET ROLE anon; SELECT * FROM recurring_charges",False)
+person(viewer,f"INSERT INTO recurring_charge_preferences(charge_id,user_id,upcoming) VALUES({charge},'{viewer}',false)")
+person(viewer,f"INSERT INTO recurring_charge_preferences(charge_id,user_id) VALUES({charge},'{owner}')",False)
+person(stranger,f"INSERT INTO recurring_charge_preferences(charge_id,user_id) VALUES({charge},'{stranger}')",False)
+assert person(owner,"SELECT count(*) FROM recurring_charge_preferences")=='0'
+print('PASS: recurring charges are read by members and kept or hidden by editors; alert choices are personal; strangers and removed members see nothing')
+def alert(user,budget,kind,ok=True):sql(f"SET ROLE service_role; INSERT INTO notifications(user_id,budget_account_id,notification_type_id) VALUES('{user}',{budget},'{kind}')",ok)
+sql("GRANT ALL ON notifications TO service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role")
+old,new='recurring_transaction_upcoming','recurring_charge_upcoming'
+alert(owner,1,old);alert(owner,1,new,False)
+for user in (viewer,stranger):person(user,"SELECT set_recurring_system(1,'new')",False)
+person(owner,"SELECT set_recurring_system(3,'new')",False);sql("SELECT set_recurring_system(1,'new')",False)
+person(editor,"SELECT set_recurring_system(1,'new')")
+# Everyone leaves the old alerts, but the owner still gets them from budget 2.
+for user in (owner,editor):alert(user,1,old,False)
+alert(editor,1,new);alert(owner,1,new,False);alert(owner,2,old)
+person(owner,"SELECT set_recurring_system(2,'new')");alert(owner,1,new);alert(owner,2,old,False)
+# A repeated click changes nothing, and there's a way back.
+person(owner,"SELECT set_recurring_system(1,'new')")
+assert sql("SELECT switched_by FROM recurring_charge_budgets WHERE budget_account_id=1")==editor
+person(owner,"SELECT set_recurring_system(1,'old')");alert(editor,1,old);alert(editor,1,new,False)
+# Restoring a backup brings back what was already sent, whichever system sent it.
+sql(f"SET ROLE service_role; INSERT INTO notifications(user_id,budget_account_id,notification_type_id,sent_at) VALUES('{editor}',1,'{new}',now())")
+assert sql("SELECT count(*) FROM recurring_transactions WHERE is_active")=='3'
+alert(owner,1,'import_completed')
+print('PASS: a budget moves once and can go back; no person can get old and new recurring alerts')
+# A search updates what it finds again, adds what's new, and never touches a choice.
+def save(seen,*items,budget=1):
+ rows=','.join(f'{{"id":{i or "null"},"search_key":"{name}","name":"{name}","kind":"bill","status":"active","rhythm":"monthly","rhythm_sure":true,"price":"varies","expected_cents":500,"next_date":"2027-01-05","rule":"same-day","because":"Made up","choice":{choice},"payments":{paid}}}' for i,name,choice,paid in items)
+ return sql(f"SET ROLE service_role; SELECT save_recurring_charges({budget},{seen and repr(seen) or 'NULL'},NULL,'2026-12-27','[{rows}]')")
+seen=lambda:sql("SELECT checked_at FROM recurring_charge_budgets WHERE budget_account_id=1")
+links=lambda:sql("SELECT string_agg(transaction_id||':'||charge_id,',' ORDER BY transaction_id) FROM recurring_charge_transactions")
+assert save(None,(charge,'Again','null',[1]))=='' and sql("SELECT name FROM recurring_charges")=='Sample'
+person(owner,"SELECT set_recurring_system(1,'new')")
+second=save(None,(charge,'Again','null',[1,2]),(None,'Second','"keep"',[3,4]))
+second=second.strip('{}').split(',');assert second[0]==charge;second=second[1]
+assert sql("SELECT string_agg(name||' '||choice,',' ORDER BY id) FROM recurring_charges")=='Again hide,Second keep'
+assert links()==f'1:{charge},2:{charge},3:{second}', "another budget's payment stays out"
+# Another search finished first, so this one is out of date.
+assert save(None,(None,'Late','null',[1]))==''
+# A payment can move. An item that's gone keeps what's left, so its choice isn't lost.
+save(seen(),(second,'Second','null',[2,3]));assert links()==f'1:{charge},2:{second},3:{second}'
+assert sql(f"SELECT status||' '||choice FROM recurring_charges WHERE id={charge}")=='no hide'
+# A row from another budget can't be overwritten.
+save(seen(),(charge,'Sample','null',[1]),(second,'Second','null',[3]));person(stranger,"SELECT set_recurring_system(3,'new')")
+assert save(None,(charge,'Theirs','null',[1]),budget=3)!='{'+charge+'}' and sql(f"SELECT name FROM recurring_charges WHERE id={charge}")=='Sample'
+assert links()==f'1:{charge},3:{second}'
+sql(f"DELETE FROM recurring_charges WHERE id<>{charge}")
+print('PASS: a search saves once, keeps choices and alerts on the same item, and stays inside its budget')
+# One message a day, one roundup a week, and never the same news twice.
+other=sql("INSERT INTO recurring_charges(budget_account_id,search_key,name,kind,status,rhythm,price,expected_cents,rule,because) VALUES(3,'other','Other','bill','active','monthly','fixed',500,'same-amount','Made up') RETURNING id")
+def claim(day,week,*alerts,user=owner):
+ found=','.join(f'{{"charge_id":{c},"type":"{t}","occasion":"{o}","date":"2026-12-29","cents":1799}}' for c,t,o in alerts)
+ return sql(f"SET ROLE service_role; SELECT claim_recurring_message('{user}',1,'{day}',{week and repr(week) or 'NULL'},'[{found}]')")
+due,rise=(charge,'upcoming','week:2026-12-27'),(charge,'increased','charge:1')
+first=claim('2026-12-27','2026-12-27',due,(other,'upcoming','week:2026-12-27'));assert first
+assert sql("SELECT string_agg(charge_id::text,',') FROM recurring_charge_alerts")==charge
+assert claim('2026-12-27',None,rise)=='' and claim('2026-12-28','2026-12-27',rise)==''
+assert claim('2026-12-28',None,rise) and claim('2026-12-29',None,rise)==''
+assert claim('2027-01-03','2027-01-03',(charge,'upcoming','week:2027-01-03')) and claim('2026-12-27','2026-12-27',due,user=viewer)
+assert sql("SELECT count(*) FROM recurring_charge_messages")=='4'
+for user,mine in ((owner,'3'),(viewer,'1'),(editor,'0'),(stranger,'0')):
+ for table in ('recurring_charge_messages','recurring_charge_alerts'):assert person(user,f"SELECT count(*) FROM {table}")==mine
+person(owner,f"SELECT claim_recurring_message('{owner}',1,'2027-02-01',NULL,'[]')",False)
+person(owner,"DELETE FROM recurring_charge_messages",False)
+sql("UPDATE recurring_charge_budgets SET system='old' WHERE budget_account_id=2");assert claim('2027-02-01',None,(charge,'increased','charge:9'))=='', 'budget 2 still sends the owner old alerts'
+print('PASS: one message a day, one roundup a week, nothing told twice or from another budget; each person sees only their own')
+# The write barrier test runs next in the same database and makes its own auth schema.
+sql("DROP TABLE recurring_charge_alerts,recurring_charge_messages,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,notifications,notification_types,recurring_transactions,transactions,merchant_groups,merchant_mappings,account_users,budget_accounts; DROP FUNCTION gets_old_recurring_alerts,claim_recurring_message,save_recurring_charges,one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")

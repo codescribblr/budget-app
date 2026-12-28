@@ -2,6 +2,7 @@
 import { freshFetch as fetch } from "@/lib/view-freshness";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -134,7 +135,7 @@ export default function NotificationPreferencesPage() {
     if (type.id === "recurring_transaction_missed") {
       return false;
     }
-    if (type.category === "recurring_transactions") {
+    if (type.category.startsWith("recurring_")) {
       return recurringTransactionsEnabled;
     }
     return true;
@@ -183,7 +184,15 @@ export default function NotificationPreferencesPage() {
       </div>}
       <PushNotificationSetup />
 
-      {Object.entries(groupedTypes).map(([category, types]) => (
+      {Object.entries(groupedTypes).map(([category, types]) => category === "recurring_charges" ? (
+        <Card key={category}>
+          <CardHeader>
+            <CardTitle>Subscriptions & bills</CardTitle>
+            <CardDescription>The weekly roundup and price alerts have their own page, with a switch for each subscription and bill.</CardDescription>
+          </CardHeader>
+          <CardContent><Button variant="outline" asChild><Link href="/new/subscriptions/alerts">Choose what to hear about</Link></Button></CardContent>
+        </Card>
+      ) : (
         <Card key={category}>
           <CardHeader>
             <CardTitle className="capitalize">

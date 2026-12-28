@@ -795,7 +795,7 @@ export default function TransactionsPage() {
       <FeatureTeaser
         storageKey="recurring-transactions"
         featureKey="recurring_transactions"
-        message="Recurring Transactions can track subscriptions and bills. See Settings → Features."
+        message="Subscriptions & Bills finds what repeats and tells you when a price goes up. See Settings → Features."
       />
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">

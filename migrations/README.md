@@ -16,6 +16,8 @@ Where:
 
 Example: `001_initial_schema.sql`
 
+Nothing runs files in `proposed/`. An approved one moves up here with the next free number.
+
 ## Migration Files
 
 | Migration | Description | Date |

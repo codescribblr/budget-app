@@ -1,3 +1,5 @@
+import type { MessageDetails } from '../recurring-charges/message';
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -162,6 +164,31 @@ function formatNewRecurringPatternsHtml(message: string, metadata?: Record<strin
   return `${paragraph(escapeHtml(intro))}${buildItemTable(['Merchant', 'Amount', 'Frequency'], rows)}`;
 }
 
+/** Subscriptions and bills: price changes first, then the week ahead, then a way to turn any of it off. */
+function formatRecurringChargesHtml(message: string, metadata?: Record<string, unknown>): string {
+  if (!metadata?.chooseUrl) {
+    return formatPlainNotificationMessageHtml(message);
+  }
+  const { intro, week, early, changes, chooseUrl } = metadata as unknown as MessageDetails;
+  const table = (title: string, items: MessageDetails['week']) =>
+    items.length
+      ? buildItemTable([title, 'Amount'], items.map(({ name, when, amount }) => [
+          `<strong style="color: #0f172a;">${escapeHtml(name)}</strong><br><span style="font-size: 14px; color: #64748b;">${escapeHtml(when)}</span>`,
+          `<span style="white-space: nowrap;">${escapeHtml(amount)}</span>`,
+        ]))
+      : '';
+  const only = week.length + early.length + changes.length === 1;
+  return [
+    // The email's own title already says a price change that came alone.
+    ...changes.map(({ title, detail }) =>
+      paragraph(`${only ? '' : `<strong style="color: #0f172a;">${escapeHtml(title)}.</strong> `}${escapeHtml(detail)}`)),
+    intro && paragraph(escapeHtml(intro)),
+    table('Due this week', week),
+    table('Renewing soon', early),
+    paragraph(`${only ? 'Don’t want this?' : 'Don’t want all of these?'} <a href="${escapeHtml(chooseUrl)}" style="color: #245b47; text-decoration: underline;">${only ? 'Turn it off here' : 'Choose which ones you get'}</a>.`),
+  ].join('');
+}
+
 /** Build HTML body content for notification emails. */
 export function buildNotificationMessageHtml(
   notificationTypeId: string,
@@ -173,6 +200,10 @@ export function buildNotificationMessageHtml(
       return formatLowBalanceHtml(message, metadata);
     case 'budget_category_over_limit':
       return formatCategoryOverBudgetHtml(message, metadata);
+    case 'recurring_charge_upcoming':
+    case 'recurring_charge_increased':
+    case 'recurring_charge_unusual':
+      return formatRecurringChargesHtml(message, metadata);
     case 'recurring_transaction_new':
       return formatNewRecurringPatternsHtml(message, metadata);
     default:

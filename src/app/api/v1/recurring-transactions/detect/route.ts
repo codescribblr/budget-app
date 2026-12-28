@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { withExternalApiService, externalApiData } from '@/lib/external-api/handler';
+import { refuseIfMoved } from '@/lib/recurring-charges/old-api';
 import { detectRecurringTransactions } from '@/lib/recurring-transactions/detection';
 import { saveDetectedPatterns } from '@/lib/recurring-transactions/save-patterns';
 
 export const POST = withExternalApiService('recurring_transactions', async (request, context) => {
+  const refused = await refuseIfMoved(context.budgetAccountId);
+  if (refused) return refused;
   const body = await request.json().catch(() => ({}));
   const lookbackMonths = body.lookbackMonths ?? 24;
 

@@ -228,17 +228,23 @@ export async function processRecurringNotifications(): Promise<RecurringNotifica
     deactivated: 0,
   };
 
-  const { data: activeRecurring, error } = await supabase
-    .from('recurring_transactions')
-    .select('*')
-    .eq('is_active', true)
-    .not('next_expected_date', 'is', null);
+  const [{ data: activeRecurring, error }, moved] = await Promise.all([
+    supabase
+      .from('recurring_transactions')
+      .select('*')
+      .eq('is_active', true)
+      .not('next_expected_date', 'is', null),
+    supabase.from('recurring_charge_budgets').select('budget_account_id').eq('system', 'new'),
+  ]);
 
-  if (error) {
-    throw new Error(error.message);
+  if (error || moved.error) {
+    throw new Error((error ?? moved.error)!.message);
   }
+  // A budget that moved to Subscriptions & bills gets its alerts from there (recurring-charges/run.ts).
+  const movedBudgets = new Set(moved.data.map((row) => row.budget_account_id));
 
   for (const rt of (activeRecurring || []) as RecurringRow[]) {
+    if (movedBudgets.has(rt.budget_account_id)) continue;
     try {
       const daysUntilDue = daysBetween(todayStr, rt.next_expected_date);
       const expectedAmount = Math.abs(rt.expected_amount || 0);

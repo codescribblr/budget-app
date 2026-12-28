@@ -31,7 +31,7 @@ The current source of truth is [Remaining new-interface work](NEW_LOOK_REMAINING
 
 [Categorization and import review](NEW_LOOK_CATEGORIZATION_PLAN.md) is implemented for `/new`: durable complete review decisions and splits; budget-specific history; contextual AI suggestions; visible disagreements; Always ask; sequential/bulk review; partial import; and revision-safe persistence. Global merchants remain admin-managed, with no Category Rules page. Migration 151 must precede deployment. Automatic Ready promotion is disabled until validated on explicit outcomes; the configured live AI smoke test and production trigger/job audit passed on November 2. The linked plan records verification and rollout requirements.
 
-Pending checks, cash/card details, and remaining bulk transaction corrections follow. Recurring bills remain on hold pending a replacement plan; income scenarios remain intentionally omitted. Keep setup separate from routine review and never silently move money.
+Pending checks, cash/card details, and remaining bulk transaction corrections follow. Recurring bills are now [Subscriptions & bills](SUBSCRIPTIONS.md); income scenarios remain intentionally omitted. Keep setup separate from routine review and never silently move money.
 
 ## Interaction contract
 

@@ -182,7 +182,7 @@ export const AGENT_TOOLS = [
     description: 'Active bills, subscriptions and regular income: amount, how often, next expected date and monthly average.',
     needs: ['recurring_transactions'],
     input: z.object({}),
-    read: (reader) => readRecurring(reader),
+    read: (reader) => readRecurring(reader, defaultToday()),
   }),
   tool({
     name: 'get_goals',

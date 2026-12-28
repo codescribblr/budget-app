@@ -728,158 +728,72 @@ export const HELP_CONTENT = {
   },
 
   recurring_transactions: {
-    title: 'Recurring Transactions',
-    tooltip: 'Automatically detect and track recurring transactions like subscriptions, bills, and regular payments.',
-    description: 'Recurring Transactions automatically identifies patterns in your transaction history to detect subscriptions, bills, and other regular payments, then helps you manage and track them.',
+    title: 'Subscriptions & Bills',
+    tooltip: 'Finds what repeats in your transactions and tells you when a price goes up.',
+    description: 'Subscriptions & Bills looks through your transactions, works out what repeats, and speaks up when something is due or costs more. There is nothing to set up.',
     sections: [
       {
-        title: 'What are Recurring Transactions?',
+        title: 'What it does',
         content: (
           <>
             <p>
-              Recurring Transactions are payments that happen regularly - like monthly subscriptions, weekly bills, 
-              or annual fees. This feature automatically detects these patterns from your transaction history and helps 
-              you track and manage them.
+              It keeps one list of everything you pay on a schedule: streaming, phone, rent, utilities, insurance,
+              memberships and yearly renewals. For each one you can see what it costs, when it&apos;s due next, and
+              every payment so far.
             </p>
             <p className="mt-2">
-              <strong>Common Examples:</strong>
+              Paychecks aren&apos;t on this list. They&apos;re on the Income page.
             </p>
-            <ul className="list-disc list-inside space-y-1 mt-1">
-              <li>Monthly subscriptions (Netflix, Spotify, gym memberships)</li>
-              <li>Regular bills (mortgage, rent, utilities, insurance)</li>
-              <li>Weekly expenses (grocery delivery, meal kits)</li>
-              <li>Annual fees (Amazon Prime, software licenses)</li>
-              <li>Biweekly paychecks or other regular income</li>
-            </ul>
           </>
         ),
       },
       {
-        title: 'How Detection Works',
-        content: (
-          <div className="space-y-3">
-            <div>
-              <strong>Automatic Detection</strong>
-              <p className="text-muted-foreground">
-                The system analyzes your transaction history to find patterns. It looks for transactions that:
-              </p>
-              <ul className="list-disc list-inside space-y-1 mt-1 text-muted-foreground">
-                <li>Occur regularly (weekly, biweekly, monthly, quarterly, yearly)</li>
-                <li>Come from the same merchant or merchant group</li>
-                <li>Have similar amounts (with some variance allowed)</li>
-                <li>Happen on consistent dates or intervals</li>
-              </ul>
-            </div>
-            <div>
-              <strong>Detection Frequency</strong>
-              <p className="text-muted-foreground">
-                Recurring transactions are detected automatically when you import new transactions. The system looks 
-                back at your transaction history (typically 12-18 months) to identify patterns.
-              </p>
-            </div>
-            <div>
-              <strong>Confidence Scores</strong>
-              <p className="text-muted-foreground">
-                Each detected recurring transaction has a confidence score based on how consistent the pattern is. 
-                Higher confidence means more reliable detection. You can review and confirm or reject detected patterns.
-              </p>
-            </div>
-          </div>
-        ),
-      },
-      {
-        title: 'Managing Recurring Transactions',
-        content: (
-          <ol className="list-decimal list-inside space-y-2">
-            <li>
-              <strong>View Detected Patterns:</strong> Go to the Recurring Transactions page to see all detected 
-              recurring transactions, organized by frequency and merchant.
-            </li>
-            <li>
-              <strong>Confirm or Reject:</strong> Review each detected pattern and confirm it if it's accurate, or 
-              reject it if it's not actually recurring.
-            </li>
-            <li>
-              <strong>Edit Details:</strong> Adjust the expected amount, frequency, next occurrence date, or other 
-              details if the detection wasn't perfect.
-            </li>
-            <li>
-              <strong>Manual Creation:</strong> Create recurring transactions manually if the system didn't detect 
-              them automatically.
-            </li>
-            <li>
-              <strong>Deactivate:</strong> Mark recurring transactions as inactive when you cancel a subscription or 
-              stop making a regular payment.
-            </li>
-          </ol>
-        ),
-      },
-      {
-        title: 'Notifications & Alerts',
-        content: (
-          <div className="space-y-2">
-            <p>
-              Get proactive notifications about your recurring transactions:
-            </p>
-            <ul className="list-disc list-inside space-y-1">
-              <li><strong>Upcoming Transactions:</strong> Get notified a few days before a recurring transaction is expected</li>
-              <li><strong>Insufficient Funds:</strong> Alerted when your account balance might be too low for an upcoming payment</li>
-              <li><strong>Missed Transactions:</strong> Notified when an expected recurring transaction didn't occur</li>
-              <li><strong>Amount Changes:</strong> Alerted when a recurring transaction amount changes significantly</li>
-            </ul>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Configure notification preferences in Settings → Notifications. You can choose which types of alerts 
-              to receive and how (email, in-app, or both).
-            </p>
-          </div>
-        ),
-      },
-      {
-        title: 'Use Cases',
-        content: (
-          <div className="space-y-3">
-            <div>
-              <strong>Subscription Management</strong>
-              <p className="text-muted-foreground">
-                See all your subscriptions in one place, track how much you spend monthly on subscriptions, and 
-                identify services you might want to cancel.
-              </p>
-            </div>
-            <div>
-              <strong>Budget Planning</strong>
-              <p className="text-muted-foreground">
-                Understand your fixed vs variable expenses. See your total recurring expenses for the month to help 
-                with budget planning.
-              </p>
-            </div>
-            <div>
-              <strong>Payment Reminders</strong>
-              <p className="text-muted-foreground">
-                Never miss a bill payment. Get notified before recurring transactions are due so you can ensure 
-                you have enough money in your account.
-              </p>
-            </div>
-            <div>
-              <strong>Financial Forecasting</strong>
-              <p className="text-muted-foreground">
-                Predict your expenses for upcoming months based on your recurring transactions. This helps with 
-                long-term financial planning.
-              </p>
-            </div>
-          </div>
-        ),
-      },
-      {
-        title: 'Best Practices',
+        title: 'How it finds them',
         content: (
           <ul className="list-disc list-inside space-y-1">
-            <li><strong>Review Regularly:</strong> Periodically review detected recurring transactions to ensure they're still accurate</li>
-            <li><strong>Confirm Patterns:</strong> Confirm detected patterns that are correct to improve the system's accuracy</li>
-            <li><strong>Deactivate When Done:</strong> Mark recurring transactions as inactive when you cancel subscriptions or stop payments</li>
-            <li><strong>Adjust Amounts:</strong> Update expected amounts if they change (e.g., subscription price increases)</li>
-            <li><strong>Use Notifications:</strong> Enable notifications for important recurring transactions to avoid missed payments</li>
-            <li><strong>Link to Merchants:</strong> Link recurring transactions to merchants for easier subscription management</li>
+            <li><strong>By itself:</strong> it checks every day, and again when you open the page after adding transactions.</li>
+            <li><strong>Known subscriptions:</strong> one charge from a service like Netflix is enough.</li>
+            <li><strong>Other bills:</strong> it takes about three charges on a steady schedule, or two for a yearly one.</li>
+            <li><strong>Regular shopping doesn&apos;t count:</strong> buying groceries every Friday isn&apos;t a bill.</li>
           </ul>
+        ),
+      },
+      {
+        title: 'If something looks wrong',
+        content: (
+          <ul className="list-disc list-inside space-y-1">
+            <li><strong>It isn&apos;t a bill:</strong> open it and choose &quot;Hide it&quot;. You can bring it back from the bottom of the list.</li>
+            <li><strong>Not sure:</strong> these are guesses. Answer them if you like, or leave them alone. They never send alerts.</li>
+            <li><strong>Looks stopped:</strong> these quit charging you. You don&apos;t need to do anything.</li>
+          </ul>
+        ),
+      },
+      {
+        title: 'Alerts',
+        content: (
+          <div className="space-y-2">
+            <ul className="list-disc list-inside space-y-1">
+              <li><strong>Weekly roundup:</strong> one message with everything due in the next 7 days. Yearly renewals also show up about two weeks ahead.</li>
+              <li><strong>A price went up:</strong> a fixed price rose by 50¢ or more.</li>
+              <li><strong>Much higher than usual:</strong> a bill came in well above what&apos;s normal for it.</li>
+            </ul>
+            <p>
+              You&apos;ll get one message a day at most for each budget. Choose which alerts you get, and which day the roundup comes, under
+              Subscriptions &amp; bills, then Alerts. You can also turn alerts off for a single item. Every email has a
+              link to a page where you can switch off anything that was in it.
+            </p>
+          </div>
+        ),
+      },
+      {
+        title: 'Moving from Recurring Transactions',
+        content: (
+          <p>
+            If you used the older Recurring Transactions page, you&apos;ll be offered the switch when you open
+            Subscriptions &amp; bills. The ones you confirmed come with you, the ones you dismissed stay hidden, and
+            the old alerts turn off so you never get both. Nothing is deleted, and you can switch back from the
+            Alerts page.
+          </p>
         ),
       },
     ],

@@ -367,7 +367,7 @@ export class NotificationService {
       MessageHTML: messageHtml,
       ActionURL: notification.action_url || '',
       ActionLabel: notification.action_label || 'View Details',
-      UnsubscribeURL: `${baseUrl}/settings/notifications`,
+      UnsubscribeURL: notification.metadata?.settingsUrl || `${baseUrl}/settings/notifications`,
       LogoURL: logoUrl,
     };
     try {

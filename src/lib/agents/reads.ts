@@ -5,7 +5,10 @@ import { loadBudgetReviewRows } from '@/lib/budget-review-data';
 import { getCreditCardBalanceOwed } from '@/lib/credit-card-balance';
 import { computeNetWorthBreakdown } from '@/lib/net-worth';
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
-import { getAllGoals, getDashboardSummary } from '@/lib/supabase-queries';
+import { getAllGoals, getAllIncomeStreams, getDashboardSummary } from '@/lib/supabase-queries';
+import { calculateStreamMonthlyNet, getPaychecksPerMonth } from '@/lib/income-calculations';
+import { oldFrequency } from '@/lib/recurring-charges/old-api';
+import { chargesOf } from '@/lib/recurring-charges/store';
 import { toMonthlyEquivalent } from '@/lib/recurring-transactions/monthly-equivalent';
 import { cents } from '@/lib/new-look';
 import {
@@ -268,7 +271,60 @@ export async function readNetWorthHistory({ db, budgetId }: BudgetReader, start:
   };
 }
 
-export async function readRecurring({ db, budgetId }: BudgetReader) {
+export async function readRecurring(reader: BudgetReader, today: string) {
+  const items = (await readSubscriptionsAndIncome(reader, today)) ?? (await readOldRecurring(reader));
+  const total = (type: string) => items.reduce((sum, item) => sum + (item.type === type ? cents(item.monthly_average ?? 0) : 0), 0) / 100;
+  return { monthly_average_out: total('expense'), monthly_average_in: total('income'), recurring: items };
+}
+
+/** Null when the budget still uses the old recurring transactions. */
+async function readSubscriptionsAndIncome({ db, budgetId }: BudgetReader, today: string) {
+  const charges = await chargesOf(db, budgetId, today, { save: false });
+  if (!charges) return null;
+  const income = (await getAllIncomeStreams()).filter((stream) => stream.include_in_budget);
+  return [
+    ...charges
+      .filter((charge) => charge.status === 'active' && charge.choice !== 'hide')
+      .sort((a, b) => (a.nextDate ?? '9').localeCompare(b.nextDate ?? '9'))
+      .map((charge) => {
+        const { frequency, interval } = oldFrequency[charge.rhythm];
+        const amount = charge.expectedCents / 100;
+        return {
+          name: charge.name,
+          type: 'expense' as const,
+          kind: charge.kind,
+          amount,
+          amount_varies: charge.price === 'varies',
+          repeats: charge.rhythm.replaceAll('-', ' '),
+          monthly_average: money(toMonthlyEquivalent(amount, frequency, interval)),
+          last_date: charge.purchases[charge.purchases.length - 1].date,
+          next_date: charge.nextDate,
+          envelope: charge.envelope,
+          account: charge.paidFrom,
+          confirmed_by_owner: charge.choice === 'keep',
+        };
+      }),
+    // Paychecks come from the Income page. It has no pay dates.
+    ...income.map((stream) => {
+      const monthly = calculateStreamMonthlyNet(stream);
+      return {
+        name: stream.name,
+        type: 'income' as const,
+        amount: money(monthly / getPaychecksPerMonth(stream.pay_frequency, stream.include_extra_paychecks)),
+        amount_varies: false,
+        repeats: stream.pay_frequency,
+        monthly_average: money(monthly),
+        last_date: null,
+        next_date: null,
+        envelope: null,
+        account: null,
+        confirmed_by_owner: true,
+      };
+    }),
+  ];
+}
+
+async function readOldRecurring({ db, budgetId }: BudgetReader) {
   const rows = await rowsOf(
     db
       .from('recurring_transactions')
@@ -280,7 +336,7 @@ export async function readRecurring({ db, budgetId }: BudgetReader) {
       .eq('is_active', true)
       .order('next_expected_date', { ascending: true })
   );
-  const items = rows.map((row) => {
+  return rows.map((row) => {
     const amount = row.expected_amount == null ? null : Math.abs(money(row.expected_amount));
     return {
       name: row.merchant_name,
@@ -296,8 +352,6 @@ export async function readRecurring({ db, budgetId }: BudgetReader) {
       confirmed_by_owner: row.is_confirmed === true,
     };
   });
-  const total = (type: string) => items.reduce((sum, item) => sum + (item.type === type ? cents(item.monthly_average ?? 0) : 0), 0) / 100;
-  return { monthly_average_out: total('expense'), monthly_average_in: total('income'), recurring: items };
 }
 
 export async function readGoals() {

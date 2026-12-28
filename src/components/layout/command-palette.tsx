@@ -101,7 +101,7 @@ const navigationItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "Budgets", path: "/categories", icon: Mail },
   { label: "Transactions", path: "/transactions", icon: Receipt },
-  { label: "Recurring Transactions", path: "/recurring-transactions", icon: Repeat, featureKey: "recurring_transactions" },
+  { label: "Subscriptions & Bills", path: "/recurring-transactions", icon: Repeat, featureKey: "recurring_transactions" },
   { label: "Import", path: "/imports", icon: Upload, keywords: "import queue upload csv transactions" },
   { label: "Money Movement", path: "/money-movement", icon: ArrowLeftRight },
   { label: "Income Buffer", path: "/income-buffer", icon: Wallet, featureKey: "income_buffer" },

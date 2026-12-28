@@ -76,14 +76,18 @@ export function createCrudHandlers(
 export function createIdCrudHandlers(
   section: ApiScopeSection,
   table: string,
-  accountColumn: string
+  accountColumn: string,
+  /** Can answer in place of the table. Null means carry on. */
+  answerFirst?: (request: NextRequest, context: ExternalApiContext, id: number) => Promise<NextResponse | null>
 ) {
+  const route = (handler: Parameters<typeof externalApiIdRoute>[1]) =>
+    externalApiIdRoute(section, async (...args) => (await answerFirst?.(...args)) ?? handler(...args));
   return {
-    GET: externalApiIdRoute(section, async (_request, context, id) => {
+    GET: route(async (_request, context, id) => {
       const data = await getByAccountId(table, accountColumn, context.budgetAccountId, id);
       return NextResponse.json(externalApiData(data, context));
     }),
-    PATCH: externalApiIdRoute(section, async (request, context, id) => {
+    PATCH: route(async (request, context, id) => {
       await getByAccountId(table, accountColumn, context.budgetAccountId, id);
       const body = await request.json();
       const {
@@ -108,7 +112,7 @@ export function createIdCrudHandlers(
       if (error) throw error;
       return NextResponse.json(externalApiData(data, context));
     }),
-    DELETE: externalApiIdRoute(section, async (_request, context, id) => {
+    DELETE: route(async (_request, context, id) => {
       await deleteByAccountId(table, accountColumn, context.budgetAccountId, id);
       return NextResponse.json(externalApiData({ success: true }, context));
     }),

@@ -31,6 +31,7 @@ export const BACKUP_DATA_TYPES = [
   'tag_rules',
   'recurring_transactions',
   'recurring_transaction_matches',
+  'recurring_charges',
   'notifications',
   'category_balance_audit',
   'account_balance_audit',
@@ -156,6 +157,12 @@ export const BACKUP_DATA_TYPE_INFO: Record<BackupDataType, BackupDataTypeInfo> =
     key: 'recurring_transaction_matches',
     label: 'Recurring Matches',
     description: 'Links between recurring patterns and transactions',
+    group: 'Recurring',
+  },
+  recurring_charges: {
+    key: 'recurring_charges',
+    label: 'Subscriptions & Bills',
+    description: 'What was found in your transactions, what you hid, and your alert choices',
     group: 'Recurring',
   },
   income_settings: {
@@ -324,6 +331,7 @@ export const BACKUP_TYPE_DEPENDENCIES: Record<BackupDataType, BackupDataType[]> 
     'categories',
     'merchant_groups',
   ],
+  recurring_charges: ['transactions'],
   notifications: [],
   category_balance_audit: ['categories', 'transactions', 'accounts', 'credit_cards', 'merchant_groups'],
   account_balance_audit: ['accounts', 'transactions', 'merchant_groups'],

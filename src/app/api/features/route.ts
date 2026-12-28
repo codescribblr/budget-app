@@ -114,8 +114,8 @@ const FEATURES = {
     requiresPremium: true,
   },
   recurring_transactions: {
-    name: 'Recurring Transactions',
-    description: 'Automatically detect and track recurring transactions like subscriptions, bills, and regular payments. Get notified about upcoming transactions and manage your recurring expenses.',
+    name: 'Subscriptions & Bills',
+    description: 'Finds your subscriptions and bills in your transactions, shows what they cost and what is due next, and tells you when a price goes up.',
     level: 'intermediate',
     dependencies: [],
     dataLossWarning: false,

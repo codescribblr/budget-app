@@ -51,6 +51,8 @@ export function interfaceRoute(pathname: string, target: "new" | "classic") {
   );
   if (match) return match[target === "new" ? 0 : 1];
   if (target === "new" && pathname === "/credit-cards") return "/new/accounts";
+  // One way only. The old list sends a budget that moved right back here.
+  if (target === "new" && /^\/recurring-transactions(\/|$)/.test(pathname)) return "/new/subscriptions";
   return target === "new" ? "/new" : "/dashboard";
 }
 
