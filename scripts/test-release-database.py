@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Integration checks against a disposable local Postgres 17 database only."""
-import concurrent.futures, importlib.util, os, subprocess, tempfile, time
+import concurrent.futures, importlib.util, json, os, subprocess, tempfile, time
 from pathlib import Path
 from urllib.parse import urlsplit
 root=Path(__file__).resolve().parent.parent
@@ -202,3 +202,140 @@ sql("UPDATE recurring_charge_budgets SET system='old' WHERE budget_account_id=2"
 print('PASS: one message a day, one roundup a week, nothing told twice or from another budget; each person sees only their own')
 # The write barrier test runs next in the same database and makes its own auth schema.
 sql("DROP TABLE recurring_charge_alerts,recurring_charge_messages,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,notifications,notification_types,recurring_transactions,transactions,merchant_groups,merchant_mappings,account_users,budget_accounts; DROP FUNCTION gets_old_recurring_alerts,claim_recurring_message,save_recurring_charges,one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")
+
+# What people use. It belongs to the person, not to the budget.
+usage=(root/'migrations/176_usage_events.sql').read_text()
+made_by=(root/'migrations/177_who_changed_a_balance.sql').read_text()
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,deleted_at timestamptz);
+CREATE TABLE account_users(account_id bigint,user_id uuid,status text);
+CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint REFERENCES budget_accounts(id) ON DELETE CASCADE,name text);
+CREATE TABLE transactions(id bigint PRIMARY KEY,budget_account_id bigint,date text,transaction_type text DEFAULT 'expense',is_historical boolean NOT NULL DEFAULT false);
+CREATE TABLE transaction_splits(transaction_id bigint,category_id bigint);
+CREATE TABLE ai_usage_tracking(user_id uuid,feature_type text,timestamp timestamptz DEFAULT now());
+CREATE TABLE budget_setups(user_id uuid,status text,step text,created_at timestamptz DEFAULT now());
+CREATE TABLE budget_checkins(user_id uuid,cadence text,period_start date,items jsonb,completed_at timestamptz);
+CREATE TABLE api_keys(id bigint PRIMARY KEY,created_by uuid,agent_client_id uuid);
+CREATE TABLE api_key_usage_log(api_key_id bigint,created_at timestamptz DEFAULT now());
+CREATE TABLE category_balance_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE account_balance_audit(id bigserial,account_id bigint,budget_account_id bigint,user_id uuid,old_balance numeric,new_balance numeric,change_amount numeric,change_type text,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE credit_card_balance_audit(id bigserial,credit_card_id bigint,budget_account_id bigint,user_id uuid,old_available_credit numeric,new_available_credit numeric,change_amount numeric,change_type text,description text,metadata jsonb,created_at timestamptz DEFAULT now());
+CREATE TABLE loan_balance_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE asset_value_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE plaid_items(id uuid,account_id bigint,institution text,mappings jsonb,revision uuid,lifecycle text,incident uuid,checked_at timestamptz,status text,error_code text,last_success timestamptz,next_check timestamptz);
+INSERT INTO account_balance_audit(user_id,description) VALUES(gen_random_uuid(),'Plaid balance refresh'),(gen_random_uuid(),'Something else');
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated; GRANT INSERT,SELECT ON category_balance_audit TO authenticated""")
+for _ in range(2):sql(usage);sql(made_by)
+sql(f"INSERT INTO auth.users VALUES('{owner}'),('{editor}'),('{viewer}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{owner}'),(2,'{owner}'),(3,'{stranger}'); INSERT INTO account_users VALUES(1,'{editor}','active'),(1,'{viewer}','removed'); INSERT INTO categories VALUES(10,1,'Sample one'),(11,1,'Sample two'),(30,3,'Theirs')")
+def server(source,ok=True):return sql(f'SET ROLE service_role; {source}',ok)
+def record(user,*events,budget=1,device='phone',ok=True):return server(f"SELECT record_usage('{user}',{budget},'{device}','{json.dumps(events)}')",ok)
+def page(name):return {'event':'page_opened','page':name}
+def used(name,where='home'):return {'event':'feature_used','page':where,'feature':name}
+def looked(envelope):return {'event':'envelope_opened','page':'envelope','envelope':envelope}
+total=lambda:sql("SELECT count(*) FROM usage_events")
+assert record(owner,page('home'),looked(10),used('move_money'))=='t' and total()=='3'
+assert record(editor,page('home'))=='t'
+# There is nowhere to put money, a name or a sentence. What isn't on the shape list is refused or dropped.
+assert sql("SELECT string_agg(column_name,',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_name='usage_events'")=='id,user_id,budget_account_id,event,page,feature,category_id,device,created_at'
+for words in ('$42.50','42.50','4250','Corner Market','Groceries','sample@example.test','moved 40 to food','x'*31,''):
+ record(owner,page(words),ok=False);record(owner,used(words),ok=False)
+record(owner,{'event':'typed','page':'home'},ok=False);record(owner,page('home'),device='My phone',ok=False)
+record(owner,{'event':'page_opened','page':'home','feature':'move_money'},ok=False);record(owner,{'event':'envelope_opened','page':'envelope'},ok=False)
+record(owner,{**page('home'),'amount':4250,'merchant':'Corner Market','note':'Secret words'})
+assert '4250' not in (saved:=sql("SELECT string_agg(u::text,' ') FROM (SELECT event,page,feature,category_id,device FROM usage_events) u")) and 'Corner' not in saved and 'Secret' not in saved
+# One bad event saves none of its group, and an envelope from another budget is left out.
+before=total();record(owner,page('home'),page('Not a page'),ok=False);assert total()==before
+record(owner,looked(30));record(owner,looked(999));assert total()==before
+for user,budget in ((stranger,1),(viewer,1),(owner,3)):record(user,page('home'),budget=budget,ok=False)
+# Each person reads their own and nobody else's. Only the server writes or reports.
+for user,mine in ((owner,'4'),(editor,'1'),(viewer,'0'),(stranger,'0')):assert person(user,"SELECT count(*) FROM usage_events")==mine
+for wrong in ("INSERT INTO usage_events(user_id,budget_account_id,event,page,device) VALUES(auth.uid(),1,'page_opened','home','phone')","DELETE FROM usage_events","INSERT INTO usage_choices VALUES(auth.uid(),false)","SELECT usage_is_on(auth.uid())","SELECT set_usage_choice(auth.uid(),false)","SELECT record_usage(auth.uid(),1,'phone','[]')","SELECT usage_report(30,'UTC')","SELECT usage_who(30,'UTC')","SELECT * FROM usage_envelopes(auth.uid(),1,30)","SELECT clean_usage_events()"):person(owner,wrong,False)
+for table in ('usage_events','usage_choices'):sql(f"SET ROLE anon; SELECT * FROM {table}",False)
+print('PASS: usage has no place for money, names or words; people see only their own; only the server writes or reports')
+# Off stops it and deletes what was there, for that person alone.
+assert server(f"SELECT set_usage_choice('{owner}',false)")=='f' and total()=='1'
+assert record(owner,page('home'))=='f' and total()=='1'
+assert person(owner,"SELECT is_on FROM usage_choices")=='f' and person(editor,"SELECT count(*) FROM usage_choices")=='0'
+assert server(f"SELECT set_usage_choice('{owner}',true)")=='t' and record(owner,page('home'))=='t'
+# A save and a switch to off at the same moment never leave a row behind.
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:list(pool.map(lambda n:server(f"SELECT set_usage_choice('{owner}',false)") if n==9 else record(owner,page('home')),range(18)))
+assert sql(f"SELECT count(*) FROM usage_events WHERE user_id='{owner}'")=='0'
+server(f"SELECT set_usage_choice('{owner}',true)")
+# A broken page can't fill the table, and old rows and deleted budgets go.
+sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_id,event,page,device) SELECT '{owner}',1,'page_opened','home','phone' FROM generate_series(1,3000)")
+assert record(owner,page('home'))=='t' and total()=='3000'
+sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_id,event,page,device,created_at) SELECT '{owner}',b,'page_opened','home','phone',now()-t::interval FROM (VALUES(1,'14 months'),(1,'12 months'),(2,'1 day')) v(b,t); UPDATE budget_accounts SET deleted_at=now() WHERE id=2")
+assert server("SELECT clean_usage_events()")=='2' and total()=='1'
+record(owner,looked(10));record(editor,page('home'));sql("DELETE FROM categories WHERE id=10");assert total()=='2'
+sql(f"DELETE FROM auth.users WHERE id='{editor}'");assert total()=='1'
+sql(f"DELETE FROM usage_events; INSERT INTO auth.users VALUES('{editor}'); INSERT INTO categories VALUES(10,1,'Sample one')")
+print('PASS: off stops and deletes, even mid-save; daily limit holds; rows leave after 13 months or with their person, budget or envelope')
+# Made-up use with known answers: noon two days ago and yesterday, so no day line is crossed.
+def past(user,days,minutes,event,name,feature=None,envelope=None,device='phone'):
+ sql(f"INSERT INTO usage_events(user_id,budget_account_id,event,page,feature,category_id,device,created_at) VALUES('{user}',1,'{event}','{name}',{repr(feature) if feature else 'NULL'},{envelope or 'NULL'},'{device}',(current_date-{days}+time '12:00')+interval '{minutes} minutes')")
+sql("ALTER DATABASE "+parsed.path[1:]+" SET timezone='UTC'")
+past(owner,2,0,'page_opened','home');past(owner,2,1,'page_opened','payday');past(owner,2,2,'feature_used','payday','fund_envelopes')
+past(owner,2,29,'page_opened','envelope');past(owner,2,29,'envelope_opened','envelope',envelope=10)
+past(owner,2,60,'page_opened','payday')                                     # 31 quiet minutes: a second visit
+past(owner,1,0,'page_opened','envelopes',device='desktop');past(owner,1,1,'feature_used','envelopes','move_money',device='desktop')
+past(owner,1,2,'envelope_opened','envelopes',envelope=11,device='desktop')
+past(editor,1,0,'page_opened','classic');past(editor,1,1,'feature_used','classic','move_money')
+sql(f"INSERT INTO transactions VALUES(1,1,current_date::text),(2,1,current_date::text),(3,1,'2020-01-01'); INSERT INTO transaction_splits VALUES(1,11),(2,11),(3,10); INSERT INTO ai_usage_tracking VALUES('{owner}','chat'),('{owner}','prediction'); INSERT INTO budget_setups VALUES('{owner}','draft','bills'),('{editor}','complete','done'); INSERT INTO budget_checkins VALUES('{owner}','weekly',current_date,'{{\"accounts\":\"2026-01-01T10:00\",\"review\":\"2026-01-01T10:05\"}}',NULL)")
+report=json.loads(server("SELECT usage_report(30,'UTC')"))
+assert [report[k] for k in ('people','cameBack','activeDays','turnedOff')]==[2,1,3,0], report
+assert report['visits']=={'all':4,'phone':3,'desktop':1,'modern':3,'classic':1}, report['visits']
+assert [(d['phone'],d['desktop']) for d in report['days']]==[(2,0),(1,1)]
+pages={p['page']:(p['opens'],p['people'],p['firsts']) for p in report['pages']}
+assert pages=={'home':(1,1,1),'payday':(2,1,1),'envelope':(1,1,0),'envelopes':(1,1,1),'classic':(1,1,1)}, pages
+assert {(n['page'],n['next'],n['times']) for n in report['next']}=={('home','payday',1),('payday','envelope',1),('payday','left',1),('envelope','left',1),('envelopes','left',1),('classic','left',1)}
+assert {f['feature']:(f['uses'],f['people'],f['cameBack']) for f in report['features']}=={'move_money':(2,2,0),'fund_envelopes':(1,1,0),'assistant':(1,1,0)}
+assert report['flows']=={'fund':[2,1],'import':[0,0],'review':[0,0]}, report['flows']
+assert {(s['status'],s['step']) for s in report['setups']}=={('draft','bills'),('complete',None)}
+assert report['checkins']==[{'cadence':'weekly','done':False,'lastStep':'review','times':1}]
+assert report['envelopes']=={'looks':2,'people':1,'opened':2,'withoutBuying':1}
+text=json.dumps(report)
+assert not any(private in text for private in (owner,editor,'Sample','example.test'))
+alone=json.loads(server(f"SELECT usage_report(30,'UTC','{owner}')"));assert alone['people']==1 and alone['features']==[{'feature':'move_money','uses':1,'people':1,'cameBack':0}] and alone['checkins']==[]
+assert json.loads(server("SELECT usage_report(1,'UTC')"))['visits']['all']==0
+assert server(f"SELECT category_id||':'||looks||':'||purchases FROM usage_envelopes('{owner}',1,30)").split()==['11:1:2','10:1:0']
+assert server(f"SELECT looks||':'||purchases FROM usage_envelopes('{editor}',1,30)")=='0:2', "never someone else's looks"
+# Someone who turned it off leaves every number, including those from other records.
+server(f"SELECT set_usage_choice('{owner}',false)");alone=json.loads(server("SELECT usage_report(30,'UTC')"))
+assert alone['people']==1 and alone['turnedOff']==1 and alone['checkins']==[] and [s['status'] for s in alone['setups']]==['complete'] and 'assistant' not in str(alone['features'])
+server(f"SELECT set_usage_choice('{owner}',true)")
+print('PASS: visits, first pages, next steps, repeat use, unfinished work and envelope looks add up on made-up data, with no names or ids')
+# Who changed a balance. Old rows are only labeled when that's certain.
+assert sql("SELECT string_agg(coalesce(made_by,'?'),',' ORDER BY id) FROM account_balance_audit")=='bank,?'
+sql("DELETE FROM account_balance_audit")
+assert person(owner,f"INSERT INTO category_balance_audit(user_id) VALUES('{owner}') RETURNING made_by")=='person'
+assert server(f"INSERT INTO category_balance_audit(user_id) VALUES('{owner}') RETURNING made_by")=='app'
+assert server(f"INSERT INTO category_balance_audit(user_id,made_by) VALUES('{owner}','agent') RETURNING made_by")=='agent'
+server(f"INSERT INTO category_balance_audit(user_id,made_by) VALUES('{owner}','someone')",False)
+# The bank refresh says "bank", and the rest of it is still what migration 167 wrote.
+def body(source):
+ start=source.index('CREATE OR REPLACE FUNCTION public.apply_plaid_sync');return source[start:source.index('END $$;',start)]
+earlier=body(next((root/'migrations').glob('167_*.sql')).read_text())
+assert body(made_by).replace(',made_by)',')').replace(",'bank')",')')==earlier
+bank='00000000-0000-0000-0000-0000000000b1'
+sql(f"""CREATE TABLE plaid_pilots(account_id bigint,owner_id uuid); CREATE TABLE user_subscriptions(account_id bigint,tier text,status text);
+CREATE TABLE automatic_import_setups(id bigserial,account_id bigint,user_id uuid,source_type text,source_identifier text,integration_name text,bank_name text,is_active boolean,last_fetch_at timestamptz,last_error text,last_successful_fetch_at timestamptz);
+CREATE UNIQUE INDEX ON automatic_import_setups(account_id,source_identifier) WHERE source_type='plaid';
+CREATE TABLE queued_imports(account_id bigint,import_setup_id bigint,transaction_date text,description text,merchant text,amount numeric,transaction_type text,hash text,target_account_id bigint,target_credit_card_id bigint,status text,source_batch_id text,original_data jsonb,updated_at timestamptz);
+CREATE UNIQUE INDEX ON queued_imports(account_id,hash) WHERE hash LIKE 'plaid:%';
+CREATE TABLE accounts(id bigint,account_id bigint,account_type text,balance numeric,updated_at timestamptz);
+CREATE TABLE credit_cards(id bigint,account_id bigint,current_balance numeric,available_credit numeric,credit_limit numeric,updated_at timestamptz);
+CREATE FUNCTION plaid_transaction_fields(jsonb,jsonb) RETURNS TABLE(day text,description text,direction text) LANGUAGE sql AS $$ SELECT '','','' $$;
+CREATE FUNCTION merge_waiting_automatic_imports(bigint) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+INSERT INTO plaid_items(id,account_id,institution,mappings,revision,lifecycle) VALUES('{bank}',1,'Sample Bank','[{{"remote":"a","target":5,"kind":"checking"}},{{"remote":"b","target":6,"kind":"credit_card"}}]','{bank}','active');
+INSERT INTO plaid_pilots VALUES(1,'{owner}'); INSERT INTO user_subscriptions VALUES(1,'premium','active');
+INSERT INTO accounts VALUES(5,1,'checking',10,now()-interval '1 day'); INSERT INTO credit_cards VALUES(6,1,20,80,100,now()-interval '1 day');
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role""")
+assert server(f"""SELECT apply_plaid_sync('{bank}','{bank}','[{{"remote":"a","current":12,"posted":[],"removed":[]}},{{"remote":"b","current":25,"available":75,"posted":[],"removed":[]}}]','[]',now(),'connected',NULL,'')""")=='t'
+assert sql("SELECT (SELECT string_agg(made_by||new_balance,',') FROM account_balance_audit)||' '||(SELECT string_agg(made_by||new_available_credit,',') FROM credit_card_balance_audit)")=='bank12 bank75'
+sql(f"INSERT INTO api_keys VALUES(1,'{owner}',gen_random_uuid()),(2,'{owner}',NULL); INSERT INTO api_key_usage_log(api_key_id) VALUES(1),(1),(2)")
+who=json.loads(server("SELECT usage_who(30,'UTC')"))
+assert {(c['kind'],c['who'],c['times']) for c in who['changes']}=={('envelopes','person',1),('envelopes','app',1),('envelopes','agent',1),('accounts','bank',2)} and who['requests']=={'agents':2,'apps':1}, who
+assert json.loads(server(f"SELECT usage_who(30,'UTC','{owner}')"))=={'changes':[],'requests':{'agents':0,'apps':0}}
+print('PASS: each balance change says whether a person, the bank, an agent or the app made it; the bank refresh is otherwise unchanged')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE usage_events,usage_choices,budget_accounts,account_users,categories,transactions,transaction_splits,ai_usage_tracking,budget_setups,budget_checkins,api_keys,api_key_usage_log,category_balance_audit,account_balance_audit,credit_card_balance_audit,loan_balance_audit,asset_value_audit,plaid_items,plaid_pilots,user_subscriptions,automatic_import_setups,queued_imports,accounts,credit_cards CASCADE; DROP FUNCTION usage_is_on,set_usage_choice,record_usage,clean_usage_events,usage_envelopes,usage_report,usage_who,change_made_by,apply_plaid_sync,plaid_transaction_fields,merge_waiting_automatic_imports")
