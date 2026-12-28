@@ -412,3 +412,30 @@ assert sql("SELECT user_id||' '||account_id FROM categories WHERE name='Vacation
 sql('DELETE FROM api_keys');assert sql("SELECT count(*)||' '||min(app_name) FROM agent_actions")=='2 Helper'
 print('PASS: an agent changes only the budget it was approved for; each change is saved with who, when, before and after, or not at all; nobody can edit that record')
 sql(f"DROP SCHEMA auth CASCADE; DROP TABLE agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write")
+
+# The day's net worth snapshot. The app saves it with the person's own access each time a balance changes.
+snapshots=(root/'migrations/181_update_net_worth_snapshots.sql').read_text()
+original=(root/'migrations/075_add_account_balance_audit.sql').read_text();start_at=original.index('CREATE TABLE IF NOT EXISTS net_worth_snapshots')
+sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text); GRANT SELECT ON account_users TO authenticated;
+INSERT INTO budget_accounts VALUES(1,'{owner}'),(3,'{stranger}');
+INSERT INTO account_users VALUES(1,'{owner}','owner','active'),(1,'{editor}','editor','active'),(1,'{viewer}','viewer','active'),(1,'{stranger}','editor','removed'),(3,'{stranger}','owner','active');""")
+for name in ('user_has_account_access','user_has_account_write_access'):
+ at=access.index(f'CREATE OR REPLACE FUNCTION {name}(');sql(access[at:access.index('$$;',at)+3])
+sql(original[start_at:original.index('COMMENT ON TABLE',start_at)]+"GRANT ALL ON net_worth_snapshots TO service_role,authenticated; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated")
+def snapshot(worth,day='2026-12-28',budget=1):return f"INSERT INTO net_worth_snapshots(budget_account_id,snapshot_date,net_worth) VALUES({budget},'{day}',{worth}) ON CONFLICT(budget_account_id,snapshot_date) DO UPDATE SET budget_account_id=excluded.budget_account_id,snapshot_date=excluded.snapshot_date,net_worth=excluded.net_worth"
+def saved():return sql("SELECT string_agg(budget_account_id||':'||snapshot_date||':'||net_worth,' ' ORDER BY budget_account_id,snapshot_date) FROM net_worth_snapshots")
+person(owner,snapshot(100));person(owner,snapshot(150),False);assert saved()=='1:2026-12-28:100.00', 'the refusal that migration 181 fixes'
+for _ in range(2):sql(snapshots)
+for user,worth in ((owner,200),(editor,300),(owner,250)):person(user,snapshot(worth));assert saved()==f'1:2026-12-28:{worth}.00'
+# The daily job's row can be updated too, and the job can update a person's.
+server(snapshot(400));person(owner,snapshot(450));assert saved()=='1:2026-12-28:450.00'
+server(snapshot(460));assert saved()=='1:2026-12-28:460.00'
+for user in (viewer,stranger):
+ person(user,snapshot(1),False);person(user,snapshot(1,'2026-12-29'),False)
+ assert person(user,"UPDATE net_worth_snapshots SET net_worth=1 WHERE budget_account_id=1 RETURNING id")==''
+person(owner,snapshot(1,budget=3),False);person(owner,"UPDATE net_worth_snapshots SET budget_account_id=3",False);sql(f"SET ROLE anon; {snapshot(1)}",False)
+assert saved()=='1:2026-12-28:460.00' and person(viewer,"SELECT count(*) FROM net_worth_snapshots")=='1'
+print("PASS: every balance change updates that day's net worth snapshot; viewers can only read it; outsiders and other budgets are refused")
+sql("DROP SCHEMA auth CASCADE; DROP TABLE net_worth_snapshots,budget_accounts,account_users; DROP FUNCTION user_has_account_access,user_has_account_write_access")
