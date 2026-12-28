@@ -4,6 +4,7 @@ import type { ColumnMapping } from "../mapping-templates";
 import { describedDirection, typeDirection, type Direction } from "./direction";
 import { accountHeadings } from "./files/accounts";
 import { dateOrder, parseStatementDate } from "./files/dates";
+import { livelyColumns, livelyDescription, livelyStanding } from "./files/lively";
 import { commaDecimals, parseMoney } from "./files/money";
 import { nearestYear, repairAmount, repairDate, type DateRepair } from "./files/repair";
 import { originalText, type IssueEntry, type RowFixes, type RowIssue } from "./issues";
@@ -38,6 +39,12 @@ const dateNotes: Record<DateRepair, (text: string) => string> = {
   "extra-text": (text) => `We picked the date out of “${text}”.`,
 };
 
+/** Lively's columns, when the description is read from one of the two that make it up. */
+function livelyLayout(data: string[][], mapping: ColumnMapping) {
+  const lively = mapping.hasHeaders ? livelyColumns(data[0]) : null;
+  return lively && (mapping.descriptionColumn === lively.name || mapping.descriptionColumn === lively.detail) ? lively : null;
+}
+
 /** Settle whole-column questions first: which day/month order, which decimal mark, which sign is normal. */
 function columnFacts(data: string[][], mapping: ColumnMapping) {
   const width = data[0]?.length ?? 0;
@@ -69,13 +76,13 @@ export function readRows(data: string[][], mapping: ColumnMapping, options: Read
   if (convention !== "separate_debit_credit" && mapping.amountColumn === null && mapping.debitColumn === null && mapping.creditColumn === null) throw new Error("Amount column must be mapped");
   const today = options.today ?? localToday(), latest = addDays(today, 3), accepted = new Set(options.accepted ?? []);
   const facts = columnFacts(data, mapping), { rows, order, decimal, split } = facts, status = resolveStatusColumnIndex(data, mapping);
-  const heading = mapping.hasHeaders ? JSON.stringify(data[0]) : null;
+  const heading = mapping.hasHeaders ? JSON.stringify(data[0]) : null, lively = livelyLayout(data, mapping);
   const typeRows = convention === "separate_column" ? rows.map(({ row }) => ({ amount: parseMoney(cell(row, mapping.amountColumn), decimal)?.value ?? 0, type: cell(row, mapping.transactionTypeColumn) })) : [];
   const typeSign = signOfSpending(typeRows), unsigned = !typeRows.some((entry) => entry.amount < 0);
   const balanceColumn = findRunningBalance(rows.map(({ row }) => row), mapping, decimal);
 
   const drafts: Draft[] = rows.map(({ raw, at, row }) => {
-    const draft: Draft = { at, raw, row, description: cell(row, mapping.descriptionColumn).trim(), dateText: cell(row, mapping.dateColumn).trim(), date: null, moved: null, amountText: "", unknownWay: false, bothWays: false,
+    const draft: Draft = { at, raw, row, description: lively ? livelyDescription(row[lively.name], row[lively.detail]) : cell(row, mapping.descriptionColumn).trim(), dateText: cell(row, mapping.dateColumn).trim(), date: null, moved: null, amountText: "", unknownWay: false, bothWays: false,
       balance: balanceColumn === null ? null : parseMoney(cell(row, balanceColumn), decimal)?.value ?? null };
     draft.date = mapping.dateColumn === null ? null : parseStatementDate(draft.dateText, order);
     if (split) {
@@ -128,6 +135,8 @@ export function readRows(data: string[][], mapping: ColumnMapping, options: Read
       if (!draft.moved && !draft.amountText) return leave("No amount");
       return leave(/pend|process|hold|temp|author/i.test(row[status] ?? "") ? STILL_PENDING : "Declined or cancelled");
     }
+    const standing = lively && livelyStanding(row[lively.name], row[lively.type]);
+    if (standing) return leave(standing === "pending" ? STILL_PENDING : "Declined or cancelled");
     if (/^(?:pending|processing|scheduled)\b/i.test(draft.dateText) || (!sure && /^pending\s*[-:*]/i.test(draft.description))) return leave(STILL_PENDING);
     if (!sure && (openingLine.test(draft.description) || (isTotal(draft) && (!draft.date || !draft.amountText)))) return leave("A balance or total, not a transaction");
     if (draft.moved === 0 && draft.amountText) return leave("The amount is zero");
@@ -298,7 +307,7 @@ function describeWithoutText(row: string[], mapping: ColumnMapping): string {
  * import, so changing the column mapping later keeps every correction.
  */
 export function applyFixes(data: string[][], mapping: ColumnMapping, issues: RowIssue[], fixes: RowFixes, accepted: Iterable<number> = []): { data: string[][]; accepted: number[] } {
-  const facts = columnFacts(data, mapping), next = data.map((row) => row), keep = new Set(accepted), drop = new Set<number>();
+  const facts = columnFacts(data, mapping), lively = livelyLayout(data, mapping), next = data.map((row) => row), keep = new Set(accepted), drop = new Set<number>();
   const write = (row: string[], index: number | null, value: string) => { if (index === null) return; while (row.length <= index) row.push(""); row[index] = value; };
   const money = (amount: number) => facts.decimal === "," ? amount.toFixed(2).replace(".", ",") : amount.toFixed(2);
   for (const issue of issues) {
@@ -310,7 +319,11 @@ export function applyFixes(data: string[][], mapping: ColumnMapping, issues: Row
     if (!entry.amount || !entry.date) continue;
     const row = [...(facts.rows.find((item) => item.at === issue.row)?.row ?? data[issue.row])];
     write(row, mapping.dateColumn, entry.date);
-    if (entry.description.trim() !== before.description || !cell(row, mapping.descriptionColumn).trim()) write(row, mapping.descriptionColumn, entry.description.trim() || before.description);
+    if (entry.description.trim() !== before.description || !cell(row, mapping.descriptionColumn).trim()) {
+      write(row, mapping.descriptionColumn, entry.description.trim() || before.description);
+      // What the person wrote is the whole description, so the other half must not be added to it.
+      if (lively) write(row, mapping.descriptionColumn === lively.name ? lively.detail : lively.name, "");
+    }
     if (facts.split) {
       const out = entry.direction === "out";
       write(row, mapping.debitColumn, out ? money(entry.amount * facts.debitSign) : "");

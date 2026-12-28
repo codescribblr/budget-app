@@ -3,6 +3,7 @@ import { detectStatusColumnIndex } from "../csv-parser-helpers";
 import type { ColumnMapping } from "../mapping-templates";
 import { detectSigns, typeDirection, type AccountKind } from "./direction";
 import { parseStatementDate } from "./files/dates";
+import { livelyColumns } from "./files/lively";
 import { commaDecimals, parseMoney } from "./files/money";
 
 const typeHeader = /^(?:transaction |txn |trans |entry |debit\/credit |dr\/cr ?)?(?:type|indicator)$|^(?:type|details|debit\/credit|credit\/debit|dr\/cr|cr\/dr|d\/c|c\/d|credit debit indicator|debit or credit)$/i;
@@ -31,6 +32,12 @@ export interface DetectedMapping { mapping: ColumnMapping; /** False when a pers
 
 /** One place decides how a table is read, so the upload, the mapping page and setup always agree. */
 export function detectMapping(data: string[][], analysis: CSVAnalysisResult, kind: AccountKind = null): DetectedMapping {
+  const lively = livelyColumns(data[0]);
+  // Its columns are known, and money out always has a minus sign.
+  if (lively) return { signsSure: true, mapping: {
+    dateColumn: lively.date, descriptionColumn: lively.detail, amountColumn: lively.amount, debitColumn: null, creditColumn: null,
+    transactionTypeColumn: null, statusColumn: null, amountSignConvention: "positive_is_income", dateFormat: analysis.dateFormat, hasHeaders: true,
+  } };
   const rows = analysis.hasHeaders ? data.slice(1) : data, headers = analysis.hasHeaders ? data[0] : null;
   const both = analysis.debitColumn !== null && analysis.creditColumn !== null;
   const base: ColumnMapping = {

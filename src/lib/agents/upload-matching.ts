@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { descriptionsMatchForDuplicate, normalizeComparableDescription } from '@/lib/duplicate-matching';
 import { parseStatementDate } from '@/lib/import/files/dates';
+import { livelyDescription } from '@/lib/import/files/lively';
 import { cents } from '@/lib/new-look';
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
 import { shiftDay } from './account-status';
@@ -67,6 +68,12 @@ function columns(original: unknown): [string, string][] {
 const valuesOf = (original: unknown, keys: string[]) => columns(original).filter(([key, value]) => value && keys.includes(key)).map(([, value]) => value);
 /** The bank's own id for a transaction. A short one, or one such as "0000000000", is no id. */
 const referenceOf = (original: unknown) => valuesOf(original, REFERENCES).find((value) => value.length >= 5 && /\d/.test(value) && !/^(.)\1*$/.test(value))?.toLowerCase() ?? null;
+
+/** Every way the bank worded it. A Lively file words it in two columns. */
+const wordingOf = (original: unknown) => {
+  const [name, detail] = [['transactionname'], ['transactiondescription1']].map((key) => valuesOf(original, key)[0]);
+  return [...valuesOf(original, DESCRIPTIONS), ...(name && detail ? [livelyDescription(name, detail)] : [])];
+};
 
 const dayIn = (original: unknown, keys: string[]) => valuesOf(original, keys).map((value) => parseStatementDate(value)).find(Boolean) ?? null;
 function daysOf(original: unknown, shown: string): Days {
@@ -187,7 +194,7 @@ function lookOf(row: { hash?: string | null; type: Direction | null; amount: unk
     // What the bank wrote, in case a person changed it while reviewing.
     days: daysOf(original, dayIn(original, ['date']) ?? row.date),
     description: row.description,
-    descriptions: new Set([row.description, ...valuesOf(original, DESCRIPTIONS)].map(normalizeComparableDescription)),
+    descriptions: new Set([row.description, ...wordingOf(original)].map(normalizeComparableDescription)),
     merchant: row.merchant ?? null,
     reference: referenceOf(original),
   };
