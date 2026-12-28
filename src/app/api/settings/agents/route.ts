@@ -1,27 +1,25 @@
 import { NextResponse } from 'next/server';
-import { getActiveAccountId } from '@/lib/account-context';
-import { checkOwnerAccess } from '@/lib/api-helpers';
-import { canWrite } from '@/lib/external-api/scopes';
-import { createServiceRoleClient } from '@/lib/supabase/server';
+import { z } from 'zod';
+import { createAgentKey, listAgents } from '@/lib/agents/keys';
+import { forBudgetOwner } from '@/lib/agents/owner-route';
+import { requirePremiumAccount } from '@/lib/external-api/auth';
+
+const schema = z.object({
+  // Shown in Settings and in AI activity, so keep it to one plain line.
+  name: z.string().transform((value) => value.replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 80)).pipe(z.string().min(1)),
+});
 
 /** AI agents connected to the active budget. Change one at ./[id]. Disconnect one through DELETE /api/settings/api-keys/[id]. */
 export async function GET() {
-  try {
-    const ownerCheck = await checkOwnerAccess();
-    if (ownerCheck) return ownerCheck;
-    const accountId = await getActiveAccountId();
-    const { data, error } = await createServiceRoleClient()
-      .from('api_keys')
-      .select('id,name,host:agent_host,created_at,last_used_at,permissions')
-      .eq('budget_account_id', accountId!)
-      .not('agent_client_id', 'is', null)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    return NextResponse.json({ connections: data.map(({ permissions, ...item }) => ({ ...item, can_write: canWrite(permissions) })) });
-  } catch (error) {
-    if ((error as Error).message === 'Unauthorized') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    console.error('Error listing AI agents:', error);
-    return NextResponse.json({ error: 'Failed to load AI agents' }, { status: 500 });
-  }
+  return forBudgetOwner('Failed to load AI agents', async (budgetId) => NextResponse.json({ connections: await listAgents(budgetId) }));
+}
+
+/** Makes a key for an app that can't sign in. The answer holds the only copy of it. */
+export async function POST(request: Request) {
+  return forBudgetOwner('Failed to make a key', async (budgetId, userId) => {
+    const body = schema.safeParse(await request.json().catch(() => null));
+    if (!body.success) return NextResponse.json({ error: 'Name the app this key is for.' }, { status: 400 });
+    await requirePremiumAccount(budgetId);
+    return NextResponse.json(await createAgentKey(budgetId, userId, body.data.name), { status: 201 });
+  });
 }

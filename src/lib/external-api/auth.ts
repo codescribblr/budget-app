@@ -2,7 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server';
 import { isPremiumUser, PremiumRequiredError } from '@/lib/subscription-utils';
 import type { ApiKeyRecord, ApiScope, ExternalApiContext } from './types';
 import { InvalidApiKeyError } from './scopes';
-import { extractBearerToken, getKeyPrefix, verifyApiKey } from './key-crypto';
+import { AGENT_KEY_PREFIX, extractBearerToken, getKeyPrefix, verifyApiKey } from './key-crypto';
 import { EXTERNAL_API_PREMIUM_DISABLED_MESSAGE } from './constants';
 
 export async function authenticateApiKeyRequest(
@@ -12,7 +12,14 @@ export async function authenticateApiKeyRequest(
   if (!token) {
     throw new InvalidApiKeyError('Missing Bearer token');
   }
+  if (token.startsWith(AGENT_KEY_PREFIX)) {
+    throw new InvalidApiKeyError('This key is for AI agents and only works at /mcp');
+  }
+  return contextForKey(await findKey(token));
+}
 
+/** The saved record of a key that has not been revoked or expired. */
+export async function findKey(token: string, expired = 'API key has expired'): Promise<ApiKeyRecord> {
   const prefix = getKeyPrefix(token);
   const supabase = createServiceRoleClient();
 
@@ -33,10 +40,10 @@ export async function authenticateApiKeyRequest(
   }
 
   if (keyRecord.expires_at && new Date(keyRecord.expires_at) < new Date()) {
-    throw new InvalidApiKeyError('API key has expired');
+    throw new InvalidApiKeyError(expired);
   }
 
-  return contextForKey(keyRecord);
+  return keyRecord;
 }
 
 /** What a verified key or agent connection may do, once its budget is known to have Premium. */

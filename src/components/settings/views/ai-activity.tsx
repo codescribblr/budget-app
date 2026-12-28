@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
 import { useInterfacePath } from "@/hooks/use-interface-path";
 import type { AgentAction, FieldChange, RecordChange } from "@/lib/agents/history";
+import { agentSource } from "@/lib/agents/source";
 import { freshFetch } from "@/lib/view-freshness";
 
 type AppOption = { id: string; name: string; site: string | null };
@@ -23,7 +24,6 @@ type Details = { changes: RecordChange[]; request: unknown };
 const EVERY_APP = "all";
 const time = (value: string) =>
   new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-const from = (site: string | null) => site ?? "API key";
 
 async function load<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await freshFetch(url, { signal });
@@ -113,7 +113,7 @@ function ActionDetails({ action }: { action: AgentAction }) {
         <p className="text-muted-foreground">Nothing in your budget changed.</p>
       )}
       <p className="text-muted-foreground">
-        {action.app} ({from(action.app_site)}) was allowed to do this by {action.approved_by ?? "someone who no longer has an account"}.
+        {action.app} ({agentSource(action.app_site)}) was allowed to do this by {action.approved_by ?? "someone who no longer has an account"}.
       </p>
       <details>
         <summary className="cursor-pointer text-muted-foreground">What the app sent</summary>
@@ -145,7 +145,7 @@ function Action({ action }: { action: AgentAction }) {
           </span>
           {action.touched.length > 0 && <span className="block break-words text-sm">{action.touched.join(", ")}{action.touched_more ? " and more" : ""}</span>}
           <span className="block break-words text-sm text-muted-foreground">
-            {action.app} · {from(action.app_site)} · {time(action.when)}
+            {action.app} · {agentSource(action.app_site)} · {time(action.when)}
           </span>
         </span>
         <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -244,7 +244,7 @@ export default function AiActivitySettings() {
               <SelectTrigger aria-label="Which app" className="min-w-0 max-w-full flex-1 basis-44 sm:flex-none"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={EVERY_APP}>Every app</SelectItem>
-                {apps.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} ({from(item.site)})</SelectItem>)}
+                {apps.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} ({agentSource(item.site)})</SelectItem>)}
               </SelectContent>
             </Select>
           )}

@@ -142,8 +142,14 @@ export default function AiAgentsHelpPage() {
             app. This happens after about six months without use, or if the budget changes owner.
           </p>
           <p>
-            <strong className="text-foreground">It asks for a key.</strong> Create one in{' '}
-            <Link href="/settings/api-keys" className={link}>API Keys</Link> and use it as a bearer token.
+            <strong className="text-foreground">There&rsquo;s no way to sign in, or it asks for a key.</strong> In{' '}
+            <Link href="/settings/ai-agents" className={link}>AI Agents</Link>, open the steps for your app and get a key. You
+            see everything to copy into the app, once.
+          </p>
+          <p>
+            <strong className="text-foreground">Its key expired.</strong> A key works for a year. Choose Get a new key next to
+            the app in <Link href="/settings/ai-agents" className={link}>AI Agents</Link>, then put the new one in the app. It
+            can do the same things as before.
           </p>
         </CardContent>
       </Card>

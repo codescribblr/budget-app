@@ -3,8 +3,10 @@ import { getApiKeyPrefix } from './scopes';
 
 const SCRYPT_KEYLEN = 64;
 
-export function generateApiKeySecret(): string {
-  const prefix = getApiKeyPrefix();
+/** Starts a key made for an AI agent. It opens /mcp only, never the /api/v1 endpoints. */
+export const AGENT_KEY_PREFIX = 'jbk_ak_';
+
+export function generateApiKeySecret(prefix: string = getApiKeyPrefix()): string {
   const secret = randomBytes(32).toString('base64url');
   return `${prefix}${secret}`;
 }
