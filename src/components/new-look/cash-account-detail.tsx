@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import type { Account, CreditCard } from "@/lib/types";
 import { money, cents, parseMoney, localDate } from "@/lib/new-look";
-import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
+import { cardBalance, getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { accountBudgetContribution } from "@/lib/budget-setup";
 import { BudgetRequestError } from "@/lib/budget-request";
 import { Switch } from "@/components/ui/switch";
@@ -162,7 +162,7 @@ function AccountDetail({ kind, id }: { kind: CashKind; id: number }) {
             </div>
             <p className="nl-muted">
               {card
-                ? `Based on ${money(card.credit_limit)} limit − ${money(card.available_credit)} available credit.`
+                ? `${money(card.available_credit)} available of a ${money(card.credit_limit)} limit.${cents(card.credit_limit) - cents(card.available_credit) === cents(cardBalance(card)) ? "" : " Pending charges aren’t owed yet."}`
                 : "The balance you’ve recorded from your bank or cash on hand."}
             </p>
             <button
@@ -415,7 +415,9 @@ function CashBalanceEditor({
       : record.balance;
   const next =
     card && "credit_limit" in record && value !== null
-      ? Math.max(0, (cents(record.credit_limit) - cents(value)) / 100)
+      ? cents(value) === cents(record.available_credit)
+        ? current
+        : Math.max(0, (cents(record.credit_limit) - cents(value)) / 100)
       : value;
   const after =
     data && next !== null

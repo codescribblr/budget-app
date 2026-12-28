@@ -6,6 +6,7 @@ import type {
   UpdateAccountRequest,
   UpdateCreditCardRequest,
 } from "./types";
+import { cardBalance } from "./credit-card-balance";
 import { cents, parseMoney } from "./new-look";
 
 export type AccountKind = "account" | "card";
@@ -70,13 +71,16 @@ export function prepareAccountSetup(
     throw new Error(
       "Enter available credit exactly as your provider shows it, with up to two decimal places.",
     );
-  const balance = (cents(limit) - cents(available)) / 100;
   const payload: UpdateCreditCardRequest = { ...common };
+  // Pending charges lower the available credit before they are owed, so what is owed is
+  // worked out again only when one of these changes.
+  let balance = selection.item ? cardBalance(selection.item) : 0;
   if (
     !selection.item ||
     limit !== selection.item.credit_limit ||
     available !== selection.item.available_credit
   ) {
+    balance = (cents(limit) - cents(available)) / 100;
     payload.credit_limit = limit;
     payload.available_credit = available;
   }

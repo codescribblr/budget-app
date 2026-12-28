@@ -12,7 +12,7 @@ const schema = z.object({
   params: z.record(z.string(), z.string()),
   allow: z.boolean(),
   budgetId: z.number().int().positive().optional(),
-  access: z.enum(AGENT_ACCESS).default('read'),
+  access: z.enum(AGENT_ACCESS).optional(),
 });
 
 /** Records an owner's answer and says where to send the browser next. */
@@ -30,6 +30,9 @@ export async function POST(request: NextRequest) {
     if (!allow) {
       return NextResponse.json({ url: returnUrl(approval.redirectUri, origin, params.state, { error: 'access_denied' }) });
     }
+
+    // A page left open since before there were three choices sends none.
+    if (!access) return NextResponse.json({ error: 'This page is out of date. Reload it and choose again.' }, { status: 400 });
 
     const { data: budget, error } = await supabase
       .from('budget_accounts')
