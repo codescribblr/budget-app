@@ -29,6 +29,10 @@ export function addMonths(month: string, count: number) {
   const total = year * 12 + value - 1 + count;
   return `${Math.floor(total / 12)}-${pad((total % 12) + 1)}`;
 }
+/** When a new budget has a whole month behind it. Someone who starts in the last days waits for the next one. */
+export function firstLookBack(started: string) {
+  return `${addMonths(started.slice(0, 7), Number(started.slice(8, 10)) > 20 ? 2 : 1)}-01`;
+}
 /** The next time a monthly bill comes due, today included. The 31st means the last day of a short month. */
 export function nextDueDate(day: number, today: string) {
   const [year, month, current] = parts(today);

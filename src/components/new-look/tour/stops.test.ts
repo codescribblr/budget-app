@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BudgetData } from "../budget-context";
+import { firstLookBack } from "@/lib/setup/schedule";
 import { firstMonthSteps } from "../first-month";
 import { firstOpenStop, placeCard, readPosition, tourStops } from "./stops";
 
@@ -51,5 +52,11 @@ describe("the tour", () => {
     expect(detail("2026-06-10")).toContain("next payday is");
     expect(detail("2026-06-12")).toBe("Your payday is today");
     expect(detail("2026-06-15")).toContain("was");
+  });
+  it("asks for a look back once there’s a month to look at", () => {
+    expect(["2026-06-01", "2026-06-20", "2026-06-21", "2026-11-30", "2026-12-05"].map(firstLookBack)).toEqual(["2026-07-01", "2026-07-01", "2026-08-01", "2027-01-01", "2027-01-01"]);
+    const step = (today: string) => firstMonthSteps({ budgetId: 1, status: "complete", since: "2026-06-03T14:00:00Z" }, today)[4];
+    expect(step("2026-06-30")).toMatchObject({ detail: expect.stringContaining("Ready on"), href: "/new/reports" });
+    expect(step("2026-07-01")).toMatchObject({ detail: "Fix the guesses that were off", href: "/new/reports?dateRange=last-month" });
   });
 });

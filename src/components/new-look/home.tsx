@@ -2,17 +2,15 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
-  CalendarDays,
   Wallet,
   Banknote,
   PiggyBank,
   CreditCard as CardIcon,
 } from "lucide-react";
-import { cents, money } from "@/lib/new-look";
+import { money } from "@/lib/new-look";
 import type { Account, CreditCard } from "@/lib/types";
 import type { DashboardActivity } from "@/lib/dashboard-activity";
-import { monthlyFundingSuggestion } from "@/lib/payday-funding";
+import type { ComingUp } from "@/lib/home-envelopes";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { AvailableBuffer } from "./available-buffer";
@@ -25,8 +23,9 @@ import {
   HomeHeading,
   HomeSkeleton,
   HomeSkeletonContent,
+  HomeRowsSkeleton,
 } from "./home-skeleton";
-import { CheckinRoutines } from "./checkin-routines";
+import { HomeStatus } from "./home-status";
 import { FirstMonth } from "./first-month";
 import { useBudgetResource } from "./use-budget-resource";
 
@@ -54,124 +53,116 @@ export function GuidedHome() {
       <DataBoundary
         fallback={<HomeSkeletonContent showNetWorth={showNetWorth} />}
       >
-        <HomeContent requested={query.get("checkin")} />
+        <HomeContent />
       </DataBoundary>
     </>
   );
 }
 
-function HomeContent({ requested }: { requested: string | null }) {
-  const { data, today, canEdit } = useBudget();
+function HomeContent() {
+  const { data, today } = useBudget();
   const features = useFeatures();
+  const premium = !features.loading && !features.error && features.hasPremium;
+  const scope = `accountId=${data?.identity.activeAccountId}&today=${today}`;
   const activity = useBudgetResource<DashboardActivity>(
-    `/api/new/dashboard-activity?accountId=${data?.identity.activeAccountId}&today=${today}`,
-    ["transactions"],
+    `/api/new/dashboard-activity?${scope}`,
+    ["transactions", "imports", "balances"],
   );
   if (!data) return null;
   const { summary, categories } = data;
   const available = summary.current_savings;
   const buffer =
-    !features.loading &&
-    !features.error &&
-    features.hasPremium &&
-    features.isFeatureEnabled("income_buffer")
+    premium && features.isFeatureEnabled("income_buffer")
       ? categories.find((category) => category.is_buffer)
       : undefined;
-  const earlyMonth =
-    Number(today.slice(-2)) <= 5 &&
-    data.funding.month === today.slice(0, 7) + "-01";
-  const monthly =
-    earlyMonth && canEdit
-      ? monthlyFundingSuggestion(
-          categories,
-          data.funding.categories,
-          available,
-          buffer?.current_balance ?? 0,
-        )
-      : null;
-  const fundMonth = available >= 0 && monthly && monthly.amount > 0;
-  const paycheck =
-    canEdit && cents(available) > 0 && activity.data?.paycheckDate;
+  const waiting = activity.data?.waiting ?? 0;
   return (
     <>
-    <FirstMonth />
-    <div className="nl-home-layout">
-      <section className="nl-panel nl-home-available" data-tour="available">
-        <h2>Available to save</h2>
-        <div className={`nl-big-number ${available < 0 ? "nl-negative" : ""}`}>
-          {money(available)}
+      <FirstMonth />
+      <div className="nl-home-layout">
+        <HomeStatus
+          activity={activity.data}
+          error={activity.error}
+          buffer={buffer?.current_balance ?? 0}
+          retry={activity.retry}
+        />
+        <div className="nl-home-column">
+          <section className="nl-panel nl-home-available" data-tour="available">
+            <h2>Available to save</h2>
+            <div className={`nl-big-number ${available < 0 ? "nl-negative" : ""}`}>
+              {money(available)}
+            </div>
+            {waiting > 0 && (
+              <p className="nl-home-waiting">
+                This doesn’t include {waiting} {waiting === 1 ? "transaction" : "transactions"} waiting for review.
+              </p>
+            )}
+            <dl className="nl-home-totals">
+              <div>
+                <dt>In your accounts</dt>
+                <dd>{money(summary.total_monies)}</dd>
+              </div>
+              <div>
+                <dt>Owed on cards</dt>
+                <dd>{money(summary.total_credit_card_balances)}</dd>
+              </div>
+              <div>
+                <dt>In envelopes</dt>
+                <dd>{money(summary.total_envelopes)}</dd>
+              </div>
+            </dl>
+            <AvailableCalculation />
+            {buffer && (
+              <details className="nl-home-buffer">
+                <summary>
+                  Income buffer <strong>{money(buffer.current_balance)}</strong>
+                </summary>
+                <AvailableBuffer key={data.identity.activeAccountId} />
+              </details>
+            )}
+          </section>
+          {premium && features.isFeatureEnabled("recurring_transactions") ? (
+            <EnvelopesWithCharges activity={activity} scope={scope} />
+          ) : (
+            <HomeEnvelopes activity={activity.data} error={activity.error} retry={activity.retry} charges={null} />
+          )}
         </div>
-        <AvailableCalculation />
-        {buffer && (
-          <details className="nl-home-buffer">
-            <summary>
-              Income buffer <strong>{money(buffer.current_balance)}</strong>
-            </summary>
-            <AvailableBuffer key={data.identity.activeAccountId} />
-          </details>
-        )}
-        {(paycheck || fundMonth) && (
-          <div className="nl-home-fund">
-            <p>
-              {paycheck &&
-                `Likely paycheck received ${new Date(paycheck + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}. `}
-              {fundMonth &&
-                `${money(monthly.remaining)} left to fund this month.`}
-            </p>
-            <Link href="/new/payday">
-              {paycheck
-                ? "Allocate this paycheck"
-                : "Fund this month’s envelopes"}{" "}
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
-        )}
-      </section>
-      <CheckinRoutines requested={requested} />
-      <HomeEnvelopes
-        categories={categories}
-        activity={activity.data}
-        error={activity.error}
-        retry={activity.retry}
-      />
-      <HomeAccounts
-        accounts={data.accounts}
-        cards={data.cards}
-        counts={activity.data?.accountCounts}
-      />
-      <div className="nl-home-plan">
-        <section className="nl-panel">
-          <h2 className="nl-icon-heading">
-            <CalendarDays className="nl-accent" size={21} aria-hidden="true" />
-            Your monthly plan
-          </h2>
-          <dl className="nl-metrics">
-            <div>
-              <dt>Planned monthly funding</dt>
-              <dd>{money(summary.total_monthly_budget)}</dd>
-            </div>
-            <div>
-              <dt>Monthly net income</dt>
-              <dd>{money(summary.monthly_net_income)}</dd>
-            </div>
-          </dl>
-          <Link href="/new/plan">Review the plan →</Link>
-        </section>
-        <HomeNetWorth />
+        <div className="nl-home-column">
+          <HomeNetWorth />
+          <HomeAccounts
+            accounts={data.accounts}
+            cards={data.cards}
+            counts={activity.data?.accountCounts}
+            loading={!activity.data && !activity.error}
+          />
+        </div>
       </div>
-    </div>
     </>
   );
+}
+
+/** The search for charges can take a few seconds after an import, so the envelopes don't wait for it. */
+function EnvelopesWithCharges({
+  activity,
+  scope,
+}: {
+  activity: ReturnType<typeof useBudgetResource<DashboardActivity>>;
+  scope: string;
+}) {
+  const charges = useBudgetResource<ComingUp[]>(`/api/new/coming-up?${scope}`, ["transactions"]);
+  return <HomeEnvelopes activity={activity.data} error={activity.error} retry={activity.retry} charges={charges.data} />;
 }
 
 function HomeAccounts({
   accounts,
   cards,
   counts = {},
+  loading,
 }: {
   accounts: Account[];
   cards: CreditCard[];
   counts?: DashboardActivity["accountCounts"];
+  loading: boolean;
 }) {
   const icons = { checking: Wallet, savings: PiggyBank, cash: Banknote };
   const now = useAccountClock();
@@ -189,7 +180,7 @@ function HomeAccounts({
         Icon: card ? CardIcon : (icons[account.account_type] ?? Wallet),
         type: card ? "Credit card" : (account.account_type ?? "checking"),
         balance: card
-          ? `${money(account.available_credit)} available`
+          ? money(account.available_credit)
           : money(account.balance),
         owed: card ? getCreditCardBalanceOwed(account) : null,
       };
@@ -197,9 +188,40 @@ function HomeAccounts({
     .sort(
       (a, b) =>
         b.count - a.count ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
         a.name.localeCompare(b.name) ||
         a.key.localeCompare(b.key),
     );
+  // One left over isn't worth folding away.
+  const main = rows.length > 7 ? rows.slice(0, 6) : rows;
+  const rest = rows.slice(main.length);
+  const list = (items: typeof rows) => (
+    <ul className="nl-home-rows">
+      {items.map(({ key, href, Icon, type, name, balance, owed, updatedAt }) => (
+        <li key={key}>
+          <Link href={href}>
+            <span className="flex items-start gap-2">
+              <Icon
+                size={17}
+                className="mt-0.5 shrink-0 nl-accent"
+                aria-hidden="true"
+              />
+              <span>
+                <span className="nl-home-account-name">{name}</span>
+                <span className="sr-only"> ({type})</span>
+                <AccountUpdateTime updatedAt={updatedAt} now={now} />
+              </span>
+            </span>
+            <span className="nl-home-card-balance">
+              <strong>{balance}</strong>
+              {owed !== null && <small>available</small>}
+              {owed !== null && <small>{money(owed)} owed</small>}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section
       className="nl-panel nl-home-accounts"
@@ -211,31 +233,21 @@ function HomeAccounts({
       </div>
       {rows.length === 0 ? (
         <p>No accounts are included in this total.</p>
+      ) : loading && rest.length > 0 ? (
+        // Which six to show isn't known yet, and swapping them a moment later would be jarring.
+        <HomeRowsSkeleton label="Loading the accounts you use most" rows={main.length} accounts />
       ) : (
-        <ul className="nl-home-rows">
-          {rows.map(({ key, href, Icon, type, name, balance, owed, updatedAt }) => (
-            <li key={key}>
-              <Link href={href}>
-                <span className="flex items-start gap-2">
-                  <Icon
-                    size={17}
-                    className="mt-0.5 shrink-0 nl-accent"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <span className="nl-home-account-name">{name}</span>
-                    <span className="sr-only"> ({type})</span>
-                    <AccountUpdateTime updatedAt={updatedAt} now={now} />
-                  </span>
-                </span>
-                <span className="nl-home-card-balance">
-                  <strong>{balance}</strong>
-                  {owed !== null && <small>{money(owed)} owed</small>}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          {list(main)}
+          {rest.length > 0 && (
+            <details className="nl-home-quiet">
+              <summary>
+                {rest.length} more accounts
+              </summary>
+              {list(rest)}
+            </details>
+          )}
+        </>
       )}
     </section>
   );

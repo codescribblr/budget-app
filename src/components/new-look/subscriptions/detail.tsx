@@ -170,7 +170,7 @@ function OwnAlerts({ charge }: { charge: RecurringCharge }) {
   const { settings, own, saveOwn } = useSubscriptions();
   const mine = own.get(charge.key);
   const rows: { type: AlertType; label: string }[] = [
-    { type: "upcoming", label: "In my weekly roundup when it’s due" },
+    { type: "upcoming", label: "In my weekly roundup when it’s coming up" },
     // A bill that changes every time can't "go up" by a little. Only a big jump means something.
     ...(charge.price === "fixed" ? [{ type: "increased" as const, label: "When the price goes up" }] : []),
     { type: "unusual", label: "When it’s much higher than usual" },

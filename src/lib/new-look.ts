@@ -1,6 +1,5 @@
 import type { Category, DashboardSummary } from "@/lib/types";
 
-export type Cadence = "daily" | "weekly" | "monthly";
 export const INTERFACE_COOKIE = "budget-interface";
 /** Keep sign-in return links on this site, including their filters/context. */
 export function safeReturnPath(value: string | null, fallback = "/dashboard") {
@@ -67,15 +66,6 @@ export function currentInterfacePath(path: string, modern: boolean) {
 
 export function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-export function checkinPeriod(cadence: Cadence, date = new Date()) {
-  if (cadence === "monthly") return localDate(date).slice(0, 7);
-  if (cadence === "weekly") {
-    const sunday = new Date(date);
-    sunday.setDate(date.getDate() - date.getDay());
-    return localDate(sunday);
-  }
-  return localDate(date);
 }
 
 /** Strict decimal input: empty, exponent notation, NaN and fractional cents are invalid. */

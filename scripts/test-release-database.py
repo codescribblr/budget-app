@@ -491,3 +491,26 @@ for user in (owner,viewer,stranger):assert person(user,f"DELETE FROM notificatio
 assert person(viewer,"DELETE FROM notifications RETURNING id")=='' and sql("SET ROLE anon; DELETE FROM notifications",False)=='' and titles()=='no-budget other-budget saved theirs'
 print("PASS: a restore replaces the person's own notifications for that budget, without duplicates; nobody can delete another person's")
 sql(f"DROP SCHEMA auth CASCADE; DROP TABLE notification_delivery_log,notifications,user_notification_preferences,notification_types,net_worth_snapshots,budget_accounts,account_users,transactions,{','.join(histories)},{','.join(parent for parent,*_ in histories.values())}; DROP FUNCTION user_has_account_access,user_has_account_write_access")
+
+# Envelopes pinned to the home page. Each person has their own, only on envelopes they can see.
+home=(root/'migrations/180_home_page.sql').read_text()
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text);
+CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint); CREATE TABLE notification_types(id text PRIMARY KEY,description text);
+GRANT SELECT ON budget_accounts,account_users,categories TO authenticated;
+INSERT INTO notification_types VALUES('recurring_charge_upcoming','old'),('other','kept')""")
+start=access.index('CREATE OR REPLACE FUNCTION user_has_account_access(');sql(access[start:access.index('$$;',start)+3])
+sql(f"INSERT INTO auth.users VALUES('{owner}'),('{viewer}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{owner}'),(2,'{owner}'),(3,'{stranger}'); INSERT INTO account_users VALUES(1,'{viewer}','viewer','active'),(1,'{stranger}','editor','removed'); INSERT INTO categories VALUES(10,1),(20,2),(30,3)")
+for _ in range(2):sql(home)
+pin=lambda user,envelope,ok=True:person(user,f"INSERT INTO envelope_pins(user_id,category_id) VALUES('{user}',{envelope})",ok)
+pin(owner,10);pin(owner,20);pin(viewer,10)
+for user,envelope in ((owner,30),(viewer,20),(stranger,10),(owner,10)):pin(user,envelope,False)
+person(stranger,f"INSERT INTO envelope_pins(user_id,category_id) VALUES('{owner}',30)",False)
+assert [person(user,'SELECT count(*) FROM envelope_pins') for user in (owner,viewer,stranger)]==['2','1','0']
+person(viewer,'DELETE FROM envelope_pins');assert sql('SELECT count(*) FROM envelope_pins')=='2'
+person(owner,'UPDATE envelope_pins SET category_id=10',False);sql('SET ROLE anon; SELECT count(*) FROM envelope_pins',False)
+sql('DELETE FROM categories WHERE id=20');assert sql('SELECT count(*) FROM envelope_pins')=='1'
+assert sql("SELECT string_agg(description,'|' ORDER BY id) FROM notification_types")=='kept|Once a week, with the subscriptions and bills expected in the next 7 days'
+print('PASS: pins belong to one person, only on envelopes in their own budgets, and go away with the envelope')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE envelope_pins,budget_accounts,account_users,categories,notification_types CASCADE; DROP FUNCTION user_has_account_access")

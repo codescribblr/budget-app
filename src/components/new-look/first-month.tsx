@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, X } from "lucide-react";
 import { budgetRequest } from "@/lib/budget-request";
-import { daysBetween, longDate } from "@/lib/setup/schedule";
+import { daysBetween, firstLookBack, longDate } from "@/lib/setup/schedule";
 import type { SetupMilestones, SetupResult, SetupState, SetupStatus } from "@/lib/setup/types";
 import { useBudget } from "./budget-context";
 import { useBudgetResource } from "./use-budget-resource";
@@ -12,18 +12,19 @@ import { SkeletonLine } from "./home-skeleton";
 
 export interface SetupProgress {
   budgetId: number; status: SetupStatus | null; step?: string | null; result?: SetupResult; milestones?: SetupMilestones; since?: string;
-  done?: { spent: boolean; funded: boolean; weekly: boolean; monthly: boolean };
+  done?: { spent: boolean; funded: boolean; caughtUp: boolean; lookedBack: boolean };
 }
 /** Long enough to reach a month-end look back, then the card retires itself. */
 const FIRST_MONTH_DAYS = 45;
 export function firstMonthSteps(progress: SetupProgress, today: string) {
-  const { done, milestones, result } = progress, payday = result?.nextPayday;
+  const { done, milestones, result, since } = progress, payday = result?.nextPayday;
+  const lookBack = since && firstLookBack(since), early = !!lookBack && today < lookBack;
   return [
     { key: "tour", label: "Take the tour", detail: "Two minutes", href: "/new?tour=show", done: !!milestones?.tour },
     { key: "spent", label: "Record your first purchase", detail: "Add one, or import from your bank", href: "/new/transactions", done: !!done?.spent },
     { key: "funded", label: "Fill envelopes on payday", detail: payday ? payday > today ? `Your next payday is ${longDate(payday)}` : payday === today ? "Your payday is today" : `Your payday was ${longDate(payday)}` : "The next time you’re paid", href: "/new/payday", done: !!done?.funded },
-    { key: "weekly", label: "Do a weekly check-in", detail: "About five minutes", href: "/new?checkin=weekly", done: !!done?.weekly },
-    { key: "monthly", label: "Look back at your month", detail: "Fix the guesses that were off", href: "/new?checkin=monthly", done: !!done?.monthly },
+    { key: "caught-up", label: "Catch up after your first week", detail: "Add or import what you’ve spent", href: "/new/imports", done: !!done?.caughtUp },
+    { key: "monthly", label: "Look back at your first month", detail: early ? `Ready on ${longDate(lookBack)}` : "Fix the guesses that were off", href: early ? "/new/reports" : "/new/reports?dateRange=last-month", done: !!done?.lookedBack },
   ];
 }
 /** Remembers that this budget shows the card, so its space is held while it loads. */

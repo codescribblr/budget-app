@@ -8,10 +8,10 @@ describe("plain names for the report", () => {
   });
 
   it("groups saves into tools, leaves out ones the app makes by itself, and keeps the rest", () => {
-    const names = saveNames(["/api/transfers/envelopes", "/api/categories/[id]", "/api/checkins", "/api/tag-rules"]);
+    const names = saveNames(["/api/transfers/envelopes", "/api/categories/[id]", "/api/setup", "/api/tag-rules"]);
     expect(names["POST /api/transfers/envelopes"]).toBe("move_money");
     expect(names["PATCH /api/categories/[id]"]).toBe("edit_envelope");
-    expect(names["POST /api/checkins"]).toBe("");
+    expect(names["POST /api/setup"]).toBe("");
     expect(names).not.toHaveProperty(["POST /api/tag-rules"]);
     expect([featureLabel("move_money"), featureLabel("POST /api/tag-rules"), featureLabel("DELETE /api/tags/[id]")]).toEqual(["Move money between envelopes", "Save: tag rules", "Delete: tags, one item"]);
   });

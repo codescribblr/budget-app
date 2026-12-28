@@ -91,7 +91,7 @@ describe("the weekly roundup", () => {
     // Nobody needs to hear on Wednesday about something from Tuesday.
     expect(upcomingAlert(power, "2027-01-06", "2027-01-03")).toBeNull();
   });
-  it.each([0, 1, 2, 3, 4, 5, 6])("mentions a yearly charge once two weeks ahead and once when it's due (day %i)", (shift) => {
+  it.each([0, 1, 2, 3, 4, 5, 6])("mentions a yearly charge once two weeks ahead and the week it's expected (day %i)", (shift) => {
     const costco = charge("Costco annual membership", [65, 65], { latest: "2026-01-20", every: 12 });
     const told = [0, 1, 2, 3, 4, 5].map((n) => addDays(today, shift + n * 7))
       .map((week) => upcomingAlert(costco, week, week)).filter((alert) => alert);
@@ -107,7 +107,7 @@ describe("the weekly roundup", () => {
   const key = (name: string) => charges.find((item) => item.name === name)!.key;
   it("puts the week, a yearly renewal and price changes in one message", () => {
     const { title, message, actionUrl, metadata } = toNotification({ ...messageFor(charges, someone, today)!, id: 7 }, charges, 3, "https://example.test");
-    expect(title).toBe("3 due this week, about $1,559, and 2 price changes");
+    expect(title).toBe("3 payments expected this week, about $1,559, and 2 price changes");
     expect(metadata.intro).toBe("Here’s what we expect from Sun, Dec 27 to Sat, Jan 2.");
     expect(metadata.week).toEqual([
       { name: "Lakeside Water District", when: "Wed, Dec 30", amount: "About $64" },
@@ -141,7 +141,7 @@ describe("the weekly roundup", () => {
     const { alerts } = messageFor(charges, { ...someone, since: today }, today)!;
     expect(new Set(alerts.map((alert) => alert.type))).toEqual(new Set(["upcoming"]));
   });
-  it("sends nothing in a week with nothing due", () => {
+  it("sends nothing in a week with no payments", () => {
     expect(messageFor([charge("Netflix", [15.99, 15.99, 15.99])], someone, today)).toBeNull();
   });
   it("makes an email with a way to turn things off, and never trusts a name as HTML", () => {

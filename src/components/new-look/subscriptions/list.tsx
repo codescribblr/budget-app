@@ -36,7 +36,7 @@ export function Subscriptions() {
             <Total label="Bills" yearly={view.yearlyCents.bill} />
             <section className="nl-panel nl-subs-total">
               <p>Next 2 weeks</p>
-              <span><strong>{aboutDollars(view.soonCents)}</strong><small>{view.soon.length} due</small></span>
+              <span><strong>{aboutDollars(view.soonCents)}</strong><small>{view.soon.length} expected</small></span>
             </section>
           </div>
           <Everything view={view} />
@@ -86,12 +86,12 @@ const kinds: { kind: Kind | "all"; label: string }[] = [
 function Everything({ view: { active, soon, changes } }: { view: ReturnType<typeof overview> }) {
   const { today } = useSubscriptions();
   const [kind, setKind] = useState<Kind | "all">("all");
-  const [sort, setSort] = useState<Sort>("due");
+  const [sort, setSort] = useState<Sort>("next");
   const of = (wanted: Kind | "all") => active.filter((charge) => wanted === "all" || charge.kind === wanted);
   const shown = of(kind).sort(sorts[sort].compare);
   // Only the date order can be split into now and later.
   const groups = (
-    sort === "due"
+    sort === "next"
       ? [
           { title: "Next 2 weeks", charges: shown.filter((charge) => soon.includes(charge)) },
           { title: "Later", charges: shown.filter((charge) => !soon.includes(charge)) },
