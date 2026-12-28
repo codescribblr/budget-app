@@ -586,7 +586,44 @@ for user in (viewer,stranger):
 person(owner,snapshot(1,budget=3),False);person(owner,"UPDATE net_worth_snapshots SET budget_account_id=3",False);sql(f"SET ROLE anon; {snapshot(1)}",False)
 assert saved()=='1:2026-12-28:460.00' and person(viewer,"SELECT count(*) FROM net_worth_snapshots")=='1'
 print("PASS: every balance change updates that day's net worth snapshot; viewers can only read it; outsiders and other budgets are refused")
-sql("DROP SCHEMA auth CASCADE; DROP TABLE net_worth_snapshots,budget_accounts,account_users; DROP FUNCTION user_has_account_access,user_has_account_write_access")
+
+# Balance history, and restoring a backup. A restore uses the person's own access: it deletes a budget's rows, then adds the saved ones.
+guarded=(root/'migrations/182_guard_balance_history.sql').read_text()
+sql(f"""CREATE TABLE auth.users(id uuid PRIMARY KEY); INSERT INTO auth.users VALUES('{owner}'),('{editor}'),('{viewer}'),('{stranger}');
+CREATE TABLE transactions(id bigint PRIMARY KEY); CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint); CREATE TABLE accounts(LIKE categories INCLUDING ALL);
+CREATE TABLE credit_cards(LIKE categories INCLUDING ALL); CREATE TABLE loans(LIKE categories INCLUDING ALL); CREATE TABLE non_cash_assets(LIKE categories INCLUDING ALL);""")
+sql((root/'migrations/067_add_category_balance_audit.sql').read_text());sql(original[:start_at]+'COMMIT;')
+# Each history table: what it belongs to, and the names of its columns.
+histories={'category_balance_audit':('categories','category_id','account_id','balance'),'account_balance_audit':('accounts','account_id','budget_account_id','balance'),
+ 'credit_card_balance_audit':('credit_cards','credit_card_id','budget_account_id','available_credit'),'loan_balance_audit':('loans','loan_id','budget_account_id','balance'),
+ 'asset_value_audit':('non_cash_assets','asset_id','budget_account_id','value')}
+sql(''.join(f"INSERT INTO {parent} VALUES(1,1),(3,3);" for parent,*_ in histories.values())+"GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role,authenticated; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated")
+def entry(table,signed,budget=1):
+ _,item,scope,amount=histories[table]
+ return f"INSERT INTO {table}({item},{scope},user_id,old_{amount},new_{amount},change_amount,change_type) VALUES({budget},{budget},'{signed}',0,5,5,'manual_edit')"
+def entries(table):return sql(f"SELECT count(*) FROM {table}")
+restore="DELETE FROM net_worth_snapshots WHERE budget_account_id=1; INSERT INTO net_worth_snapshots(budget_account_id,snapshot_date,net_worth) VALUES(1,'2026-12-27',500),(1,'2026-12-28',600)"
+server(snapshot(700,'2026-12-20'));server(snapshot(700,budget=3))
+for table in histories:person(viewer,entry(table,viewer))
+person(owner,restore,False);assert saved()=='1:2026-12-20:700.00 1:2026-12-28:460.00 3:2026-12-28:700.00', 'the leftovers that migration 182 fixes'
+for _ in range(2):sql(guarded)
+for table,(parent,*_) in histories.items():
+ sql(f"DELETE FROM {table}")
+ for user in (owner,editor):person(user,entry(table,user))
+ server(entry(table,owner));assert entries(table)=='3'
+ for user in (viewer,stranger):person(user,entry(table,user),False)
+ person(viewer,entry(table,owner),False);person(editor,entry(table,owner),False);person(owner,entry(table,owner,3),False);sql(f"SET ROLE anon; {entry(table,owner)}",False)
+ # Nobody can erase history on its own. It goes with the account, card, loan, asset or envelope, which a restore deletes.
+ for user in (owner,viewer):assert person(user,f"DELETE FROM {table} RETURNING id")=='' and entries(table)=='3'
+ assert person(viewer,f"SELECT count(*) FROM {table}")=='3' and person(stranger,f"SELECT count(*) FROM {table}")=='0'
+ person(owner,f"DELETE FROM {parent} WHERE account_id=1");assert entries(table)=='0'
+for user in (viewer,stranger):
+ assert person(user,"DELETE FROM net_worth_snapshots WHERE budget_account_id=1 RETURNING id")==''
+ person(user,restore,False);assert saved()=='1:2026-12-20:700.00 1:2026-12-28:460.00 3:2026-12-28:700.00'
+for user in (owner,editor):
+ server(snapshot(700,'2026-12-20'));person(user,restore);assert saved()=='1:2026-12-27:500.00 1:2026-12-28:600.00 3:2026-12-28:700.00'
+print('PASS: only owners and editors add balance history, in their own name; a restore replaces a budget\'s net worth snapshots and no other budget\'s')
+sql(f"DROP SCHEMA auth CASCADE; DROP TABLE net_worth_snapshots,budget_accounts,account_users,transactions,{','.join(histories)},{','.join(parent for parent,*_ in histories.values())}; DROP FUNCTION user_has_account_access,user_has_account_write_access")
 
 # Envelopes pinned to the home page. Each person has their own, only on envelopes they can see.
 home=(root/'migrations/180_home_page.sql').read_text()
