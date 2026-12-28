@@ -107,6 +107,9 @@ const billWords =
   /\b(ELECTRIC|ENERGY|POWER (CO|COMPANY|&|AND|BILL)|WATER|SEWER|GAS (CO|COMPANY|UTILITY)|UTILIT(Y|IES)|TRASH|GARBAGE|SANITATION|DISPOSAL|WASTE|PEST|LAWN|INSURANCE|INS PREM|MORTGAGE|LOAN|LN \d+|APARTMENTS?|RENT|HOA|INTERNET|BROADBAND|WIRELESS|BILL ?PAY|AUTO ?PAY)\b/i;
 export const subscriptionWords = /\b(SUBSCRIPTION|SUBSCR|MEMBERSHIP|MEMBER FEE|ANNUAL FEE|RENEWAL|AUTO-?RENEW)/i;
 
+/** Said outright. A renewal or an annual fee could still be a license or a one-time thing. */
+export const namesItself = /\b(SUBSCRIPTION|SUBSCR|MEMBERSHIP|MEMBER FEE)/i;
+
 /** People pay these on purpose and by the month, but also whenever they like. */
 const notProof = new Set(["giving", "loan"]);
 const subscriptions = new Set(["streaming", "gym", "memberships"]);

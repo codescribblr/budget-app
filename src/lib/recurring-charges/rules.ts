@@ -1,4 +1,4 @@
-import { readsLike, subscriptionWords } from "./merchants";
+import { namesItself, personalPayment, readsLike, subscriptionWords } from "./merchants";
 import { rhythms } from "./schedule";
 import type { Choice, Decision, Kind, Stream } from "./types";
 
@@ -54,6 +54,12 @@ export const rules: Rule[] = [
     return stream.price === "fixed"
       ? { answer: "yes", rule: "same-amount", because: `${because}, for the same amount.`, kind }
       : { answer: "yes", rule: "same-day", because: `${because}, on nearly the same day.`, kind };
+  },
+  function saysSo(stream) {
+    const { description } = latest(stream);
+    return namesItself.test(description) && !personalPayment.test(description)
+      ? { answer: "yes", rule: "bill-words", because: `The bank’s text calls it a ${/MEMBER/i.test(description) ? "membership" : "subscription"}.`, kind: kindOf(stream) }
+      : null;
   },
   function worthAsking(stream) {
     if (latest(stream).cents < 100) return null;

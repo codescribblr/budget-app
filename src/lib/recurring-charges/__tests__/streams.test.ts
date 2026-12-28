@@ -77,8 +77,11 @@ describe("one charge from a company we know", () => {
       "active yearly 1 18000", "active yearly 1 24000",
     ]);
   });
-  it("asks about a new charge that calls itself a subscription", () => {
-    expect(summary([buy("Bluefin Motors", "2026-09-22", 87, { description: "BLUEFIN SUBSCRIPTION" })])).toEqual(["unsure yearly 1 varies"]);
+  it("believes one charge that calls itself a subscription, but not a renewal or a payment to a person", () => {
+    const one = (description: string) => summary([buy("Bluefin Motors", "2026-09-22", 87, { description })])[0];
+    expect(one("BLUEFIN SUBSCRIPTION")).toMatch(/^active yearly 1/);
+    expect(one("BLUEFIN TAG RENEWAL")).toMatch(/^unsure/);
+    expect(one("ZELLE TO SAM MEMBERSHIP")).toMatch(/^unsure/);
   });
 });
 

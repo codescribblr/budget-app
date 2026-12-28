@@ -58,7 +58,8 @@ Then the rules decide. They're free, and the first one with an answer wins ([`ru
 4. **It reads like a bill and it's on a schedule.** Three charges a month apart from an electric company count, even if the amount changes. So do two a year apart.
 5. **Same amount, on a schedule.** Three or more times counts, or twice for a yearly charge.
 6. **Same day, amount moves.** A monthly one takes at least six, with little else from that merchant.
-7. **Maybe.** It repeated, but the rules can't be sure. It waits in "Not sure" until the next charge settles it or someone answers.
+7. **The bank's text says so.** A charge that calls itself a subscription or membership counts after one. With no second charge in 45 days, we take it as yearly.
+8. **Maybe.** It repeated, but the rules can't be sure. It waits in "Not sure" until the next charge settles it or someone answers.
 
 Anything else isn't recurring. An item in "maybe" never sends an alert.
 
