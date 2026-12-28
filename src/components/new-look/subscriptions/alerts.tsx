@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
+import { messageLink } from "@/lib/recurring-charges/message";
 import type { AlertSettings, OwnSettings } from "@/lib/recurring-charges/types";
 import { useBudget } from "../budget-context";
 import { PageHeading } from "../common";
@@ -9,14 +10,11 @@ import { NativeSelect } from "../native-select";
 import { useSaving, useSubscriptions } from "./data";
 import { chargeLink, SaveButton, SwitchRow } from "./parts";
 
-const daysBefore = { 1: "The day before", 3: "3 days before", 5: "5 days before", 7: "A week before" };
-const upcomingFor: Record<AlertSettings["upcomingFor"], string> = {
-  useful: "All but small ones that never change",
-  all: "Every subscription and bill",
-};
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function SubscriptionAlerts() {
-  const { settings, saveSettings } = useSubscriptions();
+  const { settings, saveSettings, messages } = useSubscriptions();
+  const roundup = messages.find(({ weekOf }) => weekOf);
   const set = (name: keyof AlertSettings) => ({
     checked: settings[name] as boolean,
     save: (value: boolean) => saveSettings({ [name]: value }),
@@ -29,12 +27,14 @@ export function SubscriptionAlerts() {
         <div className="nl-subs-stack">
           <section className="nl-panel">
             <h2>What to tell me</h2>
-            <SwitchRow label="Something is due soon" help={<Sample>Lakeside Water District is due in 3 days. About $64.</Sample>} {...set("upcoming")}>
+            <SwitchRow label="Weekly roundup" help={<Sample>3 due this week, about $1,559.</Sample>} {...set("upcoming")}>
               {settings.upcoming && (
                 <div className="nl-subs-choices">
-                  <Pick label="When" value={String(settings.daysBefore)} options={daysBefore} save={(value) => saveSettings({ daysBefore: Number(value) })} />
-                  <Pick label="Which ones" value={settings.upcomingFor} options={upcomingFor} save={(value) => saveSettings({ upcomingFor: value as AlertSettings["upcomingFor"] })} />
-                  <p className="nl-subs-help">Yearly ones like a Costco membership always come two weeks ahead, so there’s time to cancel.</p>
+                  <Pick label="Which day" value={settings.weekday} options={weekdays} save={(weekday) => saveSettings({ weekday })} />
+                  <p className="nl-subs-help">
+                    One message with everything due in the next 7 days. Yearly ones like a Costco membership also show up two weeks ahead, so there’s time to cancel. Nothing due means no message.
+                  </p>
+                  {roundup && <Link className="nl-subs-link" href={messageLink(roundup.id)}>Choose what’s in it</Link>}
                 </div>
               )}
             </SwitchRow>
@@ -61,22 +61,22 @@ const Sample = ({ children }: { children: string }) => <>“{children}”</>;
 
 function Pick({ label, value, options, save }: {
   label: string;
-  value: string;
-  options: Record<string, string>;
-  save: (value: string) => Promise<void>;
+  value: number;
+  options: string[];
+  save: (value: number) => Promise<void>;
 }) {
   const [saving, run] = useSaving();
   return (
     <label>
       {label}
-      <NativeSelect value={value} disabled={saving} aria-busy={saving} onChange={(event) => { const next = event.target.value; void run(() => save(next)); }}>
-        {Object.entries(options).map(([option, words]) => <option key={option} value={option}>{words}</option>)}
+      <NativeSelect value={value} disabled={saving} aria-busy={saving} onChange={(event) => { const next = Number(event.target.value); void run(() => save(next)); }}>
+        {options.map((words, i) => <option key={words} value={i}>{words}</option>)}
       </NativeSelect>
     </label>
   );
 }
 
-const typeWords = { upcoming: "due soon", increased: "price went up", unusual: "much higher than usual" };
+const typeWords = { upcoming: "weekly roundup", increased: "price went up", unusual: "much higher than usual" };
 function inWords(own: OwnSettings) {
   const having = (wanted: boolean) => (Object.keys(typeWords) as (keyof OwnSettings)[]).filter((type) => own[type] === wanted).map((type) => typeWords[type]);
   return [having(true).length && `On: ${having(true).join(", ")}`, having(false).length && `Off: ${having(false).join(", ")}`].filter(Boolean).join(". ");

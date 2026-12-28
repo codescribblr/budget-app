@@ -4,13 +4,11 @@ import Link from "next/link";
 import { Switch } from "@/components/ui/switch";
 import { rhythms } from "@/lib/recurring-charges/schedule";
 import type { RecurringCharge } from "@/lib/recurring-charges/types";
-import { aboutDollars, dollars, howSoon, shortDate, yearlyCents } from "@/lib/recurring-charges/words";
+import { aboutDollars, dollars, expected, howSoon, shortDate, yearlyCents } from "@/lib/recurring-charges/words";
 import { useSaving } from "./data";
 
 export const chargeLink = (charge: RecurringCharge) => `/new/subscriptions/${encodeURIComponent(charge.key)}`;
 
-export const expected = ({ price, expectedCents }: RecurringCharge) =>
-  price === "varies" ? aboutDollars(expectedCents) : dollars(expectedCents);
 /** What a year of it costs, or nothing when it's already a yearly charge. */
 export const aYear = (charge: RecurringCharge) =>
   rhythms[charge.rhythm].perYear === 1 ? "" : `${(charge.price === "varies" ? aboutDollars : dollars)(yearlyCents(charge))} a year`;

@@ -16,6 +16,7 @@ import { settingsSections } from "./settings/catalog";
 import {
   SubscriptionAlertsSkeleton,
   SubscriptionDetailSkeleton,
+  SubscriptionMessageSkeleton,
   SubscriptionsSkeleton,
 } from "./subscriptions/skeleton";
 
@@ -34,6 +35,7 @@ export type SkeletonView =
   | "subscriptions"
   | "subscription-detail"
   | "subscription-alerts"
+  | "subscription-message"
   | "imports"
   | "import-review"
   | "import-mapping"
@@ -113,6 +115,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Alerts",
     "Everyone in this budget picks their own. You’ll get one message a day at most, however many things there are.",
   ],
+  "subscription-message": ["Just for you", "Choose what you hear about", ""],
   imports: [
     "Import & review",
     "Bring your spending into focus",
@@ -175,7 +178,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   ],
 };
 export function skeletonViewForPath(path: string): SkeletonView {
-  const [, , area, detail] = path.split("/");
+  const [, , area, detail, deeper] = path.split("/");
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "budget")
@@ -195,7 +198,9 @@ export function skeletonViewForPath(path: string): SkeletonView {
   if (area === "credit-cards") return "card-detail";
   if (area === "subscriptions")
     return detail === "alerts"
-      ? "subscription-alerts"
+      ? deeper
+        ? "subscription-message"
+        : "subscription-alerts"
       : detail
         ? "subscription-detail"
         : "subscriptions";
@@ -492,6 +497,8 @@ function ViewContent({
       return <SubscriptionDetailSkeleton />;
     case "subscription-alerts":
       return <SubscriptionAlertsSkeleton />;
+    case "subscription-message":
+      return <SubscriptionMessageSkeleton />;
     case "imports":
       return (
         <>

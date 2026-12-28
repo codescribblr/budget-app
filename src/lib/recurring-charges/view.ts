@@ -1,7 +1,7 @@
 import { changeAlert } from "./alerts";
 import { addDays, daysBetween } from "./schedule";
 import type { Alert, DateOnly, Kind, RecurringCharge } from "./types";
-import { alertWords, dollars, shortDate, yearlyCents } from "./words";
+import { changeWords, dollars, shortDate, yearlyCents } from "./words";
 
 const soonDays = 14;
 const newForDays = 31;
@@ -41,7 +41,7 @@ function changes(active: RecurringCharge[], today: DateOnly): Change[] {
   return active
     .flatMap((charge): Change[] => {
       const alert = changeAlert(charge, today);
-      if (alert) return [{ charge, type: alert.type, ...alertWords(alert, charge, today) }];
+      if (alert) return [{ charge, type: alert.type, ...changeWords(alert, charge) }];
       const [first] = charge.purchases;
       // With only a month of history everything looks new, so nothing is.
       const isNew =

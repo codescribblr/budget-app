@@ -1,8 +1,8 @@
 import { aiLimits, askAdvisor, planQuestions, type Advisor, type MerchantAnswer } from "./ai";
-import { changeAlert, upcomingAlert, wants, wantsUpcoming } from "./alerts";
 import { findRecurringCharges } from "./find";
+import { messageFor, toNotification, type Listener } from "./message";
 import type { System } from "./old-system";
-import type { Alert, AlertSettings, Choice, DateOnly, OwnSettings, Purchase, RecurringCharge } from "./types";
+import type { Choice, DateOnly, Message, Purchase, RecurringCharge } from "./types";
 
 /**
  * STUB: no scheduled job runs this and no store reads the database yet.
@@ -10,6 +10,8 @@ import type { Alert, AlertSettings, Choice, DateOnly, OwnSettings, Purchase, Rec
  * client can see every budget.
  */
 export interface RecurringStore {
+  /** For links in emails, with no slash at the end. */
+  siteUrl: string;
   /** Null when this budget isn't using the new system. */
   open(budgetId: number): Promise<{ firstLook: boolean; questionsLeft: number; everyoneLeft: number } | null>;
   purchases(budgetId: number): Promise<Purchase[]>;
@@ -18,16 +20,18 @@ export interface RecurringStore {
   saveAnswers(budgetId: number, answers: MerchantAnswer[], asked: number): Promise<void>;
   saveCharges(budgetId: number, charges: RecurringCharge[]): Promise<void>;
   people(budgetId: number): Promise<Person[]>;
-  /** False when this person already got this alert. The database decides, so two runs can't both win. */
-  claim(budgetId: number, personId: string, alert: Alert): Promise<boolean>;
-  send(budgetId: number, person: Person, alerts: Alert[]): Promise<void>;
+  /**
+   * Saves the message with only what this person hasn't been told. Null when that
+   * leaves nothing, or when they already got a message today or a roundup this
+   * week. The database decides (`claim_recurring_message`), so two runs can't both win.
+   */
+  claim(budgetId: number, personId: string, message: Message): Promise<(Message & { id: number }) | null>;
+  send(budgetId: number, person: Person, notification: ReturnType<typeof toNotification>): Promise<void>;
 }
-export interface Person {
+export interface Person extends Listener {
   id: string;
   /** From systemThatAlerts, across every budget this person belongs to. */
   alertedBy: System;
-  settings: AlertSettings;
-  own: Map<string, OwnSettings>;
 }
 
 /** One budget, once a day and after an import. The rules cost nothing, so it can run often. */
@@ -60,23 +64,8 @@ export async function checkBudget(store: RecurringStore, advisor: Advisor, budge
   if (budget.firstLook) return;
   for (const person of await store.people(budgetId)) {
     if (person.alertedBy !== "new") continue;
-    const claimed: Alert[] = [];
-    for (const alert of alertsFor(charges, person, today))
-      if (await store.claim(budgetId, person.id, alert)) claimed.push(alert);
-    // Everything found today goes out as one message.
-    if (claimed.length) await store.send(budgetId, person, claimed);
+    const message = messageFor(charges, person, today);
+    const claimed = message && (await store.claim(budgetId, person.id, message));
+    if (claimed) await store.send(budgetId, person, toNotification(claimed, charges, claimed.id, store.siteUrl));
   }
-}
-
-export function alertsFor(
-  charges: RecurringCharge[],
-  { settings, own }: Pick<Person, "settings" | "own">,
-  today: DateOnly,
-): Alert[] {
-  return charges.flatMap((charge) => {
-    const mine = own.get(charge.key);
-    const change = changeAlert(charge, today);
-    const upcoming = wantsUpcoming(charge, settings, mine) ? upcomingAlert(charge, today, settings.daysBefore) : null;
-    return [change && wants(change.type, settings, mine) ? change : null, upcoming].filter((alert) => alert !== null);
-  });
 }

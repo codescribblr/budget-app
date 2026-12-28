@@ -32,7 +32,7 @@ const series: Series[] = [
   { merchant: "Hulu", envelope: "Streaming", latestAgo: 112, amounts: same(9.99, 8) },
   { merchant: "iCloud", description: "APPLE.COM/BILL ICLOUD STORAGE", envelope: "Software", nextIn: 12, amounts: same(2.99, 14) },
   { merchant: "New York Times", envelope: "Software", nextIn: 19, amounts: same(4, 9) },
-  { merchant: "Costco", description: "COSTCO ANNUAL MEMBERSHIP RENEWAL", envelope: "Memberships", nextIn: 11, everyMonths: 12, amounts: [65, 65] },
+  { merchant: "Costco", description: "COSTCO ANNUAL MEMBERSHIP RENEWAL", envelope: "Memberships", nextIn: 17, everyMonths: 12, amounts: [65, 65] },
   { merchant: "Amazon Prime", envelope: "Memberships", nextIn: 143, everyMonths: 12, amounts: [139, 139] },
   { merchant: "Planet Fitness", envelope: "Health", nextIn: 6, amounts: same(15, 14) },
   { merchant: "Maple Court Apartments", description: "MAPLE COURT RENT", envelope: "Housing", paidFrom: bank, nextIn: 5, amounts: [...same(1480, 8), ...same(1425, 6)] },

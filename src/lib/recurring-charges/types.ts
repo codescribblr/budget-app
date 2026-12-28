@@ -115,19 +115,29 @@ export interface Alert {
   occasion: string;
   date: DateOnly;
   cents: number;
+  /** Not due this week, but rare enough to mention while there's time to cancel. */
+  early?: boolean;
   /** For a change: the amount it is measured against, and where that came from. */
   usualCents?: number;
   lastTime?: { date: DateOnly; cents: number };
   lastYear?: { date: DateOnly; cents: number };
 }
 
+/** Everything one person hears about one budget in a day. */
+export interface Message {
+  day: DateOnly;
+  /** The first day of the week it covers. Null when it only has price changes. */
+  weekOf: DateOnly | null;
+  alerts: Alert[];
+}
+
 export interface AlertSettings {
+  /** The weekly roundup of what's due. */
   upcoming: boolean;
   increased: boolean;
   unusual: boolean;
-  /** "useful" skips small charges that never change. */
-  upcomingFor: "useful" | "all";
-  daysBefore: number;
+  /** The day the roundup comes. 0 is Sunday. */
+  weekday: number;
   email: boolean;
   push: boolean;
 }

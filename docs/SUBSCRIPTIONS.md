@@ -15,7 +15,8 @@ You shouldn't have to manage this. The app looks at your transactions, works out
 | --- | --- |
 | `/new/subscriptions` | What changed lately. Then the monthly cost of subscriptions and of bills, what's due in the next 2 weeks, and the full list. |
 | `/new/subscriptions/[id]` | The latest change and the next charge. Then every payment, alerts for this one, and why it's on the list. |
-| `/new/subscriptions/alerts` | The three alerts with an example of each, when to send them, where, and which items are set differently. |
+| `/new/subscriptions/alerts` | The three alerts with an example of each, which day the roundup comes, where to send them, and which items are set differently. |
+| `/new/subscriptions/alerts/[message]` | Everything that was in one email, with a switch for each. The email links here. |
 
 Two folded sections sit at the bottom of the list. "Not sure" holds guesses you can answer or ignore. "Looks stopped" holds charges that quit coming.
 
@@ -68,6 +69,7 @@ It also keeps a normal gap apart from a real stop. A charge only counts as misse
 - A merchant that isn't on our list needs two or three charges before it shows up.
 - After the last charge, an item you canceled looks active until the next one is well overdue.
 - A plan that changes its schedule, such as monthly to yearly, shows the old one until then too.
+- Two bills from one company show the same name. The amount, date and envelope tell them apart.
 - A Costco membership paid at the register looks like groceries, and app stores (Apple, Google) hide what was bought.
 - It has only been tuned on one real budget. Other banks write their text differently.
 
@@ -102,15 +104,25 @@ The numbers are in [`alerts.ts`](../src/lib/recurring-charges/alerts.ts) and are
 
 | Alert | When | Example |
 | --- | --- | --- |
-| **Due soon** | 3 days before. 7 for quarterly. 14 for yearly and twice a year, so there's time to cancel. | "Costco membership is due in 14 days." |
+| **Weekly roundup** | Once a week, on Sunday unless you pick another day. It lists everything due in the next 7 days. | "3 due this week, about $1,559." |
 | **Price went up** | A fixed price rises at least 50¢ and 1%, compared with the price it had settled on and the last charge. | "Netflix went up $2.00." |
 | **Much higher than usual** | A bill that varies is over its usual by $20 or more, by 20% or more, and by three times its normal wobble. Without a year of history: $25 and 30%. A fixed price that jumps $20 and 40% counts too. | "Riverbend Electric was higher than usual. $75.20 more than last December." |
 
 - **"Usual" for a power bill** is the same time last year, adjusted for how this year has been running. A cold January isn't a surprise. With less than a year of history, it's the middle of the last six.
-- **Small steady charges are quiet by default.** A monthly charge under $100 that never changes gets no "due soon" alert. Netflix every month would be noise. One setting turns them all on, and each item has its own switch.
-- **One message a day at most**, however many things there are.
+- **The roundup is on by default and holds everything.** A reminder for each charge gets noisy fast, because the same payments come up every month. Grouped, it's one message a week, so nothing has to be left out to keep it quiet.
+- **Yearly and twice-a-year charges show up twice:** once 14 to 20 days ahead under "Renewing soon", so there's time to cancel, and again the week they're due.
+- **A week with nothing due sends nothing.** If the daily job misses the day, the roundup can still go out up to 2 days late.
+- **One message a day at most** for each budget. A price change found on roundup day rides along in the roundup. One found later that day waits until tomorrow.
 - **The first look is silent,** and importing old statements never sets off alerts.
 - **Settings are per person.** Each item follows your usual settings until you change it there.
+
+### Turning things off from an email
+
+Every email ends with "Don't want all of these? Choose which ones you get." The link opens a page with everything that was in that email and a switch for each, plus one switch to turn off the whole kind. An email about one thing says "Don't want this? Turn it off here." and opens the same page.
+
+Someone can also turn the roundup off and switch single items back on. Then it only has those.
+
+The link asks for a sign-in if you're signed out, then goes to the page. That way, forwarding an email doesn't let anyone else see or change your alerts.
 
 ## What we store
 
@@ -121,7 +133,8 @@ The proposed update is [`migrations/proposed/recurring_charges.sql`](../migratio
 | `recurring_charges` | One row per subscription or bill, and whether you said keep or hide |
 | `recurring_charge_transactions` | Which payments belong to it |
 | `recurring_charge_preferences` | One person's alert choices for one item |
-| `recurring_charge_alerts` | Alerts already given, so none repeats |
+| `recurring_charge_messages` | Messages sent, one a day and one roundup a week at most |
+| `recurring_charge_alerts` | What each message said, so nothing repeats and the email's link can list it |
 | `recurring_charge_budgets` | Whether a budget uses the old or new system |
 | `merchant_billing_facts` | AI answers about merchants in the shared directory. No budget data. |
 
@@ -144,7 +157,7 @@ A budget with no old items just starts on the new one.
 
 Nothing is built for this. Here's where it fits:
 
-- **Where:** a "Cancel this" button on an item's page, under Next charge. "Due soon" alerts could link to it.
+- **Where:** a "Cancel this" button on an item's page, under Next charge. The roundup's "Renewing soon" part could link to it.
 - **What it needs:** a table of actions tied to `recurring_charges` (who asked, what was sent, what came back), and how to cancel each merchant, next to `merchant_billing_facts`.
 - **A good first step:** "I canceled this." The search already notices when charges stop, so it could warn you if one comes back.
 
@@ -153,6 +166,7 @@ Nothing is built for this. Here's where it fits:
 | Piece | State |
 | --- | --- |
 | Search, rules, dates, alert decisions, wording | Works on plain data, with tests |
+| Emails | Built with the app's own email template. Nothing sends them. |
 | Pages | Work, on made-up purchases run through the real search |
 | Merchant list | More than 50 national brands, plus the setup page's list of common bills and shops |
 | AI question | Limits and privacy filter work. Nothing calls an AI. |
@@ -171,6 +185,7 @@ To see the pages: run the app locally and open `/new/subscriptions`. The Preview
 5. Point these at the new data for budgets that moved, so none of it goes stale: the AI agents' `get_recurring`, `/api/v1/recurring-transactions` and the export, category reports, dashboard activity, and the help pages. `get_recurring` also returns paychecks today, so keep those coming from Income.
 6. Add the new tables to backups, restore, account deletion, and merchant merging.
 7. Send people to the right page when they switch between classic and new.
-8. Link Alerts from Settings → Notifications. It stays a Premium feature, like the old one.
-9. Turn on `release.ts`.
-10. Once everyone has moved, delete the old pages, job, tables, and the three `RECURRING_TRANSACTIONS_*` plans.
+8. Link Alerts from Settings → Notifications, and point the "Manage notification preferences" line in these emails at it. It stays a Premium feature, like the old one.
+9. Make an email's link open in the budget it's about, even if another one is open.
+10. Turn on `release.ts`.
+11. Once everyone has moved, delete the old pages, job, tables, and the three `RECURRING_TRANSACTIONS_*` plans.

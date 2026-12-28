@@ -38,12 +38,12 @@ const each: Partial<Record<RecurringCharge["rhythm"], string>> = {
 export const amountEach = (charge: RecurringCharge) =>
   `${dollars(charge.expectedCents)} ${each[charge.rhythm] ?? rhythms[charge.rhythm].label.toLowerCase()}`;
 
-export function alertWords(alert: Alert, charge: RecurringCharge, today: DateOnly) {
-  if (alert.type === "upcoming")
-    return {
-      title: `${alert.name} is due ${howSoon(alert.date, today)}`,
-      detail: `${charge.price === "varies" ? "About " : ""}${dollars(alert.cents)} on ${dayAndDate(alert.date)}.`,
-    };
+/** What the next charge should be. */
+export const expected = ({ price, expectedCents }: RecurringCharge, cents = expectedCents) =>
+  price === "varies" ? aboutDollars(cents) : dollars(cents);
+
+/** The words for a price change. */
+export function changeWords(alert: Alert, charge: RecurringCharge) {
   const rise = alert.cents - alert.usualCents!;
   if (charge.price === "fixed") {
     const { perYear } = rhythms[charge.rhythm];

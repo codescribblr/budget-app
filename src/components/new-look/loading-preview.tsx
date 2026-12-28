@@ -21,6 +21,7 @@ const views = [
   ["/new/subscriptions", "Subscriptions & bills"],
   ["/new/subscriptions/1", "Subscription details"],
   ["/new/subscriptions/alerts", "Subscription alerts"],
+  ["/new/subscriptions/alerts/1", "What was in an alert email"],
   ["/new/imports", "Imports"],
   ["/new/imports/preview", "Import review"],
   ["/new/imports/map-columns", "Column mapping"],

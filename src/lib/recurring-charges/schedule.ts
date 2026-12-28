@@ -18,6 +18,9 @@ export const daysBetween = (from: DateOnly, to: DateOnly) =>
 export const addDays = (date: DateOnly, days: number) =>
   toDate(time(date) + days * DAY);
 
+/** 0 is Sunday. */
+export const weekdayOf = (date: DateOnly) => new Date(time(date)).getUTCDay();
+
 /** Keeps to the last day of a short month: Jan 31 plus one month is Feb 28. */
 export function addMonths(date: DateOnly, months: number, day = Number(date.slice(8))) {
   const [year, month] = date.split("-").map(Number);

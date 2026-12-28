@@ -73,18 +73,37 @@ CREATE TABLE IF NOT EXISTS public.recurring_charge_preferences (
 );
 CREATE INDEX IF NOT EXISTS idx_recurring_charge_preferences_user ON public.recurring_charge_preferences(user_id);
 
--- Every alert a person was given. The key refuses a second one for the same thing.
+-- Every message a person was sent. One a day at most, and one roundup a week.
+CREATE TABLE IF NOT EXISTS public.recurring_charge_messages (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  budget_account_id bigint NOT NULL REFERENCES public.budget_accounts(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  -- The first day of the week it rounds up. Empty when it only has price changes.
+  week_of date,
+  -- Empty when it was claimed but never went out.
+  notification_id bigint REFERENCES public.notifications(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, budget_account_id, day),
+  UNIQUE (user_id, budget_account_id, week_of)
+);
+CREATE INDEX IF NOT EXISTS idx_recurring_charge_messages_budget ON public.recurring_charge_messages(budget_account_id);
+
+-- What each message said. The key refuses a second alert for the same thing. The
+-- page behind an email's "Don't want this?" link lists these with a switch for each.
 CREATE TABLE IF NOT EXISTS public.recurring_charge_alerts (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   charge_id bigint NOT NULL REFERENCES public.recurring_charges(id) ON DELETE CASCADE,
   type text NOT NULL CHECK (type IN ('upcoming', 'increased', 'unusual')),
   occasion text NOT NULL,
-  -- Empty when it was claimed but the message never went out.
-  notification_id bigint REFERENCES public.notifications(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
+  message_id bigint NOT NULL REFERENCES public.recurring_charge_messages(id) ON DELETE CASCADE,
+  -- The day and amount it gave.
+  date date NOT NULL,
+  cents bigint NOT NULL,
   PRIMARY KEY (user_id, charge_id, type, occasion)
 );
 CREATE INDEX IF NOT EXISTS idx_recurring_charge_alerts_charge ON public.recurring_charge_alerts(charge_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_charge_alerts_message ON public.recurring_charge_alerts(message_id);
 
 -- What the AI (or an admin) said about a merchant in the shared directory. It holds
 -- nothing about any budget, so one answer serves everyone and is paid for once.
@@ -101,18 +120,19 @@ ALTER TABLE public.recurring_charge_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_preferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recurring_charge_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.merchant_billing_facts ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
-  public.recurring_charge_preferences, public.recurring_charge_alerts, public.merchant_billing_facts
+  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts, public.merchant_billing_facts
   FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
-  public.recurring_charge_alerts TO authenticated;
+  public.recurring_charge_messages, public.recurring_charge_alerts TO authenticated;
 GRANT UPDATE (choice) ON public.recurring_charges TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.recurring_charge_preferences TO authenticated;
 GRANT ALL ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
-  public.recurring_charge_preferences, public.recurring_charge_alerts, public.merchant_billing_facts TO service_role;
+  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts, public.merchant_billing_facts TO service_role;
 
 DROP POLICY IF EXISTS "Members can see which system" ON public.recurring_charge_budgets;
 CREATE POLICY "Members can see which system" ON public.recurring_charge_budgets
@@ -139,10 +159,41 @@ CREATE POLICY "People manage their own alert choices" ON public.recurring_charge
   USING (user_id = (SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.recurring_charges c WHERE c.id = charge_id))
   WITH CHECK (user_id = (SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.recurring_charges c WHERE c.id = charge_id));
 
+DROP POLICY IF EXISTS "People see their own messages" ON public.recurring_charge_messages;
+CREATE POLICY "People see their own messages" ON public.recurring_charge_messages
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()) AND public.user_has_account_access(budget_account_id));
+
 DROP POLICY IF EXISTS "People see their own alerts" ON public.recurring_charge_alerts;
 CREATE POLICY "People see their own alerts" ON public.recurring_charge_alerts
   FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.recurring_charges c WHERE c.id = charge_id));
+
+-- Saves a message with only what this person hasn't been told, and gives back its
+-- number. Nothing comes back when it's all old news, or when they already got a
+-- message today or a roundup this week. Then nothing is saved either.
+CREATE OR REPLACE FUNCTION public.claim_recurring_message(p_user uuid, p_budget bigint, p_day date, p_week_of date, p_alerts jsonb)
+RETURNS bigint LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  message bigint;
+BEGIN
+  INSERT INTO public.recurring_charge_messages (user_id, budget_account_id, day, week_of)
+  VALUES (p_user, p_budget, p_day, p_week_of) ON CONFLICT DO NOTHING RETURNING id INTO message;
+  IF message IS NULL THEN RETURN NULL; END IF;
+  INSERT INTO public.recurring_charge_alerts (user_id, charge_id, type, occasion, message_id, date, cents)
+  SELECT p_user, c.id, a.type, a.occasion, message, a.date, a.cents
+  FROM jsonb_to_recordset(p_alerts) AS a(charge_id bigint, type text, occasion text, date date, cents bigint)
+  -- A charge from another budget is left out, whatever the job asked for.
+  JOIN public.recurring_charges c ON c.id = a.charge_id AND c.budget_account_id = p_budget
+  ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN
+    DELETE FROM public.recurring_charge_messages WHERE id = message;
+    RETURN NULL;
+  END IF;
+  RETURN message;
+END $$;
+REVOKE ALL ON FUNCTION public.claim_recurring_message(uuid, bigint, date, date, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_recurring_message(uuid, bigint, date, date, jsonb) TO service_role;
 
 -- The one-time move, and the way back. Nothing in the old tables is changed or
 -- deleted. The first look reads the old choices and carries them over.
@@ -195,7 +246,7 @@ CREATE TRIGGER one_recurring_alert_system BEFORE INSERT ON public.notifications
 INSERT INTO public.notification_types
   (id, name, description, category, default_enabled, default_email_enabled, default_in_app_enabled, default_push_enabled, requires_account_context)
 VALUES
-  ('recurring_charge_upcoming', 'Upcoming charge', 'A few days before a subscription or bill is due', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE),
+  ('recurring_charge_upcoming', 'Weekly roundup', 'Once a week, with the subscriptions and bills due in the next 7 days', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE),
   ('recurring_charge_increased', 'Price went up', 'When a subscription or bill costs more than last time', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE),
   ('recurring_charge_unusual', 'Much higher than usual', 'When a bill is far above its normal range', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE)
 ON CONFLICT (id) DO NOTHING;

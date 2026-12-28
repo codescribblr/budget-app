@@ -4,15 +4,15 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, TrendingUp, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { changeAlert, wants, wantsUpcoming } from "@/lib/recurring-charges/alerts";
+import { changeAlert, wants } from "@/lib/recurring-charges/alerts";
 import { yearBefore } from "@/lib/recurring-charges/amounts";
 import { rhythms } from "@/lib/recurring-charges/schedule";
 import type { AlertType, RecurringCharge } from "@/lib/recurring-charges/types";
-import { alertWords, dayAndDate, dollars, fullDate, howSoon, shortDate } from "@/lib/recurring-charges/words";
+import { changeWords, dayAndDate, dollars, expected, fullDate, howSoon, shortDate } from "@/lib/recurring-charges/words";
 import { useBudget } from "../budget-context";
 import { ReadOnlyNotice } from "../common";
 import { useSubscriptions } from "./data";
-import { aYear, expected, SaveButton, SwitchRow } from "./parts";
+import { aYear, SaveButton, SwitchRow } from "./parts";
 
 export function SubscriptionDetail() {
   const { charges, hidden } = useSubscriptions();
@@ -38,7 +38,7 @@ export function SubscriptionDetail() {
 function Detail({ charge }: { charge: RecurringCharge }) {
   const { today } = useSubscriptions();
   const alert = changeAlert(charge, today);
-  const change = alert && alertWords(alert, charge, today);
+  const change = alert && changeWords(alert, charge);
   const Icon = alert?.type === "unusual" ? TriangleAlert : TrendingUp;
   return (
     <>
@@ -169,27 +169,21 @@ function History({ charge: { name, purchases, rhythm } }: { charge: RecurringCha
 function OwnAlerts({ charge }: { charge: RecurringCharge }) {
   const { settings, own, saveOwn } = useSubscriptions();
   const mine = own.get(charge.key);
-  const upcoming = wantsUpcoming(charge, settings, mine);
-  const rows: { type: AlertType; label: string; on: boolean; off?: string }[] = [
-    {
-      type: "upcoming",
-      label: "Before it’s due",
-      on: upcoming,
-      off: settings.upcoming ? "Off because it’s small and rarely changes" : undefined,
-    },
+  const rows: { type: AlertType; label: string }[] = [
+    { type: "upcoming", label: "In my weekly roundup when it’s due" },
     // A bill that changes every time can't "go up" by a little. Only a big jump means something.
-    ...(charge.price === "fixed" ? [{ type: "increased" as const, label: "When the price goes up", on: wants("increased", settings, mine) }] : []),
-    { type: "unusual", label: "When it’s much higher than usual", on: wants("unusual", settings, mine) },
+    ...(charge.price === "fixed" ? [{ type: "increased" as const, label: "When the price goes up" }] : []),
+    { type: "unusual", label: "When it’s much higher than usual" },
   ];
   return (
     <section className="nl-panel">
       <h2>Tell me</h2>
-      {rows.map(({ type, label, on, off }) => (
+      {rows.map(({ type, label }) => (
         <SwitchRow
           key={type}
           label={label}
-          help={mine?.[type] !== undefined ? "Just for this one" : on ? "Your usual setting" : (off ?? "Off in your usual settings")}
-          checked={on}
+          help={mine?.[type] !== undefined ? "Just for this one" : settings[type] ? "Your usual setting" : "Off in your usual settings"}
+          checked={wants(type, settings, mine)}
           save={(next) => saveOwn(charge.key, type, next)}
         />
       ))}

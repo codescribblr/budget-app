@@ -77,6 +77,15 @@ export function SubscriptionDetailSkeleton() {
   );
 }
 
+export function SubscriptionMessageSkeleton() {
+  return (
+    <div className="nl-two-column">
+      <div className="nl-subs-stack"><Switches title="In your roundup" count={5} /></div>
+      <aside className="nl-subs-stack"><Switches title="Or turn off all of them" count={1} /></aside>
+    </div>
+  );
+}
+
 export function SubscriptionAlertsSkeleton() {
   return (
     <div className="nl-two-column">

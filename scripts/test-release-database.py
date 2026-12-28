@@ -158,8 +158,23 @@ person(owner,"SELECT set_recurring_system(1,'old')");alert(editor,1,old);alert(e
 assert sql("SELECT first_checked_at IS NULL FROM recurring_charge_budgets WHERE budget_account_id=1")=='t'
 assert sql("SELECT count(*) FROM recurring_transactions WHERE is_active")=='3'
 alert(owner,1,'import_completed')
-claim=f"INSERT INTO recurring_charge_alerts(user_id,charge_id,type,occasion) VALUES('{owner}',{charge},'upcoming','2026-12-28') ON CONFLICT DO NOTHING RETURNING 1"
-assert (sql(claim),sql(claim))==('1','')
-print('PASS: a budget moves once and can go back; no person can get old and new recurring alerts; the same alert is never given twice')
+print('PASS: a budget moves once and can go back; no person can get old and new recurring alerts')
+# One message a day, one roundup a week, and never the same news twice.
+other=sql("INSERT INTO recurring_charges(budget_account_id,charge_key,name,kind,status,rhythm,price,expected_cents,rule,because) VALUES(3,'other','Other','bill','active','monthly','fixed',500,'same-amount','Made up') RETURNING id")
+def claim(day,week,*alerts,user=owner):
+ found=','.join(f'{{"charge_id":{c},"type":"{t}","occasion":"{o}","date":"2026-12-29","cents":1799}}' for c,t,o in alerts)
+ return sql(f"SET ROLE service_role; SELECT claim_recurring_message('{user}',1,'{day}',{week and repr(week) or 'NULL'},'[{found}]')")
+due,rise=(charge,'upcoming','week:2026-12-27'),(charge,'increased','charge:1')
+first=claim('2026-12-27','2026-12-27',due,(other,'upcoming','week:2026-12-27'));assert first
+assert sql("SELECT string_agg(charge_id::text,',') FROM recurring_charge_alerts")==charge
+assert claim('2026-12-27',None,rise)=='' and claim('2026-12-28','2026-12-27',rise)==''
+assert claim('2026-12-28',None,rise) and claim('2026-12-29',None,rise)==''
+assert claim('2027-01-03','2027-01-03',(charge,'upcoming','week:2027-01-03')) and claim('2026-12-27','2026-12-27',due,user=viewer)
+assert sql("SELECT count(*) FROM recurring_charge_messages")=='4'
+for user,mine in ((owner,'3'),(viewer,'1'),(editor,'0'),(stranger,'0')):
+ for table in ('recurring_charge_messages','recurring_charge_alerts'):assert person(user,f"SELECT count(*) FROM {table}")==mine
+person(owner,f"SELECT claim_recurring_message('{owner}',1,'2027-02-01',NULL,'[]')",False)
+person(owner,"DELETE FROM recurring_charge_messages",False)
+print('PASS: one message a day, one roundup a week, nothing told twice or from another budget; each person sees only their own')
 # The write barrier test runs next in the same database and makes its own auth schema.
-sql("DROP TABLE recurring_charge_alerts,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,merchant_billing_facts,notifications,notification_types,ai_usage_tracking,recurring_transactions,transactions,global_merchants,merchant_groups,account_users,budget_accounts; DROP FUNCTION one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")
+sql("DROP TABLE recurring_charge_alerts,recurring_charge_messages,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,merchant_billing_facts,notifications,notification_types,ai_usage_tracking,recurring_transactions,transactions,global_merchants,merchant_groups,account_users,budget_accounts; DROP FUNCTION claim_recurring_message,one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")

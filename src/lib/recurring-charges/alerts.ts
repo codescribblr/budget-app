@@ -1,6 +1,6 @@
 import { settledPrice, usualAmount, yearBefore, median } from "./amounts";
-import { daysBetween } from "./schedule";
-import type { Alert, AlertSettings, AlertType, DateOnly, OwnSettings, RecurringCharge, Rhythm } from "./types";
+import { addDays, daysBetween, weekdayOf } from "./schedule";
+import type { Alert, AlertSettings, AlertType, DateOnly, OwnSettings, RecurringCharge } from "./types";
 
 /** PLUG IN HERE: the numbers that decide when an alert is worth sending. All money is in cents. */
 export const alertRules = {
@@ -13,49 +13,50 @@ export const alertRules = {
   unusual: { atLeast: 2_000, share: 0.2, wobbles: 3, chargesBefore: 3 },
   /** Less history means less certainty, so it takes more to speak up. */
   unusualWithoutLastYear: { atLeast: 2_500, share: 0.3, wobbles: 3, chargesBefore: 3 },
-  /** A steady monthly charge under this isn't worth a reminder every month. */
-  worthReminding: 10_000,
+  /**
+   * The weekly roundup. If the job misses the day, it can still go out a little
+   * late. A yearly charge is also mentioned once this many days ahead.
+   */
+  roundup: { lateBy: 2, early: 14 },
 };
 
 export const defaultSettings: AlertSettings = {
   upcoming: true,
   increased: true,
   unusual: true,
-  upcomingFor: "useful",
-  daysBefore: 3,
+  weekday: 0,
   email: true,
   push: true,
 };
 
-/** Rare charges are easy to forget and leave time to cancel, so they get more notice. */
-export function noticeDays(rhythm: Rhythm, daysBefore: number) {
-  if (rhythm === "yearly" || rhythm === "twice-a-year") return Math.max(14, daysBefore);
-  return rhythm === "quarterly" ? Math.max(7, daysBefore) : daysBefore;
-}
-
-const isUseful = (charge: RecurringCharge) =>
-  charge.price === "varies" ||
-  charge.expectedCents >= alertRules.worthReminding ||
-  !["weekly", "every-2-weeks", "monthly"].includes(charge.rhythm);
-
+/** A choice for one charge wins, so someone can turn the roundup off and still keep one bill in it. */
 export const wants = (type: AlertType, settings: AlertSettings, own: OwnSettings = {}) =>
   own[type] ?? settings[type];
 
-/** Does this person get upcoming reminders for this charge? Turning it on for one charge always counts. */
-export const wantsUpcoming = (charge: RecurringCharge, settings: AlertSettings, own: OwnSettings = {}) =>
-  own.upcoming ?? (settings.upcoming && (settings.upcomingFor === "all" || isUseful(charge)));
+/** The week to round up today, or null when it isn't time or this week's already went out. */
+export function weekToSend(today: DateOnly, weekday: number, lastRoundup: DateOnly | null): DateOnly | null {
+  const late = (weekdayOf(today) - weekday + 7) % 7;
+  const weekOf = addDays(today, -late);
+  return late > alertRules.roundup.lateBy || (lastRoundup && lastRoundup >= weekOf) ? null : weekOf;
+}
 
-export function upcomingAlert(charge: RecurringCharge, today: DateOnly, daysBefore: number): Alert | null {
-  if (charge.status !== "active" || !charge.nextDate) return null;
-  const days = daysBetween(today, charge.nextDate);
-  if (days < 0 || days > noticeDays(charge.rhythm, daysBefore)) return null;
+/** What the roundup says about this charge, if anything. */
+export function upcomingAlert(charge: RecurringCharge, today: DateOnly, weekOf: DateOnly): Alert | null {
+  const { nextDate } = charge;
+  if (charge.status !== "active" || !nextDate || nextDate < today) return null;
+  const days = daysBetween(weekOf, nextDate);
+  const { early: ahead } = alertRules.roundup;
+  // A window of exactly one week, so it lands in one roundup however the days fall.
+  const early = ["yearly", "twice-a-year"].includes(charge.rhythm) && days >= ahead && days < ahead + 7;
+  if (days >= 7 && !early) return null;
   return {
     type: "upcoming",
     chargeKey: charge.key,
     name: charge.name,
-    occasion: charge.nextDate,
-    date: charge.nextDate,
+    occasion: `week:${weekOf}`,
+    date: nextDate,
     cents: charge.expectedCents,
+    ...(early && { early }),
   };
 }
 

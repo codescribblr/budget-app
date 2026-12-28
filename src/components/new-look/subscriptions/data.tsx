@@ -4,8 +4,10 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { defaultSettings } from "@/lib/recurring-charges/alerts";
 import { findRecurringCharges } from "@/lib/recurring-charges/find";
+import { messageFor } from "@/lib/recurring-charges/message";
 import type { System } from "@/lib/recurring-charges/old-system";
 import { sampleOldItems, samplePurchases } from "@/lib/recurring-charges/sample";
+import { weekdayOf } from "@/lib/recurring-charges/schedule";
 import type { AlertSettings, AlertType, Choice, OwnSettings } from "@/lib/recurring-charges/types";
 import { useBudget } from "../budget-context";
 import { NativeSelect } from "../native-select";
@@ -47,6 +49,12 @@ function useSample() {
     };
   }, [preview, today, choices]);
 
+  /** What was sent stays as it was, whatever gets switched off afterward. */
+  const message = useMemo(() => {
+    const charges = findRecurringCharges({ purchases: preview === "none" || preview === "empty" ? [] : samplePurchases(today), today });
+    return messageFor(charges, { settings: { ...defaultSettings, weekday: weekdayOf(today) }, own: new Map(), lastRoundup: null }, today);
+  }, [preview, today]);
+
   /** Nothing on the page changes until the save is done. */
   async function save() {
     await pause(600);
@@ -63,6 +71,8 @@ function useSample() {
     hasTransactions: preview !== "empty",
     settings,
     own,
+    /** This person's latest message, newest first. The page for an older one loads it by its id. */
+    messages: message ? [{ ...message, id: "sample" }] : [],
     system,
     oldItems: preview === "move" ? sampleOldItems : [],
     async choose(key: string, choice: Choice | null) {
@@ -73,12 +83,12 @@ function useSample() {
       await save();
       setSettings((all) => ({ ...all, ...patch }));
     },
-    /** `null` goes back to the person's usual setting. No type clears every one. */
+    /** The same as the usual setting means it follows that again. No type clears every one. */
     async saveOwn(key: string, type?: AlertType, value: boolean | null = null) {
       await save();
       setOwn((all) => {
         const mine = { ...(type && all.get(key)) };
-        if (type && value !== null) mine[type] = value;
+        if (type && value !== null && value !== settings[type]) mine[type] = value;
         else if (type) delete mine[type];
         return changed(all, key, Object.keys(mine).length ? mine : null);
       });
