@@ -9,7 +9,7 @@ import { Landmark, CreditCard as CardIcon, Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { money, cents } from "@/lib/new-look";
-import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
+import { cardBalance, getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import {
   accountBudgetContribution,
   prepareAccountSetup,
@@ -87,10 +87,7 @@ function AccountSetupContent() {
             <div className="nl-setup-list">
               {items.map((item) => {
                 const isCard = "credit_limit" in item;
-                const balance = isCard
-                  ? (cents(item.credit_limit) - cents(item.available_credit)) /
-                    100
-                  : item.balance;
+                const balance = isCard ? cardBalance(item) : item.balance;
                 return (
                   <article key={item.id} className="nl-setup-row">
                     <div>

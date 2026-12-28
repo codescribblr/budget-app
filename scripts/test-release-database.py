@@ -559,7 +559,37 @@ assert sql("SELECT user_id||' '||account_id FROM categories WHERE name='Vacation
 # Disconnecting keeps the history.
 sql('DELETE FROM api_keys');assert sql("SELECT count(*)||' '||min(app_name) FROM agent_actions")=='2 Helper'
 print('PASS: an agent changes only the budget it was approved for; each change is saved with who, when, before and after, or not at all; nobody can edit that record')
-sql(f"DROP SCHEMA auth CASCADE; DROP TABLE agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write")
+
+# What is owed on a card, and the record of each time an account was checked at the bank.
+sql("""ALTER TABLE budget_accounts ADD COLUMN deleted_at timestamptz; ALTER TABLE account_users ADD COLUMN user_id uuid,ADD COLUMN status text,ADD COLUMN role text;
+ALTER TABLE accounts ADD COLUMN balance numeric(10,2),ADD COLUMN account_type text,ADD COLUMN include_in_totals boolean,ADD COLUMN sort_order int,ADD COLUMN updated_at timestamptz,ADD COLUMN revision uuid DEFAULT gen_random_uuid();
+ALTER TABLE credit_cards ADD COLUMN credit_limit numeric(10,2),ADD COLUMN available_credit numeric(10,2),ADD COLUMN current_balance numeric(10,2),ADD COLUMN include_in_totals boolean,ADD COLUMN sort_order int,ADD COLUMN statement_balance numeric(10,2),
+ ADD COLUMN statement_balance_as_of date,ADD COLUMN carried_debt_balance numeric(12,2),ADD COLUMN carried_debt_as_of date,ADD COLUMN updated_at timestamptz,ADD COLUMN revision uuid DEFAULT gen_random_uuid();
+CREATE TABLE account_balance_audit(id bigserial PRIMARY KEY,account_id bigint,budget_account_id bigint,user_id uuid,old_balance numeric,new_balance numeric,change_amount numeric,change_type text);
+CREATE TABLE credit_card_balance_audit(id bigserial PRIMARY KEY,credit_card_id bigint,budget_account_id bigint,user_id uuid,old_available_credit numeric,new_available_credit numeric,change_amount numeric,change_type text,metadata jsonb);
+INSERT INTO accounts(id,account_id,name,balance) VALUES(1,1,'Checking',5),(2,2,'Theirs',5); INSERT INTO credit_cards(id,account_id,name,credit_limit,available_credit,current_balance) VALUES(1,1,'Card',100,70,20)""")
+for _ in range(2):sql((root/'migrations/187_account_checks.sql').read_text())
+start(act('a3'),key('Helper','accounts:write'))
+steps=lambda *each,ok=True,budget=1:agent(act('a3'),f"SELECT change_budget_for_agent({budget},'{json.dumps(each)}','{{}}')",ok)
+card=lambda patch,**more:steps({'do':'account','kind':'card','id':1,'patch':patch},**more)
+amounts=lambda:sql("SELECT credit_limit||' '||available_credit||' '||current_balance FROM credit_cards WHERE id=1")
+card({'name':'New name','credit_limit':100});assert amounts()=='100.00 70.00 20.00', 'a rename leaves a pending charge alone'
+card({'current_balance':25,'available_credit':65});assert amounts()=='100.00 65.00 25.00'
+card({'available_credit':60});assert amounts()=='100.00 60.00 40.00', 'entering only the available credit still works out what is owed'
+card({'current_balance':1.005},ok=False);card({'current_balance':'5'},ok=False)
+assert sql("SELECT string_agg((metadata->>'old_outstanding')||'>'||(metadata->>'new_outstanding'),' ' ORDER BY id) FROM credit_card_balance_audit")=='20.00>25.00 25.00>40.00'
+def saw(minutes,balance=5,record=1,ok=True,**more):return steps({'do':'checks','checks':[{'kind':'bank_account','record_id':record,'topic':'balance','result':'verified','observed_at':sql(f"SELECT now()-interval '{minutes} minutes'"),'balance':balance,**more}]},ok=ok)
+saw(60);saw(30,6);saw(45,7);again=sql('SELECT max(observed_at) FROM account_checks');steps({'do':'checks','checks':[{'kind':'bank_account','record_id':1,'topic':'balance','result':'verified','observed_at':again,'balance':6}]})
+assert sql("SELECT string_agg(balance::text,' ' ORDER BY id) FROM account_checks")=='5.00 6.00', 'a repeat or an older look adds nothing'
+assert server("SELECT balance||' '||(action_id IS NOT NULL) FROM latest_account_checks(1)")=='6.00 true' and server('SELECT count(*) FROM latest_account_checks(2)')=='0'
+for bad in (lambda:saw(1,record=2,ok=False),lambda:saw(-30,ok=False),lambda:saw(1,kind='nonsense',ok=False),lambda:saw(1,balance=None,ok=False),lambda:saw(1,topic='transactions',covers_from='2026-12-02',covers_to='2026-12-01',ok=False)):bad()
+steps({'do':'account','kind':'account','id':1,'patch':{'balance':9}},{'do':'checks','checks':[{'kind':'bank_account','record_id':2,'topic':'balance','result':'failed'}]},ok=False)
+assert sql('SELECT balance FROM accounts WHERE id=1')=='5.00' and sql('SELECT count(*) FROM account_checks')=='2', 'a check that fails undoes the balances sent with it'
+for attempt in ('DELETE FROM account_checks','UPDATE account_checks SET balance=0',"INSERT INTO account_checks(budget_account_id,kind,record_id,topic,result) VALUES(1,'loan',1,'balance','failed')","SELECT save_account_checks(1,'[]')"):agent(act('a3'),attempt,False)
+for role in ('anon','authenticated'):
+ for attempt in ('SELECT count(*) FROM account_checks','SELECT * FROM latest_account_checks(1)'):sql(f'SET ROLE {role}; {attempt}',False)
+print('PASS: what is owed on a card can differ from its limit less its available credit; checks are added only with a recorded action, newest last, and nobody can edit one')
+sql(f"DROP SCHEMA auth CASCADE; DROP TABLE account_checks,account_balance_audit,credit_card_balance_audit,agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write,save_guarded_account,save_account_checks")
 
 # The day's net worth snapshot. The app saves it with the person's own access each time a balance changes.
 snapshots=(root/'migrations/181_update_net_worth_snapshots.sql').read_text()

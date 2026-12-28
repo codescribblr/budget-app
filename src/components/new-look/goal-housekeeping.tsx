@@ -10,6 +10,7 @@ import type {
 } from "@/lib/types";
 import { goalSource, type ManagedEnvelope } from "@/lib/housekeeping";
 import { goalEnvelopeProgress } from "@/lib/goals/calculations";
+import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { money } from "@/lib/new-look";
 import { BudgetRequestError } from "@/lib/budget-request";
 import { useBudget, budgetRequest } from "./budget-context";
@@ -144,7 +145,7 @@ export function GoalHousekeeping({
         ...cards
           .filter(
             (c) =>
-              c.credit_limit - c.available_credit > 0 &&
+              getCreditCardBalanceOwed(c) > 0 &&
               !other.some(
                 (g) =>
                   g.status !== "completed" && g.linked_credit_card_id === c.id,
@@ -155,7 +156,7 @@ export function GoalHousekeeping({
             id: c.id,
             revision: c.revision,
             name: c.name,
-            progress: c.credit_limit - c.available_credit,
+            progress: getCreditCardBalanceOwed(c),
             included: c.include_in_totals,
           })),
         ...assets

@@ -124,6 +124,8 @@ function isHeldToBudget({ method, table, params, rows }: Sent) {
   // It closes the one action this request opened, and can name no other.
   if (table === "finish_agent_action") return true;
   if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.p_budget ?? row.budget_account_id ?? row.account_id) === BUDGET);
+  // A function that only reads takes the budget as an argument.
+  if (params.get("p_budget") === String(BUDGET)) return true;
   const joined = PARENTS.filter((parent) => params.get("select")?.includes(`${parent}!inner(`));
   const columns = ["budget_account_id", ...joined.map((parent) => `${parent}.budget_account_id`)];
   if (!BANK_ROWS.includes(table)) columns.push("account_id");
@@ -205,7 +207,7 @@ describe("one budget never reaches another's records", () => {
     update_transactions: { transactions: [{ id: 1, envelope: "Other" }] },
     import_transactions: { account: "Bank", transactions: [{ date: "2026-03-04", description: "SHOP", amount: 10, type: "expense" }] },
     review_imports: { approve: [{ id: 1, envelope: "Row", allow_duplicate: true }] },
-    update_balances: { balances: [{ name: "Bank", kind: "bank_account", balance: 9 }, { name: "Card", kind: "credit_card", balance: 9 }, { name: "Row", kind: "loan", balance: 9 }, { name: "Row", kind: "other_asset", balance: 9 }] },
+    update_balances: { balances: [{ name: "Bank", id: 1, kind: "bank_account", balance: 9 }, { name: "Card", kind: "credit_card", balance: 9 }, { name: "Row", kind: "loan", balance: 9 }, { name: "Row", kind: "other_asset", balance: 9 }] },
     update_envelopes: { envelopes: [{ name: "Row", new_name: "New", monthly_budget: 9, balance: 9 }] },
     create_envelopes: { envelopes: [{ name: "Another" }] },
     move_money: { moves: [{ from: "Row", to: "Other", amount: 1, from_balance: 5 }] },

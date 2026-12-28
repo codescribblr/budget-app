@@ -4,11 +4,28 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import type { AuthorizationParams } from "@/lib/agents/oauth";
+import type { AgentAccess } from "@/lib/external-api/scopes";
 import { AccountTitle } from "./account-layout";
 import { Action } from "./auth-controls";
 import styles from "./account.module.css";
 
 type Budget = { id: number; name: string; available: boolean };
+
+const ACCESS: { value: AgentAccess; label: string; can: string | null; cannot: string }[] = [
+  { value: "read", label: "Only read", can: null, cannot: "It can’t change your budget or move money." },
+  {
+    value: "upload",
+    label: "Read, update balances and upload",
+    can: "It can update balances and upload transactions, which wait until you review them. You can see every change in Settings.",
+    cannot: "It can’t put transactions in envelopes, delete anything or move money.",
+  },
+  {
+    value: "change",
+    label: "Read and make changes",
+    can: "It can change transactions, envelopes, balances, income and goals, move money between envelopes, and upload statements. You can see every change in Settings.",
+    cannot: "It can’t delete anything or move real money.",
+  },
+];
 
 const isThisComputer = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
 
@@ -31,9 +48,11 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
 }) {
   const available = budgets.filter((budget) => budget.available);
   const [budgetId, setBudgetId] = useState(available[0]?.id);
-  const [canWrite, setCanWrite] = useState(false);
+  const [access, setAccess] = useState<AgentAccess>("read");
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState("");
+
+  const chosen = ACCESS.find((option) => option.value === access)!;
 
   // Coming back with the browser's Back button restores this page as it was left.
   useEffect(() => {
@@ -50,7 +69,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
       const response = await fetch("/api/agents/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ params, allow, budgetId, canWrite }),
+        body: JSON.stringify({ params, allow, budgetId, access }),
       });
       const data = await response.json();
       if (response.ok) {
@@ -97,20 +116,18 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
         {available.length > 0 && (
           <fieldset className={styles.budgets} disabled={!!pending}>
             <legend>What can it do?</legend>
-            <label>
-              <input type="radio" name="access" checked={!canWrite} onChange={() => setCanWrite(false)} />
-              <span>Only read</span>
-            </label>
-            <label>
-              <input type="radio" name="access" checked={canWrite} onChange={() => setCanWrite(true)} />
-              <span>Read and make changes</span>
-            </label>
+            {ACCESS.map((option) => (
+              <label key={option.value}>
+                <input type="radio" name="access" value={option.value} checked={option.value === access} onChange={() => setAccess(option.value)} />
+                <span>{option.label}</span>
+              </label>
+            ))}
           </fieldset>
         )}
         <ul className={styles.access}>
           <li><Check size={17} aria-hidden />It can see balances, envelopes, transactions, income, bills, goals and net worth.</li>
-          {canWrite && <li><Check size={17} aria-hidden />It can change transactions, envelopes, balances, income and goals, move money between envelopes, and upload statements. You can see every change in Settings.</li>}
-          <li className={styles.cannot}><X size={17} aria-hidden />{canWrite ? "It can’t delete anything or move real money." : "It can’t change your budget or move money."}</li>
+          {chosen.can && <li><Check size={17} aria-hidden />{chosen.can}</li>}
+          <li className={styles.cannot}><X size={17} aria-hidden />{chosen.cannot}</li>
         </ul>
         <p className={`${styles.aside} ${styles.plain}`}>
           Only allow this if you just started connecting it yourself. What it reads is sent to the company that runs it.

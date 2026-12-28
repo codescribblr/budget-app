@@ -1,6 +1,6 @@
 # AI agents
 
-People ask an AI app they already use (ChatGPT, Claude, Gemini, Grok) about their budget, and it answers from live data. If the owner allows it, it can also make changes for them. Jarback runs one MCP server at `/mcp`, with its own sign-in. An app that can't sign in gets a key instead. Each connection is either read-only, which is the default, or can make changes too.
+People ask an AI app they already use (ChatGPT, Claude, Gemini, Grok) about their budget, and it answers from live data. If the owner allows it, it can also make changes for them. Jarback runs one MCP server at `/mcp`, with its own sign-in. An app that can't sign in gets a key instead. Each connection can only read, which is the default, or can also update balances and upload transactions, or can make any change.
 
 ## Who uses it and why
 
@@ -8,16 +8,17 @@ The budget's owner, a few times a week, mostly from a phone or a chat window tha
 
 1. Ask a question: "How much did we spend eating out last month?"
 2. Hand over a chore: "Move these to the right envelopes", "Upload this statement".
-3. Connect an agent, once per agent, and choose whether it may make changes.
-4. Find out what an agent changed, when, and what it was before. Rare, but urgent when it happens.
-5. Check what is connected, limit it, or cut it off.
+3. Connect an agent, once per agent, and choose what it may do.
+4. Have an agent check their banks every day, update balances and upload what is new, with nobody watching.
+5. Find out what an agent changed, when, and what it was before. Rare, but urgent when it happens.
+6. Check what is connected, limit it, or cut it off.
 
 ## Pages
 
 | Page | Shows first | Left out, and why |
 |---|---|---|
-| `/oauth/authorize` | Which app is asking, which site it returns to, which budget it would use, and whether it can only read or also make changes | A checkbox for each kind of change. One choice is quick to understand, and every change can be looked up later |
-| Settings → AI agents | The address to copy, then steps for each agent, then what is connected, each with a "Can make changes" switch. Where an app may need a key, a button that makes one and shows every value to enter, labeled the way that app labels it | Choosing permissions or an expiry date for a key. It starts read-only and lasts a year. API access still has every option |
+| `/oauth/authorize` | Which app is asking, which site it returns to, which budget it would use, and what it can do: only read, also update balances and upload, or make any change | A checkbox for each kind of change. One choice of three is quick to understand, and every change can be looked up later |
+| Settings → AI agents | The address to copy, then steps for each agent, then what is connected, each with a list to choose what it can do. Where an app may need a key, a button that makes one and shows every value to enter, labeled the way that app labels it | Choosing permissions or an expiry date for a key. It starts read-only and lasts a year. API access still has every option |
 | Settings → AI activity | The newest changes: what was done, to what, by which app, and when. Opening one shows each value before and after, who allowed the app, and what it sent | Questions that changed nothing. Tries that changed nothing are behind a switch |
 
 In 5 seconds a first-time user must understand, on the approval page: **what this app can do** to this budget, and that it **can't delete anything or move real money**. In Settings: **copy this address into your AI app**, or **press one button and copy what it shows**. In AI activity: **this went from that to this**.
@@ -32,7 +33,7 @@ GitHub and Google approval screens do the same job. From them: name the app, sho
 - Some apps can't sign in, or hide it. Codex shows its Authenticate button only after the server is saved and the app restarts. For those, `src/lib/agents/keys.ts` makes a key that starts with `jbk_ak_`. That prefix is what marks its `api_keys` row as an agent's, and it opens `/mcp` only. It lasts a year.
 - "Get a new key" puts a new secret and expiry date on the same row, so the agent keeps its access and its history, and the old key stops at once. An expired key stays in the list so it can be replaced. A key is shown once, because only its hash is kept.
 - An access token lasts an hour. A refresh token lasts 180 days from its last use. It is replaced on each use for apps without a secret; using a replaced one more than a minute later ends the connection. Apps that have a secret or return to Google keep one refresh token, because Google's account linking doesn't accept a new one. `offline_access` is listed as a sign-in scope because ChatGPT may not renew its access without it.
-- What a connection may do is the `permissions` on its row: the `read_only_assistant` or `read_write_assistant` preset. It is read again on every request, so the switch in Settings works at once. Most AI apps load the list of tools when a chat starts, so new ones need a new chat.
+- What a connection may do is the `permissions` on its row. `accessPermissions` in `src/lib/external-api/scopes.ts` lists them for each choice: read, upload and change. They are read again on every request, so a choice in Settings works at once. Most AI apps load the list of tools when a chat starts, so new ones need a new chat.
 - Every request checks that the person who approved it still owns the budget and that the budget still has Premium.
 - Settings names the site the owner was sent back to on approval, kept in `api_keys.agent_host`. It is empty for a key. An app picks its own name and can register several addresses, so nothing else it sends says who it is.
 - A connection can have 8 calls open at once. Across all connections 4 reads run at a time and the rest wait, because one question about all of history loads every transaction.
@@ -49,7 +50,16 @@ The owner has to be able to see who changed what, when, and what it was before. 
 - Nothing can edit or delete either table, not even the server's own key. They go only when the whole budget does. Names are copied in, so they stay readable after an app is disconnected or an envelope is renamed.
 - An action that stopped partway stays "started", and Settings shows it as "Didn't finish" with whatever it did change.
 - `change_budget_for_agent` runs the same guarded commands the app uses, as the owner who approved the agent. It takes the version of each record the server looked at and refuses if one has changed since.
+- `account_checks` (migration 187) has a row each time an account was compared with the bank: what kind of check, how it went, when the bank showed it and what it showed. Nothing can edit or delete it either. An unchanged balance adds a check and nothing else, so "we looked and it was right" is different from "nobody looked".
 - `history.ts` turns the record into plain words for Settings and for the `get_change_history` tool. Agents are told that a private note changed, not what it says.
+
+## Balances
+
+- `account-status.ts` works out, for each account, when its balance was last known to be right and whether a bank feed keeps it up to date. `get_accounts` and `update_balances` both use it, so they agree.
+- What is owed on a card is saved by itself. It is not always the limit less the available credit, because a pending charge lowers the available credit before it is owed. When an agent sends only what is owed, the available credit moves by the same amount and that gap stays.
+- A balance seen before the one Jarback has is skipped, and the others are still saved. If any other one is wrong, none are saved. Each one's result says what Jarback has now.
+- A dry run is not recorded as an action, and the database refuses any change without one.
+- What the bank feed can't say is null. Never guess that an account is healthy.
 
 ## Rules for changing it
 

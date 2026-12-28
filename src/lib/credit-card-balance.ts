@@ -11,17 +11,18 @@ export type CreditCardStatementFields = {
 };
 
 /**
- * Balance owed on the card — always credit_limit − available_credit (stored as current_balance).
- * Used for net worth, dashboard totals, and debt-paydown goal progress.
+ * What the card owes, or below zero when it has a credit. It is saved as current_balance and
+ * can differ from credit_limit − available_credit, because pending charges aren't owed yet.
  */
-export function getCreditCardBalanceOwed(card: CreditCardOwedFields): number {
+export function cardBalance(card: CreditCardOwedFields): number {
   if (card.current_balance != null && !Number.isNaN(card.current_balance)) {
-    return Math.max(0, card.current_balance);
+    return card.current_balance;
   }
-  const limit = card.credit_limit ?? 0;
-  const available = card.available_credit ?? 0;
-  return Math.max(0, limit - available);
+  return (card.credit_limit ?? 0) - (card.available_credit ?? 0);
 }
+
+/** What the card owes, never below zero. Used for net worth, dashboard totals, and debt-paydown goal progress. */
+export const getCreditCardBalanceOwed = (card: CreditCardOwedFields): number => Math.max(0, cardBalance(card));
 
 /**
  * Statement balance from the last bill — for monthly reconcile and payoff planning only.

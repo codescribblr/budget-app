@@ -3,7 +3,7 @@ import { isAllowedRedirect, matchesRedirect, returnUrl } from "../agents/oauth";
 import { resourceMetadata, signInMetadata } from "../agents/config";
 import { limitRegistrations } from "../agents/http";
 import { AGENT_TOOLS, allowedTools, inTurn } from "../agents/server";
-import { canWrite, presetPermissions } from "../external-api/scopes";
+import { accessOf, accessPermissions, AGENT_ACCESS } from "../external-api/scopes";
 import { getExternalApiAccountOverride, runWithAgentAction, runWithExternalApiOverride } from "../external-api-overrides";
 import { createServiceRoleClient } from "../supabase/server";
 
@@ -99,9 +99,17 @@ describe("the tools a connection sees", () => {
   });
 
   it("can't change anything when it is read-only, and are all there when it isn't", () => {
-    expect(seen(presetPermissions("read_only_assistant")).filter((name) => changes.includes(name))).toEqual([]);
-    expect(seen(presetPermissions("read_write_assistant"))).toEqual(AGENT_TOOLS.map((tool) => tool.name));
-    expect([canWrite(presetPermissions("read_only_assistant")), canWrite(presetPermissions("read_write_assistant"))]).toEqual([false, true]);
+    expect(seen(accessPermissions("read")).filter((name) => changes.includes(name))).toEqual([]);
+    expect(seen(accessPermissions("change"))).toEqual(AGENT_TOOLS.map((tool) => tool.name));
+  });
+
+  it("can only update balances and upload when that is all the owner allowed", () => {
+    expect(seen(accessPermissions("upload")).filter((name) => changes.includes(name))).toEqual(["import_transactions", "update_balances"]);
+  });
+
+  it("match what Settings says it can do", () => {
+    expect(AGENT_ACCESS.map((access) => accessOf(accessPermissions(access)))).toEqual([...AGENT_ACCESS]);
+    expect([accessOf(null), accessOf(["goals:write"]), accessOf(["accounts:write"])]).toEqual(["read", "change", "upload"]);
   });
 });
 

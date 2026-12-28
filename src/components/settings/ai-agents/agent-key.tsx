@@ -108,9 +108,9 @@ export function KeyValues({ agentKey, address, onClose }: { agentKey: AgentKey |
             </p>
           )}
           <p>
-            {connection.can_write
-              ? "It can read and change this budget, as before. "
-              : "It can only read this budget. To let it make changes, turn that on under Connected agents. "}
+            {connection.access === "read"
+              ? "It can only read this budget. To let it do more, choose that under Connected agents. "
+              : "It can do the same things as before. "}
             {until && `The key works until ${until}. `}
             Keep it private, like a password.
           </p>

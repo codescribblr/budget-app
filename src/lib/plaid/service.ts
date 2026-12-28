@@ -152,6 +152,15 @@ export async function sync(
     );
     mappings = reconcileAccounts(mappings, accounts);
     const validTargets = await targets(p.budget);
+    const looks = checked(
+      await db().rpc("latest_account_checks", { p_budget: p.budget }),
+    ) as {
+      kind: string;
+      record_id: number;
+      topic: string;
+      result: string;
+      observed_at: string | null;
+    }[];
     let missing = false;
     for (const m of mappings) {
       if (!m.target) continue;
@@ -200,18 +209,31 @@ export async function sync(
             ? { amount, asOf: at }
             : { amount, asOf: null, since: at };
         }
+        // An agent may have seen the same balance at the bank after this one was read.
+        const look = looks.find(
+          (one) =>
+            one.topic === "balance" &&
+            one.result === "verified" &&
+            one.record_id === target.id &&
+            one.kind ===
+              (m.kind === "credit_card" ? "credit_card" : "bank_account"),
+        );
+        const settled = Math.max(
+          Date.parse(target.updatedAt),
+          Date.parse(look?.observed_at ?? "") || 0,
+        );
         updates.push({
           remote: m.remote,
           posted: change.posted,
           removed: change.removed,
           current:
-            !m.holdBalance && newer && time >= Date.parse(target.updatedAt)
-              ? amount
-              : null,
+            !m.holdBalance && newer && time >= settled ? amount : null,
           available: a.balances.available,
           limit: a.balances.limit,
         });
         m.cursor = change.cursor;
+        m.transactionsAsOf =
+          bankStatus?.transactions?.last_successful_update ?? null;
       }
     }
     if (

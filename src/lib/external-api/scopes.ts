@@ -96,11 +96,27 @@ export const API_SCOPE_PRESETS: Array<{
   },
 ];
 
-export const presetPermissions = (id: 'read_only_assistant' | 'read_write_assistant') =>
-  API_SCOPE_PRESETS.find((preset) => preset.id === id)!.permissions;
+/** What an owner can let an AI app do. "upload" is balances and uploads, which wait for review. */
+export const AGENT_ACCESS = ['read', 'upload', 'change'] as const;
+export type AgentAccess = (typeof AGENT_ACCESS)[number];
+const preset = (id: string) => API_SCOPE_PRESETS.find((one) => one.id === id)!.permissions;
+const ACCESS_PERMISSIONS: Record<AgentAccess, ApiScope[]> = {
+  read: preset('read_only_assistant'),
+  // Not offered for ordinary API keys. At /api/v1, imports:write also approves imports.
+  upload: [...READ_ONLY_ASSISTANT, 'imports:write', 'accounts:write', 'credit_cards:write', 'loans:write', 'non_cash_assets:write'],
+  change: preset('read_write_assistant'),
+};
+export const accessPermissions = (access: AgentAccess) => ACCESS_PERMISSIONS[access];
 
 /** Whether a key or connection may change anything at all. */
 export const canWrite = (permissions: readonly string[] | null) => (permissions ?? []).some((scope) => scope.endsWith(':write'));
+
+/** The closest of the three. Changing envelopes or saved transactions is what makes it more than uploading. */
+export function accessOf(permissions: readonly string[] | null): AgentAccess {
+  if (!canWrite(permissions)) return 'read';
+  const uploads = accessPermissions('upload') as readonly string[];
+  return permissions!.every((scope) => !scope.endsWith(':write') || uploads.includes(scope)) ? 'upload' : 'change';
+}
 
 export function isValidApiScope(value: string): value is ApiScope {
   const [section, access] = value.split(':') as [ApiScopeSection, ApiScopeAccess];

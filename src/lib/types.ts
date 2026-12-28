@@ -46,7 +46,7 @@ export interface CreditCard {
   name: string;
   credit_limit: number;
   available_credit: number;
-  current_balance: number; // Calculated: credit_limit - available_credit
+  current_balance: number; // What is owed. Pending charges can make it less than credit_limit - available_credit
   /** Balance from last statement; updated at monthly import/reconcile. Used for debt tracking. */
   statement_balance: number | null;
   /** Date of the statement or when statement_balance was last entered. */
