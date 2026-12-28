@@ -153,7 +153,12 @@ export async function readAccounts(reader: BudgetReader) {
 export async function readEnvelopes({ db, budgetId }: BudgetReader, month: string, includeArchived: boolean) {
   const [year, monthNumber] = month.split('-').map(Number);
   const period = { start: `${month}-01`, end: new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10) };
-  const { categories, transactions } = await loadBudgetReviewRows(db, budgetId, period.start, period.end);
+  const [{ categories, transactions }, fundings] = await Promise.all([
+    loadBudgetReviewRows(db, budgetId, period.start, period.end),
+    rowsOf(db.from('category_monthly_funding').select('category_id,funded_amount').eq('account_id', budgetId).eq('month', period.start)),
+  ]);
+  const funded = new Map<number, number>();
+  for (const row of fundings) funded.set(row.category_id, (funded.get(row.category_id) ?? 0) + cents(Number(row.funded_amount)));
   const spent = new Map(
     summarizeBudgetReview(transactions, categories as ReportCategory[], period, null, [], true).categories.map((item) => [item.id, item])
   );
@@ -175,6 +180,7 @@ export async function readEnvelopes({ db, budgetId }: BudgetReader, month: strin
         monthly_budget: money(c.monthly_amount),
         spent_this_month: net,
         budget_left_this_month: subtract(money(c.monthly_amount), net),
+        funded_this_month: (funded.get(c.id) ?? 0) / 100,
         ...(c.is_buffer ? { income_buffer: true } : {}),
         ...(c.is_goal ? { goal: true } : {}),
         ...(c.is_archived ? { archived: true } : {}),

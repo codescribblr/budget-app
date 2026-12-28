@@ -15,12 +15,19 @@ import {
   mapExternalApiErrorToBody,
   mapExternalApiErrorToStatus,
 } from './errors';
+import { recordAction } from '@/lib/agents/actions';
 import { runWithExternalApiContext } from './operation-context';
 
 type ExternalApiHandler = (
   request: NextRequest,
   context: ExternalApiContext
 ) => Promise<NextResponse>;
+
+/** What a request sent, for the record. The handler still reads the request itself. */
+async function sentBody(request: NextRequest): Promise<object> {
+  const body = await request.clone().json().catch(() => null);
+  return { query: Object.fromEntries(request.nextUrl.searchParams), body };
+}
 
 async function runExternalApiRequest(
   request: NextRequest,
@@ -42,7 +49,14 @@ async function runExternalApiRequest(
     if (cached) return cached;
   }
 
-  const response = await handler(request, context);
+  // An AI can work through an API key too, so what a key changes is recorded the same
+  // way. That is everything but a read. isWriteMethod leaves deletes out.
+  const response = method !== 'GET' && method !== 'HEAD'
+    ? await recordAction(context, `${method} ${path}`, await sentBody(request), () => handler(request, context), ({ ok, status }) => ({
+        done: ok,
+        text: ok ? null : `The request was refused (${status}).`,
+      }))
+    : await handler(request, context);
 
   if (
     idempotencyKey &&

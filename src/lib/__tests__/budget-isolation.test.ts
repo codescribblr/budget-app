@@ -31,7 +31,7 @@ type Rows = object[] | ((params: URLSearchParams) => object[]);
 const db = vi.hoisted(() => ({ sent: [] as Sent[], rows: {} as Record<string, Rows>, taken: [] as string[], after: [] as Promise<unknown>[] }));
 const ROW = {
   id: 1, name: "Row", date: "2026-03-04", snapshot_date: "2026-03-04", month: "2026-03-01", frequency: "monthly",
-  goal_type: "envelope", status: "active", target_amount: 10, current_balance: 5, total_amount: 10, description: "Shop", merchant_group_id: 1,
+  goal_type: "envelope", status: "active", transaction_date: "2026-03-04", merchant: "Shop", amount: 10, target_amount: 10, current_balance: 5, total_amount: 10, description: "Shop", merchant_group_id: 1,
 };
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -46,7 +46,7 @@ vi.mock("@/lib/supabase/server", async () => {
     if (method === "POST" && db.taken.includes(table)) return Response.json({ code: "23505", message: "Taken" }, { status: 409 });
     const wanted = url.searchParams.get("id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [ROW.id];
     const stored = db.rows[table] ?? wanted.map((id) => ({ ...ROW, id: Number(id) }));
-    const rows = method === "POST" ? sent.map((row) => ({ id: 1, ...row })) : typeof stored === "function" ? stored(url.searchParams) : stored;
+    const rows = method === "POST" && table !== "change_budget_for_agent" ? sent.map((row) => ({ id: 1, ...row })) : typeof stored === "function" ? stored(url.searchParams) : stored;
     const headers = { "content-range": `0-0/${rows.length}` };
     if (method === "HEAD") return new Response(null, { headers });
     if (!new Headers(init.headers).get("accept")?.includes("pgrst.object")) return Response.json(rows, { headers });
@@ -108,7 +108,7 @@ const BUDGET_RECORDS = new Set(["accounts", "categories", "credit_cards", "goals
 /** Not kept per budget, or loaded by the ids of rows that already passed. */
 const NOT_BY_BUDGET = new Set([
   "notification_types", "user_notification_preferences", "transaction_splits", "transaction_tags", "imported_transaction_links",
-  "recurring_charge_alerts", "recurring_charge_preferences",
+  "recurring_charge_alerts", "recurring_charge_preferences", "agent_changes",
 ]);
 /** One list for every budget. Anyone may read it, but a change to it reaches everyone. */
 const SHARED = new Set(["global_merchants", "global_merchant_patterns"]);
@@ -119,6 +119,8 @@ const PARENTS = [...BANK_ROWS, "recurring_charges"];
 
 function isHeldToBudget({ method, table, params, rows }: Sent) {
   if (SHARED.has(table)) return method === "GET";
+  // It closes the one action this request opened, and can name no other.
+  if (table === "finish_agent_action") return true;
   if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.p_budget ?? row.budget_account_id ?? row.account_id) === BUDGET);
   const joined = PARENTS.filter((parent) => params.get("select")?.includes(`${parent}!inner(`));
   const columns = ["budget_account_id", ...joined.map((parent) => `${parent}.budget_account_id`)];
@@ -137,6 +139,18 @@ function expectOwnBudgetOnly() {
       return `${sent.table}: ${path}`;
     });
   }));
+}
+
+/** What was changed, apart from the record of who changed it. */
+const changed = () => db.sent.filter(({ method, table }) => method !== "GET" && method !== "HEAD" && !table.endsWith("_agent_action"));
+const written = () => new Set(changed().map((sent) => sent.table));
+/** Each request that may change something opens a record before it and closes it after. */
+function expectRecorded(count = 1) {
+  const log = db.sent.filter(({ table }) => table.endsWith("_agent_action"));
+  expect(log.map(({ table }) => table)).toEqual(Array.from({ length: count }, () => ["start_agent_action", "finish_agent_action"]).flat());
+  for (const { rows } of log.filter(({ table }) => table === "start_agent_action")) expect(rows[0]).toMatchObject({ p_budget: BUDGET, p_key: context.apiKeyId });
+  const first = db.sent.findIndex(({ method, table }) => method !== "GET" && method !== "HEAD" && table !== "start_agent_action");
+  expect(db.sent.findIndex(({ table }) => table === "start_agent_action")).toBeLessThan(first);
 }
 
 describe("one budget never reaches another's records", () => {
@@ -162,11 +176,15 @@ describe("one budget never reaches another's records", () => {
     ]));
   });
 
+  const caller = { context, ipAddress: null, userAgent: null } as never;
   it("in anything an agent reads", async () => {
-    for (const tool of AGENT_TOOLS) {
-      const result = await callTool(tool, {}, { context, ipAddress: null, userAgent: null } as never);
+    db.rows.agent_actions = [{ id: "action", tool: "move_money", status: "done", approved_by: context.createdBy, agent_changes: [{ count: 1 }], sample: [], request: {} }];
+    db.rows.agent_changes = [{ id: 1, table_name: "categories", record_id: "1", record_name: "Row", operation: "changed", before: {}, after: {}, names: {} }];
+    for (const tool of AGENT_TOOLS.filter((tool) => !tool.writes)) {
+      const result = await callTool(tool, {}, caller);
       expect(result.isError, tool.name).toBeUndefined();
     }
+    expect(changed()).toEqual([]);
     expect(expectOwnBudgetOnly()).toEqual(new Set([
       "transactions: merchant_groups",
       "recurring_transactions: categories",
@@ -179,6 +197,59 @@ describe("one budget never reaches another's records", () => {
       "goals: funding_category",
       "goals: linked_non_cash_asset",
     ]));
+  });
+
+  const CHANGES: Record<string, object> = {
+    update_transactions: { transactions: [{ id: 1, envelope: "Other" }] },
+    import_transactions: { account: "Bank", transactions: [{ date: "2026-03-04", description: "SHOP", amount: 10, type: "expense" }] },
+    review_imports: { approve: [{ id: 1, envelope: "Row", allow_duplicate: true }] },
+    update_balances: { balances: [{ name: "Bank", kind: "bank_account", balance: 9 }, { name: "Card", kind: "credit_card", balance: 9 }, { name: "Row", kind: "loan", balance: 9 }, { name: "Row", kind: "other_asset", balance: 9 }] },
+    update_envelopes: { envelopes: [{ name: "Row", new_name: "New", monthly_budget: 9, balance: 9 }] },
+    create_envelopes: { envelopes: [{ name: "Another" }] },
+    move_money: { moves: [{ from: "Row", to: "Other", amount: 1, from_balance: 5 }] },
+    fund_envelopes: { month: "2026-03", envelopes: [{ name: "Row", amount: 1 }], expected_available: 80 },
+    update_income: { income: [{ name: "Row", yearly_income: 9 }] },
+    create_goal: { name: "Bike", kind: "save_in_envelope", purpose: "purchase", target_amount: 9, monthly_contribution: 1 },
+    update_goals: { goals: [{ name: "Row", target_amount: 9 }] },
+  };
+  const own: Record<string, Rows> = {
+    accounts: [{ ...ROW, name: "Bank", balance: 100, account_type: "checking", include_in_totals: true }],
+    credit_cards: [{ ...ROW, name: "Card", current_balance: 0, credit_limit: 50, available_credit: 50, include_in_totals: true }],
+    categories: [{ ...ROW, monthly_amount: 1 }, { ...ROW, id: 2, name: "Other", current_balance: 5, monthly_amount: 1 }],
+    transactions: [{ ...ROW, transaction_type: "expense", splits: [{ category_id: 1, amount: 10 }] }],
+    queued_imports: [{ ...ROW, hash: "hash", status: "pending", transaction_date: ROW.date, merchant: "Shop", amount: 10, transaction_type: "expense", source_batch_id: "batch", target_account_id: 1 }],
+    income_streams: [{ ...ROW, annual_income: "5", tax_rate: "0", pay_frequency: "weekly", pre_tax_deduction_items: "[]" }],
+    imported_transactions: [], imported_transaction_links: [], merchant_mappings: [], global_merchant_patterns: [],
+    change_budget_for_agent: [{ imported: 1, skippedItems: [], failures: [] }],
+  };
+  it("in anything an agent changes, and each change is recorded", async () => {
+    const tools = AGENT_TOOLS.filter((tool) => tool.writes);
+    expect(Object.keys(CHANGES)).toEqual(tools.map((tool) => tool.name));
+    for (const tool of tools) {
+      // Only an upload that isn't here yet adds anything.
+      Object.assign(db, { sent: [], rows: tool.name === "import_transactions" ? { ...own, queued_imports: [] } : own });
+      const result = await callTool(tool, CHANGES[tool.name] as never, caller);
+      expect(result.isError, `${tool.name}: ${JSON.stringify(result.content)}`).toBeUndefined();
+      await Promise.all(db.after);
+      expect(changed().length, tool.name).toBeGreaterThan(0);
+      expectRecorded();
+      expectOwnBudgetOnly();
+      // An upload only joins the list waiting for review, and reviewing one can add its
+      // merchant first. What it does to the budget is saved all at once, or not at all.
+      if (tool.name === "import_transactions") expect(written()).toEqual(new Set(["queued_imports"]));
+      else if (tool.name === "review_imports") expect(written()).toContain("change_budget_for_agent");
+      // Today's net worth is worked out again after a balance changes.
+      else expect(changed().map(({ table }) => table).filter((table) => table !== "net_worth_snapshots"), tool.name).toEqual(["change_budget_for_agent"]);
+    }
+  });
+  it("when an agent names another budget's records", async () => {
+    for (const tool of AGENT_TOOLS.filter(({ name, writes }) => writes && !["create_envelopes", "create_goal"].includes(name))) {
+      Object.assign(db, { sent: [], rows: { ...own, accounts: [], credit_cards: [], loans: [], non_cash_assets: [], categories: [], transactions: [], queued_imports: [], income_streams: [], goals: [] } });
+      const result = await callTool(tool, CHANGES[tool.name] as never, caller);
+      expect(result.isError, tool.name).toBe(true);
+      expect(changed(), tool.name).toEqual([]);
+      expectRecorded();
+    }
   });
 
   const today = formatDateISO(new Date());
@@ -196,7 +267,7 @@ describe("one budget never reaches another's records", () => {
     db.rows = moved;
     for (const address of ["recurring-transactions", "recurring-transactions/[id]"]) await call(address, "GET");
     const agent = AGENT_TOOLS.find((tool) => tool.name === "get_recurring")!;
-    const result = await callTool(agent, {}, { context, ipAddress: null, userAgent: null } as never);
+    const result = await callTool(agent, {}, caller);
     expect(JSON.stringify(result)).toMatch(/Netflix.*Paycheck/);
     await store.readSubscriptions(server, BUDGET, context.createdBy, today);
     await store.backUpCharges(server, BUDGET, context.createdBy);
@@ -213,7 +284,8 @@ describe("one budget never reaches another's records", () => {
     const bill = { merchant_name: "Bill" };
     for (const [method, path] of [["POST", "recurring-transactions"], ["PATCH", "recurring-transactions/[id]"], ["DELETE", "recurring-transactions/[id]"], ["POST", "recurring-transactions/detect"]] as const)
       expect((await call(path, method, bill)).status, `${method} ${path}`).toBe(409);
-    expect(db.sent.filter((sent) => sent.method !== "GET" && sent.method !== "HEAD")).toEqual([]);
+    expect(changed()).toEqual([]);
+    expectRecorded(4);
   });
 
   it("when a bill alert looks up the balance it will be paid from", async () => {
@@ -241,16 +313,17 @@ describe("one budget never reaches another's records", () => {
   ])("when an API key sends %s %s with a link", async (method, path, body) => {
     db.rows = { accounts: [], categories: [], merchant_groups: [] };
     expect((await call(path, method, body)).status).toBe(400);
-    expect(db.sent.filter((sent) => sent.method !== "GET")).toEqual([]);
+    expect(changed()).toEqual([]);
+    expectRecorded();
   });
 
   it("and links to its own records still save", async () => {
     expect((await call("transactions/[id]", "PATCH", { merchant_group_id: 1, account_id: 1 })).status).toBe(200);
     expect((await call("goals", "POST", { name: "Goal", goal_type: "envelope", target_amount: 1, linked_account_id: 1 })).status).toBe(201);
-    expect(db.sent.filter((sent) => sent.method !== "GET").map((sent) => sent.table)).toEqual(["transactions", "goals"]);
+    expect(changed().map((sent) => sent.table)).toEqual(["transactions", "goals"]);
+    expectRecorded(2);
   });
 
-  const written = () => new Set(db.sent.filter((sent) => sent.method !== "GET" && sent.method !== "HEAD").map((sent) => sent.table));
   const waiting = {
     ...ROW, account_id: BUDGET, hash: "hash", status: "approved", transaction_date: ROW.date, merchant: "Shop", amount: 10,
     transaction_type: "expense", suggested_category_id: 1, source_batch_id: "batch", csv_mapping_template_id: 1, tag_ids: [1],
@@ -271,8 +344,8 @@ describe("one budget never reaches another's records", () => {
     ["from a shared merchant it groups by name", { ...shared, merchant_groups: (params) => (params.get("global_merchant_id") === "eq.1" ? [] : [group]) }],
     ["that stopped halfway before", { imported_transactions: [{ id: 1, hash: "hash", account_id: BUDGET }], transactions: [{ ...ROW, merchant_group_id: null }], merchant_groups: [] }],
   ])("when an API key approves an import %s", async (_name, rows) => {
-    const own = [{ id: "queued-1", splits: [{ categoryId: 1, amount: 10 }] }];
-    for (const [path, body] of [["[id]/approve", {}], ["approve-batch", { ids: [1] }], ["approve-batch", { ids: [1], transactionsWithSplits: own }]] as const) {
+    const chosen = [{ id: "queued-1", splits: [{ categoryId: 1, amount: 10 }] }];
+    for (const [path, body] of [["[id]/approve", {}], ["approve-batch", { ids: [1] }], ["approve-batch", { ids: [1], transactionsWithSplits: chosen }]] as const) {
       db.sent = [];
       db.rows = { ...db.rows, ...fresh, ...rows };
       const response = await call(`imports/queue/${path}`, "POST", body);
@@ -393,7 +466,8 @@ describe("one budget never reaches another's records", () => {
   it("when an API key deletes a transaction or reorders envelopes", async () => {
     await call("transactions/[id]", "DELETE");
     await call("categories/reorder", "PATCH", { categoryOrders: [{ id: 5, sort_order: 1 }] });
-    expect(db.sent.map(({ method, table }) => `${method} ${table}`)).toEqual(["DELETE transactions", "PATCH categories"]);
+    expect(changed().map(({ method, table }) => `${method} ${table}`)).toEqual(["DELETE transactions", "PATCH categories"]);
+    expectRecorded(2);
     expectOwnBudgetOnly();
   });
 });

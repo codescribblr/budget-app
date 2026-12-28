@@ -39,6 +39,7 @@ import {
   Scale,
   LayoutGrid,
   Bot,
+  History,
   Code2,
 } from "lucide-react"
 import { useFeatures } from "@/contexts/FeatureContext"
@@ -63,6 +64,7 @@ const settingsItems = [
   { label: "Features", path: "/settings", icon: Sparkles, section: "features", keywords: "features enable disable advanced power user" },
   { label: "Subscription", path: "/settings/subscription", icon: Crown, section: null, keywords: "subscription premium upgrade billing payment" },
   { label: "AI Agents", path: "/settings/ai-agents", icon: Bot, section: null, keywords: "ai agents claude gemini grok mcp connector" },
+  { label: "AI Activity", path: "/settings/ai-activity", icon: History, section: null, keywords: "ai activity audit log history changes agents" },
   { label: "API Keys", path: "/settings/api-keys", icon: Code2, section: null, keywords: "api keys external integration developer" },
   { label: "Password", path: "/settings/password", icon: Key, section: null, keywords: "password change reset security" },
   { label: "Notifications", path: "/settings/notifications", icon: Bell, section: null, keywords: "notifications alerts preferences" },

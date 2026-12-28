@@ -2,10 +2,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { API_SCOPE_PRESETS, InvalidApiKeyError } from '@/lib/external-api/scopes';
+import { canWrite, InvalidApiKeyError, presetPermissions } from '@/lib/external-api/scopes';
 import { contextForKey } from '@/lib/external-api/auth';
 import type { ExternalApiContext } from '@/lib/external-api/types';
-import { SIGN_IN_SCOPES, agentAddress } from './config';
+import { SIGN_IN_SCOPES, WRITE_SCOPE, agentAddress } from './config';
 
 /** Access tokens open the agent address only, never the /api/v1 endpoints. */
 export const ACCESS_TOKEN_PREFIX = 'jbk_at_';
@@ -174,7 +174,8 @@ export function returnUrl(redirectUri: string, origin: string, state: string | u
 export async function createCode(
   approval: Awaited<ReturnType<typeof checkAuthorization>>,
   userId: string,
-  budgetId: number
+  budgetId: number,
+  mayWrite: boolean
 ): Promise<string> {
   const code = newSecret('jbk_ac_');
   const { error } = await createServiceRoleClient().from('agent_codes').insert({
@@ -182,6 +183,7 @@ export async function createCode(
     client_id: approval.client.id,
     user_id: userId,
     budget_account_id: budgetId,
+    can_write: mayWrite,
     redirect_uri: approval.redirectUri,
     code_challenge: approval.codeChallenge,
     expires_at: fromNow(CODE_MINUTES * 60_000),
@@ -211,12 +213,12 @@ async function keepClient(client: AgentClient) {
   if (error) throw error;
 }
 
-async function issueTokens(connectionId: string, client: AgentClient, withRefresh: boolean) {
+async function issueTokens(connection: { id: string; permissions: string[] }, client: AgentClient, withRefresh: boolean) {
   const access = newSecret(ACCESS_TOKEN_PREFIX);
   const refresh = withRefresh ? newSecret(REFRESH_TOKEN_PREFIX) : null;
-  const rows = [{ token_hash: digest(access), api_key_id: connectionId, kind: 'access', expires_at: fromNow(ACCESS_MINUTES * 60_000) }];
+  const rows = [{ token_hash: digest(access), api_key_id: connection.id, kind: 'access', expires_at: fromNow(ACCESS_MINUTES * 60_000) }];
   if (refresh) {
-    rows.push({ token_hash: digest(refresh), api_key_id: connectionId, kind: 'refresh', expires_at: fromNow(REFRESH_DAYS * 86_400_000) });
+    rows.push({ token_hash: digest(refresh), api_key_id: connection.id, kind: 'refresh', expires_at: fromNow(REFRESH_DAYS * 86_400_000) });
   }
   const { error } = await createServiceRoleClient().from('agent_tokens').insert(rows);
   if (error) throw error;
@@ -226,7 +228,7 @@ async function issueTokens(connectionId: string, client: AgentClient, withRefres
     token_type: 'Bearer',
     expires_in: ACCESS_MINUTES * 60,
     ...(refresh ? { refresh_token: refresh } : {}),
-    scope: SIGN_IN_SCOPES.join(' '),
+    scope: SIGN_IN_SCOPES.filter((scope) => scope !== WRITE_SCOPE || canWrite(connection.permissions)).join(' '),
   };
 }
 
@@ -265,9 +267,9 @@ async function exchangeCode(client: AgentClient, form: URLSearchParams) {
       // characters, so a longer prefix never matches one.
       key_prefix: 'signed-in agent, no key',
       key_hash: 'none',
-      permissions: API_SCOPE_PRESETS.find((preset) => preset.id === 'read_only_assistant')!.permissions,
+      permissions: presetPermissions(code.can_write ? 'read_write_assistant' : 'read_only_assistant'),
     })
-    .select('id')
+    .select('id,permissions')
     .single();
   if (connection.error) throw connection.error;
   const id = connection.data.id as string;
@@ -285,7 +287,7 @@ async function exchangeCode(client: AgentClient, form: URLSearchParams) {
     .neq('id', id)
     .is('revoked_at', null);
   if (replaced.error) throw replaced.error;
-  return issueTokens(id, client, true);
+  return issueTokens(connection.data, client, true);
 }
 
 async function refreshTokens(client: AgentClient, form: URLSearchParams) {
@@ -293,12 +295,14 @@ async function refreshTokens(client: AgentClient, form: URLSearchParams) {
   const tokenHash = digest(form.get('refresh_token') ?? '');
   const { data: token, error } = await db
     .from('agent_tokens')
-    .select('expires_at,replaced_at,connection:api_keys!inner(id,agent_client_id,revoked_at)')
+    .select('expires_at,replaced_at,connection:api_keys!inner(id,agent_client_id,revoked_at,permissions)')
     .eq('token_hash', tokenHash)
     .eq('kind', 'refresh')
     .maybeSingle();
   if (error) throw error;
-  const connection = token?.connection as unknown as { id: string; agent_client_id: string; revoked_at: string | null } | undefined;
+  const connection = token?.connection as unknown as
+    | { id: string; agent_client_id: string; revoked_at: string | null; permissions: string[] }
+    | undefined;
   if (!token || !connection || connection.agent_client_id !== client.id || connection.revoked_at) throw invalidGrant();
   if (Date.parse(token.expires_at) <= Date.now()) throw invalidGrant();
   if (token.replaced_at && Date.now() - Date.parse(token.replaced_at) > REUSE_GRACE_MS) {
@@ -318,7 +322,7 @@ async function refreshTokens(client: AgentClient, form: URLSearchParams) {
       .is('replaced_at', null);
     if (kept.error) throw kept.error;
   }
-  return issueTokens(connection.id, client, rotate);
+  return issueTokens(connection, client, rotate);
 }
 
 export async function grantTokens(client: AgentClient, form: URLSearchParams, origin: string) {

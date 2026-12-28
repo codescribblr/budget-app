@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { getAgentActionId } from '@/lib/external-api-overrides'
 
 export async function createClient() {
   const cookieStore = await cookies()
@@ -34,6 +35,7 @@ export async function createClient() {
  * Use ONLY for server-side operations that need to bypass RLS (e.g., webhooks)
  */
 export function createServiceRoleClient() {
+  const action = getAgentActionId()
   return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -41,7 +43,8 @@ export function createServiceRoleClient() {
       auth: {
         autoRefreshToken: false,
         persistSession: false
-      }
+      },
+      ...(action ? { global: { headers: { 'x-agent-action': action } } } : {}),
     }
   )
 }

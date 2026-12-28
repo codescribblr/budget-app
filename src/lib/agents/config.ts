@@ -1,13 +1,14 @@
 import { publicRequestUrl } from '@/lib/deployment/request-url';
 
-/** The one thing an agent can be allowed to do. */
-export const AGENT_SCOPE = 'budget:read';
+/** What an agent can be allowed to do. The owner decides, whatever an app asks for. */
+export const READ_SCOPE = 'budget:read';
+export const WRITE_SCOPE = 'budget:write';
 
 /**
  * What an app may ask for when a person signs in. Every connection stays signed
  * in, but ChatGPT only counts on that when `offline_access` is listed.
  */
-export const SIGN_IN_SCOPES = [AGENT_SCOPE, 'offline_access'];
+export const SIGN_IN_SCOPES = [READ_SCOPE, WRITE_SCOPE, 'offline_access'];
 
 /** This site's address as agents see it, which is also the sign-in issuer. */
 export const agentOrigin = (request: { url: string }) => publicRequestUrl(request).origin;
@@ -24,7 +25,7 @@ export const resourceMetadata = (origin: string) =>
     {
       resource: agentAddress(origin),
       authorization_servers: [origin],
-      scopes_supported: [AGENT_SCOPE],
+      scopes_supported: [READ_SCOPE, WRITE_SCOPE],
       bearer_methods_supported: ['header'],
       resource_name: 'Jarback budget',
     },

@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { OptionToggle } from "@/components/ui/option-toggle";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
 import { useInterfacePath } from "@/hooks/use-interface-path";
 import { APP_NAME, APP_URL } from "@/lib/branding";
@@ -65,18 +67,21 @@ const GUIDES = [
   },
 ];
 
-type Connection = { id: string; name: string; host: string; created_at: string; last_used_at: string | null };
+type Connection = { id: string; name: string; host: string; created_at: string; last_used_at: string | null; can_write: boolean };
 
 const day = (value: string) =>
   new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function Connections() {
   const { isOwner, isLoading: checkingOwner } = useAccountPermissions();
+  const interfacePath = useInterfacePath();
   const version = useResourceVersion("settings");
   const [connections, setConnections] = useState<Connection[]>();
   const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState<Connection | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [asking, setAsking] = useState<Connection | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -93,6 +98,26 @@ function Connections() {
     if (isOwner) void load();
   }, [isOwner, load, version]);
 
+  async function setAccess(item: Connection, canWrite: boolean) {
+    if (saving) return;
+    setSaving(item.id);
+    try {
+      const response = await fetch(`/api/settings/agents/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ canWrite }),
+      });
+      if (!response.ok) throw new Error("Could not change access");
+      setConnections((list) => list?.map((one) => (one.id === item.id ? { ...one, can_write: canWrite } : one)));
+      toast.success(canWrite ? `${item.name} can make changes now. Start a new chat with it.` : `${item.name} can only read now`);
+      setAsking(null);
+    } catch {
+      toast.error(`We couldn’t change what ${item.name} can do. Try again.`);
+    } finally {
+      setSaving(null);
+    }
+  }
+
   async function disconnect() {
     if (!target || disconnecting) return;
     setDisconnecting(true);
@@ -101,7 +126,7 @@ function Connections() {
       // 404 means it was already disconnected somewhere else.
       if (!response.ok && response.status !== 404) throw new Error("Could not disconnect");
       setConnections((list) => list?.filter((item) => item.id !== target.id));
-      toast.success(`${target.name} can no longer read this budget`);
+      toast.success(`${target.name} can no longer use this budget`);
       setTarget(null);
     } catch {
       toast.error(`We couldn’t disconnect ${target.name}. Try again.`);
@@ -133,9 +158,23 @@ function Connections() {
                     {item.last_used_at ? ` · Last used ${day(item.last_used_at)}` : " · Not used yet"}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setTarget(item)}>
-                  <Unplug className="h-4 w-4" aria-hidden /> Disconnect
-                </Button>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <div className="flex items-center gap-2">
+                    <OptionToggle
+                      id={`write-${item.id}`}
+                      checked={item.can_write}
+                      disabled={!!saving}
+                      aria-busy={saving === item.id}
+                      aria-describedby={`write-${item.id}-now`}
+                      onCheckedChange={(on) => (on ? setAsking(item) : void setAccess(item, false))}
+                    />
+                    <Label htmlFor={`write-${item.id}`} className="mb-0 font-normal">Can make changes</Label>
+                    <span id={`write-${item.id}-now`} className="sr-only">{item.can_write ? "It can read and change this budget" : "It can only read this budget"}</span>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setTarget(item)}>
+                    <Unplug className="h-4 w-4" aria-hidden /> Disconnect
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -149,12 +188,37 @@ function Connections() {
           </ContentLoading>
         )
       )}
+      {isOwner && (
+        <p className="mt-4 border-t pt-4 text-sm text-muted-foreground">
+          See everything they changed, and what it was before, in{" "}
+          <Link href={interfacePath("/settings/ai-activity")} className="text-primary underline">AI activity</Link>.
+        </p>
+      )}
+      <AlertDialog open={!!asking} onOpenChange={(open) => { if (!open && !saving) setAsking(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Let {asking?.name} make changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It will be able to change transactions, envelopes, balances, income and goals, move money between
+              envelopes, and upload statements. It can’t delete anything or move real money. Every change is kept in AI
+              activity. You can switch this off any time.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!saving}>Keep it read-only</AlertDialogCancel>
+            <Button onClick={() => asking && void setAccess(asking, true)} disabled={!!saving} aria-busy={!!saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {saving ? "Saving…" : "Allow changes"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!target} onOpenChange={(open) => { if (!open && !disconnecting) setTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect {target?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It stops reading this budget right away. To use it again, connect it again from the agent.
+              It loses access to this budget right away. To use it again, connect it again from the agent.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -185,15 +249,15 @@ export default function AiAgentsSettings() {
   return (
     <PremiumFeatureGate
       featureName="AI agents"
-      featureDescription="Ask ChatGPT, Claude, Gemini or Grok about your budget and get answers from your live numbers."
+      featureDescription="Ask ChatGPT, Claude, Gemini or Grok about your budget, or have it make changes for you."
     >
       <div className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5" aria-hidden /> Connect an agent</CardTitle>
             <CardDescription>
-              Paste this address into your AI app, then sign in and choose which budget it can read. It can’t change
-              anything. What it reads is sent to the company that runs it.
+              Paste this address into your AI app, then sign in, choose a budget, and choose whether it can only read or
+              also make changes. What it reads is sent to the company that runs it.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -214,14 +278,15 @@ export default function AiAgentsSettings() {
                 <summary className="cursor-pointer font-medium">Something else</summary>
                 <p className="mt-3 text-sm text-muted-foreground">
                   Any agent that takes an MCP server address works the same way. If yours asks for a key instead of
-                  letting you sign in, create a read-only one in{" "}
+                  letting you sign in, create one in{" "}
                   <Link href={interfacePath("/settings/api-keys")} className="text-primary underline">API access</Link>{" "}
                   and use it as a bearer token.
                 </p>
               </details>
             </div>
             <p className="text-sm text-muted-foreground">
-              Then try: “How much did we spend eating out last month, and how does that compare with the month before?”
+              Then try: “How much did we spend eating out last month?” If it can make changes: “Find purchases in the wrong
+              envelope and move them.”
             </p>
           </CardContent>
         </Card>

@@ -18,6 +18,7 @@ import {
   FileText,
   Bell,
   Bot,
+  History,
   LayoutGrid,
   Code2,
   Plug,
@@ -47,6 +48,12 @@ const settingsNavItems = [
     href: '/settings/ai-agents',
     icon: Bot,
     description: 'Ask ChatGPT, Claude, Gemini or Grok about your budget',
+  },
+  {
+    title: 'AI Activity',
+    href: '/settings/ai-activity',
+    icon: History,
+    description: 'See everything AI apps changed',
   },
   {
     title: 'API Keys',

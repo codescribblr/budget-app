@@ -21,7 +21,7 @@ export default function AiAgentsHelpPage() {
       <div>
         <h1 className="text-3xl font-bold mb-2">AI Agents</h1>
         <p className="text-lg text-muted-foreground">
-          Ask ChatGPT, Claude, Gemini, Grok or another AI app about your budget and get answers from your live numbers
+          Ask ChatGPT, Claude, Gemini, Grok or another AI app about your budget, or have it make changes for you
         </p>
       </div>
 
@@ -49,8 +49,8 @@ export default function AiAgentsHelpPage() {
                 content: 'Look for connectors or custom apps in its settings.',
               },
               {
-                title: 'Choose a budget and allow it',
-                content: 'The app sends you here to sign in. Check the name and the site you will go back to before you allow it.',
+                title: 'Choose a budget and what it can do',
+                content: 'The app sends you here to sign in. Pick “Only read” or “Read and make changes”. Check the name and the site you will go back to before you allow it.',
               },
             ]}
           />
@@ -63,8 +63,7 @@ export default function AiAgentsHelpPage() {
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-muted-foreground">
           <p>
-            Balances, envelopes, transactions, bills, goals and net worth for the one budget you choose. It can&rsquo;t
-            change your budget or move money.
+            Balances, envelopes, transactions, income, bills, goals and net worth for the one budget you choose.
           </p>
           <p>
             Answers come from what is in your budget at that moment. If your last import was a week ago, the agent
@@ -78,6 +77,42 @@ export default function AiAgentsHelpPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-xl">What it can change</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm text-muted-foreground">
+          <p>
+            Nothing, unless you turn on <strong className="text-foreground">Can make changes</strong> for it in{' '}
+            <Link href="/settings/ai-agents" className={link}>AI Agents</Link>. You can switch it on or off any time. After
+            you turn it on, start a new chat so the app notices.
+          </p>
+          <p>With it on, an agent can:</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li>Move transactions to another envelope, split them, or fix their details</li>
+            <li>Upload statements and lists of transactions, then put each one in an envelope</li>
+            <li>Update the balances of accounts, cards, loans and other assets</li>
+            <li>Create, rename, budget, archive and fund envelopes, and move money between them</li>
+            <li>Change your income, and create or change goals</li>
+          </ul>
+          <p>It can&rsquo;t delete anything, and it can&rsquo;t move real money at your bank.</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">See what it changed</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm text-muted-foreground">
+          <p>
+            <Link href="/settings/ai-activity" className={link}>AI Activity</Link> in Settings lists every change: which app
+            made it, when, who allowed that app, and each value before and after. Search it by envelope, merchant or
+            account. Nobody can edit it, and it stays after you disconnect the app.
+          </p>
+          <p>To fix a mistake, open the change and put the old value back, or ask the agent to.</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-xl">Things to ask</CardTitle>
         </CardHeader>
         <CardContent>
@@ -86,6 +121,9 @@ export default function AiAgentsHelpPage() {
             <li>Which subscriptions cost us the most in a year?</li>
             <li>Which envelopes are running low, and what did we spend from them?</li>
             <li>Are we on track for our goals?</li>
+            <li>Find purchases that are in the wrong envelope and move them.</li>
+            <li>Here is my card statement. Upload it and put each purchase in an envelope.</li>
+            <li>Fund this month&rsquo;s envelopes from what&rsquo;s available. Show me the amounts first.</li>
           </ul>
         </CardContent>
       </Card>
@@ -97,14 +135,14 @@ export default function AiAgentsHelpPage() {
         <CardContent className="space-y-4 text-sm text-muted-foreground">
           <p>
             <strong className="text-foreground">Stop an agent.</strong> Choose Disconnect in{' '}
-            <Link href="/settings/ai-agents" className={link}>AI Agents</Link>. It stops reading your budget right away.
+            <Link href="/settings/ai-agents" className={link}>AI Agents</Link>. It loses access to your budget right away.
           </p>
           <p>
             <strong className="text-foreground">It says it needs to sign in again.</strong> Connect it again from the AI
             app. This happens after about six months without use, or if the budget changes owner.
           </p>
           <p>
-            <strong className="text-foreground">It asks for a key.</strong> Create a read-only one in{' '}
+            <strong className="text-foreground">It asks for a key.</strong> Create one in{' '}
             <Link href="/settings/api-keys" className={link}>API Keys</Link> and use it as a bearer token.
           </p>
         </CardContent>
