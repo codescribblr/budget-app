@@ -44,6 +44,7 @@ vi.mock("@/lib/supabase/server", async () => {
     const sent: Record<string, unknown>[] = init.body ? [JSON.parse(String(init.body))].flat() : [];
     db.sent.push({ method, table, params: url.searchParams, rows: sent });
     if (method === "POST" && db.taken.includes(table)) return Response.json({ code: "23505", message: "Taken" }, { status: 409 });
+    if (table === "import_transactions") return Response.json({ imported: 1, skippedItems: [] });
     if (table === "save_transaction_for_key") return Response.json({ status: "saved", record: { id: 1 } });
     const wanted = url.searchParams.get("id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [ROW.id];
     const stored = db.rows[table] ?? wanted.map((id) => ({ ...ROW, id: Number(id) }));
@@ -334,7 +335,7 @@ describe("one budget never reaches another's records", () => {
   const fresh: Record<string, Rows> = {
     // Nothing else from this file is in yet.
     queued_imports: (params) => (params.get("status") === "eq.imported" ? [] : [waiting]),
-    imported_transactions: [], imported_transaction_links: [], merchant_mappings: [], global_merchant_patterns: [],
+    merchant_mappings: [], global_merchant_patterns: [],
   };
   const shared = { global_merchant_patterns: [{ id: 1, global_merchant_id: 1 }], global_merchants: [{ id: 1, display_name: "Shop", status: "active" }] };
   const group = { id: 1, display_name: "SHOP", global_merchant_id: null };
@@ -345,7 +346,6 @@ describe("one budget never reaches another's records", () => {
     ["from a merchant everyone shares", { ...shared, merchant_groups: [] }],
     ["from a shared merchant it already groups", { ...shared, merchant_groups: [group] }],
     ["from a shared merchant it groups by name", { ...shared, merchant_groups: (params) => (params.get("global_merchant_id") === "eq.1" ? [] : [group]) }],
-    ["that stopped halfway before", { imported_transactions: [{ id: 1, hash: "hash", account_id: BUDGET }], transactions: [{ ...ROW, merchant_group_id: null }], merchant_groups: [] }],
   ])("when an API key approves an import %s", async (_name, rows) => {
     const chosen = [{ id: "queued-1", splits: [{ categoryId: 1, amount: 10 }] }];
     for (const [path, body] of [["[id]/approve", {}], ["approve-batch", { ids: [1] }], ["approve-batch", { ids: [1], transactionsWithSplits: chosen }]] as const) {
@@ -355,8 +355,9 @@ describe("one budget never reaches another's records", () => {
       expect([response.status, (await response.json()).data?.imported]).toEqual([200, 1]);
       await Promise.all(db.after);
       expectOwnBudgetOnly();
-      // Every step ran, from the first record to the last tag.
-      for (const table of ["transaction_splits", "categories", "imported_transaction_links", "transaction_tags", "csv_import_templates", "queued_imports"]) expect(written(), table).toContain(table);
+      // The database saves the import in one step, so nothing here writes to its tables.
+      for (const table of ["import_transactions", "csv_import_templates", "queued_imports"]) expect(written(), table).toContain(table);
+      for (const table of ["transactions", "transaction_splits", "categories", "category_balance_audit"]) expect(written(), table).not.toContain(table);
     }
   });
 

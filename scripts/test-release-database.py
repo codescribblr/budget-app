@@ -139,13 +139,14 @@ for _ in range(2):sql((root/'migrations/183_api_transaction_writes.sql').read_te
 sql(f"INSERT INTO auth.users VALUES('{maker}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{maker}'),(2,'{maker}'),(3,'{stranger}'); INSERT INTO categories(id,account_id,name,is_system) SELECT b*10+n,b,n,n=2 FROM generate_series(1,3) b,generate_series(0,2) n; INSERT INTO accounts(id,account_id) VALUES(10,1),(20,2); INSERT INTO credit_cards(id,account_id) VALUES(10,1),(20,2)")
 def new_key(budget,person):return sql(f"INSERT INTO api_keys(name,budget_account_id,created_by,permissions) VALUES('Helper',{budget},'{person}','[\"transactions:write\"]') RETURNING id")
 key=new_key(2,maker);record=lambda budget,by:f"SELECT start_agent_action({budget},'{by}','DELETE','{{}}') \\g /dev/null\n"
+def sign_in(budget,by=None,start=True):return f"""SELECT set_config('request.jwt.claim.sub','{maker if budget==1 else ''}',false),set_config('request.headers',CASE WHEN {budget}>1 THEN json_build_object('x-agent-action',gen_random_uuid())::text END,false) \\g /dev/null
+SET ROLE {'authenticated' if budget==1 else 'service_role'};
+{record(start if start is not True else budget,by or key) if budget>1 and start else ''}"""
 def save(budget,transaction,patch,remove=False,by=None,ok=True,start=True):
  value=json.dumps(patch(budget*10) if callable(patch) else patch);target=transaction or 'NULL'
  call=f"save_transaction_command(1,{target},:revision,'{value}',{remove},{'NULL' if transaction else 'gen_random_uuid()'})" if budget==1 else f"save_transaction_for_key({budget},{target},:revision,'{value}',{remove})"
  answer=sql(f"""SELECT coalesce((SELECT quote_literal(revision) FROM transactions WHERE id={target}),'NULL') AS revision \\gset
-SELECT set_config('request.jwt.claim.sub','{maker if budget==1 else ''}',false),set_config('request.headers',CASE WHEN {budget}>1 THEN json_build_object('x-agent-action',gen_random_uuid())::text END,false) \\g /dev/null
-SET ROLE {'authenticated' if budget==1 else 'service_role'};
-{record(start if start is not True else budget,by or key) if budget>1 and start else ''}SELECT {call}""",ok);return ok and json.loads(answer)
+{sign_in(budget,by,start)}SELECT {call}""",ok);return ok and json.loads(answer)
 def money():return json.loads(sql("SELECT json_agg(json_build_array((SELECT string_agg(name||'='||current_balance,' ' ORDER BY id) FROM categories WHERE account_id=b.id),(SELECT coalesce(string_agg(c.name||' '||a.change_type||' '||a.change_amount,', ' ORDER BY a.id),'') FROM category_balance_audit a JOIN categories c ON c.id=a.category_id WHERE a.account_id=b.id)) ORDER BY b.id) FROM budget_accounts b"))
 def parts(*amounts):return lambda b:{'date':'2026-12-01','description':'Made-up shop','splits':[{'category_id':b+n,'amount':amount} for n,amount in enumerate(amounts)]}
 def also(start,**more):return lambda b:{**start(b),**more}
@@ -168,6 +169,59 @@ save(2,None,lambda b:parts(5)(b+10),ok=False);save(2,transaction,{},True,theirs,
 for role in ('anon','authenticated'):sql(f"SET ROLE {role}; SELECT save_transaction_for_key(2,NULL,NULL,'{{}}')",False)
 assert money()==before and sql('SELECT count(*) FROM transactions')=='9'
 print('PASS: a transaction saved with an API key moves the same money as in the app, even many at once; a key reaches only its own budget, while its maker may edit it')
+
+# An import moves its money in the same step as it saves, so nothing else that happens at that moment is lost.
+sql("""CREATE TABLE imported_transactions(id bigserial PRIMARY KEY,user_id uuid,account_id bigint,import_date text NOT NULL,source_type text,source_identifier text,transaction_date text,merchant text,description text,amount numeric(10,2) NOT NULL,hash text NOT NULL,metadata jsonb,UNIQUE(account_id,hash));
+CREATE TABLE imported_transaction_links(imported_transaction_id bigint NOT NULL,transaction_id bigint NOT NULL REFERENCES transactions(id) ON DELETE CASCADE);
+ALTER TABLE tags ADD COLUMN name text; INSERT INTO tags VALUES(10,1),(11,1),(20,2),(21,2); INSERT INTO tag_rules SELECT id/10,id,true,'description','shop' FROM tags WHERE id%10=1""")
+for _ in range(2):sql((root/'migrations/185_import_transactions.sql').read_text())
+def reset():sql("DELETE FROM category_balance_audit; DELETE FROM transactions; DELETE FROM transaction_tags; DELETE FROM imported_transactions; UPDATE categories SET current_balance=100")
+def bring(budget,rows,ok=True,**who):
+ items=[{'hash':mark,'amount':sum(split['amount'] for split in patch(budget*10)['splits']),'merchant':'Shop','metadata':{},'patch':patch(budget*10)} for mark,patch in rows.items()]
+ answer=sql(f"{sign_in(budget,**who)}SELECT import_transactions({budget},'CSV Import','bank.csv','{json.dumps(items)}')",ok);return ok and json.loads(answer)
+def at_once(*calls):
+ # Hold every budget until all the calls are waiting for one, so they really do overlap.
+ hold=f"BEGIN; SELECT 1 FROM budget_accounts FOR UPDATE; DO $$ BEGIN FOR n IN 1..1000 LOOP PERFORM pg_stat_clear_snapshot(); IF (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock')={len(calls)} THEN RETURN; END IF; PERFORM pg_sleep(0.01); END LOOP; RAISE 'They never overlapped'; END $$; COMMIT"
+ with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls)+1) as pool:
+  held=pool.submit(sql,hold)
+  while sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid=l.relation WHERE c.relname='budget_accounts' AND l.mode='RowShareLock' AND l.granted")=='0':time.sleep(0.01)
+  results=[pool.submit(call) for call in calls];held.result();return [result.result() for result in results]
+saved=lambda:sql("SELECT (SELECT count(*) FROM transactions)||' '||(SELECT count(*) FROM transaction_splits)||' '||(SELECT count(*) FROM category_balance_audit)||' '||(SELECT count(*) FROM imported_transactions)||' '||(SELECT count(*) FROM imported_transaction_links)")
+for budget in (1,2):
+ reset();at_once(*[lambda n=n:bring(budget,{f'row {n}':parts(5)}) for n in range(8)])
+ assert money()[budget-1][0]=='0=60.00 1=100.00 2=100.00', 'none of eight imports at once is lost'
+ reset();at_once(*[lambda n=n:bring(budget,{f'row {n}':parts(5)}) if n%2 else save(budget,None,parts(5)) for n in range(8)])
+ assert money()[budget-1][0]=='0=60.00 1=100.00 2=100.00', 'nor is a transaction someone adds during one'
+ reset();twice=at_once(*[lambda:bring(budget,{'one':parts(30),'two':parts(12)})]*2)
+ assert sorted(result['imported'] for result in twice)==[0,2] and [row['reason'] for result in twice for row in result['skippedItems']]==['Already imported']*2
+ assert money()[budget-1][0]=='0=58.00 1=100.00 2=100.00' and saved()=='2 2 2 2 2', 'approved twice, saved once'
+ # A failure partway saves nothing, so trying again moves the money. Budget 1 has no envelope 20, nor budget 2 envelope 30.
+ reset();bring(budget,{'one':parts(30),'bad':lambda b:parts(5)(b+10)},ok=False);assert saved()=='0 0 0 0 0'
+ sql('ALTER TABLE imported_transaction_links RENAME TO away');bring(budget,{'one':parts(30)},ok=False);sql('ALTER TABLE away RENAME TO imported_transaction_links')
+ assert saved()=='0 0 0 0 0' and money()[budget-1][0]=='0=100.00 1=100.00 2=100.00'
+ bring(budget,{'one':parts(30)});assert money()[budget-1][0]=='0=70.00 1=100.00 2=100.00' and saved()=='1 1 1 1 1'
+print('PASS: imports at once keep every change to an envelope; one approved twice counts once; a failure partway saves nothing')
+# A person and a key get the same result. Past rows and the system envelope don't move, and only the chosen tags are added.
+reset()
+for budget in (1,2):
+ mixed={'late':also(split,date='2026-12-03',description='Later shop'),'early':also(income,date='2026-12-01',tag_ids=[budget*10,999]),'past':past}
+ assert bring(budget,mixed)=={'imported':3,'skippedItems':[]}
+ assert bring(budget,{**mixed,'new':expense})=={'imported':1,'skippedItems':[{'description':name,'reason':'Already imported'} for name in ('Later shop','Made-up shop','Made-up shop')]}, 'listed in the order sent'
+ assert (found:=money()[budget-1])==['0=70.00 1=87.50 2=100.00','0 transaction_import 30, 0 transaction_import -30, 1 transaction_import -12.5, 0 transaction_import -30'], found
+ assert sql(f"SELECT string_agg(DISTINCT made_by||' '||(metadata->>'import_file_name'),',') FROM category_balance_audit WHERE account_id={budget}")==f"{'person' if budget==1 else 'agent'} bank.csv"
+assert sql("SELECT string_agg(tag_id::text,',' ORDER BY tag_id) FROM transaction_tags")=='10,20'
+# Imports used to stop halfway. One without its envelopes is finished. One that has them may have moved its money, so that stays.
+for budget in (1,2):
+ for halfway,left in ((False,'70.00'),(True,'100.00')):
+  reset();stuck=sql(f"INSERT INTO imported_transactions(account_id,import_date,amount,hash) VALUES({budget},'2026-12-01',30,'one'); INSERT INTO transactions(budget_account_id,date,description,total_amount,transaction_type,is_historical) VALUES({budget},'2026-12-01','Made-up shop',30,'expense',false) RETURNING id")
+  if halfway:sql(f"INSERT INTO transaction_splits(transaction_id,category_id,amount) VALUES({stuck},{budget*10},30)")
+  assert bring(budget,{'one':expense})=={'imported':1,'skippedItems':[]}
+  assert money()[budget-1][0]==f'0={left} 1=100.00 2=100.00' and sql("SELECT string_agg(id::text,',') FROM transactions")==stuck
+# Only someone who may edit the budget can import into it, and what a key does has to be recorded.
+reset();bring(2,{'one':expense},ok=False,start=False);bring(2,{'one':expense},ok=False,by=theirs,start=3);bring(2,{'one':expense},ok=False,by=new_key(2,stranger));bring(1,{'':expense},ok=False)
+for role,person in (('anon',maker),('authenticated',stranger),('service_role','')):sql(f"SELECT set_config('request.jwt.claim.sub','{person}',false); SET ROLE {role}; SELECT import_transactions(1,'CSV Import','bank.csv','[]')",False)
+assert saved()=='0 0 0 0 0'
+print('PASS: a person and an API key import alike; a half-finished import is completed once; nobody else can import into a budget')
 env['PGDATABASE']=shared;sql('DROP DATABASE budget_release_test_keys')
 
 # The tables behind the Subscriptions & bills pages.
