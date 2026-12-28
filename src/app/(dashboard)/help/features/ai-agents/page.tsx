@@ -50,7 +50,7 @@ export default function AiAgentsHelpPage() {
               },
               {
                 title: 'Choose a budget and what it can do',
-                content: 'The app sends you here to sign in. Pick “Only read” or “Read and make changes”. Check the name and the site you will go back to before you allow it.',
+                content: 'The app sends you here to sign in. Pick “Only read”, “Read, update balances and upload” or “Read and make changes”. Check the name and the site you will go back to before you allow it.',
               },
             ]}
           />
@@ -81,11 +81,15 @@ export default function AiAgentsHelpPage() {
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-muted-foreground">
           <p>
-            Nothing, unless you turn on <strong className="text-foreground">Can make changes</strong> for it in{' '}
-            <Link href="/settings/ai-agents" className={link}>AI Agents</Link>. You can switch it on or off any time. After
-            you turn it on, start a new chat so the app notices.
+            Nothing, unless you let it. Next to the app in <Link href="/settings/ai-agents" className={link}>AI Agents</Link>,
+            choose what it can do. You can change that any time. After you do, start a new chat so the app notices.
           </p>
-          <p>With it on, an agent can:</p>
+          <p>
+            With <strong className="text-foreground">Update balances and upload</strong>, it can update the balances of your
+            accounts, cards, loans and other assets, and upload transactions. Uploads wait until you review them. This is a
+            good fit for an agent that checks your banks for you.
+          </p>
+          <p>With <strong className="text-foreground">Make changes</strong>, it can:</p>
           <ul className="list-disc space-y-2 pl-5">
             <li>Move transactions to another envelope, split them, or fix their details</li>
             <li>Upload statements and lists of transactions, then put each one in an envelope</li>

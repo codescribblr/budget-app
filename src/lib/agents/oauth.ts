@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { canWrite, InvalidApiKeyError, presetPermissions } from '@/lib/external-api/scopes';
+import { accessPermissions, canWrite, InvalidApiKeyError, type AgentAccess } from '@/lib/external-api/scopes';
 import { contextForKey } from '@/lib/external-api/auth';
 import type { ExternalApiContext } from '@/lib/external-api/types';
 import { SIGN_IN_SCOPES, WRITE_SCOPE, agentAddress } from './config';
@@ -175,7 +175,7 @@ export async function createCode(
   approval: Awaited<ReturnType<typeof checkAuthorization>>,
   userId: string,
   budgetId: number,
-  mayWrite: boolean
+  access: AgentAccess
 ): Promise<string> {
   const code = newSecret('jbk_ac_');
   const { error } = await createServiceRoleClient().from('agent_codes').insert({
@@ -183,7 +183,8 @@ export async function createCode(
     client_id: approval.client.id,
     user_id: userId,
     budget_account_id: budgetId,
-    can_write: mayWrite,
+    can_write: access === 'change',
+    uploads_only: access === 'upload',
     redirect_uri: approval.redirectUri,
     code_challenge: approval.codeChallenge,
     expires_at: fromNow(CODE_MINUTES * 60_000),
@@ -267,7 +268,7 @@ async function exchangeCode(client: AgentClient, form: URLSearchParams) {
       // characters, so a longer prefix never matches one.
       key_prefix: 'signed-in agent, no key',
       key_hash: 'none',
-      permissions: presetPermissions(code.can_write ? 'read_write_assistant' : 'read_only_assistant'),
+      permissions: accessPermissions(code.can_write ? 'change' : code.uploads_only ? 'upload' : 'read'),
     })
     .select('id,permissions')
     .single();

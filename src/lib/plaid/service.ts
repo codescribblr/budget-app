@@ -212,6 +212,8 @@ export async function sync(
           limit: a.balances.limit,
         });
         m.cursor = change.cursor;
+        m.transactionsAsOf =
+          bankStatus?.transactions?.last_successful_update ?? null;
       }
     }
     if (

@@ -11,6 +11,7 @@ import { oldFrequency } from '@/lib/recurring-charges/old-api';
 import { chargesOf } from '@/lib/recurring-charges/store';
 import { toMonthlyEquivalent } from '@/lib/recurring-transactions/monthly-equivalent';
 import { cents } from '@/lib/new-look';
+import { describeAccounts, loadFeeds, loadLatestChecks, type AccountRecord } from './account-status';
 import {
   findByName,
   NO_ENVELOPE,
@@ -40,12 +41,12 @@ async function rowsOf(query: PromiseLike<{ data: unknown; error: unknown }>): Pr
   return (data as any[]) ?? [];
 }
 
-async function loadBalances({ db, budgetId }: BudgetReader) {
+export async function loadBalances({ db, budgetId }: BudgetReader) {
   const [accounts, cards, loans, assets] = await Promise.all([
-    rowsOf(db.from('accounts').select('id,name,account_type,balance,include_in_totals').eq('account_id', budgetId).order('sort_order')),
-    rowsOf(db.from('credit_cards').select('id,name,credit_limit,available_credit,current_balance,statement_balance,statement_balance_as_of,include_in_totals').eq('account_id', budgetId).order('sort_order')),
-    rowsOf(db.from('loans').select('name,balance,interest_rate,minimum_payment,payment_due_date,institution,include_in_net_worth').eq('account_id', budgetId).order('sort_order')),
-    rowsOf(db.from('non_cash_assets').select('name,asset_type,current_value,estimated_return_percentage,is_liquid').eq('account_id', budgetId).order('sort_order')),
+    rowsOf(db.from('accounts').select('id,revision,updated_at,name,account_type,balance,include_in_totals').eq('account_id', budgetId).order('sort_order')),
+    rowsOf(db.from('credit_cards').select('id,revision,updated_at,name,credit_limit,available_credit,current_balance,statement_balance,statement_balance_as_of,include_in_totals').eq('account_id', budgetId).order('sort_order')),
+    rowsOf(db.from('loans').select('id,revision,updated_at,name,balance,interest_rate,minimum_payment,payment_due_date,institution,include_in_net_worth').eq('account_id', budgetId).order('sort_order')),
+    rowsOf(db.from('non_cash_assets').select('id,revision,updated_at,name,asset_type,current_value,estimated_return_percentage,is_liquid,rentcast_enabled').eq('account_id', budgetId).order('sort_order')),
   ]);
   const breakdown = computeNetWorthBreakdown(accounts, cards, loans, assets);
   return {
@@ -116,37 +117,49 @@ export async function readOverview(reader: BudgetReader, today: string) {
   };
 }
 
+/** What names an account, and how fresh its balance is. */
+const identity = ({ kind, id, name, as_of, source }: AccountRecord) => ({ kind, id, name, balance_as_of: as_of, balance_source: source });
+
 export async function readAccounts(reader: BudgetReader) {
-  const { accounts, cards, loans, assets, netWorth } = await loadBalances(reader);
+  const [balances, feeds, checks] = await Promise.all([loadBalances(reader), loadFeeds(reader), loadLatestChecks(reader)]);
+  const records = describeAccounts(balances, feeds, checks);
+  const of = (kind: AccountRecord['kind']) => records.filter((record) => record.kind === kind);
   return {
-    cash_accounts: accounts.map((row) => ({
-      name: row.name, type: row.account_type, balance: money(row.balance), counted_in_totals: row.include_in_totals === true,
+    cash_accounts: of('bank_account').map((record) => ({
+      ...identity(record),
+      type: record.row.account_type,
+      balance: record.balance,
+      counted_in_totals: record.row.include_in_totals === true,
+      bank_feed: record.feed,
     })),
-    credit_cards: cards.map((row) => ({
-      name: row.name,
-      owed: money(getCreditCardBalanceOwed(row)),
-      credit_limit: money(row.credit_limit),
-      statement_balance: optionalMoney(row.statement_balance),
-      statement_date: row.statement_balance_as_of,
-      counted_in_totals: row.include_in_totals === true,
+    credit_cards: of('credit_card').map((record) => ({
+      ...identity(record),
+      owed: money(getCreditCardBalanceOwed(record.row)),
+      available_credit: money(record.row.available_credit),
+      credit_limit: money(record.row.credit_limit),
+      statement_balance: optionalMoney(record.row.statement_balance),
+      statement_date: record.row.statement_balance_as_of,
+      counted_in_totals: record.row.include_in_totals === true,
+      bank_feed: record.feed,
     })),
-    loans: loans.map((row) => ({
-      name: row.name,
-      lender: row.institution,
-      owed: money(row.balance),
-      interest_rate_percent: row.interest_rate == null ? null : Number(row.interest_rate),
-      minimum_payment: optionalMoney(row.minimum_payment),
-      payment_day_of_month: row.payment_due_date,
-      counted_in_net_worth: row.include_in_net_worth === true,
+    loans: of('loan').map((record) => ({
+      ...identity(record),
+      lender: record.row.institution,
+      owed: record.balance,
+      interest_rate_percent: record.row.interest_rate == null ? null : Number(record.row.interest_rate),
+      minimum_payment: optionalMoney(record.row.minimum_payment),
+      payment_day_of_month: record.row.payment_due_date,
+      counted_in_net_worth: record.row.include_in_net_worth === true,
     })),
-    other_assets: assets.map((row) => ({
-      name: row.name,
-      type: row.asset_type,
-      value: money(row.current_value),
-      expected_yearly_return_percent: row.estimated_return_percentage == null ? null : Number(row.estimated_return_percentage),
-      easily_turned_into_cash: row.is_liquid === true,
+    other_assets: of('other_asset').map((record) => ({
+      ...identity(record),
+      type: record.row.asset_type,
+      value: record.balance,
+      expected_yearly_return_percent: record.row.estimated_return_percentage == null ? null : Number(record.row.estimated_return_percentage),
+      easily_turned_into_cash: record.row.is_liquid === true,
+      value_updates_itself: record.row.rentcast_enabled === true,
     })),
-    net_worth: netWorth,
+    net_worth: balances.netWorth,
   };
 }
 

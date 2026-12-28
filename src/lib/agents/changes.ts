@@ -2,14 +2,15 @@ import { ExternalApiValidationError } from '@/lib/external-api/query-helpers';
 import { cents } from '@/lib/new-look';
 import type { BudgetReader } from './reads';
 
-/** One change, as `change_budget_for_agent` (migration 179) takes it. */
+/** One change, as `change_budget_for_agent` (migration 187) takes it. */
 export type Step =
   | { do: 'transaction'; id: number; patch: object }
   | { do: 'money'; command: object }
   | { do: 'record'; table: 'categories' | 'loans' | 'non_cash_assets' | 'goals' | 'income_streams'; id: number; patch: object }
   | { do: 'account'; kind: 'account' | 'card'; id: number; patch: object }
   | { do: 'goal' | 'envelope' | 'income'; values: object }
-  | { do: 'import'; batchId: string; items: object[] };
+  | { do: 'import'; batchId: string; items: object[] }
+  | { do: 'checks'; checks: object[] };
 
 type Versioned = { id: number; revision: string };
 
@@ -43,6 +44,15 @@ export const money = (value: unknown) => cents(Number(value) || 0) / 100;
 export const sameMoney = (a: unknown, b: unknown) => cents(Number(a) || 0) === cents(Number(b) || 0);
 export const refuse = (message: string): never => {
   throw new ExternalApiValidationError(`${message} Nothing was changed.`);
+};
+/** A refusal that also says how each thing that was sent went. */
+export class RefusedWithResults extends ExternalApiValidationError {
+  constructor(message: string, readonly results: object) {
+    super(`${message} Nothing was changed.`);
+  }
+}
+export const refuseWith = (message: string, results: object): never => {
+  throw new RefusedWithResults(message, results);
 };
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
 export const list = (names: string[], most = 40) => names.slice(0, most).map((name) => `"${name}"`).join(', ') + (names.length > most ? ', and more' : '');

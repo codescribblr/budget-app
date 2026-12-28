@@ -1,6 +1,4 @@
 import { z } from 'zod';
-import { createNetWorthSnapshot } from '@/lib/audit/account-balance-audit';
-import { scheduleLowBalanceCheck } from '@/lib/budget/budget-alert-check';
 import { cents } from '@/lib/new-look';
 import { getDashboardSummary } from '@/lib/supabase-queries';
 import { amount } from './change-transactions';
@@ -10,75 +8,7 @@ import type { BudgetReader } from './reads';
 const name = z.string().trim().min(1).max(200);
 const signed = z.number().min(-99_999_999.99).max(99_999_999.99).multipleOf(0.01);
 const positiveOrZero = z.number().min(0).max(99_999_999.99).multipleOf(0.01);
-const availableNow = async () => money((await getDashboardSummary()).current_savings);
-
-export const balanceChanges = z.object({
-  balances: z
-    .array(
-      z.object({
-        name: name.describe('The exact name from get_accounts.'),
-        kind: z.enum(['bank_account', 'credit_card', 'loan', 'other_asset']).describe('Which list in get_accounts it is on.'),
-        balance: signed.describe('The new balance. For a credit card or loan, what is owed. For another asset, what it is worth.'),
-      })
-    )
-    .min(1)
-    .max(50),
-});
-
-export async function changeBalances(reader: BudgetReader, input: z.infer<typeof balanceChanges>) {
-  const { db, budgetId } = reader;
-  const table = <T>(source: string, columns: string) => rowsOf<T & { id: number; revision: string; name: string }>(db.from(source).select(`id,revision,name,${columns}`).eq('account_id', budgetId));
-  const [accounts, cards, loans, assets] = await Promise.all([
-    table<{ balance: number }>('accounts', 'balance'),
-    table<{ credit_limit: number; available_credit: number }>('credit_cards', 'credit_limit,available_credit'),
-    table<{ balance: number }>('loans', 'balance'),
-    table<{ current_value: number }>('non_cash_assets', 'current_value'),
-  ]);
-  const steps: Step[] = [];
-  const expected: Record<string, string> = {};
-  const changed: { name: string; kind: string; before: number; after: number }[] = [];
-  const lowChecks: { id: number; before: number; after: number }[] = [];
-  for (const kind of ['bank_account', 'credit_card', 'loan', 'other_asset']) noRepeats(input.balances.filter((item) => item.kind === kind).map((item) => item.name), 'balance');
-
-  for (const item of input.balances) {
-    let before: number;
-    let step: Step;
-    let source: string;
-    let row: { id: number; revision: string; name: string };
-    if (item.kind === 'bank_account') {
-      const found = pick(accounts, item.name, 'bank account');
-      [row, source, before] = [found, 'accounts', money(found.balance)];
-      step = { do: 'account', kind: 'account', id: found.id, patch: { balance: item.balance } };
-      if (!sameMoney(before, item.balance)) lowChecks.push({ id: found.id, before, after: item.balance });
-    } else if (item.kind === 'credit_card') {
-      const found = pick(cards, item.name, 'credit card');
-      [row, source, before] = [found, 'credit_cards', money(money(found.credit_limit) - money(found.available_credit))];
-      step = { do: 'account', kind: 'card', id: found.id, patch: { available_credit: money(money(found.credit_limit) - item.balance) } };
-    } else {
-      if (item.balance < 0) refuse(`The balance for "${item.name}" can’t be below zero.`);
-      const loan = item.kind === 'loan';
-      const found = loan ? pick(loans, item.name, 'loan') : pick(assets, item.name, 'asset');
-      [row, source] = [found, loan ? 'loans' : 'non_cash_assets'];
-      before = money(loan ? (found as (typeof loans)[number]).balance : (found as (typeof assets)[number]).current_value);
-      step = { do: 'record', table: loan ? 'loans' : 'non_cash_assets', id: found.id, patch: loan ? { balance: item.balance } : { current_value: item.balance } };
-    }
-    if (sameMoney(before, item.balance)) continue;
-    steps.push(step);
-    Object.assign(expected, versions(source, [row]));
-    changed.push({ name: row.name, kind: item.kind, before, after: item.balance });
-  }
-  if (steps.length) {
-    await saveChanges(reader, steps, expected);
-    // It is saved. Nothing after this may make it look like it wasn't.
-    await createNetWorthSnapshot().catch((error) => console.error('Snapshot after an agent change failed:', error));
-    for (const check of lowChecks) scheduleLowBalanceCheck(budgetId, check.id, check.before, check.after);
-  }
-  return {
-    summary: steps.length ? `Updated ${plural(steps.length, 'balance')}.` : 'Every balance was already that amount.',
-    changed,
-    available_to_save: await availableNow(),
-  };
-}
+export const availableNow = async () => money((await getDashboardSummary()).current_savings);
 
 const plan = {
   monthly_budget: positiveOrZero.optional().describe('What to set aside each month.'),

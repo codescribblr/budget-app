@@ -3,7 +3,7 @@ import { authenticateAgentKey, createAgentKey, renewAgentKey, setAgentAccess } f
 import { agentSource } from "../agents/source";
 import { authenticateApiKeyRequest } from "../external-api/auth";
 import { AGENT_KEY_PREFIX, generateApiKeySecret, getKeyPrefix, hashApiKey } from "../external-api/key-crypto";
-import { canWrite } from "../external-api/scopes";
+import { accessPermissions } from "../external-api/scopes";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const secret = generateApiKeySecret(AGENT_KEY_PREFIX);
@@ -58,10 +58,10 @@ it("starts read-only, lasts a year, and is saved only as a hash", async () => {
   const made = await createAgentKey(1, "owner", "Codex");
   const [{ body }] = changes();
   expect(made.secret.startsWith(AGENT_KEY_PREFIX)).toBe(true);
-  expect(canWrite(body.permissions as string[])).toBe(false);
+  expect(body.permissions).toEqual(accessPermissions("read"));
   expect(Math.round((Date.parse(String(body.expires_at)) - Date.now()) / 86_400_000)).toBe(365);
   expect(JSON.stringify(body)).not.toContain(made.secret);
-  expect(made.connection).toMatchObject({ name: "Codex", has_key: true, can_write: false });
+  expect(made.connection).toMatchObject({ name: "Codex", has_key: true, access: "read" });
   expect(made.connection).not.toHaveProperty("key_prefix");
 });
 
@@ -77,12 +77,13 @@ it("is replaced in place, for this budget's own agent keys only", async () => {
 });
 
 it("switches access without an `or` filter on the update, which PostgREST refuses", async () => {
-  expect(await setAgentAccess(1, ID, true)).toBe(true);
-  const [{ url }] = changes();
+  expect(await setAgentAccess(1, ID, "upload")).toBe(true);
+  const [{ url, body }] = changes();
+  expect(body.permissions).toEqual(accessPermissions("upload"));
   expect(url.searchParams.has("or")).toBe(false);
   expect(url.searchParams.get("budget_account_id")).toBe("eq.1");
   tables.api_keys = [];
-  expect(await setAgentAccess(1, ID, true)).toBe(false);
+  expect(await setAgentAccess(1, ID, "change")).toBe(false);
   expect(changes()).toHaveLength(1);
 });
 

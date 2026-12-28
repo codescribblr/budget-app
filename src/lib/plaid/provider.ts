@@ -18,6 +18,8 @@ export interface Mapping {
   cursor: string | null;
   holdBalance?: boolean;
   balanceSnapshot?: BalanceSnapshot;
+  /** When the bank last gave Plaid its transactions. Null when Plaid doesn't say. */
+  transactionsAsOf?: string | null;
   dateField?: "posted" | "authorized";
   descriptionField?: "bank" | "merchant";
   reverseAmounts?: boolean;

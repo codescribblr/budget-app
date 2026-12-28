@@ -1,6 +1,6 @@
 import { contextForKey, findKey } from '@/lib/external-api/auth';
 import { AGENT_KEY_PREFIX, generateApiKeySecret, getKeyPrefix, hashApiKey } from '@/lib/external-api/key-crypto';
-import { canWrite, InvalidApiKeyError, presetPermissions } from '@/lib/external-api/scopes';
+import { accessOf, accessPermissions, InvalidApiKeyError, type AgentAccess } from '@/lib/external-api/scopes';
 import type { ExternalApiContext } from '@/lib/external-api/types';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 
@@ -22,12 +22,12 @@ type Row = {
   id: string; name: string; host: string | null; key_prefix: string;
   created_at: string; last_used_at: string | null; expires_at: string | null; permissions: string[];
 };
-export type AgentConnection = Omit<Row, 'key_prefix' | 'permissions'> & { has_key: boolean; can_write: boolean };
+export type AgentConnection = Omit<Row, 'key_prefix' | 'permissions'> & { has_key: boolean; access: AgentAccess };
 
 const forOwner = ({ key_prefix, permissions, ...row }: Row): AgentConnection => ({
   ...row,
   has_key: key_prefix.startsWith(AGENT_KEY_PREFIX),
-  can_write: canWrite(permissions),
+  access: accessOf(permissions),
 });
 
 function newKey() {
@@ -60,7 +60,7 @@ export async function createAgentKey(budgetId: number, userId: string, name: str
   const { secret, saved } = newKey();
   const { data, error } = await createServiceRoleClient()
     .from('api_keys')
-    .insert({ ...saved, budget_account_id: budgetId, created_by: userId, name, permissions: presetPermissions('read_only_assistant') })
+    .insert({ ...saved, budget_account_id: budgetId, created_by: userId, name, permissions: accessPermissions('read') })
     .select(COLUMNS)
     .single();
   if (error) throw error;
@@ -82,8 +82,8 @@ export async function renewAgentKey(budgetId: number, userId: string, id: string
   return data.length ? { connection: forOwner(data[0] as Row), secret } : null;
 }
 
-/** Switches one agent between read-only and read and write. False when it isn't connected to this budget. */
-export async function setAgentAccess(budgetId: number, id: string, write: boolean): Promise<boolean> {
+/** Sets what one agent can do. False when it isn't connected to this budget. */
+export async function setAgentAccess(budgetId: number, id: string, access: AgentAccess): Promise<boolean> {
   const db = createServiceRoleClient();
   const { data: agent, error: missing } = await db
     .from('api_keys')
@@ -96,7 +96,7 @@ export async function setAgentAccess(budgetId: number, id: string, write: boolea
   if (!agent) return false;
   const { data, error } = await db
     .from('api_keys')
-    .update({ permissions: presetPermissions(write ? 'read_write_assistant' : 'read_only_assistant'), updated_at: new Date().toISOString() })
+    .update({ permissions: accessPermissions(access), updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('budget_account_id', budgetId)
     .is('revoked_at', null)

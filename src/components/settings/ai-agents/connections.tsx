@@ -17,11 +17,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { OptionToggle } from "@/components/ui/option-toggle";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
 import { useInterfacePath } from "@/hooks/use-interface-path";
 import type { AgentConnection } from "@/lib/agents/keys";
 import { agentSource } from "@/lib/agents/source";
+import type { AgentAccess } from "@/lib/external-api/scopes";
 import { freshFetch } from "@/lib/view-freshness";
 import { requestKey, type AgentKey } from "./agent-key";
 
@@ -47,6 +48,27 @@ function KeyExpiry({ expires }: { expires: string }) {
   return <p className="text-sm text-muted-foreground">Key works until {date(expires)}</p>;
 }
 
+/** From least to most. */
+const ACCESS: { value: AgentAccess; label: string; now: string; allows: string; button: string }[] = [
+  { value: "read", label: "Only read", now: "can only read now", allows: "", button: "" },
+  {
+    value: "upload",
+    label: "Update balances and upload",
+    now: "can update balances and upload now. Start a new chat with it.",
+    allows: "It will be able to update the balances of your accounts, cards, loans and other assets, and upload transactions. Uploads wait until you review them. It can’t put them in envelopes or move money between envelopes.",
+    button: "Allow this",
+  },
+  {
+    value: "change",
+    label: "Make changes",
+    now: "can make changes now. Start a new chat with it.",
+    allows: "It will be able to change transactions, envelopes, balances, income and goals, move money between envelopes, and upload statements.",
+    button: "Allow changes",
+  },
+];
+const accessOption = (value: AgentAccess) => ACCESS.find((option) => option.value === value)!;
+const isMore = (wanted: AgentAccess, now: AgentAccess) => ACCESS.indexOf(accessOption(wanted)) > ACCESS.indexOf(accessOption(now));
+
 /** `changes` goes up when a key is made elsewhere on the page. `onKey` shows the new values. */
 export function Connections({ changes, onKey }: { changes: number; onKey: (key: AgentKey) => void }) {
   const { isOwner, isLoading: checkingOwner } = useAccountPermissions();
@@ -56,7 +78,7 @@ export function Connections({ changes, onKey }: { changes: number; onKey: (key: 
   const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState<AgentConnection | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [asking, setAsking] = useState<AgentConnection | null>(null);
+  const [asking, setAsking] = useState<{ item: AgentConnection; access: AgentAccess } | null>(null);
   const [renewing, setRenewing] = useState<AgentConnection | null>(null);
   const [gettingKey, setGettingKey] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
@@ -76,18 +98,18 @@ export function Connections({ changes, onKey }: { changes: number; onKey: (key: 
     if (isOwner) void load();
   }, [isOwner, load, version, changes]);
 
-  async function setAccess(item: AgentConnection, canWrite: boolean) {
+  async function setAccess(item: AgentConnection, access: AgentAccess) {
     if (saving) return;
     setSaving(item.id);
     try {
       const response = await fetch(`/api/settings/agents/${item.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ canWrite }),
+        body: JSON.stringify({ access }),
       });
       if (!response.ok) throw new Error("Could not change access");
-      setConnections((list) => list?.map((one) => (one.id === item.id ? { ...one, can_write: canWrite } : one)));
-      toast.success(canWrite ? `${item.name} can make changes now. Start a new chat with it.` : `${item.name} can only read now`);
+      setConnections((list) => list?.map((one) => (one.id === item.id ? { ...one, access } : one)));
+      toast.success(`${item.name} ${accessOption(access).now}`);
       setAsking(null);
     } catch {
       toast.error(`We couldn’t change what ${item.name} can do. Try again.`);
@@ -154,16 +176,24 @@ export function Connections({ changes, onKey }: { changes: number; onKey: (key: 
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                   <div className="flex items-center gap-2">
-                    <OptionToggle
-                      id={`write-${item.id}`}
-                      checked={item.can_write}
+                    <Label htmlFor={`access-${item.id}`} className="mb-0 font-normal">Can</Label>
+                    <Select
+                      value={item.access}
                       disabled={!!saving}
-                      aria-busy={saving === item.id}
-                      aria-describedby={`write-${item.id}-now`}
-                      onCheckedChange={(on) => (on ? setAsking(item) : void setAccess(item, false))}
-                    />
-                    <Label htmlFor={`write-${item.id}`} className="mb-0 font-normal">Can make changes</Label>
-                    <span id={`write-${item.id}-now`} className="sr-only">{item.can_write ? "It can read and change this budget" : "It can only read this budget"}</span>
+                      onValueChange={(value) => {
+                        const access = value as AgentAccess;
+                        if (isMore(access, item.access)) setAsking({ item, access });
+                        else void setAccess(item, access);
+                      }}
+                    >
+                      <SelectTrigger id={`access-${item.id}`} size="sm" aria-label={`What ${item.name} can do`} aria-busy={saving === item.id}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ACCESS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {saving === item.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Saving" />}
                   </div>
                   {item.has_key && (
                     <Button
@@ -203,18 +233,17 @@ export function Connections({ changes, onKey }: { changes: number; onKey: (key: 
       <AlertDialog open={!!asking} onOpenChange={(open) => { if (!open && !saving) setAsking(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Let {asking?.name} make changes?</AlertDialogTitle>
+            <AlertDialogTitle>{asking?.access === "change" ? `Let ${asking.item.name} make changes?` : `Let ${asking?.item.name} update balances and upload?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              It will be able to change transactions, envelopes, balances, income and goals, move money between
-              envelopes, and upload statements. It can’t delete anything or move real money. Every change is kept in AI
-              activity. You can switch this off any time.
+              {asking && accessOption(asking.access).allows} It can’t delete anything or move real money. Every change is
+              kept in AI activity. You can change this any time.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!saving}>Keep it read-only</AlertDialogCancel>
-            <Button onClick={() => asking && void setAccess(asking, true)} disabled={!!saving} aria-busy={!!saving}>
+            <AlertDialogCancel disabled={!!saving}>Keep it as it is</AlertDialogCancel>
+            <Button onClick={() => asking && void setAccess(asking.item, asking.access)} disabled={!!saving} aria-busy={!!saving}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {saving ? "Saving…" : "Allow changes"}
+              {saving ? "Saving…" : asking && accessOption(asking.access).button}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
