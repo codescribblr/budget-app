@@ -1,6 +1,7 @@
 -- Transactions an AI agent uploads. Each one has a fingerprint that starts with "bank:",
 -- so downloads that overlap, retries and uploads at the same moment add it once.
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
 CREATE UNIQUE INDEX IF NOT EXISTS bank_queue_transaction ON public.queued_imports(account_id, hash) WHERE hash LIKE 'bank:%';
 
