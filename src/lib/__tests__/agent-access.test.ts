@@ -104,7 +104,7 @@ describe("the tools a connection sees", () => {
   });
 
   it("can only update balances and upload when that is all the owner allowed", () => {
-    expect(seen(accessPermissions("upload")).filter((name) => changes.includes(name))).toEqual(["import_transactions", "update_balances"]);
+    expect(seen(accessPermissions("upload")).filter((name) => changes.includes(name))).toEqual(["import_transactions", "update_balances", "record_account_checks"]);
   });
 
   it("match what Settings says it can do", () => {

@@ -208,6 +208,7 @@ describe("one budget never reaches another's records", () => {
     import_transactions: { account: "Bank", transactions: [{ date: "2026-03-04", description: "SHOP", amount: 10, type: "expense" }] },
     review_imports: { approve: [{ id: 1, envelope: "Row", allow_duplicate: true }] },
     update_balances: { balances: [{ name: "Bank", id: 1, kind: "bank_account", balance: 9 }, { name: "Card", kind: "credit_card", balance: 9 }, { name: "Row", kind: "loan", balance: 9 }, { name: "Row", kind: "other_asset", balance: 9 }] },
+    record_account_checks: { checks: [{ kind: "bank_account", id: 1, result: "no_transactions", covers_from: "2026-03-01", covers_to: "2026-03-04" }, { kind: "loan", name: "Row", result: "could_not_check", problem: "sign_in_needed" }] },
     update_envelopes: { envelopes: [{ name: "Row", new_name: "New", monthly_budget: 9, balance: 9 }] },
     create_envelopes: { envelopes: [{ name: "Another" }] },
     move_money: { moves: [{ from: "Row", to: "Other", amount: 1, from_balance: 5 }] },

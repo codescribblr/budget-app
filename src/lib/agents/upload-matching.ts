@@ -3,6 +3,7 @@ import { descriptionsMatchForDuplicate, normalizeComparableDescription } from '@
 import { parseStatementDate } from '@/lib/import/files/dates';
 import { cents } from '@/lib/new-look';
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
+import { shiftDay } from './account-status';
 import { rowsOf, type Source } from './changes';
 import type { BudgetReader } from './reads';
 
@@ -165,9 +166,8 @@ function knownRow(row: { date: string; description: string; amount: unknown; ori
 export async function loadKnownRows({ db, budgetId }: BudgetReader, place: Source, dates: string[]): Promise<KnownRow[]> {
   if (!dates.length) return [];
   const sorted = [...dates].sort();
-  const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
-  const from = shift(sorted[0], -AROUND);
-  const to = shift(sorted[sorted.length - 1], AROUND);
+  const from = shiftDay(sorted[0], -AROUND);
+  const to = shiftDay(sorted[sorted.length - 1], AROUND);
   const [bank, card] = ['account_id', 'credit_card_id'];
   const column = place.kind === 'card' ? card : bank;
   /** This account's, and any that name no account. */

@@ -128,6 +128,7 @@ export default function AiAgentsHelpPage() {
             <li>Find purchases that are in the wrong envelope and move them.</li>
             <li>Here is my card statement. Upload it and put each purchase in an envelope.</li>
             <li>Fund this month&rsquo;s envelopes from what&rsquo;s available. Show me the amounts first.</li>
+            <li>Which accounts haven&rsquo;t been checked against the bank lately?</li>
           </ul>
         </CardContent>
       </Card>

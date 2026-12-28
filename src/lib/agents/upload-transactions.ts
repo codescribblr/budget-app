@@ -40,7 +40,7 @@ export const uploadedStatement = z.object({
         pending: z.boolean().optional().describe('True if the bank still shows it as pending. It is counted but not added.'),
       })
     )
-    .min(1)
+    .min(1, { error: 'There is nothing to upload. If the bank showed no transactions on these days, send that with record_account_checks.' })
     .max(1000)
     .optional()
     .describe('The transactions themselves, when there is no file text to send. Send every one from each day, even ones you sent before and two that look the same.'),
@@ -119,20 +119,20 @@ function positions(source: StatementSource, reading: StatementReading): number[]
   });
 }
 
-function checkCoverage(input: Upload) {
-  const { covers_from, covers_to } = input;
+/** The days a check covers, or null when it names none. */
+export function checkedDays({ covers_from, covers_to }: { covers_from?: string; covers_to?: string }) {
   if (!covers_from && !covers_to) return null;
   if (!covers_from || !covers_to) return refuse('Send covers_from and covers_to together.');
   if (covers_from > covers_to) refuse('covers_from is after covers_to.');
   // It can already be tomorrow somewhere.
   if (covers_to > new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10)) refuse('covers_to is in the future.');
-  if (input.expected_count === undefined) refuse('Send expected_count with covers_from and covers_to, so Jarback can tell that every transaction arrived.');
   return { covers_from, covers_to };
 }
 
 export async function uploadTransactions(reader: BudgetReader, input: Upload) {
   if (!input.file_text === !input.transactions) refuse('Send either file_text or transactions.');
-  const covers = checkCoverage(input);
+  const covers = checkedDays(input);
+  if (covers && input.expected_count === undefined) refuse('Send expected_count with covers_from and covers_to, so Jarback can tell that every transaction arrived.');
   const observed_at = input.observed_at ?? new Date().toISOString();
   if (Date.parse(observed_at) > Date.now() + AHEAD) refuse(`observed_at is in the future. It is ${new Date().toISOString()} now.`);
   const place = await findPlace(reader, input);

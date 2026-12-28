@@ -613,6 +613,17 @@ agent(act('a3'),"SELECT save_bank_upload(1,'{\"rows\":[]}')",False)
 with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:list(pool.map(lambda _:upload(row('r1'),row('r2')),range(6)))
 assert sql("SELECT count(*) FROM queued_imports WHERE hash LIKE 'bank:r%'")=='2', 'six uploads at once'
 print('PASS: an uploaded transaction waits for review once, stays out when a person left it out, and goes only to the budget\'s own accounts; an upload and its check are saved together')
+# Days of transactions that were checked. Ones in a row or that overlap are one range.
+for _ in range(2):sql((root/'migrations/189_checked_days.sql').read_text())
+looked=lambda first,last,**more:{'kind':'bank_account','record_id':1,'topic':'transactions','result':'verified','covers_from':f'2026-11-{first:02}','covers_to':f'2026-11-{last:02}',**more}
+sql('ALTER TABLE account_checks DISABLE TRIGGER USER; DELETE FROM account_checks')
+steps({'do':'checks','checks':[looked(1,3),looked(4,5),looked(5,8),looked(12,12),looked(2,2),looked(20,25,result='failed'),{**looked(20,25),'topic':'balance','result':'skip'}]})
+assert server("SELECT string_agg(covers_from||' '||covers_to,', ') FROM checked_days(1) WHERE kind='bank_account' AND record_id=1")=='2026-11-12 2026-11-12, 2026-11-01 2026-11-08' and server('SELECT count(*) FROM checked_days(2)')=='0'
+steps({'do':'checks','checks':[looked(1,1,topic='balance',result='failed',observed_at=f'2026-11-{day}T12:00:00Z',problem=day) for day in ('20','10')]})
+assert server("SELECT problem FROM latest_account_checks(1) WHERE topic='balance' AND result='failed'")=='20', 'an older look that arrives late'
+sql('ALTER TABLE account_checks ENABLE TRIGGER USER')
+for role in ('anon','authenticated'):sql(f'SET ROLE {role}; SELECT * FROM checked_days(1)',False)
+print('PASS: days that were checked join into ranges, for one budget only, and a failed or older check hides nothing')
 sql(f"DROP SCHEMA auth CASCADE; DROP TABLE account_checks,account_balance_audit,credit_card_balance_audit,agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write,save_guarded_account,save_account_checks,save_bank_upload")
 
 # The day's net worth snapshot. The app saves it with the person's own access each time a balance changes.

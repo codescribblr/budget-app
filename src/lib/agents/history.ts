@@ -70,7 +70,7 @@ const KINDS: Record<string, string> = {
 
 const ACTIONS: Record<string, string> = {
   update_transactions: 'Changed transactions', import_transactions: 'Uploaded transactions', review_imports: 'Reviewed uploaded transactions',
-  update_balances: 'Updated balances', update_envelopes: 'Changed envelopes', create_envelopes: 'Created envelopes', move_money: 'Moved money between envelopes',
+  update_balances: 'Updated balances', record_account_checks: 'Recorded account checks', update_envelopes: 'Changed envelopes', create_envelopes: 'Created envelopes', move_money: 'Moved money between envelopes',
   fund_envelopes: 'Funded envelopes', update_income: 'Changed income', create_goal: 'Created a goal', update_goals: 'Changed goals',
 };
 
