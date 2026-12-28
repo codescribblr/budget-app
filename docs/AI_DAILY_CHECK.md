@@ -122,7 +122,7 @@ Use `kind` and `id` in every other call. They stay the same after a rename.
 ```json
 {
   "checks": [
-    { "kind": "bank_account", "id": 1002, "result": "no_transactions", "covers_from": "2026-12-24", "covers_to": "2026-12-27" },
+    { "kind": "bank_account", "id": 1002, "result": "no_transactions", "covers_from": "2026-12-17", "covers_to": "2026-12-27" },
     { "kind": "credit_card", "id": 1101, "result": "could_not_check", "problem": "sign_in_needed", "note": "It asked for a code by text" }
   ]
 }
