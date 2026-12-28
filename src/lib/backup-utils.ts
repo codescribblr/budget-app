@@ -399,7 +399,8 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
       .range(offset, offset + limit - 1)),
     // Only export account-scoped notifications (budget_account_id IS NOT NULL)
     // User-level notifications (budget_account_id IS NULL) are not included in account backups
-    fetchAllRecords((limit, offset) => supabase.from('notifications').select('*').eq('budget_account_id', accountId).range(offset, offset + limit - 1)),
+    // An API key can read every member's, so ask only for this person's
+    fetchAllRecords((limit, offset) => supabase.from('notifications').select('*').eq('budget_account_id', accountId).eq('user_id', user.id).range(offset, offset + limit - 1)),
     fetchAllRecords((limit, offset) => supabase.from('category_balance_audit').select('*').eq('account_id', accountId).range(offset, offset + limit - 1)),
     fetchAllRecordsSafe((limit, offset) => supabase.from('account_balance_audit').select('*').eq('budget_account_id', accountId).range(offset, offset + limit - 1), 'account_balance_audit'),
     fetchAllRecordsSafe((limit, offset) => supabase.from('credit_card_balance_audit').select('*').eq('budget_account_id', accountId).range(offset, offset + limit - 1), 'credit_card_balance_audit'),
@@ -614,6 +615,16 @@ export async function importUserData(
 }
 
 /**
+ * The saved notifications this person should get back. In a backup of this same
+ * budget, another member's are left out. Undefined means the backup says nothing
+ * about this person's, so the ones they have now should stay.
+ */
+function notificationsToRestore(saved: any[] | undefined, accountId: number, userId: string): any[] | undefined {
+  const own = saved?.filter((notification) => notification.budget_account_id !== accountId || notification.user_id === userId);
+  return saved?.length && !own?.length ? undefined : own;
+}
+
+/**
  * Import user data from an uploaded file backup
  * This remaps all user_id fields to the current authenticated user
  * and sets all account_id fields to the current active account
@@ -675,9 +686,13 @@ export async function importUserDataFromFile(
     backupData = filterBackupDataByTypes(rawBackupData, validation.resolvedTypes);
     console.log('[Import] Selective import for types:', validation.resolvedTypes.join(', '));
 
-    await deleteSelectedBackupDataTypes(supabase, accountId, new Set(validation.resolvedTypes));
+    backupData.notifications = notificationsToRestore(backupData.notifications, accountId, user.id);
+    const typesToDelete = new Set(validation.resolvedTypes);
+    if (!backupData.notifications) typesToDelete.delete('notifications');
+    await deleteSelectedBackupDataTypes(supabase, accountId, user.id, typesToDelete);
     console.log('[Import] Deleted existing data for selected types');
   } else {
+  backupData = { ...rawBackupData, notifications: notificationsToRestore(rawBackupData.notifications, accountId, user.id) };
   // Step 1: Delete all existing account data (full restore)
   const { data: accountTransactions } = await supabase
     .from('transactions')
@@ -720,7 +735,7 @@ export async function importUserDataFromFile(
   }
   // Only delete notifications if they exist in the backup (to avoid data loss with older backups)
   if (backupData.notifications !== undefined) {
-    await supabase.from('notifications').delete().eq('budget_account_id', accountId);
+    await supabase.from('notifications').delete().eq('budget_account_id', accountId).eq('user_id', user.id);
   }
   // Delete audit tables that reference transactions (before transactions are deleted)
   // Use safe deletion for backwards compatibility (tables may not exist in older schemas)
