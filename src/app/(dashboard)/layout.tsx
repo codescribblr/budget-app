@@ -9,6 +9,7 @@ import { SetupGate } from "@/components/setup/setup-gate"
 import { SetupBones, SetupShell } from "@/components/setup/setup-shell"
 import { NewLookLayout } from "@/components/new-look/new-look-layout"
 import { HomeLoadingShell } from "@/components/new-look/home-skeleton"
+import { UsageTracker } from "@/components/usage/usage-tracker"
 
 export default function DashboardLayout({
   children,
@@ -31,6 +32,7 @@ export default function DashboardLayout({
     return (
       <FeatureProvider>
         <AccountSelectionGuard checkingFallback={<SetupShell><SetupBones /></SetupShell>}>
+          <UsageTracker />
           {children}
         </AccountSelectionGuard>
       </FeatureProvider>
@@ -43,6 +45,7 @@ export default function DashboardLayout({
   return (
     <FeatureProvider>
       <AccountSelectionGuard checkingFallback={modern ? <HomeLoadingShell><PageSkeleton /></HomeLoadingShell> : undefined}>
+        <UsageTracker />
         <Layout>
           {!modern && <SetupGate />}
           {children}

@@ -55,6 +55,12 @@ const sections = [
           <li>Usage patterns and feature interactions</li>
           <li>Error logs and performance data</li>
         </ul>
+        <p>
+          We may track some of your activity in the app, such as which pages you open and which buttons you tap, to help us fix problems and improve your experience. Our records of this don’t include your amounts, the names you give things, or anything you type.
+        </p>
+        <p>
+          We also use an outside service that records visits, along with your name and email, so we can see what led to a problem you report. The text on your screen and what you type are hidden in those recordings.
+        </p>
       </>
     ),
   },

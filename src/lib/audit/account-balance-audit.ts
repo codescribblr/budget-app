@@ -1,5 +1,6 @@
 import { getAuthenticatedUser } from '../supabase-queries';
 import { getActiveAccountId } from '../account-context';
+import { changeMadeBy } from './made-by';
 import { computeNetWorthBreakdown } from '../net-worth';
 
 export type AccountChangeType =
@@ -76,6 +77,7 @@ export async function logAccountBalanceChange(
         transaction_id: metadata?.transaction_id || null,
         description: metadata?.transaction_description || null,
         metadata: metadata || null,
+        ...changeMadeBy(),
       });
 
     if (error) {
@@ -126,6 +128,7 @@ export async function logCreditCardBalanceChange(
         transaction_id: metadata?.transaction_id || null,
         description: metadata?.transaction_description || null,
         metadata: metadata || null,
+        ...changeMadeBy(),
       });
 
     if (error) {
@@ -175,6 +178,7 @@ export async function logLoanBalanceChange(
         transaction_id: metadata?.transaction_id || null,
         description: metadata?.transaction_description || null,
         metadata: metadata || null,
+        ...changeMadeBy(),
       });
 
     if (error) {
@@ -223,6 +227,7 @@ export async function logAssetValueChange(
         change_type: changeType,
         description: metadata?.transaction_description || null,
         metadata: metadata || null,
+        ...changeMadeBy(),
       });
 
     if (error) {

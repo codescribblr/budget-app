@@ -1,5 +1,6 @@
 import { getAuthenticatedUser } from '../supabase-queries';
 import { getActiveAccountId } from '../account-context';
+import { changeMadeBy } from './made-by';
 
 export type BalanceChangeType =
   | 'transaction_create'
@@ -69,6 +70,7 @@ export async function logBalanceChange(
         transaction_id: metadata?.transaction_id || null,
         description: metadata?.transaction_description || null,
         metadata: metadata || null,
+        ...changeMadeBy(),
       });
 
     if (error) {
@@ -119,6 +121,7 @@ export async function logBalanceChanges(
         transaction_id: change.metadata?.transaction_id || null,
         description: change.metadata?.transaction_description || null,
         metadata: change.metadata || null,
+        ...changeMadeBy(),
       }));
 
     if (auditRecords.length === 0) {

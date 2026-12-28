@@ -52,15 +52,18 @@ The LogRocket integration is automatically initialized when:
 - ✅ Automatic user identification (email, name, user ID)
 - ✅ Session replay recording
 - ✅ Console error/warning capture
-- ✅ Network request monitoring (with sensitive data sanitized)
+- ✅ Network request monitoring (addresses and results, never contents)
 - ✅ Automatic user tracking on login/logout
 
 ### 5. Privacy & Security
 
 The integration includes privacy protections:
-- Sensitive headers (authorization, cookies) are automatically removed from network requests
-- Input sanitization is enabled by default
-- User data is only sent to LogRocket (not stored locally)
+- Text on the screen and in fields is hidden
+- For each request, only the address, the time and whether it worked are recorded. What was sent and what came back are left out
+- Searches and filters are cut from addresses
+- Only console errors are recorded
+
+The settings are in `src/lib/logrocket-options.ts`.
 
 ### 6. Testing
 

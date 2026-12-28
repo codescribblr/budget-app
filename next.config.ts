@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pdf-parse'],
   env: { NEXT_PUBLIC_RELEASE_ID: version.releaseId },
   outputFileTracingIncludes: {
-    '/*': ['./email-templates/**/*', './public/version.json'],
+    '/*': ['./email-templates/**/*', './public/version.json', './public/app-words.json'],
     '/api/import/process-pdf': ['./node_modules/pdf-parse/lib/pdf.js/v1.10.100/**/*'],
   },
   // Another site must not be able to load the approval page under its own buttons.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Integration checks against a disposable local Postgres 17 database only."""
-import concurrent.futures, importlib.util, os, subprocess, tempfile, time
+import concurrent.futures, importlib.util, json, os, subprocess, tempfile, time
 from pathlib import Path
 from urllib.parse import urlsplit
 root=Path(__file__).resolve().parent.parent
@@ -202,3 +202,158 @@ sql("UPDATE recurring_charge_budgets SET system='old' WHERE budget_account_id=2"
 print('PASS: one message a day, one roundup a week, nothing told twice or from another budget; each person sees only their own')
 # The write barrier test runs next in the same database and makes its own auth schema.
 sql("DROP TABLE recurring_charge_alerts,recurring_charge_messages,recurring_charge_preferences,recurring_charge_transactions,recurring_charges,recurring_charge_budgets,notifications,notification_types,recurring_transactions,transactions,merchant_groups,merchant_mappings,account_users,budget_accounts; DROP FUNCTION gets_old_recurring_alerts,claim_recurring_message,save_recurring_charges,one_recurring_alert_system,set_recurring_system,user_has_account_access,user_has_account_write_access; DROP SCHEMA auth CASCADE")
+
+# What people use. It belongs to the person, not to the budget.
+usage=(root/'migrations/176_usage_events.sql').read_text()
+made_by=(root/'migrations/177_who_changed_a_balance.sql').read_text()
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,deleted_at timestamptz,name text);
+CREATE TABLE account_users(account_id bigint,user_id uuid,status text);
+CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint REFERENCES budget_accounts(id) ON DELETE CASCADE,name text);
+CREATE TABLE transactions(id bigint PRIMARY KEY,budget_account_id bigint,date text,transaction_type text DEFAULT 'expense',is_historical boolean NOT NULL DEFAULT false,description text);
+CREATE TABLE accounts(id bigint,account_id bigint,name text,account_type text,balance numeric,updated_at timestamptz);
+CREATE TABLE credit_cards(id bigint,account_id bigint,name text,current_balance numeric,available_credit numeric,credit_limit numeric,updated_at timestamptz);
+CREATE TABLE loans(account_id bigint,name text); CREATE TABLE goals(account_id bigint,name text); CREATE TABLE tags(account_id bigint,name text); CREATE TABLE non_cash_assets(account_id bigint,name text);
+CREATE TABLE income_streams(account_id bigint,name text); CREATE TABLE merchant_groups(account_id bigint,display_name text); CREATE TABLE pending_checks(account_id bigint,description text);
+CREATE TABLE transaction_splits(transaction_id bigint,category_id bigint);
+CREATE TABLE ai_usage_tracking(user_id uuid,feature_type text,timestamp timestamptz DEFAULT now());
+CREATE TABLE budget_setups(user_id uuid,status text,step text,created_at timestamptz DEFAULT now());
+CREATE TABLE budget_checkins(user_id uuid,cadence text,period_start date,items jsonb,completed_at timestamptz);
+CREATE TABLE api_keys(id bigint PRIMARY KEY,created_by uuid,agent_client_id uuid);
+CREATE TABLE api_key_usage_log(api_key_id bigint,created_at timestamptz DEFAULT now());
+CREATE TABLE category_balance_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE account_balance_audit(id bigserial,account_id bigint,budget_account_id bigint,user_id uuid,old_balance numeric,new_balance numeric,change_amount numeric,change_type text,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE credit_card_balance_audit(id bigserial,credit_card_id bigint,budget_account_id bigint,user_id uuid,old_available_credit numeric,new_available_credit numeric,change_amount numeric,change_type text,description text,metadata jsonb,created_at timestamptz DEFAULT now());
+CREATE TABLE loan_balance_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE asset_value_audit(id bigserial,user_id uuid,description text,created_at timestamptz DEFAULT now());
+CREATE TABLE plaid_items(id uuid,account_id bigint,institution text,mappings jsonb,revision uuid,lifecycle text,incident uuid,checked_at timestamptz,status text,error_code text,last_success timestamptz,next_check timestamptz);
+INSERT INTO account_balance_audit(user_id,description) VALUES(gen_random_uuid(),'Plaid balance refresh'),(gen_random_uuid(),'Something else');
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated; GRANT INSERT,SELECT ON category_balance_audit TO authenticated""")
+for _ in range(2):sql(usage);sql(made_by)
+sql(f"INSERT INTO auth.users VALUES('{owner}'),('{editor}'),('{viewer}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{owner}'),(2,'{owner}'),(3,'{stranger}'); INSERT INTO account_users VALUES(1,'{editor}','active'),(1,'{viewer}','removed'); INSERT INTO categories VALUES(10,1,'Sample one'),(11,1,'Sample two'),(30,3,'Theirs')")
+def server(source,ok=True):return sql(f'SET ROLE service_role; {source}',ok)
+visit='00000000-0000-4000-8000-0000000000aa'
+def record(user,*events,budget=1,device='phone',version='r-123-1-abcdef',ok=True):
+ return server("SELECT record_usage('{}',{},'{}','{}','{}','{}')".format(user,budget,device,visit,version,json.dumps(events).replace("'","''")),ok)
+def page(name,**more):return {'event':'page_opened','page':name,**more}
+def tap(label=None,**more):return {'event':'tapped','page':'/new','kind':'button',**({'label':label} if label else {}),**more}
+total=lambda:int(sql("SELECT count(*) FROM usage_events"))
+last=lambda column:sql(f"SELECT {column} FROM usage_events ORDER BY id DESC LIMIT 1")
+record(owner,page('/new',ago=9000,details={'width':390,'dark':True}),tap('Move money',place='Quick actions',ago=4000),{'event':'saved','page':'/new','target':'POST /api/transfers/envelopes','details':{'status':200}});assert total()==3
+assert sql("SELECT string_agg(round(extract(epoch FROM now()-created_at))::text,',' ORDER BY id) FROM usage_events").startswith('9,4,'), 'each one keeps its own time'
+record(editor,page('/new'))
+# Nothing but our own words, addresses and plain numbers fits. What doesn't is refused.
+for words in ('$42.50','42.50','4250','1,200 left','sample@example.test','x'*81):
+ record(owner,tap(words),ok=False);record(owner,tap(place=words),ok=False);record(owner,page(words),ok=False);record(owner,tap(target=words),ok=False);record(owner,tap(kind=words),ok=False);record(owner,{'event':words,'page':'/new'},ok=False);record(owner,page('/new'),version=words,ok=False)
+for address in ('/new/budget/42','/api/goals/42/progress','/new/budget/12345x','/new?q=Corner','/new/Corner Market','Corner Market','new','POST Corner'):record(owner,page(address),ok=False);record(owner,tap(target=address),ok=False)
+for details in ({'note':'Corner Market'},{'Note':1},{'a list':[1]},{'inside':{'a':1}},{'list':[1,2]},{'list':['Corner']},{'nothing':None},[4250],'Corner Market',42):record(owner,page('/new',details=details),ok=False)
+record(owner,page('/new'),device='My phone',ok=False)
+record(owner,{**page('/new'),'amount':4250,'merchant':'Corner Market','note':'Secret words'})
+saved=sql("SELECT string_agg(to_jsonb(u)::text,' ') FROM usage_events u");assert not any(private in saved for private in ('4250','Corner','Secret'))
+# Our own word is left out when the person also uses it as a name, wherever they use it. The tap still counts.
+sql("UPDATE budget_accounts SET name='Household' WHERE id=2; INSERT INTO accounts(account_id,name) VALUES(1,'Checking'); INSERT INTO credit_cards(account_id,name) VALUES(1,'Travel card'); INSERT INTO loans VALUES(1,'Car loan'); INSERT INTO goals VALUES(1,'New roof'); INSERT INTO tags VALUES(1,'Work trip'); INSERT INTO non_cash_assets VALUES(1,'Cabin'); INSERT INTO income_streams VALUES(1,'Side job'); INSERT INTO merchant_groups VALUES(1,'Hardware store'); INSERT INTO pending_checks VALUES(1,'Piano lessons'); INSERT INTO transactions(id,budget_account_id,description) VALUES(900,1,'Transfer'); INSERT INTO accounts(account_id,name) VALUES(3,'Reports')")
+for name in ('Household','sample ONE','Checking','Travel card','Car loan','New roof','Work trip','Cabin','Side job','Hardware store','Piano lessons','Transfer'):
+ record(owner,tap(name,place='Quick actions'));assert last("coalesce(label,'-')||' '||place")=='- Quick actions',name
+ record(owner,tap('Move money',place=name));assert last("label||' '||coalesce(place,'-')")=='Move money -',name
+record(owner,tap('Reports'));assert last('label')=='Reports', "someone else's name changes nothing"
+record(stranger,tap('Checking'),budget=3);assert last('label')=='Checking'
+# One bad event saves none of its group, and only people in the budget can add to it.
+before=total();record(owner,page('/new'),page('Not a page'),ok=False);assert total()==before
+for user,budget in ((stranger,1),(viewer,1),(owner,3)):record(user,page('/new'),budget=budget,ok=False)
+# Each person reads their own and nobody else's. Only the server writes or reports.
+for user,mine in ((owner,'29'),(editor,'1'),(viewer,'0'),(stranger,'1')):assert person(user,"SELECT count(*) FROM usage_events")==mine
+for wrong in (f"INSERT INTO usage_events(user_id,budget_account_id,event,page,device,tab,version) VALUES(auth.uid(),1,'page_opened','/new','phone','{visit}','r-123')","DELETE FROM usage_events",f"SELECT record_usage(auth.uid(),1,'phone','{visit}','r-123','[]')","SELECT usage_names_among(auth.uid(),'{{checking}}')","SELECT usage_report(30,'UTC')","SELECT usage_who(30,'UTC')","SELECT * FROM usage_envelopes(auth.uid(),1,30)"):person(owner,wrong,False)
+sql("SET ROLE anon; SELECT * FROM usage_events",False)
+print('PASS: usage only fits our own words, never money or what people name things; people see only their own; only the server writes or reports')
+# A new kind of event, page or detail needs nothing here.
+record(owner,{'event':'something_new','page':'/new/brand-new/[id]','kind':'dial','item':7,'details':{'brand_new':3}});assert last("event||' '||page||' '||kind||' '||item_id||' '||details")=='something_new /new/brand-new/[id] dial 7 {"brand_new": 3}'
+# A broken page can't fill the table. Old rows stay, and someone's rows go when they do.
+sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_id,event,page,device,tab,version) SELECT '{owner}',1,'page_opened','/new','phone','{visit}','r-123' FROM generate_series(1,20000)")
+record(owner,page('/new'));assert total()==20000
+sql(f"DELETE FROM usage_events; INSERT INTO usage_events(user_id,budget_account_id,event,page,device,tab,version,created_at) SELECT u::uuid,1,'page_opened','/new','phone','{visit}','r-123',now()-interval '5 years' FROM (VALUES('{owner}'),('{editor}')) v(u)")
+sql("DELETE FROM categories WHERE id=10");assert total()==2
+sql(f"DELETE FROM auth.users WHERE id='{editor}'");assert total()==1
+sql(f"DELETE FROM usage_events; INSERT INTO auth.users VALUES('{editor}'); INSERT INTO categories VALUES(10,1,'Sample one')")
+# Saving never waits for the rows a money move has locked, or locks them itself.
+with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+ move=pool.submit(sql,"BEGIN; SELECT 1 FROM budget_accounts WHERE id=1 FOR UPDATE; SELECT 1 FROM categories WHERE id=10 FOR UPDATE; SELECT 1 FROM accounts WHERE account_id=1 FOR UPDATE; SELECT pg_sleep(3); COMMIT;")
+ time.sleep(1);sql(f"SET lock_timeout='500ms'; SET ROLE service_role; SELECT record_usage('{owner}',1,'phone','{visit}','r-123','{json.dumps([page('/new/budget/[id]',item=10),tap('Move money')])}')");assert not move.done();move.result()
+sql("DELETE FROM usage_events; DELETE FROM accounts; DELETE FROM credit_cards; DELETE FROM transactions")
+print('PASS: new pages and events need no database change; saves never touch rows that money needs; a daily limit holds; rows stay until their person goes')
+# Made-up use with known answers: noon two days ago and yesterday, so no day line is crossed.
+def past(user,days,minutes,event,where,device='phone',**more):
+ columns={'user_id':user,'budget_account_id':1,'event':event,'page':where,'device':device,'tab':visit,'version':'r-123',**more};fields=','.join(columns);values=','.join('NULL' if v is None else "'"+(json.dumps(v) if isinstance(v,dict) else str(v))+"'" for v in columns.values())
+ sql(f"INSERT INTO usage_events({fields},created_at) VALUES({values},(current_date-{days}+time '12:00')+interval '{minutes} minutes')")
+sql("ALTER DATABASE "+parsed.path[1:]+" SET timezone='UTC'")
+names={'POST /api/allocations/batch':'fund_envelopes','POST /api/transfers/envelopes':'move_money','POST /api/checkins':''}
+flows=[{'key':'fund','starts':['page_opened /new/payday'],'ends':['saved POST /api/allocations/batch']},{'key':'import','starts':['field_used file /new/imports'],'ends':['saved POST /api/import/queue-manual']},{'key':'never','starts':['page_opened /new/nowhere'],'ends':[]}]
+def usage_report(days=30,without=None):return json.loads(server(f"SELECT usage_report({days},'UTC',{repr(without) if without else 'NULL'},'{json.dumps(names)}','{json.dumps(flows)}')"))
+past(owner,2,0,'page_opened','/new');past(owner,2,.5,'tapped','/new',kind='link',label='Paycheck',place='Quick actions');past(owner,2,1,'page_left','/new',details={'seconds':60})
+past(owner,2,1,'page_opened','/new/payday');past(owner,2,2,'saved','/new/payday',target='POST /api/allocations/batch');past(owner,2,2.02,'saved','/new/payday',target='POST /api/allocations/batch')
+past(owner,2,3,'saved','/new/payday',target='POST /api/checkins');past(owner,2,4,'failed','/new/payday',target='POST /api/allocations/batch',details={'status':500})
+past(owner,2,29,'page_opened','/new/budget/[id]',item_id=10)
+past(owner,2,60,'page_opened','/new/payday')                                     # 31 quiet minutes: a second visit
+past(owner,1,0,'page_opened','/new/budget',device='desktop');past(owner,1,1,'saved','/new/budget',target='POST /api/transfers/envelopes',device='desktop')
+past(owner,1,2,'item_opened','/new/budget',kind='envelope',item_id=11,device='desktop');past(owner,1,3,'item_opened','/new/budget',kind='transaction',item_id=11,device='desktop')
+past(editor,1,0,'page_opened','/transactions');past(editor,1,1,'saved','/transactions',target='POST /api/transfers/envelopes');past(editor,1,2,'saved','/transactions',target='POST /api/tag-rules');past(editor,1,3,'page_opened','/help')
+past(editor,1,4,'field_used','/new/imports',kind='file')
+sql(f"INSERT INTO transactions(id,budget_account_id,date) VALUES(1,1,current_date::text),(2,1,current_date::text),(3,1,'2020-01-01'); INSERT INTO transaction_splits VALUES(1,11),(2,11),(3,10); INSERT INTO ai_usage_tracking VALUES('{owner}','chat'),('{owner}','prediction'); INSERT INTO budget_setups VALUES('{owner}','draft','bills'),('{editor}','complete','done'); INSERT INTO budget_checkins SELECT '{owner}','weekly',current_date,jsonb_build_object('accounts',to_char(t-interval '5 minutes',f),'review',to_char(t,f)),NULL FROM (SELECT now() AT TIME ZONE 'UTC' AS t,'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"' AS f) x")
+report=usage_report()
+assert [report[k] for k in ('people','cameBack','activeDays')]==[2,1,3], report
+assert report['visits']=={'all':4,'phone':3,'desktop':1,'modern':4,'classic':1}, report['visits']
+assert [(d['phone'],d['desktop']) for d in report['days']]==[(2,0),(1,1)]
+pages={p['page']:(p['opens'],p['people'],p['firsts'],p['minutes']) for p in report['pages']}
+assert pages=={'/new':(1,1,1,1),'/new/payday':(2,1,1,0),'/new/budget/[id]':(1,1,0,0),'/new/budget':(1,1,1,0),'/transactions':(1,1,1,0),'/help':(1,1,0,0)}, pages
+assert {(n['page'],n['next'],n['times']) for n in report['next']}=={('/new','/new/payday',1),('/new/payday','/new/budget/[id]',1),('/new/payday','left',1),('/new/budget/[id]','left',1),('/new/budget','left',1),('/transactions','/help',1),('/help','left',1)}
+assert report['taps']==[{'page':'/new','kind':'link','label':'Paycheck','place':'Quick actions','times':1,'people':1}]
+assert {f['feature']:(f['uses'],f['people'],f['cameBack']) for f in report['features']}=={'move_money':(2,2,0),'fund_envelopes':(1,1,0),'assistant':(1,1,0),'POST /api/tag-rules':(1,1,0)}, report['features']
+assert [(t['page'],t['target'],t['times'],t['people']) for t in report['trouble']]==[('/new/payday','fund_envelopes',1,1)]
+assert report['flows']=={'fund':[2,1],'import':[1,0]}, report['flows']
+assert {(s['status'],s['step']) for s in report['setups']}=={('draft','bills'),('complete',None)}
+assert report['checkins']==[{'cadence':'weekly','done':False,'lastStep':'review','times':1}]
+# A month's check-in starts on the 1st, so it's the day of the last step that counts, even in a short period.
+sql(f"""INSERT INTO budget_checkins VALUES('{owner}','monthly',current_date-26,jsonb_build_object('reports',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),now()),('{owner}','daily',current_date-26,jsonb_build_object('accounts',to_char((now()-interval '26 days') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),NULL)""")
+assert [c['cadence'] for c in usage_report(7)['checkins'] if c['cadence']!='weekly']==['monthly']
+sql("DELETE FROM budget_checkins WHERE cadence<>'weekly'")
+assert report['envelopes']=={'looks':2,'people':1,'opened':2,'withoutBuying':1}
+text=json.dumps(report)
+assert not any(private in text for private in (owner,editor,'Sample','example.test'))
+alone=usage_report(without=owner);assert alone['people']==1 and {f['feature'] for f in alone['features']}=={'POST /api/tag-rules','move_money'} and alone['checkins']==[]
+assert usage_report(1)['visits']['all']==0 and usage_report(1)['flows']=={}
+assert json.loads(server("SELECT usage_report(30,'UTC')"))['flows']=={}, 'works before the app gives it any names'
+assert server(f"SELECT category_id||':'||looks||':'||purchases FROM usage_envelopes('{owner}',1,30)").split()==['11:1:2','10:1:0']
+assert server(f"SELECT looks||':'||purchases FROM usage_envelopes('{editor}',1,30)")=='0:2', "never someone else's looks"
+print('PASS: visits, time on pages, next steps, taps, trouble, repeat use, unfinished work and envelope looks add up on made-up data, with no names or ids')
+# Who changed a balance. Old rows are only labeled when that's certain.
+assert sql("SELECT string_agg(coalesce(made_by,'?'),',' ORDER BY id) FROM account_balance_audit")=='bank,?'
+sql("DELETE FROM account_balance_audit")
+assert person(owner,f"INSERT INTO category_balance_audit(user_id) VALUES('{owner}') RETURNING made_by")=='person'
+assert server(f"INSERT INTO category_balance_audit(user_id) VALUES('{owner}') RETURNING made_by")=='app'
+assert server(f"INSERT INTO category_balance_audit(user_id,made_by) VALUES('{owner}','agent') RETURNING made_by")=='agent'
+server(f"INSERT INTO category_balance_audit(user_id,made_by) VALUES('{owner}','someone')",False)
+# The bank refresh says "bank", and the rest of it is still what migration 167 wrote.
+def body(source):
+ start=source.index('CREATE OR REPLACE FUNCTION public.apply_plaid_sync');return source[start:source.index('END $$;',start)]
+earlier=body(next((root/'migrations').glob('167_*.sql')).read_text())
+assert body(made_by).replace(',made_by)',')').replace(",'bank')",')')==earlier
+bank='00000000-0000-0000-0000-0000000000b1'
+sql(f"""CREATE TABLE plaid_pilots(account_id bigint,owner_id uuid); CREATE TABLE user_subscriptions(account_id bigint,tier text,status text);
+CREATE TABLE automatic_import_setups(id bigserial,account_id bigint,user_id uuid,source_type text,source_identifier text,integration_name text,bank_name text,is_active boolean,last_fetch_at timestamptz,last_error text,last_successful_fetch_at timestamptz);
+CREATE UNIQUE INDEX ON automatic_import_setups(account_id,source_identifier) WHERE source_type='plaid';
+CREATE TABLE queued_imports(account_id bigint,import_setup_id bigint,transaction_date text,description text,merchant text,amount numeric,transaction_type text,hash text,target_account_id bigint,target_credit_card_id bigint,status text,source_batch_id text,original_data jsonb,updated_at timestamptz);
+CREATE UNIQUE INDEX ON queued_imports(account_id,hash) WHERE hash LIKE 'plaid:%';
+CREATE FUNCTION plaid_transaction_fields(jsonb,jsonb) RETURNS TABLE(day text,description text,direction text) LANGUAGE sql AS $$ SELECT '','','' $$;
+CREATE FUNCTION merge_waiting_automatic_imports(bigint) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+INSERT INTO plaid_items(id,account_id,institution,mappings,revision,lifecycle) VALUES('{bank}',1,'Sample Bank','[{{"remote":"a","target":5,"kind":"checking"}},{{"remote":"b","target":6,"kind":"credit_card"}}]','{bank}','active');
+INSERT INTO plaid_pilots VALUES(1,'{owner}'); INSERT INTO user_subscriptions VALUES(1,'premium','active');
+INSERT INTO accounts VALUES(5,1,NULL,'checking',10,now()-interval '1 day'); INSERT INTO credit_cards VALUES(6,1,NULL,20,80,100,now()-interval '1 day');
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role""")
+assert server(f"""SELECT apply_plaid_sync('{bank}','{bank}','[{{"remote":"a","current":12,"posted":[],"removed":[]}},{{"remote":"b","current":25,"available":75,"posted":[],"removed":[]}}]','[]',now(),'connected',NULL,'')""")=='t'
+assert sql("SELECT (SELECT string_agg(made_by||new_balance,',') FROM account_balance_audit)||' '||(SELECT string_agg(made_by||new_available_credit,',') FROM credit_card_balance_audit)")=='bank12 bank75'
+sql(f"INSERT INTO api_keys VALUES(1,'{owner}',gen_random_uuid()),(2,'{owner}',NULL); INSERT INTO api_key_usage_log(api_key_id) VALUES(1),(1),(2)")
+who=json.loads(server("SELECT usage_who(30,'UTC')"))
+assert {(c['kind'],c['who'],c['times']) for c in who['changes']}=={('envelopes','person',1),('envelopes','app',1),('envelopes','agent',1),('accounts','bank',2)} and who['requests']=={'agents':2,'apps':1}, who
+assert json.loads(server(f"SELECT usage_who(30,'UTC','{owner}')"))=={'changes':[],'requests':{'agents':0,'apps':0}}
+print('PASS: each balance change says whether a person, the bank, an agent or the app made it; the bank refresh is otherwise unchanged')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE usage_events,budget_accounts,account_users,categories,transactions,transaction_splits,ai_usage_tracking,budget_setups,budget_checkins,api_keys,api_key_usage_log,category_balance_audit,account_balance_audit,credit_card_balance_audit,loan_balance_audit,asset_value_audit,plaid_items,plaid_pilots,user_subscriptions,automatic_import_setups,queued_imports,accounts,credit_cards,loans,goals,tags,non_cash_assets,income_streams,merchant_groups,pending_checks CASCADE; DROP FUNCTION only_numbers,only_our_address,only_our_words,usage_names_among,record_usage,usage_envelopes,usage_report,usage_who,change_made_by,apply_plaid_sync,plaid_transaction_fields,merge_waiting_automatic_imports")

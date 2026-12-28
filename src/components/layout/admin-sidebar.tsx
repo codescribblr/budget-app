@@ -14,6 +14,7 @@ import {
   BookOpen,
   Sparkles,
   KeyRound,
+  ChartNoAxesCombined,
 } from "lucide-react"
 
 import {
@@ -36,6 +37,7 @@ import { cn } from "@/lib/utils"
 const adminNavigationItems = [
   { label: "Dashboard", path: "/admin", icon: LayoutDashboard },
   { label: "Users", path: "/admin/users", icon: Users },
+  { label: "How people use it", path: "/admin/usage", icon: ChartNoAxesCombined },
   { label: "Help Feedback", path: "/admin/help-feedback", icon: BookOpen },
   { label: "New Look Feedback", path: "/admin/interface-feedback", icon: BookOpen },
   { label: "Notifications", path: "/admin/notifications", icon: Bell },
