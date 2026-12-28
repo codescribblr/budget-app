@@ -1,6 +1,7 @@
 import { splitRowsDiffer } from '@/lib/category-transaction-edits';
 import { transactionRefusal } from '@/lib/guarded-transaction-route';
 import { cents } from '@/lib/new-look';
+import { changeNewest, type CurrentTransaction } from '@/lib/save-transaction';
 import { parseCategoryId, parsePositiveAmount, parseSplits, type ExternalSplitInsert } from './create-transaction';
 import {
   BANK_ROW_LINKS,
@@ -14,12 +15,6 @@ import type { ExternalApiContext } from './types';
 
 type Patch = Record<string, unknown> & { splits?: ExternalSplitInsert[] };
 type Saved = { status: 'saved'; record: { id: number } } | { status: 'missing' | 'conflict' };
-
-export interface CurrentTransaction {
-  revision: string;
-  total_amount: number;
-  transaction_splits: ExternalSplitInsert[];
-}
 
 const COLUMNS = new Set([
   'date', 'description', 'transaction_type', 'is_historical', 'merchant_group_id', 'merchant_override_id', 'account_id', 'credit_card_id',
@@ -90,18 +85,11 @@ export async function changeExternalTransaction(
   id: number,
   plan: (current: CurrentTransaction) => Patch | null
 ): Promise<boolean> {
-  // Someone else can save it after we look. Then look again, so the plan fits what is there now.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const { data: current, error } = await getExternalDb()
-      .from('transactions')
-      .select('revision, total_amount, transaction_splits(category_id, amount)')
-      .eq('id', id)
-      .eq('budget_account_id', context.budgetAccountId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!current) return false;
-    const { status } = await save(context, id, current.revision, plan(current));
-    if (status !== 'conflict') return status === 'saved';
+  const outcome = await changeNewest(getExternalDb(), context.budgetAccountId, id, (current) =>
+    save(context, id, current.revision, plan(current))
+  );
+  if (outcome === 'busy') {
+    throw new ExternalApiValidationError('This transaction is being changed somewhere else. Nothing was saved, so try again');
   }
-  throw new ExternalApiValidationError('This transaction is being changed somewhere else. Nothing was saved, so try again');
+  return outcome === 'saved';
 }

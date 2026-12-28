@@ -108,6 +108,8 @@ function isApplyEntry(record: AuditRow): boolean {
   if (record.change_type !== 'transaction_update' || !record.transaction_id) {
     return false;
   }
+  // save_transaction_command writes every envelope's entry together, so none is missing.
+  if (record.metadata?.new_splits) return false;
 
   return record.metadata?.update_phase !== 'reverse';
 }

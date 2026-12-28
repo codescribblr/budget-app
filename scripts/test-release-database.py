@@ -222,6 +222,44 @@ reset();bring(2,{'one':expense},ok=False,start=False);bring(2,{'one':expense},ok
 for role,person in (('anon',maker),('authenticated',stranger),('service_role','')):sql(f"SELECT set_config('request.jwt.claim.sub','{person}',false); SET ROLE {role}; SELECT import_transactions(1,'CSV Import','bank.csv','[]')",False)
 assert saved()=='0 0 0 0 0'
 print('PASS: a person and an API key import alike; a half-finished import is completed once; nobody else can import into a budget')
+# Merging duplicates, and the money an API key adds, start from the balance that's there when their turn comes. Envelope 2 is the buffer.
+sql("""ALTER TABLE categories ADD COLUMN is_archived boolean,ADD COLUMN monthly_amount numeric; UPDATE categories SET is_buffer=true WHERE id%10=2;
+ALTER TABLE user_feature_flags ADD COLUMN feature_name text,ADD COLUMN enabled boolean; INSERT INTO user_feature_flags(account_id,feature_name,enabled) VALUES(1,'income_buffer',true),(2,'income_buffer',true);
+ALTER TABLE category_monthly_funding ADD COLUMN user_id uuid,ADD COLUMN category_id bigint,ADD COLUMN month date,ADD COLUMN funded_amount numeric,ADD COLUMN target_amount numeric,ADD COLUMN updated_at timestamptz,ADD UNIQUE(user_id,category_id,month);
+UPDATE accounts SET balance=1000,include_in_totals=true""")
+sql((root/'migrations/166_allow_fully_funded_shortfall.sql').read_text())
+for _ in range(2):sql((root/'migrations/186_merge_transactions.sql').read_text())
+def merge(keep,*others,patch=expense,ok=True,role='authenticated',person=maker):return sql(f"SELECT set_config('request.jwt.claim.sub','{person}',false) \\g /dev/null\nSET ROLE {role}; SELECT merge_transactions(1,{keep},ARRAY[{','.join(map(str,others))}]::bigint[],'{json.dumps(patch(10))}')",ok)
+def add_money(ok=True,**command):return sql(f"{sign_in(2)}SELECT change_budget_for_agent(2,'{json.dumps([{'do':'money','command':command}])}','{{}}')",ok)
+def fund(envelope,amount,ok=True):return add_money(ok,kind='allocate',source='manual',month='2026-12-01',allocations=[{'categoryId':envelope,'amount':amount}])
+def went(call):
+ try:call();return True
+ except AssertionError:return False
+new_ones=lambda budget,count,patch=parts(5):[save(budget,None,patch)['record']['id'] for _ in range(count)]
+reset();ids=new_ones(1,8);at_once(*[lambda n=n:merge(*ids[n:n+2],patch=parts(5)) for n in range(0,8,2)],*[lambda:save(1,None,parts(5))]*2,lambda:bring(1,{'row':parts(5)}))
+assert money()[0][0]=='0=65.00 1=100.00 2=100.00', 'four merges at once, two new transactions and an import'
+reset();ids=new_ones(1,4);at_once(lambda:save(1,ids[0],{},True),lambda:save(1,ids[1],{'splits':parts(20)(10)['splits'],'total_amount':20}),lambda:merge(ids[2],ids[3],patch=parts(5)),lambda:save(1,None,parts(5)))
+assert money()[0][0]=='0=70.00 1=100.00 2=100.00', 'a delete, an edit, a merge and a new one at once'
+reset();ids=new_ones(1,3);assert sorted(at_once(*[lambda:went(lambda:merge(*ids,patch=parts(5)))]*2))==[False,True] and money()[0][0]=='0=95.00 1=100.00 2=100.00', 'merged twice, counted once'
+reset();at_once(*[lambda:fund(20,5)]*3,*[lambda:add_money(kind='buffer-add',amount=7)]*2,lambda:add_money(kind='buffer-release',amount=20),lambda:save(2,None,parts(5)),lambda:bring(2,{'row':parts(5)}))
+assert money()[1][0]=='0=105.00 1=100.00 2=94.00' and sql("SELECT sum(funded_amount) FROM category_monthly_funding")=='15', 'money added with a key while a transaction and an import use the same envelopes'
+assert sql("SELECT string_agg(DISTINCT change_type||' '||made_by,', ' ORDER BY change_type||' '||made_by) FROM category_balance_audit WHERE change_type NOT LIKE 'transaction%'")=='allocation_manual agent, income_buffer_fund agent'
+print('PASS: merges, edits, deletes, new transactions, imports and money added with a key keep every change when they overlap')
+# The one that stays answers for every import. Past ones never took money, so they give none back.
+reset();ids=new_ones(1,1,split)+new_ones(1,1,income)+new_ones(1,1,past)
+sql(f"INSERT INTO imported_transactions(id,account_id,import_date,amount,hash) SELECT n,1,'2026-12-01',5,n FROM generate_series(1001,1003) n; INSERT INTO imported_transaction_links VALUES(1001,{ids[0]}),(1001,{ids[1]}),(1002,{ids[1]}),(1003,{ids[2]})")
+merge(ids[0],ids[1],ids[2],patch=lambda b:{**parts(40,7.5)(b),'date':'2026-12-05','is_historical':False})
+assert (found:=money()[0])==['0=60.00 1=92.50 2=100.00','0 transaction_create -30, 1 transaction_create -12.5, 0 transaction_create 30, 0 transaction_merge -30.00, 0 transaction_merge -10.00, 1 transaction_merge 5.00'], found
+assert sql("SELECT string_agg(id||' '||date||' '||total_amount,',') FROM transactions")==f'{ids[0]} 2026-12-05 47.50' and sql("SELECT string_agg(imported_transaction_id||' '||transaction_id,',' ORDER BY imported_transaction_id) FROM imported_transaction_links")==','.join(f'{n} {ids[0]}' for n in (1001,1002,1003))
+assert sql("SELECT DISTINCT made_by||' '||(metadata->>'merged_transaction_ids') FROM category_balance_audit WHERE change_type='transaction_merge'")==f'person {ids}'
+# A failure partway saves nothing. The last one here is only found after the others are gone.
+reset();ids=new_ones(1,3);theirs_too=save(2,None,parts(5))['record']['id'];before=money(),saved()
+for bad in (lambda:merge(ids[0],ids[1],theirs_too,patch=parts(5),ok=False),lambda:merge(theirs_too,ids[1],patch=parts(5),ok=False),lambda:merge(ids[0],ids[1],ids[1],patch=parts(5),ok=False),lambda:merge(ids[0],ids[0],patch=parts(5),ok=False),lambda:merge(*ids,patch=parts(6),ok=False)):bad()
+for role,person in (('anon',maker),('authenticated',stranger),('service_role',maker)):merge(*ids,patch=parts(5),ok=False,role=role,person=person)
+for amount,envelope in ((5,10),(5,22),(5000,20)):fund(envelope,amount,ok=False)
+add_money(False,kind='buffer-add',amount=5000);add_money(False,kind='buffer-release',amount=101)
+assert (money(),saved())==before
+print('PASS: a merge keeps every import and only moves money once; a failure partway saves nothing; nobody else can merge, and a key adds no more than there is')
 env['PGDATABASE']=shared;sql('DROP DATABASE budget_release_test_keys')
 
 # The tables behind the Subscriptions & bills pages.

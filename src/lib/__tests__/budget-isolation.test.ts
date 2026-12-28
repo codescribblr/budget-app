@@ -475,4 +475,24 @@ describe("one budget never reaches another's records", () => {
     expectRecorded(3);
     expectOwnBudgetOnly();
   });
+
+  it("when an API key funds an envelope or moves buffer money", async () => {
+    db.rows.change_budget_for_agent = [{ status: "saved", result: { success: true, newBalance: 5 } }];
+    for (const [path, body, command] of [
+      ["allocations/manual", { categoryId: 1, amount: 5, month: "2026-03-15" }, { kind: "allocate", source: "manual", month: "2026-03-01", allocations: [{ categoryId: 1, amount: 5 }] }],
+      ["income-buffer/add", { amount: 5 }, { kind: "buffer-add", amount: 5 }],
+      ["income-buffer/fund-month", { amount: 5 }, { kind: "buffer-release", amount: 5 }],
+    ] as const) {
+      db.sent = [];
+      expect((await call(path, "POST", body)).status, path).toBe(200);
+      expect(changed().map(({ table, rows }) => [table, rows[0]])).toEqual([["change_budget_for_agent", { p_budget: BUDGET, p_steps: [{ do: "money", command }], p_expected: {} }]]);
+      expectRecorded();
+      expectOwnBudgetOnly();
+    }
+    // An envelope this budget doesn't have, or an amount that isn't one, changes nothing.
+    Object.assign(db, { sent: [], rows: { categories: [] } });
+    expect((await call("allocations/manual", "POST", { categoryId: 5, amount: 5 })).status).toBe(404);
+    for (const amount of [0, -5, 0.001, "none"]) expect((await call("income-buffer/add", "POST", { amount })).status, String(amount)).toBe(400);
+    expect(changed()).toEqual([]);
+  });
 });

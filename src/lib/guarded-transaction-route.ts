@@ -18,6 +18,44 @@ export function transactionRefusal(error: { code: string; message: string }) {
     ? "Check the transaction details and linked records."
     : null;
 }
+/** The database turned a change down and saved nothing. The message is for whoever sent it. */
+export class TransactionRefusedError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+export const refusedResponse = (error: unknown) =>
+  error instanceof TransactionRefusedError
+    ? NextResponse.json({ error: error.message }, { status: error.status })
+    : null;
+/** Saves, adds (no id) or removes a transaction and moves its envelope money, all in one step. */
+export async function saveTransactionCommand(change: {
+  budgetId: number;
+  id: number | null;
+  revision: string | null;
+  patch: object;
+  remove?: boolean;
+  operationId: string | null;
+}) {
+  const { supabase } = await getAuthenticatedUser();
+  const { data, error } = await supabase.rpc("save_transaction_command", {
+    p_budget_id: change.budgetId,
+    p_id: change.id,
+    p_revision: change.revision,
+    p_patch: change.patch,
+    p_delete: change.remove ?? false,
+    p_operation_id: change.operationId,
+  });
+  if (error?.code === "42501")
+    throw new TransactionRefusedError("You no longer have edit access.", 403);
+  const refusal = error && transactionRefusal(error);
+  if (refusal) throw new TransactionRefusedError(refusal);
+  if (error) throw error;
+  return data;
+}
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function guardedTransactionUpdate(
   id: number | null,
@@ -50,7 +88,7 @@ export async function guardedTransactionUpdate(
       { status: 400 },
     );
   const budgetId = await getActiveAccountId();
-  if (budgetId !== expectedBudgetId)
+  if (budgetId === null || budgetId !== expectedBudgetId)
     return NextResponse.json(
       {
         error: "The active budget changed. Reload before saving.",
@@ -58,7 +96,6 @@ export async function guardedTransactionUpdate(
       },
       { status: 409 },
     );
-  const { supabase } = await getAuthenticatedUser();
   if (
     id === null &&
     typeof patch.description === "string" &&
@@ -69,22 +106,19 @@ export async function guardedTransactionUpdate(
       (await getOrCreateMerchantGroup(patch.description, true)).group?.id ??
       null;
   }
-  const { data, error } = await supabase.rpc("save_transaction_command", {
-    p_budget_id: budgetId,
-    p_id: id,
-    p_revision: expectedRevision ?? null,
-    p_patch: patch,
-    p_delete: remove,
-    p_operation_id: operationId ?? null,
-  });
-  if (error) {
-    if (error.code === "42501")
-      return NextResponse.json(
-        { error: "You no longer have edit access." },
-        { status: 403 },
-      );
-    const refusal = transactionRefusal(error);
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+  let data;
+  try {
+    data = await saveTransactionCommand({
+      budgetId,
+      id,
+      revision: (expectedRevision as string | undefined) ?? null,
+      patch,
+      remove,
+      operationId: (operationId as string | undefined) ?? null,
+    });
+  } catch (error) {
+    const refused = refusedResponse(error);
+    if (refused) return refused;
     throw error;
   }
   if (data.status === "missing")
@@ -108,7 +142,7 @@ export async function guardedTransactionUpdate(
   try {
     if (!remove && !data.record.is_historical)
       scheduleCategoryOverBudgetCheck(
-        budgetId!,
+        budgetId,
         data.record.splits.map((s: { category_id: number }) => s.category_id),
       );
   } catch (error) {

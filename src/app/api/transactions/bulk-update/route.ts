@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
-import { updateTransaction } from '@/lib/supabase-queries';
+import type { UpdateTransactionRequest } from '@/lib/types';
+import { updateTransaction } from '@/lib/save-transaction';
 
 /**
  * POST /api/transactions/bulk-update
@@ -46,58 +47,28 @@ export async function POST(request: Request) {
     // Update each transaction
     for (const transactionId of transactionIds) {
       try {
-        const updateData: {
-          date?: string;
-          transaction_type?: 'income' | 'expense';
-          account_id?: number | null;
-          credit_card_id?: number | null;
-          splits?: { category_id: number; amount: number }[];
-        } = {};
+        const updateData: UpdateTransactionRequest = {
+          date: updates.date,
+          transaction_type: updates.transactionType,
+          account_id: updates.accountId,
+          credit_card_id: updates.creditCardId,
+        };
+        const inEnvelope = (total: number): UpdateTransactionRequest => updates.categoryId === undefined
+          ? updateData
+          : { ...updateData, splits: updates.categoryId === null ? [] : [{ category_id: updates.categoryId, amount: total }] };
 
-        if (updates.date !== undefined) {
-          updateData.date = updates.date;
-        }
-
-        if (updates.transactionType !== undefined) {
-          updateData.transaction_type = updates.transactionType;
-        }
-
-        if (updates.categoryId !== undefined) {
-          // Get transaction to get its total_amount
+        if ("expectedBudgetId" in body || "expectedRevisions" in body) {
           const { supabase } = await getAuthenticatedUser();
           const { data: transaction } = await supabase
             .from('transactions')
             .select('total_amount')
             .eq('id', transactionId)
+            .eq('budget_account_id', accountId)
             .single();
-
-          if (transaction) {
-            if (updates.categoryId === null) {
-              updateData.splits = [];
-            } else {
-              updateData.splits = [{
-                category_id: updates.categoryId,
-                amount: transaction.total_amount,
-              }];
-            }
-          }
-        }
-
-        if (updates.accountId !== undefined) {
-          updateData.account_id = updates.accountId;
-        }
-        if (updates.creditCardId !== undefined) {
-          updateData.credit_card_id = updates.creditCardId;
-        }
-        if (updates.accountId === null && updates.creditCardId === null) {
-          updateData.account_id = null;
-          updateData.credit_card_id = null;
-        }
-
-        if ("expectedBudgetId" in body || "expectedRevisions" in body) {
-          if (updates.isHistorical !== undefined) Object.assign(updateData, { is_historical: updates.isHistorical });
           const guarded = await guardedTransactionUpdate(transactionId, {
-            ...updateData, expectedBudgetId: body.expectedBudgetId, expectedRevision: body.expectedRevisions?.[transactionId] ?? null,
+            ...(transaction ? inEnvelope(transaction.total_amount) : updateData),
+            ...(updates.isHistorical !== undefined && { is_historical: updates.isHistorical }),
+            expectedBudgetId: body.expectedBudgetId, expectedRevision: body.expectedRevisions?.[transactionId] ?? null,
           });
           if (!guarded) throw new Error("Missing transaction revision");
           const result = await guarded.json();
@@ -105,16 +76,18 @@ export async function POST(request: Request) {
           else updatedTransactions.push(result);
           continue;
         }
-        const updated = await updateTransaction(transactionId, updateData);
+        const updated = await updateTransaction(transactionId, (current) => inEnvelope(current.total_amount));
         if (updated) {
-          // Handle is_historical separately since updateTransaction doesn't support it yet
+          // On the classic screens this only changes the label. The money in the envelopes stays where it is.
           if (updates.isHistorical !== undefined) {
             const { supabase } = await getAuthenticatedUser();
-            await supabase
+            const { error } = await supabase
               .from('transactions')
               .update({ is_historical: updates.isHistorical })
-              .eq('id', transactionId);
-            
+              .eq('id', transactionId)
+              .eq('budget_account_id', accountId);
+            if (error) throw error;
+
             // Update the returned transaction
             updated.is_historical = updates.isHistorical;
           }
