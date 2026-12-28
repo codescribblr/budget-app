@@ -53,7 +53,7 @@ The owner has to be able to see who changed what, when, and what it was before. 
 
 - A tool that changes something names what it needs in `writes`. That is what hides it from a read-only connection, and what makes `callTool` record it.
 - Every change goes through `recordAction` (`src/lib/agents/actions.ts`), and so does every change made with an API key. Changes to saved records also go through `saveChanges`, which makes all of them or none of them.
-- `/api/v1` saves and deletes transactions with `save_transaction_for_key` (migration 183), which runs the same command as the app. Never write to the transactions or splits tables directly: the money in the envelopes wouldn't move.
+- `/api/v1` saves and deletes transactions with `save_transaction_for_key` (migration 183), and approves imports with `import_transactions` (migration 185). Both run the same command as the app. Never write to the transactions or splits tables directly: the money in the envelopes wouldn't move.
 - A tool that writes to another table has to add that table to the list of triggers. See "The record of changes".
 - Agents can act on their own and can be misled by text in a transaction, so no tool deletes anything. Moving or adding money has to name the balance the agent saw, so a repeat is refused.
 - A change needs the exact name of an envelope, account or goal. Only reading may guess from part of a name.

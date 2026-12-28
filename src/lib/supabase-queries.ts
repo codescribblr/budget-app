@@ -22,19 +22,15 @@ import type {
 import { calculateAggregateMonthlyNetIncome } from './income-calculations';
 import { calculateGoalProgress, calculateGoalStatus } from './goals/calculations';
 import { applyEnvelopeGoalProgress, sumCategorizedSpendingByCategory } from './goals/envelope-progress';
-import {
-  assertNoUpdateErrors,
-  findRetryTransactionMatch,
-  resolveImportedHashes,
-} from './import/import-hash-resolution';
 import { getActiveAccountId } from './account-context';
 import { getExternalApiAuthOverride } from './external-api-overrides';
 import { cache } from 'react';
-import { logBalanceChange, logBalanceChanges } from './audit/category-balance-audit';
+import { logBalanceChange } from './audit/category-balance-audit';
 import { splitRowsDiffer, splitsAffectEnvelopesDifferently } from './category-transaction-edits';
 import { getCreditCardBalanceOwed } from './credit-card-balance';
 import { calculateBudgetTotals } from './budget-totals';
 import { resolveMerchantDisplayName } from './merchant-grouping';
+import { cents } from './new-look';
 
 // =====================================================
 // HELPER: Get authenticated user
@@ -2746,11 +2742,9 @@ export async function importTransactions(
     ...overrides,
   });
 
-  const { supabase, user } = await getAuthenticatedUser();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No active account');
-
-  const importDate = new Date().toISOString();
 
   // Filter out transactions without splits
   const validTransactions = transactions.filter(txn => txn.splits && txn.splits.length > 0);
@@ -2762,548 +2756,74 @@ export async function importTransactions(
     });
   }
 
-  // ===== STEP 1: Resolve imported_transactions records =====
-  const isImageImport = fileName.match(/\.(jpg|jpeg|png|pdf)$/i) !== null;
-  const sourceType = isImageImport ? 'Image Import' : 'CSV Import';
-
-  const hashToImportedId = new Map<string, number>();
-  const skippedItems: ImportTransactionsSkippedItem[] = [];
-  const hashes = validTransactions.map(txn => txn.hash).filter((hash): hash is string => !!hash);
-  let orphanedHashes = new Set<string>();
-
-  if (hashes.length > 0) {
-    const { data: existingImported, error: existingImportedError } = await supabase
-      .from('imported_transactions')
-      .select('id, hash, account_id')
-      .eq('user_id', user.id)
-      .eq('account_id', accountId)
-      .in('hash', hashes);
-
-    if (existingImportedError) throw existingImportedError;
-
-    const existingIds = (existingImported || []).map(record => record.id);
-
-    let existingLinks: { imported_transaction_id: number }[] = [];
-    if (existingIds.length > 0) {
-      const { data: linkRows, error: linksLookupError } = await supabase
-        .from('imported_transaction_links')
-        .select('imported_transaction_id')
-        .in('imported_transaction_id', existingIds);
-
-      if (linksLookupError) throw linksLookupError;
-      existingLinks = linkRows || [];
-    }
-
-    const resolved = resolveImportedHashes(
-      accountId,
-      existingImported || [],
-      existingLinks
-    );
-    resolved.hashToImportedId.forEach((id, hash) => hashToImportedId.set(hash, id));
-    const fullyImportedHashes = resolved.fullyImportedHashes;
-    orphanedHashes = resolved.orphanedHashes;
-
-    for (const hash of fullyImportedHashes) {
-      const txn = validTransactions.find(t => t.hash === hash);
-      skippedItems.push({
-        description: txn?.description || hash,
-        reason: 'Already imported',
-      });
-    }
-
-    const transactionsToImport = validTransactions.filter(txn => !fullyImportedHashes.has(txn.hash));
-
-    if (transactionsToImport.length === 0) {
-      return emptyResult({
-        requested: validTransactions.length,
-        skipped: skippedItems.length,
-        skippedItems,
-        errors: skippedItems.length > 0
-          ? ['All transactions were already imported']
-          : ['No transactions available to import'],
-      });
-    }
-
-    const buildImportedTransactionRow = (txn: any) => {
-      let originalRowData = {};
-      try {
-        if (txn.originalData) {
-          originalRowData = typeof txn.originalData === 'string'
-            ? JSON.parse(txn.originalData)
-            : txn.originalData;
-        }
-      } catch (e) {
-        console.warn('Failed to parse originalData:', e);
-      }
-
-      return {
-        user_id: user.id,
-        account_id: accountId,
-        import_date: importDate,
-        source_type: sourceType,
-        source_identifier: fileName,
-        transaction_date: txn.date,
-        merchant: txn.merchant || txn.description,
-        description: txn.description,
-        amount: txn.amount,
-        hash: txn.hash,
-        metadata: {
-          originalRow: originalRowData,
-          suggestedCategory: txn.suggestedCategory || null,
-          suggestedMerchant: txn.merchant || null,
-        },
-      };
-    };
-
-    const newImportedRows = transactionsToImport
-      .filter(txn => !hashToImportedId.has(txn.hash))
-      .map(buildImportedTransactionRow);
-
-    if (newImportedRows.length > 0) {
-      const { data: insertedImported, error: insertError } = await supabase
-        .from('imported_transactions')
-        .insert(newImportedRows)
-        .select('id, hash');
-
-      if (insertError) throw insertError;
-      insertedImported?.forEach(record => hashToImportedId.set(record.hash, record.id));
-    }
-
-    validTransactions.splice(0, validTransactions.length, ...transactionsToImport);
-  } else {
-    const importedTransactionsData = validTransactions.map(txn => {
-      let originalRowData = {};
-      try {
-        if (txn.originalData) {
-          originalRowData = typeof txn.originalData === 'string'
-            ? JSON.parse(txn.originalData)
-            : txn.originalData;
-        }
-      } catch (e) {
-        console.warn('Failed to parse originalData:', e);
-      }
-
-      return {
-        user_id: user.id,
-        account_id: accountId,
-        import_date: importDate,
-        source_type: sourceType,
-        source_identifier: fileName,
-        transaction_date: txn.date,
-        merchant: txn.merchant || txn.description,
-        description: txn.description,
-        amount: txn.amount,
-        hash: txn.hash,
-        metadata: {
-          originalRow: originalRowData,
-          suggestedCategory: txn.suggestedCategory || null,
-          suggestedMerchant: txn.merchant || null,
-        },
-      };
-    });
-
-    const { data: insertedImported, error: insertError } = await supabase
-      .from('imported_transactions')
-      .insert(importedTransactionsData)
-      .select('id, hash');
-
-    if (insertError) throw insertError;
-    insertedImported?.forEach(record => hashToImportedId.set(record.hash, record.id));
-  }
-
-  if (validTransactions.length === 0) {
-    return emptyResult({
-      requested: transactions.length,
-      skipped: skippedItems.length,
-      skippedItems,
-      errors: ['No transactions available to import after duplicate resolution'],
-    });
-  }
-
-  const missingImportedIds = validTransactions.filter(txn => !hashToImportedId.has(txn.hash));
-  if (missingImportedIds.length > 0) {
-    throw new Error(
-      `Failed to resolve imported transaction records for ${missingImportedIds.length} transaction(s)`
-    );
-  }
-
-  const reuseTransactionByHash = new Map<string, number>();
-  const orphanedTxns = validTransactions.filter(
-    (txn) => txn.hash && orphanedHashes.has(txn.hash)
-  );
-  if (orphanedTxns.length > 0) {
-    const orphanDates = [...new Set(orphanedTxns.map((txn) => txn.date))];
-    const { data: retryCandidates, error: retryCandidateError } = await supabase
-      .from('transactions')
-      .select('id, date, description, total_amount')
-      .eq('budget_account_id', accountId)
-      .in('date', orphanDates);
-
-    if (retryCandidateError) throw retryCandidateError;
-
-    const candidateIds = (retryCandidates || []).map((row) => row.id);
-    const linkedTransactionIds = new Set<number>();
-    if (candidateIds.length > 0) {
-      const { data: existingTxLinks, error: existingTxLinksError } = await supabase
-        .from('imported_transaction_links')
-        .select('transaction_id')
-        .in('transaction_id', candidateIds);
-
-      if (existingTxLinksError) throw existingTxLinksError;
-      existingTxLinks?.forEach((link) => linkedTransactionIds.add(link.transaction_id));
-    }
-
-    const unlinkedCandidates = (retryCandidates || []).filter(
-      (row) => !linkedTransactionIds.has(row.id)
-    );
-
-    for (const txn of orphanedTxns) {
-      const matchId = findRetryTransactionMatch(unlinkedCandidates, {
-        date: txn.date,
-        description: txn.description,
-        amount: txn.amount ?? txn.splits?.reduce((sum: number, split: any) => sum + (split.amount || 0), 0),
-      });
-      if (matchId !== null) {
-        reuseTransactionByHash.set(txn.hash, matchId);
-        const usedIndex = unlinkedCandidates.findIndex((row) => row.id === matchId);
-        if (usedIndex >= 0) {
-          unlinkedCandidates.splice(usedIndex, 1);
-        }
-      }
-    }
-  }
-
-  const reusedTransactionIds = [...reuseTransactionByHash.values()];
-  const reusedIdsWithSplits = new Set<number>();
-  if (reusedTransactionIds.length > 0) {
-    const { data: existingReuseSplits, error: existingReuseSplitsError } = await supabase
-      .from('transaction_splits')
-      .select('transaction_id')
-      .in('transaction_id', reusedTransactionIds);
-
-    if (existingReuseSplitsError) throw existingReuseSplitsError;
-    existingReuseSplits?.forEach((row) => reusedIdsWithSplits.add(row.transaction_id));
-  }
-
-  // ===== STEP 2: Batch get/create merchant groups (bounded, retried, never null) =====
   const { resolveMerchantGroupIdsForImport } = await import('@/lib/db/merchant-groups');
   const merchantGroupIds = await resolveMerchantGroupIdsForImport(
     validTransactions.map((txn) => txn.description || '')
   );
 
-  // ===== STEP 3: Batch insert transactions =====
-  // Note: CSV parser already normalizes amounts to positive and sets transaction_type correctly
-  // based on the mapping convention (positive_is_expense, positive_is_income, separate_column, etc.)
-  // We trust the transaction_type from the parser - it respects the user's mapping selection
-  const transactionsData = validTransactions.map((txn, index) => {
-    const totalAmount = txn.splits.reduce((sum: number, split: any) => sum + (split.amount || 0), 0);
-    // Ensure total_amount is always positive (safeguard - CSV parser already does this, but be defensive)
-    const absTotalAmount = Math.abs(totalAmount);
-    // Always trust the transaction_type from CSV parser - it's already correctly determined
-    // based on the user's selected mapping convention
-    const transactionType = txn.transaction_type || 'expense';
-    
-    // Use per-transaction is_historical if provided, otherwise fall back to global flag
-    const transactionIsHistorical = txn.is_historical !== undefined ? txn.is_historical : isHistorical;
-    
+  const rows = validTransactions.map((txn, index) => {
+    let originalRow = {};
+    try {
+      if (txn.originalData) {
+        originalRow = typeof txn.originalData === 'string' ? JSON.parse(txn.originalData) : txn.originalData;
+      }
+    } catch (e) {
+      console.warn('Failed to parse originalData:', e);
+    }
+
     return {
-      user_id: user.id,
-      budget_account_id: accountId,
-      date: txn.date,
-      description: txn.description,
-      total_amount: absTotalAmount,
-      transaction_type: transactionType,
-      merchant_group_id: merchantGroupIds[index],
-      account_id: txn.account_id || null, // This is the bank account, not budget account
-      credit_card_id: txn.credit_card_id || null,
-      is_historical: transactionIsHistorical,
+      hash: txn.hash,
+      amount: txn.amount,
+      merchant: txn.merchant || txn.description,
+      metadata: {
+        originalRow,
+        suggestedCategory: txn.suggestedCategory || null,
+        suggestedMerchant: txn.merchant || null,
+      },
+      patch: {
+        date: txn.date,
+        description: txn.description,
+        // The CSV parser already worked this out from the person's mapping, so trust it.
+        transaction_type: txn.transaction_type || 'expense',
+        is_historical: txn.is_historical ?? isHistorical,
+        merchant_group_id: merchantGroupIds[index],
+        account_id: txn.account_id || null, // This is the bank account, not budget account
+        credit_card_id: txn.credit_card_id || null,
+        tag_ids: txn.tag_ids ?? [],
+        splits: txn.splits
+          .map((split: any) => ({ category_id: split.categoryId, amount: cents(Math.abs(split.amount || 0)) / 100 }))
+          .filter((split: any) => split.amount > 0),
+      },
     };
   });
 
-  const insertIndexes = validTransactions
-    .map((txn, index) => (txn.hash && reuseTransactionByHash.has(txn.hash) ? -1 : index))
-    .filter((index) => index >= 0);
-  const transactionsToInsert = insertIndexes.map((index) => transactionsData[index]);
-
-  const insertedIds: number[] = [];
-  if (transactionsToInsert.length > 0) {
-    const { data: createdTransactions, error: txError } = await supabase
-      .from('transactions')
-      .insert(transactionsToInsert)
-      .select('id');
-
-    if (txError) throw txError;
-    if (!createdTransactions || createdTransactions.length !== transactionsToInsert.length) {
-      throw new Error('Failed to create transactions');
-    }
-    insertedIds.push(...createdTransactions.map((row) => row.id));
-  } else if (reuseTransactionByHash.size === 0) {
-    throw new Error('Failed to create transactions');
+  // Saves the transactions and moves their money together, or does neither (migration 185).
+  const { data, error } = await supabase.rpc('import_transactions', {
+    p_budget: accountId,
+    p_source_type: /\.(jpg|jpeg|png|pdf)$/i.test(fileName) ? 'Image Import' : 'CSV Import',
+    p_file_name: fileName,
+    p_rows: rows,
+  });
+  if (error) {
+    const { transactionRefusal } = await import('./guarded-transaction-route');
+    const refusal = transactionRefusal(error);
+    if (refusal) return emptyResult({ requested: validTransactions.length, errors: [refusal] });
+    throw error;
   }
 
-  let insertCursor = 0;
-  const createdTransactionIds = validTransactions.map((txn) => {
-    if (txn.hash && reuseTransactionByHash.has(txn.hash)) {
-      return reuseTransactionByHash.get(txn.hash)!;
-    }
-    return insertedIds[insertCursor++];
-  });
-  const createdTransactions = createdTransactionIds.map((id) => ({ id }));
-
-  // Relink any rows that landed without a group (defense in depth) and hash-reused rows
-  const relinkUpdates: Array<{ id: number; merchant_group_id: number }> = [];
-  createdTransactionIds.forEach((id, index) => {
-    const groupId = merchantGroupIds[index];
-    if (groupId != null) {
-      relinkUpdates.push({ id, merchant_group_id: groupId });
-    }
-  });
-
-  // Hash-reused rows may already have a group; only force-link when still null.
-  // Newly inserted rows should already have merchant_group_id; patch any that don't.
-  if (relinkUpdates.length > 0) {
-    const relinkIds = relinkUpdates.map((u) => u.id);
-    const { data: currentGroups, error: currentGroupsError } = await supabase
-      .from('transactions')
-      .select('id, merchant_group_id')
-      .eq('budget_account_id', accountId)
-      .in('id', relinkIds);
-
-    if (currentGroupsError) throw currentGroupsError;
-
-    const needsLink = new Map<number, number>();
-    const currentById = new Map(
-      (currentGroups || []).map((row) => [row.id as number, row.merchant_group_id as number | null])
-    );
-    for (const update of relinkUpdates) {
-      const current = currentById.get(update.id);
-      if (current == null) {
-        needsLink.set(update.id, update.merchant_group_id);
-      }
-    }
-
-    // Group by target merchant_group_id for fewer updates
-    const byGroup = new Map<number, number[]>();
-    for (const [id, groupId] of needsLink) {
-      const list = byGroup.get(groupId) || [];
-      list.push(id);
-      byGroup.set(groupId, list);
-    }
-    for (const [groupId, ids] of byGroup) {
-      const { error: relinkError } = await supabase
-        .from('transactions')
-        .update({ merchant_group_id: groupId })
-        .eq('budget_account_id', accountId)
-        .in('id', ids)
-        .is('merchant_group_id', null);
-      if (relinkError) {
-        console.error('Error relinking transactions to merchant groups:', relinkError);
-        throw relinkError;
-      }
-    }
-  }
-
-  // ===== STEP 4: Batch insert transaction splits =====
-  const splitsData: any[] = [];
-  const categoryBalanceUpdates = new Map<number, number>(); // categoryId -> net change
-  
-  // Get initial category balances before any updates
-  const allCategoryIds = new Set<number>();
-  validTransactions.forEach(txn => {
-    txn.splits?.forEach((split: any) => {
-      allCategoryIds.add(split.categoryId);
-    });
-  });
-
-  const { data: initialCategories } = await supabase
-    .from('categories')
-    .select('id, current_balance, is_system')
-    .eq('account_id', accountId)
-    .in('id', Array.from(allCategoryIds));
-
-  const initialBalanceMap = new Map<number, number>();
-  (initialCategories || [])
-    .filter(cat => !cat.is_system)
-    .forEach(cat => {
-      initialBalanceMap.set(cat.id, Number(cat.current_balance));
-    });
-
-  // Track running balances as we process transactions
-  const runningBalanceMap = new Map<number, number>();
-  initialBalanceMap.forEach((balance, catId) => {
-    runningBalanceMap.set(catId, balance);
-  });
-
-  // Create a map from original transaction index to created transaction ID
-  const transactionIdMap = new Map<number, number>();
-  createdTransactions.forEach((createdTx, idx) => {
-    transactionIdMap.set(idx, createdTx.id);
-  });
-
-  // Sort transactions by date (ascending) for proper audit log ordering
-  const transactionsWithIndices = validTransactions.map((txn, idx) => ({
-    txn,
-    originalIdx: idx,
-    date: txn.date,
-  })).sort((a, b) => {
-    const dateA = new Date(a.date).getTime();
-    const dateB = new Date(b.date).getTime();
-    return dateA - dateB; // Ascending order (oldest first)
-  });
-
-  // Track individual transaction changes for audit logging (ordered by date)
-  const transactionAuditLogs: Array<{
-    transactionId: number;
-    transactionDate: string;
-    transactionDescription: string;
-    transactionType: string;
-    categoryId: number;
-    oldBalance: number;
-    balanceChange: number;
-  }> = [];
-
-  // Process transactions in date order (ascending) to build splits and track audit logs
-  for (const { txn, originalIdx } of transactionsWithIndices) {
-    const transactionId = transactionIdMap.get(originalIdx)!;
-    if (reusedIdsWithSplits.has(transactionId)) {
-      continue;
-    }
-    const transactionType = transactionsData[originalIdx].transaction_type;
-    const transactionIsHistorical = txn.is_historical !== undefined ? txn.is_historical : isHistorical;
-
-    txn.splits.forEach((split: any) => {
-      const absSplitAmount = Math.abs(split.amount || 0);
-      
-      splitsData.push({
-        transaction_id: transactionId,
-        category_id: split.categoryId,
-        amount: absSplitAmount,
-      });
-
-      // Accumulate balance updates (only for non-historical transactions)
-      if (!transactionIsHistorical && !initialCategories?.find(c => c.id === split.categoryId)?.is_system) {
-        const balanceChange = transactionType === 'income'
-          ? absSplitAmount
-          : -absSplitAmount;
-        
-        const currentTotal = categoryBalanceUpdates.get(split.categoryId) || 0;
-        categoryBalanceUpdates.set(split.categoryId, currentTotal + balanceChange);
-
-        // Track individual transaction for audit logging
-        const oldBalance = runningBalanceMap.get(split.categoryId) || initialBalanceMap.get(split.categoryId) || 0;
-        transactionAuditLogs.push({
-          transactionId,
-          transactionDate: txn.date,
-          transactionDescription: txn.description,
-          transactionType,
-          categoryId: split.categoryId,
-          oldBalance,
-          balanceChange,
-        });
-
-        // Update running balance for next transaction
-        runningBalanceMap.set(split.categoryId, oldBalance + balanceChange);
-      }
-    });
-  }
-
-  if (splitsData.length > 0) {
-    const { error: splitsError } = await supabase
-      .from('transaction_splits')
-      .insert(splitsData);
-
-    if (splitsError) throw splitsError;
-  }
-
-  // ===== STEP 5: Batch update category balances =====
-  if (!isHistorical && categoryBalanceUpdates.size > 0) {
-    // Get all affected categories
-    const categoryIds = Array.from(categoryBalanceUpdates.keys());
-    const { data: categories, error: catError } = await supabase
-      .from('categories')
-      .select('id, current_balance, is_system')
-      .eq('account_id', accountId)
-      .in('id', categoryIds);
-
-    if (catError) throw catError;
-
-    // Update each category (filter out system categories)
-    const updatePromises = (categories || [])
-      .filter(cat => !cat.is_system)
-      .map(cat => {
-        const netChange = categoryBalanceUpdates.get(cat.id) || 0;
-        const newBalance = Number(cat.current_balance) + netChange;
-
-        return supabase
-          .from('categories')
-          .update({ current_balance: newBalance })
-          .eq('id', cat.id)
-          .eq('account_id', accountId);
-      });
-
-    const updateResults = await Promise.all(updatePromises);
-    assertNoUpdateErrors(updateResults);
-
-    // Log individual balance changes for each transaction (already sorted by date ascending)
-    const auditChanges = transactionAuditLogs.map(log => ({
-      categoryId: log.categoryId,
-      oldBalance: log.oldBalance,
-      newBalance: log.oldBalance + log.balanceChange,
-      changeType: 'transaction_import' as const,
-      metadata: {
-        transaction_id: log.transactionId,
-        transaction_description: log.transactionDescription,
-        transaction_date: log.transactionDate,
-        import_file_name: fileName,
-      },
-    }));
-
-    await logBalanceChanges(auditChanges);
-  }
-
-  // ===== STEP 6: Batch insert links =====
-  const linksData = validTransactions.map((txn, index) => ({
-    imported_transaction_id: hashToImportedId.get(txn.hash)!,
-    transaction_id: createdTransactions[index].id,
-  }));
-
-  const { error: linksError } = await supabase
-    .from('imported_transaction_links')
-    .insert(linksData);
-
-  if (linksError) throw linksError;
-
-  // ===== STEP 7: Assign tags to transactions =====
-  const transactionsWithTags = validTransactions.filter(txn => txn.tag_ids && txn.tag_ids.length > 0);
-  if (transactionsWithTags.length > 0) {
-    const { bulkAssignTags } = await import('@/lib/db/tags');
-    for (let i = 0; i < validTransactions.length; i++) {
-      const txn = validTransactions[i];
-      if (txn.tag_ids && txn.tag_ids.length > 0) {
-        const transactionId = createdTransactions[i].id;
-        try {
-          await bulkAssignTags([transactionId], txn.tag_ids);
-        } catch (error) {
-          console.error(`Error assigning tags to transaction ${transactionId}:`, error);
-          // Continue with other transactions even if tag assignment fails
-        }
-      }
-    }
-  }
+  const { imported, skippedItems } = data as Pick<ImportTransactionsResult, 'imported' | 'skippedItems'>;
+  const result = { imported, skipped: skippedItems.length, requested: validTransactions.length, skippedItems };
+  if (imported === 0) return { ...result, errors: ['All transactions were already imported'] };
 
   // Check budget alerts for affected categories (non-blocking)
-  if (!isHistorical && allCategoryIds.size > 0) {
+  if (!isHistorical) {
     const { scheduleCategoryOverBudgetCheck } = await import('@/lib/budget/budget-alert-check');
-    scheduleCategoryOverBudgetCheck(accountId, Array.from(allCategoryIds));
+    scheduleCategoryOverBudgetCheck(accountId, [
+      ...new Set(validTransactions.flatMap((txn) => txn.splits.map((split: any) => split.categoryId as number))),
+    ]);
   }
 
-  return {
-    imported: createdTransactions.length,
-    skipped: skippedItems.length,
-    requested: validTransactions.length + skippedItems.length,
-    skippedItems,
-    errors: [],
-  };
+  return { ...result, errors: [] };
 }
 
 // =====================================================
