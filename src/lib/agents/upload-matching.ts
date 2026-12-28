@@ -8,9 +8,9 @@ import type { BudgetReader } from './reads';
 
 /**
  * Tells whether an uploaded transaction is already in Jarback. One is skipped only when
- * the account, day, direction, amount and description are all the same, and each one in
- * Jarback accounts for one in the upload, so two real coffees stay two. Anything less
- * certain is added with a flag, for a person to decide.
+ * the account, days, direction, amount and wording leave no doubt, and each one in Jarback
+ * accounts for one in the upload, so two real coffees stay two. Anything less certain is
+ * added with a warning, because a copy can be left out but a skipped one is never seen.
  */
 export type RowStatus = 'new' | 'likely_duplicate' | 'already_waiting' | 'already_saved' | 'left_out_before';
 type Direction = 'income' | 'expense';
@@ -23,33 +23,40 @@ export interface UploadedRow {
   /** The row as the bank wrote it, by column name. */
   original: Record<string, unknown>;
 }
-export interface KnownRow {
-  id: number | null;
+/** One way a bank, a file or a person wrote a transaction. */
+export interface Look {
   hash: string | null;
-  status: Exclude<RowStatus, 'new' | 'likely_duplicate'>;
   /** Null when it was not kept. */
   type: Direction | null;
   amount: number;
-  date: string;
   days: Days;
   description: string;
   descriptions: Set<string>;
   merchant: string | null;
   reference: string | null;
+}
+/** One transaction in Jarback, which can have come in more than once. */
+export interface KnownRow {
+  id: number | null;
+  status: Exclude<RowStatus, 'new' | 'likely_duplicate'>;
+  /** How it looks in Jarback now, then every way it came in. */
+  looks: Look[];
   /** False when it names no account, so it may belong to another one. */
   sameAccount: boolean;
   /** False when a bank feed or a person added it, whose dates and wording can differ. */
   uploaded: boolean;
+  /** It was added with a warning, and nobody has said yet whether it is a transaction of its own. */
+  unsure?: boolean;
 }
 export interface MatchedRow { status: RowStatus; message?: string; known?: KnownRow }
 
 /** A bank can show the day of a purchase, the day it posted, or one date that could be either. */
-interface Days { shown: string; purchased: string | null; posted: string | null }
+export interface Days { shown: string; purchased: string | null; posted: string | null }
 
 const plainKey = (key: string) => key.toLowerCase().replace(/[^a-z0-9]/g, '');
 const REFERENCES = ['fitid', 'transactionid', 'bankreference', 'referencenumber', 'referenceno'];
 const DESCRIPTIONS = ['description', 'payee', 'name', 'originaldescription'];
-const PURCHASED = ['transactiondate', 'transdate', 'purchasedate'];
+const PURCHASED = ['transactiondate', 'transdate', 'purchasedate', 'authorizeddate'];
 const POSTED = ['postdate', 'posteddate', 'postingdate'];
 
 function columns(original: unknown): [string, string][] {
@@ -57,8 +64,8 @@ function columns(original: unknown): [string, string][] {
   return Object.entries(original).flatMap(([key, value]) => (typeof value === 'string' || typeof value === 'number' ? [[plainKey(key), String(value).trim()] as [string, string]] : []));
 }
 const valuesOf = (original: unknown, keys: string[]) => columns(original).filter(([key, value]) => value && keys.includes(key)).map(([, value]) => value);
-/** The bank's own id for a transaction. A short one, such as "0", is no id. */
-const referenceOf = (original: unknown) => valuesOf(original, REFERENCES).find((value) => value.length >= 5 && /\d/.test(value))?.toLowerCase() ?? null;
+/** The bank's own id for a transaction. A short one, or one such as "0000000000", is no id. */
+const referenceOf = (original: unknown) => valuesOf(original, REFERENCES).find((value) => value.length >= 5 && /\d/.test(value) && !/^(.)\1*$/.test(value))?.toLowerCase() ?? null;
 
 const dayIn = (original: unknown, keys: string[]) => valuesOf(original, keys).map((value) => parseStatementDate(value)).find(Boolean) ?? null;
 function daysOf(original: unknown, shown: string): Days {
@@ -69,22 +76,32 @@ function daysOf(original: unknown, shown: string): Days {
   const purchased = read(PURCHASED) ?? (posted || columns(original).some(([key]) => key === 'bankactivitysource') ? date : null);
   return { shown, purchased, posted };
 }
-/** Compares the same kind of date when it can. */
-function sameDay(a: Days, b: Days) {
-  if (a.purchased && b.purchased) return a.purchased === b.purchased;
-  if (a.posted && b.posted) return a.posted === b.posted;
-  return (a.purchased ?? a.shown) === (b.purchased ?? b.shown);
+const allDays = ({ shown, purchased, posted }: Days) => (purchased || posted ? [...new Set([purchased, posted].filter((day) => day !== null))] : [shown]);
+/**
+ * Whether two rows are surely from the same day. Two identical purchases can be made on one
+ * day and post on different ones, so a day that could mean something else proves nothing.
+ */
+function surelySameDay(a: Days, b: Days, wholeDay: (date: string) => boolean) {
+  if (a.posted && b.posted) return a.posted === b.posted && (!a.purchased || !b.purchased || a.purchased === b.purchased);
+  if (a.purchased && b.purchased) return a.purchased === b.purchased && wholeDay(a.purchased);
+  const [one, other] = [allDays(a), allDays(b)];
+  return one.length === 1 && other.length === 1 && one[0] === other[0];
 }
-const anySameDay = (a: Days, b: Days) => [a.shown, a.purchased, a.posted].some((day) => day && [b.shown, b.purchased, b.posted].includes(day));
+const sharesDay = (a: Days, b: Days) => allDays(a).some((day) => allDays(b).includes(day));
+const daysApart = (a: Days, b: Days) => Math.min(...allDays(a).flatMap((one) => allDays(b).map((other) => Math.abs(Date.parse(one) - Date.parse(other)) / 86_400_000)));
+/** Whether they came from files that say different things about the day. */
+const otherLayout = (a: Days, b: Days) => !a.purchased !== !b.purchased || !a.posted !== !b.posted;
+
+/** Every day a row names. */
+export const daysOfRow = (row: UploadedRow) => allDays(daysOf(row.original, row.date));
 
 /** What makes each row itself. The same one in a later download always gets the same. */
 export function fingerprints(place: Pick<Source, 'kind' | 'id'>, rows: UploadedRow[]): { hash: string; repeat: number }[] {
   const seen = new Map<string, number>();
   return rows.map((row) => {
-    // The day stays in, because some banks use an id again.
-    const reference = referenceOf(row.original);
-    const { purchased, shown } = daysOf(row.original, row.date);
-    const key = JSON.stringify([place.kind, place.id, purchased ?? shown, row.type, cents(row.amount), reference ? `id:${reference}` : `text:${normalizeComparableDescription(row.description)}`]);
+    // The days and the wording stay in even with an id, because some banks use an id again.
+    const days = daysOfRow(row);
+    const key = JSON.stringify([place.kind, place.id, days, row.type, cents(row.amount), normalizeComparableDescription(row.description), referenceOf(row.original)]);
     const repeat = (seen.get(key) ?? 0) + 1;
     seen.set(key, repeat);
     return { hash: `bank:${createHash('sha256').update(`${key}#${repeat}`).digest('hex')}`, repeat };
@@ -92,28 +109,36 @@ export function fingerprints(place: Pick<Source, 'kind' | 'id'>, rows: UploadedR
 }
 
 const WHERE: Record<KnownRow['status'], string> = { already_waiting: 'waiting for review', already_saved: 'already saved', left_out_before: 'left out before' };
-const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
-/** How far a bank feed's or a person's date can be from the bank's own. */
-const NEARBY = 3;
+/** How many days apart the same transaction can be when a feed, a person or another kind of file dates it. */
+const NEARBY = 7;
 
 /** @param wholeDay Whether the upload holds everything posted that day. */
-export function matchUpload(rows: (UploadedRow & { hash: string; repeat: number })[], known: KnownRow[], wholeDay: (date: string) => boolean): MatchedRow[] {
+export function matchUpload(rows: (UploadedRow & { hash: string; repeat: number })[], here: KnownRow[], wholeDay: (date: string) => boolean): MatchedRow[] {
   const found: (MatchedRow | undefined)[] = rows.map(() => undefined);
-  const byHash = new Map(known.filter((one) => one.hash).map((one) => [one.hash!, one]));
-  const byAmount = new Map<number, KnownRow[]>();
-  for (const one of known) byAmount.set(cents(one.amount), [...(byAmount.get(cents(one.amount)) ?? []), one]);
+  const byHash = new Map<string, KnownRow>();
+  const byAmount = new Map<number, { one: KnownRow; look: Look }[]>();
+  const holders = new Map<string, Set<KnownRow>>();
+  for (const one of here) {
+    for (const look of one.looks) {
+      if (look.hash) byHash.set(look.hash, one);
+      byAmount.set(cents(look.amount), [...(byAmount.get(cents(look.amount)) ?? []), { one, look }]);
+      if (look.reference && !one.unsure) holders.set(look.reference, (holders.get(look.reference) ?? new Set()).add(one));
+    }
+  }
   const used = new Set<KnownRow>();
   const references = rows.map((row) => referenceOf(row.original));
   const days = rows.map((row) => daysOf(row.original, row.date));
+  /** Whether only one transaction here and one there have this id. */
+  const unique = (reference: string) => holders.get(reference)?.size === 1 && references.filter((one) => one === reference).length === 1;
   /** Gives each row without an answer the first unused match, so one in Jarback never explains two in the upload. */
-  const pass = (answer: (row: UploadedRow, one: KnownRow, at: number) => Omit<MatchedRow, 'known'> | null) =>
+  const pass = (answer: (row: UploadedRow, one: KnownRow, look: Look, at: number) => string | true | false) =>
     rows.forEach((row, at) => {
       if (found[at]) return;
-      for (const one of byAmount.get(cents(row.amount)) ?? []) {
-        const result = used.has(one) || (one.type && one.type !== row.type) ? null : answer(row, one, at);
+      for (const { one, look } of byAmount.get(cents(row.amount)) ?? []) {
+        const result = !used.has(one) && (!look.type || look.type === row.type) && answer(row, one, look, at);
         if (!result) continue;
         used.add(one);
-        found[at] = { ...result, known: one };
+        found[at] = result === true ? { status: one.status, known: one } : { status: 'likely_duplicate', message: `${result} "${one.looks[0].description}" on ${one.looks[0].days.shown}, which was ${WHERE[one.status]}.`, known: one };
         return;
       }
     });
@@ -124,24 +149,27 @@ export function matchUpload(rows: (UploadedRow & { hash: string; repeat: number 
     used.add(one);
     found[at] = { status: one.status, known: one };
   });
-  pass((row, one, at) => {
+  // The person already said that one with a warning was a copy, so it explains nothing but itself.
+  for (const one of here) if (one.unsure && one.status === 'left_out_before') used.add(one);
+
+  const sameWords = (row: UploadedRow, look: Look) => look.descriptions.has(normalizeComparableDescription(row.description));
+  const alike = (row: UploadedRow, look: Look) => sameWords(row, look) || descriptionsMatchForDuplicate({ description: look.description, merchantName: look.merchant }, { description: row.description });
+  pass((row, one, look, at) => {
+    if (!one.sameAccount || one.unsure) return false;
     const reference = references[at];
-    if (!one.sameAccount || !sameDay(days[at], one.days) || !one.descriptions.has(normalizeComparableDescription(row.description))) return null;
+    if (reference && reference === look.reference && unique(reference)) return sharesDay(days[at], look.days) && alike(row, look);
     // Two ids are two transactions, unless the bank gave this one a new id: a complete day has no room for both.
-    if (reference && one.reference && reference !== one.reference && !wholeDay(row.date)) return null;
-    return { status: one.status };
+    if (reference && look.reference && reference !== look.reference && !wholeDay(days[at].posted ?? days[at].shown)) return false;
+    return sameWords(row, look) && surelySameDay(days[at], look.days, wholeDay);
   });
-  const likely = (why: string) => ({ status: 'likely_duplicate' as const, message: why });
-  const named = (one: KnownRow) => `"${one.description}" on ${one.date}, which was ${WHERE[one.status]}`;
-  pass((_row, one, at) => (references[at] && references[at] === one.reference ? likely(`The bank's reference is the same as for ${named(one)}.`) : null));
-  const alike = (row: UploadedRow, one: KnownRow) => descriptionsMatchForDuplicate({ description: one.description, merchantName: one.merchant }, { description: row.description });
-  pass((row, one, at) => (one.status !== 'left_out_before' && ((one.sameAccount && one.date === row.date) || (anySameDay(days[at], one.days) && alike(row, one))) ? likely(`Same day and amount as ${named(one)}.`) : null));
-  pass((row, one) =>
-    one.status !== 'left_out_before' && !one.uploaded && daysApart(one.date, row.date) <= NEARBY && alike(row, one)
-      ? likely(`Same amount and a similar description as ${named(one)}.`)
-      : null
-  );
-  return rows.map((row, at) => found[at] ?? (row.repeat > 1 && references[at] ? likely("The bank's reference is in this upload more than once.") : { status: 'new' }));
+  pass((_row, _one, look, at) => !!references[at] && references[at] === look.reference && "The bank's reference is the same as for");
+  pass((row, one, look, at) => sharesDay(days[at], look.days) && (one.status === 'left_out_before' ? sameWords(row, look) : alike(row, look)) && 'Same day and amount as');
+  pass((_row, one, look, at) => one.sameAccount && one.status !== 'left_out_before' && sharesDay(days[at], look.days) && 'Same day and amount as');
+  for (let gap = 1; gap <= NEARBY; gap++) {
+    pass((row, one, look, at) =>
+      one.status !== 'left_out_before' && (!one.uploaded || otherLayout(days[at], look.days)) && daysApart(days[at], look.days) === gap && alike(row, look) && 'Same amount and a similar description as');
+  }
+  return rows.map((row, at) => found[at] ?? (row.repeat > 1 && references[at] ? { status: 'likely_duplicate', message: "The bank's reference is in this upload more than once." } : { status: 'new' }));
 }
 
 const QUEUE_STATUS: Record<string, KnownRow['status']> = { imported: 'already_saved', rejected: 'left_out_before' };
@@ -149,14 +177,17 @@ const QUEUE_STATUS: Record<string, KnownRow['status']> = { imported: 'already_sa
 const AROUND = 45;
 const plainHash = (hash: string | null | undefined) => hash?.split(':separate:')[0] ?? null;
 
-function knownRow(row: { date: string; description: string; amount: unknown; original?: unknown } & Pick<KnownRow, 'id' | 'hash' | 'status' | 'type' | 'merchant' | 'sameAccount' | 'uploaded'>): KnownRow {
-  const { original, ...rest } = row;
+function lookOf(row: { hash?: string | null; type: Direction | null; amount: unknown; date: string; description: string; merchant?: string | null; original?: unknown }): Look {
+  const { original } = row;
   return {
-    ...rest,
+    hash: row.hash ?? null,
+    type: row.type,
     amount: Number(row.amount),
     // What the bank wrote, in case a person changed it while reviewing.
     days: daysOf(original, dayIn(original, ['date']) ?? row.date),
+    description: row.description,
     descriptions: new Set([row.description, ...valuesOf(original, DESCRIPTIONS)].map(normalizeComparableDescription)),
+    merchant: row.merchant ?? null,
     reference: referenceOf(original),
   };
 }
@@ -217,33 +248,43 @@ export async function loadKnownRows({ db, budgetId }: BudgetReader, place: Sourc
     ),
   ]);
 
-  const inQueue = new Set(queued.map((row) => row.imported_transaction_id).filter(Boolean));
+  const cameAs = new Map<number, any[]>();
+  for (const row of queued) if (row.imported_transaction_id) cameAs.set(row.imported_transaction_id, [...(cameAs.get(row.imported_transaction_id) ?? []), row]);
+  const queueLook = (row: any) =>
+    lookOf({ hash: row.hash, type: row.transaction_type, amount: row.amount, date: row.transaction_date, description: row.description, merchant: row.merchant, original: row.original_data });
+  const fromFeed = (hash: unknown) => String(hash).startsWith('plaid:');
+  const savedIds = new Set(saved.map((row) => row.id));
   return [
-    ...queued.map((row) =>
-      knownRow({
-        id: row.id, hash: row.hash, status: QUEUE_STATUS[row.status] ?? 'already_waiting', type: row.transaction_type, amount: row.amount, merchant: row.merchant,
-        date: row.transaction_date, description: row.description, original: row.original_data,
-        sameAccount: !!(row.target_account_id || row.target_credit_card_id), uploaded: !String(row.hash).startsWith('plaid:'),
-      })
-    ),
-    // One that came through the queue is already above.
-    ...saved.filter((row) => !inQueue.has(row.id)).map((row) => {
+    ...saved.map((row): KnownRow => {
       const imports = (row.imported_transaction_links ?? []).flatMap((link: any) => link.imported_transactions ?? []);
-      const first = imports[0];
-      return knownRow({
-        id: null, hash: plainHash(imports.find((one: any) => one.hash?.startsWith('bank:'))?.hash), status: 'already_saved', type: row.transaction_type, amount: row.total_amount,
-        merchant: row.merchant_groups?.display_name ?? null, date: row.date, description: row.description,
-        original: { ...first?.metadata?.originalRow, ...(first ? { name: first.description } : {}) },
-        sameAccount: !!(row.account_id || row.credit_card_id), uploaded: !!first && !first.hash?.startsWith('plaid:'),
-      });
+      const queue = cameAs.get(row.id) ?? [];
+      const inQueue = new Set(queue.map((one) => plainHash(one.hash)));
+      const own = { type: row.transaction_type, amount: row.total_amount, date: row.date };
+      return {
+        id: null, status: 'already_saved', sameAccount: !!(row.account_id || row.credit_card_id),
+        uploaded: [...imports, ...queue].some((one) => !fromFeed(one.hash)),
+        looks: [
+          lookOf({ ...own, description: row.description, merchant: row.merchant_groups?.display_name }),
+          ...queue.map(queueLook),
+          ...imports.filter((one: any) => !inQueue.has(plainHash(one.hash))).map((one: any) => lookOf({ ...own, hash: plainHash(one.hash), description: one.description, original: one.metadata?.originalRow })),
+        ],
+      };
     }),
-    ...remembered.map((row) => {
+    ...queued.filter((row) => !savedIds.has(row.imported_transaction_id)).map((row): KnownRow => ({
+      id: row.id,
+      // One a person called a copy of a saved transaction names that one.
+      status: row.imported_transaction_id ? 'already_saved' : (QUEUE_STATUS[row.status] ?? 'already_waiting'),
+      sameAccount: !!(row.target_account_id || row.target_credit_card_id), uploaded: !fromFeed(row.hash),
+      unsure: row.status !== 'imported' && !row.imported_transaction_id && !!row.original_data?._possibleDuplicate,
+      looks: [queueLook(row)],
+    })),
+    ...remembered.map((row): KnownRow => {
       // The script that did this job before named each batch after its account.
       const [, kind, id] = /^bank-activity-(checking|savings|credit_card)-(\d+)-/.exec(row.metadata?.batchId ?? '') ?? [];
-      return knownRow({
-        id: null, hash: plainHash(row.hash), status: 'left_out_before', type: null, amount: row.amount, merchant: null, date: row.transaction_date, description: row.description,
-        sameAccount: Number(id) === place.id && (kind === 'credit_card') === (place.kind === 'card'), uploaded: true,
-      });
+      return {
+        id: null, status: 'left_out_before', sameAccount: Number(id) === place.id && (kind === 'credit_card') === (place.kind === 'card'), uploaded: true,
+        looks: [lookOf({ hash: plainHash(row.hash), type: null, amount: row.amount, date: row.transaction_date, description: row.description })],
+      };
     }),
   ];
 }

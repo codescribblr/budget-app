@@ -64,11 +64,12 @@ The owner has to be able to see who changed what, when, and what it was before. 
 ## Uploads
 
 - `upload-transactions.ts` reads what an agent sends the same way the upload page would. `save_bank_upload` (migration 188) puts it in the review queue, in the same step as the record that those days were checked. Nothing in it can approve one.
-- Each transaction has a fingerprint, `bank:` and a hash of the account, day, direction, amount, and the bank's id or else the wording. Two identical purchases get different ones, and the same one in a later download gets the same one. A unique index holds that, even for uploads at the same moment.
-- `upload-matching.ts` skips one only when everything about it is the same as one in Jarback, whether that came from a bank feed, a file, a person or an earlier upload. Each one in Jarback accounts for one in the upload. Anything less certain is added with a warning, which review shows.
+- Each transaction has a fingerprint, `bank:` and a hash of the account, days, direction, amount, wording and the bank's id. Two identical purchases get different ones, and the same one in a later download gets the same one. A unique index holds that, even for uploads at the same moment.
+- `upload-matching.ts` skips one only when nothing leaves a doubt that it is already in Jarback, whether that came from a bank feed, a file, a person or an earlier upload. Each one in Jarback accounts for one in the upload, however many ways it came in. Anything less certain is added with a warning, which review shows: a person can leave out a copy, but never sees one that was skipped.
 - One a person left out or deleted stays out. An agent can bring it back only by asking for that.
-- A card file can show the day of a purchase and the day it posted. Compare the same kind of day when both have it.
-- `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count.
+- A file can show the day of a purchase, the day it posted, both, or one day that could be either. Two identical purchases can be made on one day and post on different ones, so only the same kind of day proves anything. An OFX, QFX or QBO file gives the posted day.
+- A bank feed adds what it brings in without looking at uploads. When a feed stops, an agent uploads those days, and the feed comes back, both copies can wait. Review marks the second one after the first is saved.
+- `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count, when every row could be read, and never past the day the agent looked.
 
 ## Rules for changing it
 
