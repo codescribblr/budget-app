@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import LogRocket from "logrocket"
 import { createClient } from "@/lib/supabase/client"
 import type { User } from "@supabase/supabase-js"
+import { recordingOptions } from "@/lib/logrocket-options"
 
 // Initialize LogRocket only once
 let logRocketInitialized = false
@@ -19,27 +20,7 @@ export function LogRocketProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      LogRocket.init(appId, {
-        // Configure LogRocket options
-        dom: {
-          // Mask sensitive data
-          inputSanitizer: true,
-          // Don't record text inputs by default (can be configured per input)
-          textSanitizer: true,
-        },
-        // Network request capture
-        network: {
-          isEnabled: true,
-          requestSanitizer: (request) => {
-            // Don't capture sensitive headers
-            if (request.headers) {
-              delete request.headers["authorization"]
-              delete request.headers["cookie"]
-            }
-            return request
-          },
-        },
-      })
+      LogRocket.init(appId, recordingOptions)
 
       logRocketInitialized = true
       console.log("LogRocket initialized")
