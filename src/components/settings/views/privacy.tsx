@@ -94,7 +94,7 @@ export default function PrivacySettingsPage() {
             </div>
           </div>
           <p className="text-sm text-muted-foreground">
-            We keep these records in our own database and delete them after 13 months. Other people in your budget can’t see yours. There’s more in our <Link href="/privacy" className="underline underline-offset-4">privacy policy</Link>.
+            We keep these records in our own database and delete them after 13 months. Other people in your budget can’t see yours. The people who run {APP_NAME} see totals, without names. There’s more in our <Link href="/privacy" className="underline underline-offset-4">privacy policy</Link>.
           </p>
         </CardContent>
       </Card>

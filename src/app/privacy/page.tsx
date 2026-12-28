@@ -56,7 +56,7 @@ const sections = [
           <li>Error logs and performance data</li>
         </ul>
         <p>
-          Our records of the pages and tools you use never include amounts, balances, names, descriptions, searches, notes or messages. If you open an envelope, we record its internal number and not its name. Other members of your budget can’t see these records.
+          Our records of the pages and tools you use never include amounts, balances, names, descriptions, searches, notes or messages. If you open an envelope, we record its internal number and not its name. Other members of your budget can’t see these records, and we look at them as totals without names.
         </p>
       </>
     ),

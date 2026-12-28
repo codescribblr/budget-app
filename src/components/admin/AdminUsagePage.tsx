@@ -94,6 +94,7 @@ function Answers({ days, data }: { days: number; data: UsageReport }) {
   }
   return (
     <>
+      {data.people === 1 && <p className="rounded-lg border p-4 text-sm">Only one person is counted here, so these numbers are all about them.</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="People" value={number.format(data.people)} note={`${number.format(data.cameBack)} came back another day`} />
         <Tile label="Visits" value={number.format(data.visits.all)} note={perWeek(data, days)} />
@@ -260,7 +261,7 @@ function VisitChart({ rows, weekly }: { rows: UsageReport["days"]; weekly: boole
   const labeled = [0, Math.floor((rows.length - 1) / 2), rows.length - 1];
   return (
     <div>
-      <div className="mb-3 flex min-h-5 flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs">
+      <div className="mb-3 flex flex-col justify-between gap-x-6 gap-y-1.5 text-xs sm:flex-row sm:items-center">
         <div className="flex gap-4">
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[var(--phone)]" />Phone</span>
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[var(--desktop)]" />Desktop</span>
