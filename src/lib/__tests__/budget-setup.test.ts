@@ -85,6 +85,11 @@ describe("account setup preserves the manual balance model", () => {
     });
     expect(prepared.contribution).toBe(-800);
   });
+  it("leaves what is owed alone while charges are pending, unless an amount changes", () => {
+    const pending = { kind: "card", item: { ...card, current_balance: 780 } } as const;
+    expect(prepareAccountSetup(pending, { ...accountDraft, name: "Daily card" }).contribution).toBe(-780);
+    expect(prepareAccountSetup(pending, { ...accountDraft, available: "4100" }).contribution).toBe(-900);
+  });
   it("submits limit and available credit together when the limit changes", () => {
     const prepared = prepareAccountSetup(
       { kind: "card", item: card },
