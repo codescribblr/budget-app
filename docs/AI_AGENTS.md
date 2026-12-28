@@ -9,7 +9,7 @@ The budget's owner, a few times a week, mostly from a phone or a chat window tha
 1. Ask a question: "How much did we spend eating out last month?"
 2. Hand over a chore: "Move these to the right envelopes", "Upload this statement".
 3. Connect an agent, once per agent, and choose what it may do.
-4. Have an agent check their banks every day, update balances and upload what is new, with nobody watching.
+4. Have an agent check their banks every day, update balances and upload what is new, with nobody watching. [AI_DAILY_CHECK.md](AI_DAILY_CHECK.md) shows each call.
 5. Find out what an agent changed, when, and what it was before. Rare, but urgent when it happens.
 6. Check what is connected, limit it, or cut it off.
 
@@ -70,6 +70,20 @@ The owner has to be able to see who changed what, when, and what it was before. 
 - A file can show the day of a purchase, the day it posted, both, or one day that could be either. Two identical purchases can be made on one day and post on different ones, so only the same kind of day proves anything. An OFX, QFX or QBO file gives the posted day.
 - A bank feed adds what it brings in without looking at uploads. When a feed stops, an agent uploads those days, and the feed comes back, both copies can wait. Review marks the second one after the first is saved.
 - `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count, when every row could be read, and never past the day the agent looked.
+
+## Checking the banks
+
+- `account-checks.ts` holds `get_accounts_to_check` and `record_account_checks`. The list is worked out each time from `account_checks`, the bank feeds and the accounts, so there is no saved progress that can be wrong.
+- A balance and a list of transactions go forward by themselves. Saving a balance never says anything about transactions, and a check that failed moves neither.
+- `update_balances` and `import_transactions` record their own checks, in the same step as what they save. `record_account_checks` is for what they can't say: a look that failed, days with no transactions, and an account the person wants skipped.
+- `checked_days` (migration 189) joins the days that were checked into ranges. What is missing between them is due, up to 90 days back. A first look is due 30 days back, and stays due until all of it is checked.
+- A bank feed's balance is current only while it is the one Jarback has. A feed never replaces a balance someone saw at the bank later.
+- A bank feed counts as complete up to the day before it last heard from the bank. When it stops, only the days since are due.
+- "unknown" means the feed works but can't say how old its data is. It counts as due.
+- `check_days` starts 10 days early, because a site can list a purchase under the day it was made and only once it posts. That is safe, because an upload skips what is already here.
+- Days can't be recorded as having no transactions while Jarback has some from the bank on them. One a person typed in is only mentioned.
+- Days are in US Eastern time, unless the agent sends `today`.
+- A note loses any long number or code before it is saved, in the check and in the record of what the agent sent.
 
 ## Rules for changing it
 

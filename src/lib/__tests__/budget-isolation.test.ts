@@ -208,6 +208,7 @@ describe("one budget never reaches another's records", () => {
     import_transactions: { account: "Bank", transactions: [{ date: "2026-03-04", description: "SHOP", amount: 10, type: "expense" }] },
     review_imports: { approve: [{ id: 1, envelope: "Row", allow_duplicate: true }] },
     update_balances: { balances: [{ name: "Bank", id: 1, kind: "bank_account", balance: 9 }, { name: "Card", kind: "credit_card", balance: 9 }, { name: "Row", kind: "loan", balance: 9 }, { name: "Row", kind: "other_asset", balance: 9 }] },
+    record_account_checks: { checks: [{ kind: "bank_account", id: 1, result: "no_transactions", covers_from: "2026-03-01", covers_to: "2026-03-04" }, { kind: "loan", name: "Row", result: "could_not_check", problem: "sign_in_needed" }] },
     update_envelopes: { envelopes: [{ name: "Row", new_name: "New", monthly_budget: 9, balance: 9 }] },
     create_envelopes: { envelopes: [{ name: "Another" }] },
     move_money: { moves: [{ from: "Row", to: "Other", amount: 1, from_balance: 5 }] },
@@ -230,9 +231,9 @@ describe("one budget never reaches another's records", () => {
     const tools = AGENT_TOOLS.filter((tool) => tool.writes);
     expect(Object.keys(CHANGES)).toEqual(tools.map((tool) => tool.name));
     for (const tool of tools) {
-      // Only an upload that isn't here yet adds anything.
+      // Only an upload that isn't here yet adds anything, and only days with none from the bank can be said to have none.
       const upload = { ...own, queued_imports: [], transactions: [], change_budget_for_agent: [{ added: [], brought_back: [] }] };
-      Object.assign(db, { sent: [], rows: tool.name === "import_transactions" ? upload : own });
+      Object.assign(db, { sent: [], rows: ["import_transactions", "record_account_checks"].includes(tool.name) ? upload : own });
       const result = await callTool(tool, CHANGES[tool.name] as never, caller);
       expect(result.isError, `${tool.name}: ${JSON.stringify(result.content)}`).toBeUndefined();
       await Promise.all(db.after);

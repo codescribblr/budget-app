@@ -40,7 +40,7 @@ export const uploadedStatement = z.object({
         pending: z.boolean().optional().describe('True if the bank still shows it as pending. It is counted but not added.'),
       })
     )
-    .min(1)
+    .min(1, { error: 'There is nothing to upload. If the bank showed no transactions on these days, send that with record_account_checks.' })
     .max(1000)
     .optional()
     .describe('The transactions themselves, when there is no file text to send. Send every one from each day, even ones you sent before and two that look the same.'),

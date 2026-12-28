@@ -19,6 +19,9 @@ export interface AccountCheck {
   balance: number | null;
   covers_from: string | null;
   covers_to: string | null;
+  added: number | null;
+  duplicates: number | null;
+  pending: number | null;
   source: string | null;
   problem: string | null;
   note: string | null;
@@ -94,6 +97,13 @@ export function feedFor(rows: FeedRow[], kind: AccountKind, id: number): { feed:
   };
 }
 
+// The app does not store a time zone and serves US budgets. An agent that knows
+// the person's date can send it.
+const TIME_ZONE = 'America/New_York';
+/** The day it is at a moment, or right now, written as YYYY-MM-DD. */
+export const dayOf = (moment = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(moment);
+export const shiftDay = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** One way to write a time, however it was stored. */
 const time = (value: string | null | undefined) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null);
 const later = (a: string | null, b: string | null) => (!a || (b && Date.parse(b) > Date.parse(a)) ? b : a);
@@ -126,6 +136,8 @@ export interface AccountRecord {
   as_of: string | null;
   source: string | null;
   feed: BankFeed;
+  /** Whether the feed last showed this same balance. Null when it showed none. */
+  feed_agrees: boolean | null;
   /** The database row it came from. */
   row: Record<string, any>;
 }
@@ -151,7 +163,7 @@ export function describeAccounts({ accounts, cards, loans, assets }: Balances, f
     const amount = cents(Number(balance(row)) || 0) / 100;
     const check = checks.find((one) => one.kind === kind && one.record_id === row.id && one.topic === 'balance' && one.result === 'verified');
     const { as_of, source } = balanceAge({ updated_at: row.updated_at ?? null, balance: amount }, check, feed, feedAmount);
-    return { kind, id: row.id, name: row.name, revision: row.revision, balance: amount, as_of, source, feed, row };
+    return { kind, id: row.id, name: row.name, revision: row.revision, balance: amount, as_of, source, feed, feed_agrees: feedAmount === null ? null : cents(feedAmount) === cents(amount), row };
   };
   return [
     ...accounts.map(make('bank_account', (row) => row.balance)),
