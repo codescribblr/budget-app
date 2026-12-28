@@ -114,6 +114,62 @@ assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FR
 sql("DROP FUNCTION clean_agent_records; DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
 print('PASS: agent sign-in records are server-only, rerun safe, cleaned up daily, and leave with their connection; ordinary keys unaffected')
 
+# An app with an API key moves the same money as a person making the same change.
+# These are the real commands, so they get a database of their own.
+maker,stranger=tokens;shared=env['PGDATABASE'];sql('DROP DATABASE IF EXISTS budget_release_test_keys');sql('CREATE DATABASE budget_release_test_keys');env['PGDATABASE']='budget_release_test_keys'
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,deleted_at timestamptz); CREATE TABLE account_users(account_id bigint,user_id uuid,status text,role text);
+CREATE TABLE agent_codes(id bigint); CREATE TABLE api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,agent_host text,budget_account_id bigint,created_by uuid,permissions jsonb,revoked_at timestamptz,expires_at timestamptz);
+CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint,name text,is_system boolean DEFAULT false,is_buffer boolean,current_balance numeric(10,2) DEFAULT 100,updated_at timestamptz);
+CREATE TABLE accounts(id bigint PRIMARY KEY,account_id bigint,name text,balance numeric,include_in_totals boolean); CREATE TABLE pending_checks(id bigint,account_id bigint,type text,amount numeric);
+CREATE TABLE credit_cards(id bigint PRIMARY KEY,account_id bigint,name text,current_balance numeric,credit_limit numeric,available_credit numeric,include_in_totals boolean);
+CREATE TABLE global_merchants(id bigint PRIMARY KEY); CREATE TABLE merchant_groups(id bigint PRIMARY KEY,account_id bigint,display_name text,global_merchant_id bigint);
+CREATE TABLE tags(id bigint PRIMARY KEY,account_id bigint); CREATE TABLE tag_rules(account_id bigint,tag_id bigint,is_active boolean,rule_type text,rule_value text);
+CREATE TABLE transactions(id bigserial PRIMARY KEY,user_id uuid,budget_account_id bigint,date text NOT NULL,description text NOT NULL,total_amount numeric(10,2),transaction_type text,is_historical boolean,account_id bigint,credit_card_id bigint,merchant_group_id bigint,merchant_override_id bigint,updated_at timestamptz);
+CREATE TABLE transaction_splits(id bigserial PRIMARY KEY,transaction_id bigint REFERENCES transactions(id) ON DELETE CASCADE,category_id bigint,amount numeric(10,2)); CREATE TABLE transaction_tags(transaction_id bigint,tag_id bigint);
+CREATE TABLE queued_imports(id bigint PRIMARY KEY,account_id bigint);
+CREATE TABLE category_balance_audit(id bigserial PRIMARY KEY,category_id bigint,account_id bigint,user_id uuid,old_balance numeric,new_balance numeric,change_amount numeric,change_type text,transaction_id bigint REFERENCES transactions(id) ON DELETE SET NULL,description text,metadata jsonb)""")
+for name in ('131_guarded_account_edits','133_atomic_envelope_commands','135_atomic_transaction_commands','151_category_review'):sql((root/f'migrations/{name}.sql').read_text())
+made_by=(root/'migrations/177_who_changed_a_balance.sql').read_text();made_by=made_by[made_by.index('CREATE OR REPLACE FUNCTION public.change_made_by()'):made_by.index('DO $tables$')]
+sql(made_by+"ALTER TABLE category_balance_audit ADD COLUMN made_by text DEFAULT change_made_by();"+''.join(f'CREATE TABLE {table}(id bigserial PRIMARY KEY,account_id bigint,budget_account_id bigint);' for table in 'category_monthly_funding loans non_cash_assets goals income_streams settings user_feature_flags automatic_import_setups csv_import_templates merchant_mappings merchant_category_rules recurring_transactions recurring_charges account_invitations user_backups'.split()))
+sql((root/'migrations/179_agent_changes.sql').read_text())
+for _ in range(2):sql((root/'migrations/183_api_transaction_writes.sql').read_text())
+# Budget 1 is changed by its owner and budget 2 by a key its owner made. Envelopes and accounts end in the same digit.
+sql(f"INSERT INTO auth.users VALUES('{maker}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{maker}'),(2,'{maker}'),(3,'{stranger}'); INSERT INTO categories(id,account_id,name,is_system) SELECT b*10+n,b,n,n=2 FROM generate_series(1,3) b,generate_series(0,2) n; INSERT INTO accounts(id,account_id) VALUES(10,1),(20,2); INSERT INTO credit_cards(id,account_id) VALUES(10,1),(20,2)")
+def new_key(budget,person):return sql(f"INSERT INTO api_keys(name,budget_account_id,created_by,permissions) VALUES('Helper',{budget},'{person}','[\"transactions:write\"]') RETURNING id")
+key=new_key(2,maker);record=lambda budget,by:f"SELECT start_agent_action({budget},'{by}','DELETE','{{}}') \\g /dev/null\n"
+def save(budget,transaction,patch,remove=False,by=None,ok=True,start=True):
+ value=json.dumps(patch(budget*10) if callable(patch) else patch);target=transaction or 'NULL'
+ call=f"save_transaction_command(1,{target},:revision,'{value}',{remove},{'NULL' if transaction else 'gen_random_uuid()'})" if budget==1 else f"save_transaction_for_key({budget},{target},:revision,'{value}',{remove})"
+ answer=sql(f"""SELECT coalesce((SELECT quote_literal(revision) FROM transactions WHERE id={target}),'NULL') AS revision \\gset
+SELECT set_config('request.jwt.claim.sub','{maker if budget==1 else ''}',false),set_config('request.headers',CASE WHEN {budget}>1 THEN json_build_object('x-agent-action',gen_random_uuid())::text END,false) \\g /dev/null
+SET ROLE {'authenticated' if budget==1 else 'service_role'};
+{record(start if start is not True else budget,by or key) if budget>1 and start else ''}SELECT {call}""",ok);return ok and json.loads(answer)
+def money():return json.loads(sql("SELECT json_agg(json_build_array((SELECT string_agg(name||'='||current_balance,' ' ORDER BY id) FROM categories WHERE account_id=b.id),(SELECT coalesce(string_agg(c.name||' '||a.change_type||' '||a.change_amount,', ' ORDER BY a.id),'') FROM category_balance_audit a JOIN categories c ON c.id=a.category_id WHERE a.account_id=b.id)) ORDER BY b.id) FROM budget_accounts b"))
+def parts(*amounts):return lambda b:{'date':'2026-12-01','description':'Made-up shop','splits':[{'category_id':b+n,'amount':amount} for n,amount in enumerate(amounts)]}
+def also(start,**more):return lambda b:{**start(b),**more}
+expense,income,past,split=parts(30),also(parts(30),transaction_type='income'),also(parts(30),is_historical=True),parts(30,12.5,5)
+changes=[(start,patch) for start in (expense,income,past,split) for patch in (None,{'transaction_type':'income'},{'transaction_type':'expense'},{'is_historical':True},{'is_historical':False},{'date':'2026-12-02'},lambda b:{'account_id':b},lambda b:{'credit_card_id':b},lambda b:{'splits':parts(50)(b)['splits']},lambda b:{'splits':parts(10,20)(b)['splits']},{'splits':[],'total_amount':30})]
+def change(budget):made=save(budget,None,start)['record']['id'];return save(budget,made,patch or {},patch is None)['status']
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+ for start,patch in changes:
+  assert list(pool.map(change,(1,2)))==['saved','saved']
+  found=money();assert found[0]==found[1], (start(0),patch,found)
+  sql("DELETE FROM category_balance_audit; DELETE FROM transactions; UPDATE categories SET current_balance=100")
+save(2,None,expense);assert money()[1][0]=='0=70.00 1=100.00 2=100.00' and sql("SELECT made_by||' '||user_id FROM category_balance_audit")==f'agent {maker}'
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:list(pool.map(lambda _:save(2,None,parts(5)),range(8)))
+assert money()[1][0]=='0=30.00 1=100.00 2=100.00', 'none of eight at once is lost'
+assert sql("SELECT count(*) FROM agent_changes WHERE table_name='categories'")>'0', 'the record shows the money that moved'
+# A key reaches only its own budget, and only while its maker may still edit it. What isn't recorded isn't saved.
+transaction=sql('SELECT min(id) FROM transactions');before=money();theirs=new_key(3,stranger)
+assert save(3,transaction,{},True,theirs)['status']=='missing'
+save(2,None,lambda b:parts(5)(b+10),ok=False);save(2,transaction,{},True,theirs,False,start=3);save(2,transaction,{},True,ok=False,start=False);save(2,transaction,{},True,new_key(2,stranger),False)
+for role in ('anon','authenticated'):sql(f"SET ROLE {role}; SELECT save_transaction_for_key(2,NULL,NULL,'{{}}')",False)
+assert money()==before and sql('SELECT count(*) FROM transactions')=='9'
+print('PASS: a transaction saved with an API key moves the same money as in the app, even many at once; a key reaches only its own budget, while its maker may edit it')
+env['PGDATABASE']=shared;sql('DROP DATABASE budget_release_test_keys')
+
 # The tables behind the Subscriptions & bills pages.
 recurring=(root/'migrations/175_recurring_charges.sql').read_text()
 access=(root/'migrations/045_fix_function_search_path.sql').read_text()
