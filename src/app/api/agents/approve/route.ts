@@ -11,6 +11,7 @@ const schema = z.object({
   params: z.record(z.string(), z.string()),
   allow: z.boolean(),
   budgetId: z.number().int().positive().optional(),
+  canWrite: z.boolean().default(false),
 });
 
 /** Records an owner's answer and says where to send the browser next. */
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
     const { user, supabase } = await getAuthenticatedUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Choose a budget and try again.' }, { status: 400 });
-    const { params, allow, budgetId } = parsed.data;
+    const { params, allow, budgetId, canWrite } = parsed.data;
     const approval = await checkAuthorization(params, origin);
     if (!allow) {
       return NextResponse.json({ url: returnUrl(approval.redirectUri, origin, params.state, { error: 'access_denied' }) });
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
     if (!budget) return NextResponse.json({ error: 'Choose a budget you own.' }, { status: 403 });
     await requirePremiumAccount(budget.id);
 
-    const code = await createCode(approval, user.id, budget.id);
+    const code = await createCode(approval, user.id, budget.id, canWrite);
     return NextResponse.json({ url: returnUrl(approval.redirectUri, origin, params.state, { code }) });
   } catch (error) {
     if (error instanceof OAuthError) return NextResponse.json({ error: error.message }, { status: 400 });

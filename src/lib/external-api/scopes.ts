@@ -31,6 +31,14 @@ export const ALL_API_SCOPES: ApiScope[] = API_SCOPE_SECTIONS.flatMap(({ section 
   `${section}:write` as ApiScope,
 ]);
 
+const READ_ONLY_ASSISTANT = ALL_API_SCOPES.filter(
+  (scope) =>
+    scope.endsWith(':read') &&
+    !scope.startsWith('backup:') &&
+    !scope.startsWith('collaborators:') &&
+    !scope.startsWith('settings:')
+);
+
 export const API_SCOPE_PRESETS: Array<{
   id: string;
   name: string;
@@ -41,13 +49,24 @@ export const API_SCOPE_PRESETS: Array<{
     id: 'read_only_assistant',
     name: 'Read-only assistant',
     description: 'Read access to core budget data (no backup, collaborators, or settings)',
-    permissions: ALL_API_SCOPES.filter(
-      (scope) =>
-        scope.endsWith(':read') &&
-        !scope.startsWith('backup:') &&
-        !scope.startsWith('collaborators:') &&
-        !scope.startsWith('settings:')
-    ),
+    permissions: READ_ONLY_ASSISTANT,
+  },
+  {
+    id: 'read_write_assistant',
+    name: 'Assistant that can make changes',
+    description: 'Everything a read-only assistant sees, plus changes to transactions, imports, envelopes, balances, income and goals',
+    permissions: [
+      ...READ_ONLY_ASSISTANT,
+      'transactions:write',
+      'imports:write',
+      'categories:write',
+      'accounts:write',
+      'credit_cards:write',
+      'loans:write',
+      'non_cash_assets:write',
+      'goals:write',
+      'income:write',
+    ],
   },
   {
     id: 'transaction_manager',
@@ -76,6 +95,12 @@ export const API_SCOPE_PRESETS: Array<{
     permissions: [...ALL_API_SCOPES],
   },
 ];
+
+export const presetPermissions = (id: 'read_only_assistant' | 'read_write_assistant') =>
+  API_SCOPE_PRESETS.find((preset) => preset.id === id)!.permissions;
+
+/** Whether a key or connection may change anything at all. */
+export const canWrite = (permissions: readonly string[] | null) => (permissions ?? []).some((scope) => scope.endsWith(':write'));
 
 export function isValidApiScope(value: string): value is ApiScope {
   const [section, access] = value.split(':') as [ApiScopeSection, ApiScopeAccess];

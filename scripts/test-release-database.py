@@ -357,3 +357,58 @@ assert {(c['kind'],c['who'],c['times']) for c in who['changes']}=={('envelopes',
 assert json.loads(server(f"SELECT usage_who(30,'UTC','{owner}')"))=={'changes':[],'requests':{'agents':0,'apps':0}}
 print('PASS: each balance change says whether a person, the bank, an agent or the app made it; the bank refresh is otherwise unchanged')
 sql("DROP SCHEMA auth CASCADE; DROP TABLE usage_events,budget_accounts,account_users,categories,transactions,transaction_splits,ai_usage_tracking,budget_setups,budget_checkins,api_keys,api_key_usage_log,category_balance_audit,account_balance_audit,credit_card_balance_audit,loan_balance_audit,asset_value_audit,plaid_items,plaid_pilots,user_subscriptions,automatic_import_setups,queued_imports,accounts,credit_cards,loans,goals,tags,non_cash_assets,income_streams,merchant_groups,pending_checks CASCADE; DROP FUNCTION only_numbers,only_our_address,only_our_words,usage_names_among,record_usage,usage_envelopes,usage_report,usage_who,change_made_by,apply_plaid_sync,plaid_transaction_fields,merge_waiting_automatic_imports")
+
+# What an AI agent changes. Nothing is saved without its record, and nothing can edit the record.
+agents=(root/'migrations/179_agent_changes.sql').read_text()
+plain={table:'account_id' for table in 'category_monthly_funding accounts credit_cards loans non_cash_assets goals income_streams pending_checks settings user_feature_flags queued_imports automatic_import_setups csv_import_templates merchant_groups merchant_mappings merchant_category_rules tags tag_rules account_users account_invitations user_backups'.split()}|{'recurring_transactions':'budget_account_id','recurring_charges':'budget_account_id'}
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,name text,owner_id uuid); CREATE TABLE agent_codes(id bigint);
+CREATE TABLE api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,agent_host text,budget_account_id bigint,created_by uuid,permissions jsonb,revoked_at timestamptz,expires_at timestamptz);
+CREATE TABLE categories(id bigserial PRIMARY KEY,revision uuid DEFAULT gen_random_uuid(),user_id uuid,account_id bigint,name text,monthly_amount numeric,current_balance numeric,sort_order int,notes text,category_type text,monthly_target numeric,annual_target numeric,target_balance numeric);
+CREATE TABLE transactions(id bigint PRIMARY KEY,budget_account_id bigint,description text); CREATE TABLE transaction_tags(id bigint,transaction_id bigint,tag_id bigint);
+CREATE TABLE transaction_splits(id bigserial PRIMARY KEY,transaction_id bigint REFERENCES transactions(id) ON DELETE CASCADE,category_id bigint,amount numeric);
+"""+''.join(f'CREATE TABLE {table}(id bigserial PRIMARY KEY,{column} bigint,name text);' for table,column in plain.items())+f"""
+CREATE FUNCTION lock_budget_write(bigint) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF NOT EXISTS(SELECT 1 FROM public.budget_accounts WHERE id=$1 AND owner_id=auth.uid()) THEN RAISE EXCEPTION 'no'; END IF; END $$;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role,authenticated; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated;
+INSERT INTO auth.users VALUES('{owner}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'Sample','{owner}'),(2,'Theirs','{stranger}');
+INSERT INTO categories(id,account_id,name,current_balance) VALUES(10,1,'Groceries',50),(11,1,'Gas',5),(20,2,'Theirs',50); INSERT INTO transactions VALUES(1,1,'SHELL OIL'),(2,2,'THEIR SHOP'); INSERT INTO transaction_splits(transaction_id,category_id,amount) VALUES(1,10,30)""")
+for _ in range(2):sql(agents)
+def key(name,*scopes,budget=1,more='NULL,NULL'):return sql(f"INSERT INTO api_keys(name,agent_host,budget_account_id,created_by,permissions,revoked_at,expires_at) VALUES('{name}','{name}.test',{budget},'{owner}','{json.dumps(scopes)}',{more}) RETURNING id")
+writer=key('Helper','categories:read','categories:write');reader=key('Reader','categories:read')
+def agent(action,source,ok=True,role='service_role'):return sql(f"""SELECT set_config('request.headers','{{"x-agent-action":"{action}"}}',false) \\g /dev/null
+SET ROLE {role}; {source}""",ok)
+def start(action,connection=writer,budget=1,ok=True):return agent(action,f"SELECT start_agent_action({budget},'{connection}','update_envelopes','{{}}')",ok)
+act=lambda n:f'00000000-0000-0000-0000-0000000000{n}'
+for connection,budget in ((reader,1),(writer,2),(key('Gone','goals:write',more='now(),NULL'),1),(key('Old','goals:write',more="NULL,now()-interval '1 day'"),1)):start(act('a0'),connection,budget,False)
+server(f"SELECT start_agent_action(1,'{writer}','x','{{}}')",False)
+agent(act('a1'),"UPDATE categories SET current_balance=1 WHERE id=10",False)
+assert sql('SELECT count(*) FROM agent_actions')=='0' and sql('SELECT current_balance FROM categories WHERE id=10')=='50', 'nothing is saved without its record'
+start(act('a1'));start(act('a1'),ok=False)
+agent(act('a1'),"UPDATE categories SET current_balance=40,name='Food' WHERE id=10; UPDATE categories SET sort_order=sort_order WHERE id=11; DELETE FROM transaction_splits WHERE transaction_id=1; INSERT INTO transaction_splits(transaction_id,category_id,amount) VALUES(1,11,30)")
+for theirs in ("UPDATE categories SET current_balance=0 WHERE id=20","DELETE FROM categories WHERE id=20","INSERT INTO transaction_splits(transaction_id,category_id,amount) VALUES(2,20,1)","UPDATE categories SET account_id=2 WHERE id=10"):agent(act('a1'),theirs,False)
+agent(act('a1'),"SELECT finish_agent_action(true,'Changed one'); SELECT finish_agent_action(false,'Changed my mind')")
+assert sql("SELECT app_name||' '||app_host||' '||approved_by||' '||status||' '||result FROM agent_actions")==f'Helper Helper.test {owner} done Changed one'
+rows=json.loads(sql("SELECT json_agg(json_build_array(table_name,record_name,operation,before,after) ORDER BY id) FROM agent_changes"))
+assert rows[0]==['categories','Food','changed',{'name':'Groceries','current_balance':50},{'name':'Food','current_balance':40}], rows
+assert [(row[:3],(row[3] or row[4])['category_id']) for row in rows[1:]]==[(['transaction_splits','SHELL OIL','removed'],10),(['transaction_splits','SHELL OIL','added'],11)], rows
+assert sql("SELECT string_agg(names::text,' ' ORDER BY id) FROM agent_changes")=='{} {"categories:10": "Food"} {"categories:11": "Gas"}'
+# Other people's own changes aren't an agent's, even when they claim to be.
+person(owner,"UPDATE categories SET current_balance=41 WHERE id=10");server("UPDATE categories SET current_balance=42 WHERE id=10");agent(act('a1'),"UPDATE categories SET current_balance=43 WHERE id=10",role='authenticated')
+assert sql('SELECT count(*) FROM agent_changes')=='3'
+for table in ('agent_actions','agent_changes'):
+ for attempt in (f'DELETE FROM {table}',f'TRUNCATE {table} CASCADE',f'UPDATE {table} SET id=id',f'INSERT INTO {table} DEFAULT VALUES'):agent(act('a1'),attempt,False)
+ for role in ('anon','authenticated'):sql(f'SET ROLE {role}; SELECT count(*) FROM {table}',False)
+for role in ('anon','authenticated'):
+ for call in (f"start_agent_action(1,'{writer}','x','{{}}')","finish_agent_action(true,'x')","change_budget_for_agent(1,'[]')"):agent(act('a2'),f'SELECT {call}',False,role)
+# A list of changes is made as the owner who approved the agent, all of it or none of it.
+start(act('a2'));new='{"do":"envelope","values":{"name":"Vacation","monthly_amount":20}}';version=sql('SELECT revision FROM categories WHERE id=11')
+def change(steps,expected='{}',budget=1,action=act('a2'),ok=True):return agent(action,f"SELECT change_budget_for_agent({budget},'[{steps}]','{expected}')",ok)
+for steps,expected,budget,action in ((new,'{}',2,act('a2')),(new,'{}',1,act('a1')),(new,'{}',1,act('a9')),(new,'{"categories:11":"%s"}'%act('00'),1,act('a2')),(new,'{"categories:20":"%s"}'%sql('SELECT revision FROM categories WHERE id=20'),1,act('a2')),(new+',{"do":"nonsense"}','{}',1,act('a2'))):change(steps,expected,budget,action,False)
+assert sql("SELECT count(*) FROM categories WHERE name='Vacation'")=='0'
+assert json.loads(change(new,'{"categories:11":"%s"}'%version))[0]['status']=='saved'
+assert sql("SELECT user_id||' '||account_id FROM categories WHERE name='Vacation'")==f'{owner} 1' and sql(f"SELECT operation||' '||record_name FROM agent_changes WHERE action_id='{act('a2')}'")=='added Vacation'
+# Disconnecting keeps the history.
+sql('DELETE FROM api_keys');assert sql("SELECT count(*)||' '||min(app_name) FROM agent_actions")=='2 Helper'
+print('PASS: an agent changes only the budget it was approved for; each change is saved with who, when, before and after, or not at all; nobody can edit that record')
+sql(f"DROP SCHEMA auth CASCADE; DROP TABLE agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write")

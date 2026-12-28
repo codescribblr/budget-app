@@ -6,7 +6,7 @@ This directory contains comprehensive documentation for the Budget App project.
 
 ### Features
 
-- [AI agents](./AI_AGENTS.md): how ChatGPT, Claude, Gemini and Grok read a budget, and the rules for changing it
+- [AI agents](./AI_AGENTS.md): how ChatGPT, Claude, Gemini and Grok read and change a budget, how each change is recorded, and the rules for working on it
 
 ### Implementation Plans
 

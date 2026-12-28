@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isAllowedRedirect, matchesRedirect, returnUrl } from "../agents/oauth";
 import { resourceMetadata, signInMetadata } from "../agents/config";
 import { limitRegistrations } from "../agents/http";
-import { AGENT_TOOLS, inTurn } from "../agents/server";
-import { hasScope } from "../external-api/scopes";
-import { getExternalApiAccountOverride, runWithExternalApiOverride } from "../external-api-overrides";
+import { AGENT_TOOLS, allowedTools, inTurn } from "../agents/server";
+import { canWrite, presetPermissions } from "../external-api/scopes";
+import { getExternalApiAccountOverride, runWithAgentAction, runWithExternalApiOverride } from "../external-api-overrides";
+import { createServiceRoleClient } from "../supabase/server";
 
 describe("where an agent may send people back to", () => {
   it.each([
@@ -36,11 +37,11 @@ describe("where an agent may send people back to", () => {
 it("tells ChatGPT what it needs to sign in and stay signed in", async () => {
   const site = "https://jarback.test";
   const [resource, signIn] = await Promise.all([resourceMetadata(site).json(), signInMetadata(site).json()]);
-  expect(resource).toMatchObject({ resource: `${site}/mcp`, authorization_servers: [signIn.issuer], scopes_supported: ["budget:read"] });
+  expect(resource).toMatchObject({ resource: `${site}/mcp`, authorization_servers: [signIn.issuer], scopes_supported: ["budget:read", "budget:write"] });
   expect(signIn).toMatchObject({
     issuer: site,
     registration_endpoint: `${site}/oauth/register`,
-    scopes_supported: ["budget:read", "offline_access"],
+    scopes_supported: ["budget:read", "budget:write", "offline_access"],
     code_challenge_methods_supported: ["S256"],
     authorization_response_iss_parameter_supported: true,
   });
@@ -86,12 +87,39 @@ describe("an agent asking many things at once", () => {
   });
 });
 
-it("offers an agent only the tools its key may read", () => {
-  const seen = (permissions: string[]) =>
-    AGENT_TOOLS.filter((tool) => tool.needs.every((section) => hasScope(permissions as never, section, "read"))).map((tool) => tool.name);
-  expect(seen(["goals:read"])).toEqual(["get_goals"]);
-  expect(seen(["categories:read"])).toEqual([]);
-  expect(seen([])).toEqual([]);
+describe("the tools a connection sees", () => {
+  const seen = (permissions: string[]) => allowedTools(permissions as never).map((tool) => tool.name);
+  const changes = AGENT_TOOLS.filter((tool) => tool.writes).map((tool) => tool.name);
+
+  it("are only the ones its key may use", () => {
+    expect(seen(["goals:read"])).toEqual(["get_goals"]);
+    expect(seen(["goals:write"])).not.toContain("get_income");
+    expect(seen(["categories:read"])).toEqual([]);
+    expect(seen([])).toEqual([]);
+  });
+
+  it("can't change anything when it is read-only, and are all there when it isn't", () => {
+    expect(seen(presetPermissions("read_only_assistant")).filter((name) => changes.includes(name))).toEqual([]);
+    expect(seen(presetPermissions("read_write_assistant"))).toEqual(AGENT_TOOLS.map((tool) => tool.name));
+    expect([canWrite(presetPermissions("read_only_assistant")), canWrite(presetPermissions("read_write_assistant"))]).toEqual([false, true]);
+  });
+});
+
+describe("the server's database client", () => {
+  const actionSent = async () => {
+    const send = vi.fn<typeof fetch>(async () => Response.json([]));
+    vi.stubGlobal("fetch", send);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "key");
+    await createServiceRoleClient().from("goals").select("id");
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    return new Headers(send.mock.calls[0][1]?.headers).get("x-agent-action");
+  };
+  it("says which recorded action a change belongs to, and nothing outside one", async () => {
+    expect(await runWithAgentAction("action-1", actionSent)).toBe("action-1");
+    expect(await actionSent()).toBeNull();
+  });
 });
 
 it("keeps each request on its own budget when several run at once", async () => {

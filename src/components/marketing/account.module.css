@@ -165,7 +165,7 @@
 .access { display: grid; gap: 9px; font-size: 15px; line-height: 1.45; }
 .access li { display: flex; gap: 10px; }
 .access svg { flex: none; margin-top: 2px; color: var(--primary); }
-.access li + li svg { color: var(--copy); }
+.access .cannot svg { color: var(--copy); }
 .plain { text-align: left; }
 .skeleton { display: grid; gap: 20px; }
 .skeleton i { background: var(--secondary); border-radius: 9px; height: 50px; }

@@ -21,3 +21,10 @@ export function getExternalApiAuthOverride(): ExternalApiOverride['auth'] | null
 export function getExternalApiAccountOverride(): number | null {
   return storage.getStore()?.accountId ?? null;
 }
+
+// The recorded action this work belongs to (migration 179). The server's database
+// client sends its id along, which is how every change is matched to who made it.
+const actions = new AsyncLocalStorage<string>();
+
+export const runWithAgentAction = <T>(id: string, fn: () => Promise<T>): Promise<T> => actions.run(id, fn);
+export const getAgentActionId = () => actions.getStore() ?? null;

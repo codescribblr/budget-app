@@ -1,6 +1,7 @@
 import {
   Bell,
   Bot,
+  History,
   UserRound,
   KeyRound,
   Sparkles,
@@ -190,9 +191,20 @@ export const settingsSections = [
     title: "AI agents",
     description: "Ask ChatGPT, Claude, Gemini or Grok about your budget.",
     detail:
-      "Let an AI app you already use read your live budget. You choose the budget and can disconnect it any time.",
+      "Let an AI app you already use answer questions about your live budget, and make changes if you say so. You can disconnect it any time.",
     icon: Bot,
-    keywords: "claude gemini grok chatgpt mcp connector assistant ai agent",
+    keywords: "claude gemini grok chatgpt mcp connector assistant ai agent write changes",
+    scope: "Current budget",
+  },
+  {
+    id: "ai-activity",
+    group: "connections",
+    title: "AI activity",
+    description: "See everything AI apps changed, and what it was before.",
+    detail:
+      "Every change an AI app or API key made to this budget: which one, when, and the values before and after.",
+    icon: History,
+    keywords: "audit log history changes ai agent undo who when what",
     scope: "Current budget",
   },
   {

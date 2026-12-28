@@ -42,6 +42,11 @@ on:
       - src/app/mcp/**
       - src/app/oauth/**
       - src/lib/agents/**
+      - src/app/api/agents/**
+      - src/app/api/settings/agents/**
+      - src/app/api/settings/ai-activity/**
+      - src/lib/external-api-overrides.ts
+      - src/lib/supabase/server.ts
       - src/lib/external-api/**
       - src/lib/db/**
       - src/lib/merchant-category-rules.ts

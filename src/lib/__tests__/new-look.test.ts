@@ -46,7 +46,7 @@ describe("interface navigation", () => {
     expect(interfaceRoute("/settings", "new")).toBe("/new/settings");
     expect(interfaceRoute("/transactions/duplicates", "new")).toBe("/new/transactions/duplicates");
     expect(interfaceRoute("/new/transactions/duplicates", "classic")).toBe("/transactions/duplicates");
-    for (const section of ["features", "dashboard", "account", "collaborators", "profile", "password", "notifications", "subscription", "automatic-imports", "import-templates", "duplicates", "merchants", "backup", "integrations", "ai-agents", "api-keys"]) {
+    for (const section of ["features", "dashboard", "account", "collaborators", "profile", "password", "notifications", "subscription", "automatic-imports", "import-templates", "duplicates", "merchants", "backup", "integrations", "ai-agents", "ai-activity", "api-keys"]) {
       expect(interfaceRoute(`/settings/${section}`, "new")).toBe(`/new/settings/${section}`);
       expect(interfaceRoute(`/new/settings/${section}`, "classic")).toBe(`/settings/${section}`);
     }

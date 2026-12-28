@@ -31,6 +31,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
 }) {
   const available = budgets.filter((budget) => budget.available);
   const [budgetId, setBudgetId] = useState(available[0]?.id);
+  const [canWrite, setCanWrite] = useState(false);
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState("");
 
@@ -49,7 +50,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
       const response = await fetch("/api/agents/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ params, allow, budgetId }),
+        body: JSON.stringify({ params, allow, budgetId, canWrite }),
       });
       const data = await response.json();
       if (response.ok) {
@@ -68,7 +69,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
     <>
       <AccountTitle accent="budget?">Share your</AccountTitle>
       <p className={styles.lead}>
-        <strong>{appName}</strong> wants to read your budget so you can ask it questions. You’ll go back to{" "}
+        <strong>{appName}</strong> wants to use your budget. You’ll go back to{" "}
         <strong>{isThisComputer(returnHost) ? "an app on this computer" : returnHost}</strong> when you’re done.
       </p>
       <form className={`${styles.stack} ${styles.choices}`} onSubmit={(event) => { event.preventDefault(); void answer(true); }}>
@@ -93,13 +94,27 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
               : "Only a budget’s owner can connect an AI agent. Ask the owner to do it from their account."}</p>
           </div>
         )}
+        {available.length > 0 && (
+          <fieldset className={styles.budgets} disabled={!!pending}>
+            <legend>What can it do?</legend>
+            <label>
+              <input type="radio" name="access" checked={!canWrite} onChange={() => setCanWrite(false)} />
+              <span>Only read</span>
+            </label>
+            <label>
+              <input type="radio" name="access" checked={canWrite} onChange={() => setCanWrite(true)} />
+              <span>Read and make changes</span>
+            </label>
+          </fieldset>
+        )}
         <ul className={styles.access}>
-          <li><Check size={17} aria-hidden />It can see balances, envelopes, transactions, bills, goals and net worth.</li>
-          <li><X size={17} aria-hidden />It can’t change your budget or move money.</li>
+          <li><Check size={17} aria-hidden />It can see balances, envelopes, transactions, income, bills, goals and net worth.</li>
+          {canWrite && <li><Check size={17} aria-hidden />It can change transactions, envelopes, balances, income and goals, move money between envelopes, and upload statements. You can see every change in Settings.</li>}
+          <li className={styles.cannot}><X size={17} aria-hidden />{canWrite ? "It can’t delete anything or move real money." : "It can’t change your budget or move money."}</li>
         </ul>
         <p className={`${styles.aside} ${styles.plain}`}>
           Only allow this if you just started connecting it yourself. What it reads is sent to the company that runs it.
-          You can disconnect it any time in Settings.
+          You can change this or disconnect it any time in Settings.
         </p>
         {available.length > 0
           ? <Action busy={pending === "allow"} pending="Connecting…" disabled={!!pending}>Allow</Action>
