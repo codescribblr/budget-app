@@ -193,7 +193,7 @@ export const settingsSections = [
     detail:
       "Let an AI app you already use answer questions about your live budget, and make changes if you say so. You can disconnect it any time.",
     icon: Bot,
-    keywords: "claude gemini grok chatgpt mcp connector assistant ai agent write changes",
+    keywords: "claude gemini grok chatgpt codex cursor key mcp connector assistant ai agent write changes",
     scope: "Current budget",
   },
   {
