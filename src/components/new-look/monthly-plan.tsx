@@ -1,6 +1,5 @@
 "use client";
 import { guardedMetadata } from "./record-guard";
-import { useTaskCheckin } from "./checkin-flow";
 import { editBalance, balanceChanged, type BalanceDraft } from "@/lib/balance-drafts";
 import { useState } from "react";
 import Link from "next/link";
@@ -15,9 +14,8 @@ import {
 } from "./budget-context";
 import {
   PageHeading,
-  TaskReturn,
   ReadOnlyNotice,
-  CheckinFooter,
+  SaveBar,
 } from "./common";
 
 export function GuidedPlan() {
@@ -28,7 +26,6 @@ export function GuidedPlan() {
   );
 }
 function PlanContent() {
-  const checkin = useTaskCheckin("plan");
   const { data, canEdit, refresh, refreshing } = useBudget();
   const { hasPremium, isFeatureEnabled } = useFeatures();
   const canEditAdvanced = hasPremium && isFeatureEnabled("category_types");
@@ -120,25 +117,16 @@ function PlanContent() {
   }
   return (
     <>
-      <TaskReturn task="plan" cadence="monthly" />
       <PageHeading
-        eyebrow={checkin ? "Monthly · plan what matters" : "Your monthly plan"}
+        eyebrow="Your monthly plan"
         title="A plan you can keep up with"
         description="Set your regular funding targets using what you’ve learned from real spending. Targets guide future allocations; editing them doesn’t move any money."
       >
-        <div className="nl-checkin-actions">
-          <Link
-            href={
-              checkin ? "/new/budget/manage?from=monthly" : "/new/budget/manage"
-            }
-            className="nl-secondary"
-          >
+        <div className="nl-page-actions">
+          <Link href="/new/budget/manage" className="nl-secondary">
             Set up envelopes →
           </Link>
-          <Link
-            className="nl-secondary"
-            href={checkin ? "/new/reports?checkin=monthly" : "/new/reports"}
-          >
+          <Link className="nl-secondary" href="/new/reports">
             Review spending →
           </Link>
         </div>
@@ -148,11 +136,7 @@ function PlanContent() {
         <section className="nl-panel">
           <p>
             Monthly net income{" "}
-            <Link
-              href={checkin ? "/new/income?checkin=monthly" : "/new/income"}
-            >
-              · Edit income →
-            </Link>
+            <Link href="/new/income">· Edit income →</Link>
           </p>
           <strong>{money(data.summary.monthly_net_income)}</strong>
         </section>
@@ -178,10 +162,7 @@ function PlanContent() {
             Create categories for the things you want to fund, then set their
             monthly targets here.
           </p>
-          <Link
-            className="nl-secondary"
-            href={`/new/budget/manage?edit=new${checkin ? "&from=monthly" : ""}`}
-          >
+          <Link className="nl-secondary" href="/new/budget/manage?edit=new">
             Create an envelope →
           </Link>
         </div>
@@ -204,7 +185,7 @@ function PlanContent() {
                   {!c.is_goal && (
                     <Link
                       className="nl-subtext"
-                      href={`/new/budget/manage?edit=${c.id}${checkin ? "&from=monthly" : ""}`}
+                      href={`/new/budget/manage?edit=${c.id}`}
                     >
                       Edit purpose & details →
                     </Link>
@@ -246,7 +227,7 @@ function PlanContent() {
                 <td data-label="Funding target" className="nl-right">
                   {c.is_goal ? (
                     <Link
-                      href={`/new/goals?category=${c.id}&edit=true&from=plan${checkin ? "&checkin=monthly" : ""}`}
+                      href={`/new/goals?category=${c.id}&edit=true&from=plan`}
                       className="nl-secondary"
                     >
                       Edit goal →
@@ -332,61 +313,30 @@ function PlanContent() {
       <p className="nl-footnote">
         Annual expenses build gradually and can carry large balances
         intentionally.{" "}
-        <Link
-          href={
-            checkin ? "/new/budget/manage?from=monthly" : "/new/budget/manage"
-          }
-        >
+        <Link href="/new/budget/manage">
           Set up envelope purposes and balance targets →
         </Link>
         . Goal-linked contributions are managed through{" "}
         <Link href="/new/goals">goals →</Link>.
       </p>
-      <CheckinFooter
-        task="plan"
-        cadence="monthly"
-        title={
-          changed.length
-            ? `${changed.length} funding targets changed`
-            : "Does the plan fit the month ahead?"
-        }
-        description={
-          invalid
-            ? "Enter valid nonnegative amounts with up to two decimals."
-            : changed.length
-              ? `Planned monthly funding: ${money(total)}. Existing envelope balances stay the same.`
-              : "Review your income and targets. Continue when the plan reflects your priorities."
-        }
-        beforeComplete={changed.length ? save : undefined}
-        saveLabel={changed.length ? "Save plan" : undefined}
-        disabled={
-          saving || refreshing || invalid || (changed.length > 0 && !canEdit)
-        }
-      >
-        {changed.length > 0 && (
-          <>
-            <button
-              className="nl-secondary"
-              disabled={saving}
-              onClick={() => {
-                setDraft({});
-                setErrors({});
-              }}
-            >
-              Discard
-            </button>
-            {checkin && (
-              <button
-                className="nl-secondary"
-                disabled={invalid || !canEdit || saving || refreshing}
-                onClick={() => void save()}
-              >
-                Save & stay
-              </button>
-            )}
-          </>
-        )}
-      </CheckinFooter>
+      {changed.length > 0 && (
+        <SaveBar
+          title={`${changed.length} funding ${changed.length === 1 ? "target" : "targets"} changed`}
+          description={
+            invalid
+              ? "Enter valid nonnegative amounts with up to two decimals."
+              : `Planned monthly funding: ${money(total)}. Existing envelope balances stay the same.`
+          }
+          label="Save plan"
+          save={save}
+          saving={saving}
+          disabled={invalid || !canEdit}
+          discard={() => {
+            setDraft({});
+            setErrors({});
+          }}
+        />
+      )}
     </>
   );
 }

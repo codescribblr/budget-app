@@ -67,7 +67,7 @@ export function SubscriptionsProvider({ children }: { children: ReactNode }) {
   return (
     <section className="nl-panel">
       <h2>Subscriptions & bills is off for this budget</h2>
-      <p>Turn on {hasPremium ? "it" : "Premium"} and we’ll find them in your transactions, then tell you when one is due or costs more.</p>
+      <p>Turn on {hasPremium ? "it" : "Premium"} and we’ll find them in your transactions, then tell you when one is coming up or costs more.</p>
       <Link className="nl-primary" href={hasPremium ? "/new/settings/features" : "/new/settings/subscription"}>{hasPremium ? "Turn it on" : "See Premium"}</Link>
     </section>
   );

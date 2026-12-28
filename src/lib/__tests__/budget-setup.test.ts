@@ -5,7 +5,6 @@ import {
   envelopeArchiveBlock,
   prepareAccountSetup,
   prepareEnvelopeSetup,
-  setupReturnTarget,
   type AccountSetupDraft,
   type EnvelopeSetupDraft,
 } from "../budget-setup";
@@ -145,21 +144,6 @@ describe("account setup preserves the manual balance model", () => {
 });
 
 describe("envelope setup changes plans, never balances", () => {
-  it("returns setup detours to their check-in while keeping standalone visits standalone", () => {
-    expect(setupReturnTarget("accounts", "daily").href).toBe(
-      "/new/accounts?checkin=daily",
-    );
-    expect(setupReturnTarget("envelopes", "monthly").href).toBe(
-      "/new/plan?checkin=monthly",
-    );
-    expect(setupReturnTarget("envelopes", "weekly").href).toBe(
-      "/new/budget?checkin=weekly",
-    );
-    expect(setupReturnTarget("envelopes", null).href).toBe("/new/budget");
-    expect(setupReturnTarget("accounts", "https://example.com").href).toBe(
-      "/new/accounts",
-    );
-  });
   it("creates a plan without funding it or changing monthly funding history", () => {
     expect(prepareEnvelopeSetup(envelopeDraft, null, true, true)).toEqual({
       name: "Groceries",

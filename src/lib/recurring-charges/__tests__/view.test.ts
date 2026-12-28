@@ -20,7 +20,7 @@ describe("the main page", () => {
     expect(recent.active.length).toBeGreaterThan(0);
     expect(recent.changes).toEqual([]);
   });
-  it("lists what's due in the next two weeks, soonest first", () => {
+  it("lists what's expected in the next two weeks, soonest first", () => {
     const { soon, soonCents } = view();
     expect(soon[0].name).toBe("Lakeside Water District");
     expect(soon.map((charge) => charge.nextDate)).toEqual(soon.map((charge) => charge.nextDate).sort());

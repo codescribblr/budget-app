@@ -14,14 +14,11 @@ describe("the admin page's numbers", () => {
     const rows = startedAndFinished({
       flows: { fund: [4, 3], import: [2, 2] },
       setups: [{ status: "complete", step: null, times: 3 }, { status: "draft", step: "bills", times: 2 }, { status: "draft", step: "someday", times: 1 }, { status: "skipped", step: null, times: 9 }],
-      checkins: [{ cadence: "weekly", done: true, lastStep: null, times: 5 }, { cadence: "weekly", done: false, lastStep: "reports", times: 2 }],
     });
     expect(rows.map((row) => [row.name, row.finished, row.started])).toEqual([
       ["Set up a budget", 3, 6], ["Import a file", 2, 2], ["Review purchases", 0, 0], ["Put money in envelopes", 3, 4],
-      ["Daily check-in", 0, 0], ["Weekly check-in", 5, 7], ["Monthly check-in", 0, 0],
     ]);
     expect(rows[0].stopped).toEqual([{ at: "Bills", times: 2 }, { at: "Another step", times: 1 }]);
-    expect(rows[5].stopped).toEqual([{ at: "Spending", times: 2 }]);
   });
 
   it("lists what nobody used", () => {

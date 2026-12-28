@@ -24,7 +24,6 @@ import {
   envelopePurposeLabel,
   envelopePurposes,
   prepareEnvelopeSetup,
-  setupReturnTarget,
   type EnvelopeSetupDraft,
 } from "@/lib/budget-setup";
 import { budgetRequest, DataBoundary, useBudget } from "./budget-context";
@@ -53,7 +52,6 @@ function EnvelopeSetupContent() {
   const priorityEnabled = hasPremium && isFeatureEnabled("priority_system");
   const router = useRouter();
   const params = useSearchParams();
-  const back = setupReturnTarget("envelopes", params.get("from"));
   const [archived, setArchived] = useState<Category[]>([]);
   const [archiveLoading, setArchiveLoading] = useState(true);
   const [archiveError, setArchiveError] = useState("");
@@ -141,9 +139,9 @@ function EnvelopeSetupContent() {
         title="Give each envelope a clear purpose"
         description="Choose what you’re setting money aside for, shape the funding plan, and retire envelopes you no longer use."
       >
-        <div className="nl-checkin-actions">
-          <Link href={back.href} className="nl-secondary">
-            {back.label}
+        <div className="nl-page-actions">
+          <Link href="/new/budget" className="nl-secondary">
+            Review envelopes →
           </Link>
           <Link href="/new/budget/organize" className="nl-secondary">
             Organize envelopes

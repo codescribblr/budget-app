@@ -94,7 +94,7 @@ function Organizer() {
         title="Organize envelopes"
         description="Put everyday envelopes first. Select a few to move together or archive the ones you no longer use."
       >
-        <div className="nl-checkin-actions">
+        <div className="nl-page-actions">
           <Link className="nl-secondary" href="/new/budget/manage">
             Back to envelope setup
           </Link>

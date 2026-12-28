@@ -27,7 +27,6 @@ const pageNames: Record<string, string> = {
   "/new/loans/[id]": "One loan",
   "/new/investments/[id]": "One investment",
   "/new/assistant/reports/[id]": "One assistant report",
-  "/new/check-in/complete": "Check-in finished",
   "/new/setup": "First-time setup",
   "/dashboard": "Home (classic)",
   other: "Anything else",
@@ -76,7 +75,7 @@ const saves: [RegExp, Feature | ""][] = [
   [/^POST \/api\/import\/queue-manual$/, "save_import"],
   [/^POST \/api\/(automatic-imports\/queue\/approve-batch|import\/transactions)$/, "approve_import"],
   [/^POST \/api\/import\/history$/, "bring_history"],
-  [/^\w+ \/api\/(ai|checkins|setup|settings$|push|merchant-group-mappings|import\/(ai-|check|get|process)|subscription\/sync)/, ""],
+  [/^\w+ \/api\/(ai|setup|settings$|push|merchant-group-mappings|import\/(ai-|check|get|process)|subscription\/sync)/, ""],
 ];
 
 /** The report's names for every address the app can save to today. */

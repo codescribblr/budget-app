@@ -1,4 +1,4 @@
-import { CalendarDays, ChartNoAxesCombined } from "lucide-react";
+import { ChartNoAxesCombined } from "lucide-react";
 
 /** Decorative placeholders never impersonate money, progress, or usable controls. */
 export function SkeletonLine({
@@ -27,18 +27,18 @@ export function HomeHeading() {
   );
 }
 
-export function HomeRowsSkeleton({ label, accounts = false }: { label: string; accounts?: boolean }) {
+export function HomeRowsSkeleton({ label, rows = 2, accounts = false }: { label: string; rows?: number; accounts?: boolean }) {
   return (
     <div role="status" aria-label={label} className="nl-home-rows">
-      {[0, 1].map((i) => (
+      {Array.from({ length: rows }, (_, i) => (
         <div key={i} aria-hidden="true" className="nl-home-placeholder-row">
           {accounts ? (
-            <span className="nl-skeleton-copy" style={{ width: i ? "45%" : "35%" }}>
+            <span className="nl-skeleton-copy" style={{ width: i % 2 ? "45%" : "35%" }}>
               <SkeletonLine />
               <SkeletonLine width="65%" height={10} />
             </span>
           ) : (
-            <SkeletonLine width={i ? "45%" : "35%"} />
+            <SkeletonLine width={i % 2 ? "45%" : "35%"} />
           )}
           <SkeletonLine width={65} />
         </div>
@@ -47,19 +47,28 @@ export function HomeRowsSkeleton({ label, accounts = false }: { label: string; a
   );
 }
 
-export function CheckinStepsSkeleton() {
+export function HomeStatusSkeleton() {
   return (
-    <div
-      className="nl-home-checkin-status"
-      role="status"
-      aria-label="Loading check-in progress"
-    >
-      <div>
-        <SkeletonLine width={95} height={14} />
-        <br />
-        <SkeletonLine width={135} height={10} />
+    <div className="nl-home-status-now" role="status" aria-label="Checking whether you’re caught up">
+      <SkeletonLine width={34} height={34} />
+      <div className="nl-skeleton-copy" aria-hidden="true">
+        <SkeletonLine width={170} height={16} />
+        <SkeletonLine width="min(280px, 100%)" />
       </div>
-      <SkeletonLine width={120} height={36} />
+    </div>
+  );
+}
+
+export function HomeEnvelopesSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the envelopes you use most" className="nl-home-lines">
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} aria-hidden="true" className="nl-home-line">
+          <span className="nl-home-line-name"><SkeletonLine width={`${45 + (i % 3) * 12}%`} /></span>
+          <span className="nl-home-line-month"><SkeletonLine width={60} /></span>
+          <span className="nl-home-line-balance"><SkeletonLine width={65} /></span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -85,52 +94,26 @@ export function HomeSkeletonContent({
   return (
     <div role="status" aria-label="Loading your dashboard">
       <div className="nl-home-layout" aria-hidden="true">
-        <section className="nl-panel nl-home-available">
-          <h2>Available to save</h2>
-          <div className="nl-big-number">
-            <SkeletonLine width={180} height={36} />
-          </div>
-          <SkeletonLine width="60%" />
-        </section>
-        <section className="nl-panel nl-home-checkins">
-          <h2>Check-ins</h2>
-          <div className="nl-tabs nl-routine-tabs nl-skeleton-tabs">
-            <span>Daily</span>
-            <span>Weekly</span>
-            <span>Monthly</span>
-          </div>
-          <CheckinStepsSkeleton />
-        </section>
-        <section className="nl-panel nl-home-attention">
-          <h2>Envelopes needing attention</h2>
-          <HomeRowsSkeleton label="Loading spending patterns" />
-        </section>
-        <section className="nl-panel nl-home-accounts">
-          <h2>Account balances</h2>
-          <HomeRowsSkeleton label="Loading included balances" accounts />
-        </section>
-        <div className="nl-home-plan">
-          <section className="nl-panel">
-            <h2 className="nl-icon-heading">
-              <CalendarDays size={21} />
-              Your monthly plan
-            </h2>
-            <dl className="nl-metrics">
-              <div>
-                <dt>Planned monthly funding</dt>
-                <dd>
-                  <SkeletonLine width={65} />
-                </dd>
-              </div>
-              <div>
-                <dt>Monthly net income</dt>
-                <dd>
-                  <SkeletonLine width={65} />
-                </dd>
-              </div>
+        <section className="nl-panel nl-home-status"><HomeStatusSkeleton /></section>
+        <div className="nl-home-column">
+          <section className="nl-panel nl-home-available">
+            <h2>Available to save</h2>
+            <div className="nl-big-number">
+              <SkeletonLine width={180} height={36} />
+            </div>
+            <dl className="nl-home-totals">
+              {["In your accounts", "Owed on cards", "In envelopes"].map((label) => (
+                <div key={label}><dt>{label}</dt><dd><SkeletonLine width={75} /></dd></div>
+              ))}
             </dl>
-            <SkeletonLine width={110} />
           </section>
+          <section className="nl-panel nl-home-envelopes">
+            <h2>Your envelopes</h2>
+            <SkeletonLine height={42} className="nl-home-find" />
+            <HomeEnvelopesSkeleton />
+          </section>
+        </div>
+        <div className="nl-home-column">
           {showNetWorth && (
             <section className="nl-panel nl-worth-card">
               <h2 className="nl-icon-heading">
@@ -140,6 +123,10 @@ export function HomeSkeletonContent({
               <HomeWorthSkeleton />
             </section>
           )}
+          <section className="nl-panel nl-home-accounts">
+            <h2>Account balances</h2>
+            <HomeRowsSkeleton label="Loading included balances" accounts />
+          </section>
         </div>
       </div>
     </div>

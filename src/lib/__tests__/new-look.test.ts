@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   currentInterfacePath,
-  checkinPeriod,
   interfaceRoute,
   parseMoney,
   potentialSurplus,
@@ -25,7 +24,7 @@ const category = (id: number, overrides: Partial<Category> = {}): Category => ({
 });
 describe("interface navigation", () => {
   it("preserves local sign-in destinations including filters and feedback links", () => {
-    for (const path of ["/new/accounts?checkin=daily", "/admin/interface-feedback?feedback=example-id", "/new/reports?startDate=2026-10-01&dateRange=custom", "/new#daily"]) {
+    for (const path of ["/new/budget?filter=negative", "/admin/interface-feedback?feedback=example-id", "/new/reports?startDate=2026-10-01&dateRange=custom", "/new#daily"]) {
       expect(safeReturnPath(path)).toBe(path);
     }
   });
@@ -179,23 +178,6 @@ describe("paycheck suggestions", () => {
     });
   });
 });
-describe("calendar check-in boundaries", () => {
-  it("uses local calendar days, Sunday-start weeks and month keys", () => {
-    expect(checkinPeriod("daily", new Date(2026, 9, 14, 23, 59))).toBe(
-      "2026-10-14",
-    );
-    expect(checkinPeriod("weekly", new Date(2026, 9, 18))).toBe("2026-10-18");
-    expect(checkinPeriod("weekly", new Date(2026, 9, 19))).toBe("2026-10-18");
-    expect(checkinPeriod("monthly", new Date(2026, 9, 31))).toBe("2026-10");
-    expect(checkinPeriod("monthly", new Date(2026, 10, 1))).toBe("2026-11");
-  });
-});
-
-it("switches between the matching envelope detail pages", () => {
-  expect(interfaceRoute("/categories/42", "new")).toBe("/new/budget/42");
-  expect(interfaceRoute("/new/budget/42", "classic")).toBe("/categories/42");
-});
-
 describe("shared workflow destinations", () => {
  it("keeps settings, billing returns, remapping and restored budgets in the active interface", () => {
    for (const [classic,modern] of [["/settings","/new/settings"],["/settings/subscription?success=true","/new/settings/subscription?success=true"],["/settings/subscription?canceled=true","/new/settings/subscription?canceled=true"],["/settings?tab=features","/new/settings?tab=features"],["/imports/map-columns?remap=true&batchId=123","/new/imports/map-columns?remap=true&batchId=123"],["/dashboard","/new"]]) {

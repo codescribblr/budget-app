@@ -55,9 +55,9 @@ function changes(active: RecurringCharge[], today: DateOnly): Change[] {
     .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
 }
 
-export type Sort = "due" | "cost" | "name";
+export type Sort = "next" | "cost" | "name";
 export const sorts: Record<Sort, { label: string; compare: (a: RecurringCharge, b: RecurringCharge) => number }> = {
-  due: { label: "Due next", compare: (a, b) => (a.nextDate ?? "9").localeCompare(b.nextDate ?? "9") },
+  next: { label: "Coming up next", compare: (a, b) => (a.nextDate ?? "9").localeCompare(b.nextDate ?? "9") },
   cost: { label: "Costs the most a year", compare: (a, b) => yearlyCents(b) - yearlyCents(a) },
   name: { label: "Name", compare: (a, b) => a.name.localeCompare(b.name) },
 };

@@ -51,7 +51,7 @@ const stubs = {
  const browser=await chromium.launch({headless:true});
  try{
   for(const scenario of [
-   {name:'mapping fallback and final bulk confirmation',broken:true,width:1280,weekly:true,finish:true},
+   {name:'mapping fallback and final bulk confirmation',broken:true,width:1280,finish:true},
    {name:'queued duplicate comparison desktop',queue:true,possible:true,width:1280},
    {name:'queued duplicate comparison phone',queue:true,possible:true,width:390,dark:true},
    {name:'valid template direct review',broken:false,width:1280},
@@ -177,7 +177,7 @@ const stubs = {
     return route.fulfill({json:data});
    });
    const start=scenario.remap?'/new/imports/flow-batch':'/new/imports';
-   await page.goto('https://import-flow.test'+start+(scenario.weekly?'?checkin=weekly':''));
+   await page.goto('https://import-flow.test'+start);
    if(scenario.dark)await page.evaluate(()=>document.documentElement.classList.add('dark'));
    const duplicateRuns=()=>calls.filter(c=>c.path==='/api/import/check-duplicates').length;
    const historyRuns=()=>calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='history').length;
@@ -360,7 +360,6 @@ const stubs = {
    assert.equal(calls.filter(c=>c.path==='/api/import/check-duplicates').length,1);
    assert.equal(calls.filter(c=>c.path==='/api/import/review'&&c.body.action==='history').length,scenario.failHistory?2:1);
    assert.equal(calls.filter(c=>c.path==='/api/automatic-imports/queue/approve-batch').length,0);
-   if(scenario.weekly)assert.equal(new URL(page.url()).searchParams.get('checkin'),'weekly');
    if(scenario.bulk){
     const ids=scenario.bulk==='unchanged'?[1,2,3]:[1,5,6];
     const before=structuredClone(rows);

@@ -37,7 +37,6 @@ const views = [
   ["/new/assistant/reports/1", "Private report"],
   ["/new/reports", "Reports"],
   ["/new/reports/net-worth", "Net worth"],
-  ["/new/check-in/complete", "Check-in summary"],
   ["/new/settings/profile", "Profile settings"],
   ["/new/settings/notifications", "Notification settings"],
   ["/new/settings/subscription", "Subscription settings"],

@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Cadence } from "../new-look";
 import type { DashboardActivity } from "../dashboard-activity";
 import { GuidedHome } from "@/components/new-look/home";
 
 const budget = vi.hoisted(() => vi.fn());
 const activity = vi.hoisted(() => vi.fn());
-const progress = vi.hoisted(() => vi.fn());
 const query = vi.hoisted(() => new URLSearchParams());
 vi.mock("next/navigation", () => ({
   useSearchParams: () => query,
@@ -16,7 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/new-look/budget-context", () => ({
   useBudget: budget,
-  useCheckins: progress,
+  budgetRequest: vi.fn(),
   DataBoundary: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/components/new-look/use-budget-resource", () => ({
@@ -54,8 +52,8 @@ function fixture() {
         categories: [{ categoryId: 1, fundedAmount: 100 }],
       },
       accounts: [
-        { id: 1, name: "Checking", balance: 625, include_in_totals: true },
-        { id: 2, name: "Excluded cash", balance: 5, include_in_totals: false },
+        { id: 1, name: "Checking", balance: 625, include_in_totals: true, updated_at: "2026-12-04T12:00:00Z" },
+        { id: 2, name: "Excluded cash", balance: 5, include_in_totals: false, updated_at: "2026-12-04T12:00:00Z" },
       ],
       cards: [
         {
@@ -64,6 +62,7 @@ function fixture() {
           current_balance: 50,
           available_credit: 450,
           include_in_totals: true,
+          updated_at: "2026-12-04T12:00:00Z",
         },
         {
           id: 2,
@@ -71,6 +70,7 @@ function fixture() {
           current_balance: 0,
           available_credit: 100,
           include_in_totals: false,
+          updated_at: "2026-12-04T12:00:00Z",
         },
       ],
     },
@@ -80,155 +80,102 @@ const spending: DashboardActivity = {
   accountCounts: { "card-1": 3, "account-1": 1 },
   paycheckDate: null,
   expectedSpending: { 1: { purchasesLeft: 1, amount: 40 } },
+  missed: {},
+  latestPurchase: "2026-12-04",
+  waiting: 0,
+  used: [{ id: 1, purchases: 9, looks: 0 }],
+  pinned: [],
 };
-const due = { ready: true, items: {}, completedAt: null };
 beforeEach(() => {
-  query.delete("checkin");
   query.delete("envelope");
   query.delete("tab");
   budget.mockReturnValue(fixture());
   activity.mockReturnValue({ data: spending, error: null });
-  progress.mockReturnValue(due);
 });
 
 describe("new dashboard", () => {
-  it("shows every included balance, available credit, and debt alongside the summaries", () => {
+  it("shows the money picture: totals, included accounts, credit and debt, and net worth", () => {
     const page = render();
-    for (const text of [
-      "Checking",
-      "$625.00",
-      "Everyday card",
-      "$450.00 available",
-      "$50.00 owed",
-      "Your monthly plan",
-      "Your net worth",
-      "Gas",
-    ]) {
+    for (const text of ["Available to save", "In your accounts", "Owed on cards", "In envelopes", "Checking", "$625.00", "Everyday card", "$450.00", "$50.00 owed", "Your net worth"])
       expect(page).toContain(text);
-    }
     expect(page).not.toContain("Excluded");
-    expect(page).toContain("Account balances");
     expect(page.indexOf("Everyday card")).toBeLessThan(page.indexOf("Checking"));
-    expect(page).toContain("lucide-credit-card");
-    expect(page).toContain("lucide-wallet");
   });
-  it("opens dashboard envelope reviews in place and preserves the selected check-in", () => {
-    query.set("checkin", "weekly");
+  it("folds away all but the six accounts used most", () => {
+    const context = fixture();
+    context.data.accounts = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: `Account ${i + 1}`, balance: 1, include_in_totals: true, updated_at: "2026-12-04T12:00:00Z" }));
+    context.data.cards = [];
+    budget.mockReturnValue(context);
+    expect(render()).toContain("3 more accounts");
+    // Which six isn't known until the counts arrive, so none are shown and then swapped.
+    activity.mockReturnValue({ data: null, error: null });
+    expect(render()).toContain("Loading the accounts you use most");
+    expect(render()).not.toContain("Account 1");
+    activity.mockReturnValue({ data: null, error: "offline" });
+    expect(render()).toContain("3 more accounts");
+    context.data.accounts.length = 7;
+    expect(render()).not.toContain("more accounts");
+  });
+  it("shows one line per envelope and opens it in place", () => {
     const context = fixture();
     context.data.categories.push({ id: 4, name: "Repairs", current_balance: -20, monthly_amount: 100 });
     budget.mockReturnValue(context);
     const page = render();
-    expect(page).toContain('href="/new?checkin=weekly&amp;envelope=1&amp;tab=activity"');
-    expect(page).toContain('href="/new?checkin=weekly&amp;envelope=4&amp;tab=adjust"');
-    expect(page).toContain('href="/new/budget"');
+    expect(page).toContain("Expected spending: about $40 more in December");
+    expect(page).toContain("Also worth a look");
+    expect(page).toContain("Over by $20.00");
+    expect(page).toContain('href="/new?envelope=1&amp;tab=activity"');
+    expect(page).toContain('href="/new?envelope=4&amp;tab=adjust"');
   });
-
-  it("keeps the full editor open when a refreshed balance clears the dashboard alert", () => {
+  it("marks pinned envelopes, and won't take a pin until it knows what's pinned", () => {
+    activity.mockReturnValue({ data: { ...spending, pinned: [1] }, error: null });
+    expect(render()).toMatch(/aria-pressed="true" aria-label="Pin Gas to home"/);
+    const context = fixture();
+    context.data.categories[0].current_balance = -5;
+    budget.mockReturnValue(context);
+    activity.mockReturnValue({ data: null, error: "offline" });
+    expect(render()).toMatch(/aria-label="Pin Gas to home"[^>]* disabled=""/);
+  });
+  it("keeps the full editor open whatever the list shows", () => {
     query.set("envelope", "1");
     query.set("tab", "adjust");
-    const context = fixture();
-    context.data.categories[0].current_balance = 200;
-    budget.mockReturnValue(context);
+    activity.mockReturnValue({ data: { ...spending, used: [] }, error: null });
     const page = render();
-    expect(page).toContain("No envelopes need attention");
+    expect(page).toContain("Envelopes you use will show up here");
     expect(page).toContain('role="dialog"');
-    for (const label of ["Activity", "Move money", "Set balance", "Save balance adjustment"]) {
-      expect(page).toContain(label);
-    }
+    for (const label of ["Activity", "Move money", "Set balance", "Save balance adjustment"]) expect(page).toContain(label);
   });
-
-  it("offers monthly funding through day five, only while there is money and funding left", () => {
-    expect(render()).toContain("Fund this month’s envelopes");
+  it("offers one thing to do, or says it's caught up", () => {
+    expect(render()).toContain("Finish funding December");
+    expect(render().match(/href="\/new\/payday"/g)).toHaveLength(1);
     const context = fixture();
-    budget.mockReturnValue(context);
     context.today = "2026-12-06";
-    expect(render()).not.toContain("/new/payday");
-    context.today = "2026-12-01";
-    context.data.funding.month = "2026-11-01";
-    expect(render()).not.toContain("/new/payday");
-    context.data.funding.month = "2026-12-01";
-    context.data.funding.categories[0].fundedAmount = 300;
-    expect(render()).not.toContain("/new/payday");
-    context.data.funding.categories[0].fundedAmount = 0;
-    context.data.summary.current_savings = 0;
-    expect(render()).not.toContain("/new/payday");
+    budget.mockReturnValue(context);
+    expect(render()).toContain("You’re caught up");
+    activity.mockReturnValue({ data: { ...spending, waiting: 11 }, error: null });
+    expect(render()).toContain("11 transactions to review");
+    expect(render()).toContain("This doesn’t include 11 transactions waiting for review.");
   });
-  it("offers one allocation action when both triggers apply, and requires positive Available to save for a paycheck", () => {
+  it("shows a viewer where things stand without buttons they can't use", () => {
     const context = fixture();
-    budget.mockReturnValue(context);
-    expect(render()).not.toContain("Allocate this paycheck");
-    activity.mockReturnValue({
-      data: { ...spending, paycheckDate: "2026-12-03" },
-    });
-    const page = render();
-    expect(page).toContain("Allocate this paycheck");
-    expect(page.match(/href="\/new\/payday"/g)).toHaveLength(1);
-    expect(page).toContain("$200.00 left to fund");
-    context.today = "2026-12-06";
-    expect(render()).toContain("Allocate this paycheck");
     context.canEdit = false;
-    expect(render()).not.toContain("/new/payday");
-    context.canEdit = true;
-    for (const value of [0, -5]) {
-      context.data.summary.current_savings = value;
-      expect(render()).not.toContain("Allocate this paycheck");
-    }
-  });
-  it.each([0, 1, 2])("shows the compact daily labels with %i completed steps", count => {
-    query.set("checkin", "daily");
-    const items = Object.fromEntries(["accounts", "budget"].slice(0, count).map(key => [key, "2026-12-05T09:00:00Z"]));
-    progress.mockReturnValue({ ...due, items });
-    const steps = render().match(/<ol class="nl-home-checkin-steps"[^>]*>(.*?)<\/ol>/)?.[1] ?? "";
-    const visible = steps.replace(/<span class="sr-only">.*?<\/span>/g, "").replace(/<svg.*?<\/svg>/g, "✓").replace(/<[^>]*>/g, "");
-    expect(visible).toBe((count >= 1 ? "✓" : "") + "Balances•" + (count === 2 ? "✓" : "") + "Envelopes");
-  });
-
-  it("moves past a completed daily check-in and resumes the next unfinished weekly step", () => {
-    expect(render()).toContain('href="/new/accounts?checkin=daily"');
-    const done = { ...due, completedAt: "2026-12-05T09:00:00Z" };
-    progress.mockImplementation((cadence: Cadence) =>
-      cadence === "daily"
-        ? done
-        : cadence === "weekly"
-          ? { ...due, items: { imports: done.completedAt } }
-          : due,
-    );
+    budget.mockReturnValue(context);
     const page = render();
-
-    expect(page).toContain('Imports<span class="sr-only">, completed');
-    expect(page).toContain('Spending<span class="sr-only">, pending');
-    expect(page).toContain('Envelopes<span class="sr-only">, pending');
-    expect(page).not.toMatch(/Step \d+ of \d+/);
-    expect(page).toContain("Continue check-in");
-    expect(page).toContain('href="/new/reports?checkin=weekly"');
-    query.set("checkin", "monthly");
-    expect(render()).toContain('href="/new/reports?checkin=monthly"');
-    progress.mockReturnValue({ ...done, items: { reports: done.completedAt, plan: done.completedAt } });
-    const completedMonth = render();
-    expect(completedMonth).toContain('Review<span class="sr-only">, completed');
-    expect(completedMonth).toContain('Plan<span class="sr-only">, completed');
-    expect(completedMonth).not.toMatch(/Start check-in|Continue check-in/);
+    expect(page).toContain("Finish funding December");
+    expect(page).not.toContain('href="/new/payday"');
   });
-  it("keeps negative balances visible during loading and retry, and shows the empty state only after a successful read", () => {
+  it("never says it's caught up while loading or after a failed read", () => {
     const context = fixture();
-    context.data.categories.push({
-      id: 2,
-      name: "Overdrawn",
-      monthly_amount: 50,
-      current_balance: -12,
-    });
+    context.data.categories[0].current_balance = -12;
     budget.mockReturnValue(context);
     activity.mockReturnValue({ data: null, error: null });
-    expect(render()).toContain("Overdrawn");
-    expect(render()).toContain("Loading spending patterns");
-    activity.mockReturnValue({ data: spending, error: "offline" });
-    expect(render()).toMatch(/past spending/);
-    expect(render()).toContain("Try again");
-    context.data.categories.pop();
-    activity.mockReturnValue({
-      data: { expectedSpending: {}, paycheckDate: null },
-      error: null,
-    });
-    expect(render()).toContain("No envelopes need attention");
+    expect(render()).toContain("Checking whether you’re caught up");
+    expect(render()).not.toContain("You’re caught up");
+    activity.mockReturnValue({ data: null, error: "offline" });
+    const page = render();
+    expect(page).not.toContain("You’re caught up");
+    expect(page).toContain("Try again");
+    // An overage comes from the budget itself, so it still shows.
+    expect(page).toContain("Over by $12.00");
   });
 });

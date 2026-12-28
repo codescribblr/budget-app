@@ -3,7 +3,6 @@ import { useMoneyCommand } from "./use-money-command";
 import { EnvelopeRow } from "./envelope-row";
 export { EnvelopeMoney } from "./envelope-row";
 import { NativeSelect } from "./native-select";
-import { useTaskCheckin } from "./checkin-flow";
 import { useRef, useState } from "react";
 import { envelopeOverview } from "@/lib/envelope-overview";
 import Link from "next/link";
@@ -14,6 +13,7 @@ import { EnvelopeActivity } from "./envelope-activity";
 import {
   envelopeReviewHref,
   envelopeReviewTarget,
+  envelopeFilter,
   type EnvelopeTab,
 } from "@/lib/envelope-navigation";
 import {
@@ -28,9 +28,7 @@ import { money, parseMoney, ordinaryEnvelopes, remainingFunding, cents } from "@
 import { budgetRequest, useBudget, DataBoundary } from "./budget-context";
 import {
   PageHeading,
-  TaskReturn,
   ReadOnlyNotice,
-  CheckinFooter,
 } from "./common";
 
 export function GuidedEnvelopes() {
@@ -41,13 +39,9 @@ export function GuidedEnvelopes() {
   );
 }
 function EnvelopesContent() {
-  const checkin = useTaskCheckin("budget");
   const { data } = useBudget();
   const params = useSearchParams();
-  const { categoryId: selected } = envelopeReviewTarget(params);
-  const [filter, setFilter] = useState(
-    params.get("filter") === "negative" ? "negative" : "all",
-  );
+  const filter = envelopeFilter(params);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("envelope");
   if (!data) return null;
@@ -88,30 +82,25 @@ function EnvelopesContent() {
         a.category.sort_order - b.category.sort_order ||
         a.category.id - b.category.id,
     );
+  function show(key: string) {
+    const next = new URLSearchParams(params.toString());
+    if (key === "all") next.delete("filter");
+    else next.set("filter", key);
+    window.history.replaceState(null, "", `/new/budget${next.size ? `?${next}` : ""}`);
+  }
   const month = new Date().toLocaleDateString("en-US", {
     month: "long",
     year: "numeric",
   });
   return (
     <>
-      <TaskReturn task="budget" cadence="daily" />
       <PageHeading
-        eyebrow={
-          checkin === "weekly"
-            ? "Weekly · rebalance for the week ahead"
-            : checkin
-              ? "Daily · check before spending"
-              : "Envelopes · your spending money"
-        }
+        eyebrow="Envelopes · your spending money"
         title="What’s in your envelopes"
         description="See what you have left before you spend. Cover shortfalls, move extra money, or add to your envelopes."
       >
         <Link
-          href={
-            checkin
-              ? `/new/budget/manage?from=${checkin}`
-              : "/new/budget/manage"
-          }
+          href="/new/budget/manage"
           className="nl-secondary nl-envelope-setup-link"
           data-tour="envelope-setup"
         >
@@ -157,7 +146,7 @@ function EnvelopesContent() {
               key={key}
               className={filter === key ? "active" : ""}
               aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
+              onClick={() => show(key)}
             >
               {label} <span className="nl-muted">{counts[key]}</span>
             </button>
@@ -216,14 +205,19 @@ function EnvelopesContent() {
       )}
       {!shown.length && (
         <div className="nl-panel">
-          {envelopes.length ? (
+          {filter === "negative" && !counts.negative && envelopes.length ? (
+            <>
+              Nothing needs covering. Every envelope is at zero or above.{" "}
+              <button type="button" className="nl-text-button" onClick={() => show("all")}>
+                Show all envelopes
+              </button>
+            </>
+          ) : envelopes.length ? (
             "No envelopes match this view. Try All envelopes or clear your search."
           ) : (
             <>
               No envelopes yet.{" "}
-              <Link
-                href={`/new/budget/manage?edit=new${checkin ? `&from=${checkin}` : ""}`}
-              >
+              <Link href="/new/budget/manage?edit=new">
                 Create your first envelope →
               </Link>
             </>
@@ -237,13 +231,6 @@ function EnvelopesContent() {
         <Link href="/new/imports">Import recent transactions</Link> to keep your
         balances up to date.
       </p>
-      <CheckinFooter
-        task="budget"
-        cadence="daily"
-        title="Envelopes reviewed?"
-        description="Cover any overages you choose to, and check for money that could be more useful elsewhere. You can finish without moving money."
-        disabled={!!selected && envelopes.some(category => category.id === selected)}
-      />
       <EnvelopeReviewPopup path="/new/budget" />
     </>
   );

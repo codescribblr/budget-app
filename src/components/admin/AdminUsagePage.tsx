@@ -168,7 +168,7 @@ function Answers({ days, data }: { days: number; data: UsageReport }) {
 
       <p className="text-xs text-muted-foreground">
         Recording began {new Date(data.started).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.{" "}
-        Setup, check-ins, AI use and balance changes come from records the app already keeps, so those can go back further.
+        Setup, AI use and balance changes come from records the app already keeps, so those can go back further.
       </p>
     </>
   );

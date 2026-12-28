@@ -26,6 +26,7 @@ import { cents, localDate, money, ordinaryEnvelopes } from "@/lib/new-look";
 import { envelopeOverview } from "@/lib/envelope-overview";
 import {
   envelopeDetailHref,
+  envelopeFilter,
   type EnvelopeTab,
 } from "@/lib/envelope-navigation";
 import {
@@ -154,10 +155,8 @@ function EnvelopeDetailBody({
       ? action
       : null;
   const detailHref = envelopeDetailHref(category.id, search);
-  const checkin = new URL(detailHref, "https://local.invalid").searchParams.get(
-    "checkin",
-  );
-  const backHref = `/new/budget${checkin ? `?checkin=${checkin}` : ""}`;
+  const filter = envelopeFilter(new URLSearchParams(search));
+  const backHref = `/new/budget${filter === "all" ? "" : `?filter=${filter}`}`;
   const editable =
     canEdit && !features.loading && !features.error && !category.is_archived;
   function changeParam(key: string, value: string | null) {
@@ -198,7 +197,7 @@ function EnvelopeDetailBody({
       <div className="nl-detail-topline">
         <Link className="nl-detail-back" href={backHref}>
           <ArrowLeft size={16} />
-          {checkin ? "Back to envelope check-in" : "All envelopes"}
+          {filter === "negative" ? "Envelopes that need covering" : filter === "surplus" ? "Envelopes with extra" : "All envelopes"}
         </Link>
         {!category.is_goal && (
           <button

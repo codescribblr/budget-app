@@ -425,6 +425,10 @@
   z-index: 20;
   box-shadow: 0 4px 18px #142d2329;
 }
+/* Stay clear of the Save bar, which sits in the same corner. */
+:root:has(.nl-savebar:not(.nl-footer-inline)) .ba-launch {
+  bottom: 112px;
+}
 .ba-dialog {
   position: fixed;
   inset: auto 16px 16px auto;
@@ -751,6 +755,9 @@
     right: 14px;
     bottom: max(14px, env(safe-area-inset-bottom));
     padding: 12px;
+  }
+  :root:has(.nl-savebar:not(.nl-footer-inline)) .ba-launch {
+    bottom: 200px;
   }
   .ba-launch span {
     position: absolute;

@@ -2,9 +2,9 @@
 import { editBalance, balanceChanged, balanceConflict, type BalanceDraft } from "@/lib/balance-drafts";
 import { AccountNavigation } from "./account-navigation";
 import { AccountUpdateTime, useAccountClock } from "./account-update-time";
-import { useTaskCheckin } from "./checkin-flow";
 import { Fragment, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { money, parseMoney, cents } from "@/lib/new-look";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
@@ -16,8 +16,7 @@ import {
 } from "./budget-context";
 import {
   PageHeading,
-  TaskReturn,
-  CheckinFooter,
+  SaveBar,
   ReadOnlyNotice,
   AvailableCalculation,
 } from "./common";
@@ -31,7 +30,7 @@ export function GuidedAccounts() {
   );
 }
 function AccountsContent() {
-  const checkin = useTaskCheckin("accounts");
+  const only = useSearchParams().get("only");
   const now = useAccountClock();
   const { data, canEdit, refresh, refreshing } = useBudget();
   const [draft, setDraft] = useState<Record<string, BalanceDraft>>({});
@@ -67,6 +66,9 @@ function AccountsContent() {
         })),
       ]
     : [];
+  // The home page links here with just the balances that look behind.
+  const asked = rows.filter((row) => only?.split(",").includes(row.key));
+  const shown = asked.length ? asked : rows;
   const changed = rows.filter(
     (r) => balanceChanged(draft[r.key]) || balanceConflict(draft[r.key], r.revision),
   );
@@ -135,26 +137,14 @@ function AccountsContent() {
   }
   return (
     <>
-      <TaskReturn task="accounts" cadence="daily" />
       <AccountNavigation />
       <PageHeading
-        eyebrow={
-          checkin
-            ? "Daily · refresh the picture"
-            : "Accounts · keep balances current"
-        }
+        eyebrow="Accounts · keep balances current"
         title="One balance pass. All your accounts."
         description="Check your bank balances, then copy the available credit shown for each card. We’ll calculate what’s owed. Import transactions separately to update spending in your envelopes."
       >
-        <div className="nl-checkin-actions">
-          <Link
-            className="nl-secondary"
-            href={
-              checkin
-                ? "/new/accounts/manage?from=daily"
-                : "/new/accounts/manage"
-            }
-          >
+        <div className="nl-page-actions">
+          <Link className="nl-secondary" href="/new/accounts/manage">
             Set up accounts & cards →
           </Link>
         </div>
@@ -174,9 +164,23 @@ function AccountsContent() {
           <strong>{money(data.summary.current_savings)}</strong>
         </div>
       </div>
+      {asked.length > 0 && (
+        <p className="nl-notice">
+          {asked.length === 1
+            ? "Showing the one balance that looks behind."
+            : `Showing the ${asked.length} balances that look behind.`}{" "}
+          <button
+            type="button"
+            className="nl-text-button"
+            onClick={() => window.history.replaceState(null, "", "/new/accounts")}
+          >
+            Show all accounts
+          </button>
+        </p>
+      )}
       {(["account", "card"] as const).map(
         (kind) =>
-          rows.some((row) => row.kind === kind) && (
+          shown.some((row) => row.kind === kind) && (
             <section
               className="nl-balance-section"
               key={kind}
@@ -187,13 +191,7 @@ function AccountsContent() {
                   {kind === "card" ? "Credit cards" : "Bank & cash accounts"}
                 </h2>
                 {kind === "card" && (
-                  <Link
-                    href={
-                      checkin
-                        ? "/new/accounts/manage?from=daily"
-                        : "/new/accounts/manage"
-                    }
-                  >
+                  <Link href="/new/accounts/manage">
                     Edit card details & limits →
                   </Link>
                 )}
@@ -233,7 +231,7 @@ function AccountsContent() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows
+                    {shown
                       .filter((row) => row.kind === kind)
                       .map((row) => {
                         const entered = parseMoney(
@@ -384,17 +382,10 @@ function AccountsContent() {
         <div className="nl-panel">
           <h2>Add your first account</h2>
           <p>
-            Set up a bank, cash account, or credit card, then return here for
-            your daily balance pass.
+            Set up a bank, cash account, or credit card, then come back here to
+            keep its balance current.
           </p>
-          <Link
-            href={
-              checkin
-                ? "/new/accounts/manage?from=daily"
-                : "/new/accounts/manage"
-            }
-            className="nl-primary"
-          >
+          <Link href="/new/accounts/manage" className="nl-primary">
             Add an account →
           </Link>
         </div>
@@ -410,55 +401,29 @@ function AccountsContent() {
         <button className="nl-secondary" onClick={() => setDraft(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => !missing.includes(key))))}>Discard unavailable drafts</button>
       </div>}
       <AvailableCalculation />
-      <CheckinFooter
-        sticky={!conflicts && missing.length === 0}
-        task="accounts"
-        cadence="daily"
-        title={
-          changed.length
-            ? `${changed.length} ${changed.length === 1 ? "balance" : "balances"} changed`
-            : "Balances checked?"
-        }
-        description={
-          conflicts
-            ? "Review the balances that changed elsewhere before continuing."
-            : missing.length ? "Resolve the unavailable account drafts before continuing."
-            : invalid
-            ? "Use valid amounts and reload if safe editing is unavailable."
-            : changed.length
-              ? `Available to save after saving: ${money(data.summary.current_savings + delta)}`
-              : "Continue when these match what your banks and cards show. No changes needed? You can still move on."
-        }
-        beforeComplete={changed.length ? save : undefined}
-        saveLabel={changed.length ? "Save balances" : undefined}
-        disabled={
-          saving || refreshing || invalid || (changed.length > 0 && !canEdit)
-        }
-      >
-        {changed.length > 0 && (
-          <>
-            <button
-              className="nl-secondary"
-              disabled={saving}
-              onClick={() => {
-                setDraft({});
-                setErrors({});
-              }}
-            >
-              Discard
-            </button>
-            {checkin && (
-              <button
-                className="nl-secondary"
-                disabled={saving || refreshing || invalid || !canEdit}
-                onClick={() => void save()}
-              >
-                Save & stay
-              </button>
-            )}
-          </>
-        )}
-      </CheckinFooter>
+      {changed.length > 0 && (
+        <SaveBar
+          sticky={!conflicts && missing.length === 0}
+          title={`${changed.length} ${changed.length === 1 ? "balance" : "balances"} changed`}
+          description={
+            conflicts
+              ? "Review the balances that changed elsewhere before continuing."
+              : missing.length
+                ? "Resolve the unavailable account drafts before continuing."
+                : invalid
+                  ? "Use valid amounts and reload if safe editing is unavailable."
+                  : `Available to save after saving: ${money(data.summary.current_savings + delta)}`
+          }
+          label="Save balances"
+          save={save}
+          saving={saving}
+          disabled={invalid || !canEdit}
+          discard={() => {
+            setDraft({});
+            setErrors({});
+          }}
+        />
+      )}
     </>
   );
 }

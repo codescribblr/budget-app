@@ -1,7 +1,7 @@
 /**
  * Made-up purchases for the tests. The merchants are real or invented names;
  * every amount and date is made up. Dates count back from the day you give, so
- * something is always due soon and something is always new.
+ * something is always coming up and something is always new.
  */
 import type { OldItem } from "./old-system";
 import { addDays, addMonths } from "./schedule";
