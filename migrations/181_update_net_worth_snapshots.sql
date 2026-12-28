@@ -1,5 +1,5 @@
 -- =====================================================
--- Migration 180: Let a balance change update today's net worth snapshot
+-- Migration 181: Let a balance change update today's net worth snapshot
 -- =====================================================
 -- Description: A budget has one net worth snapshot a day. Owners and editors
 --              could add it but not update it, so once the row was there (the

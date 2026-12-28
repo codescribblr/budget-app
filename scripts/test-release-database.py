@@ -414,7 +414,7 @@ print('PASS: an agent changes only the budget it was approved for; each change i
 sql(f"DROP SCHEMA auth CASCADE; DROP TABLE agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write")
 
 # The day's net worth snapshot. The app saves it with the person's own access each time a balance changes.
-snapshots=(root/'migrations/180_update_net_worth_snapshots.sql').read_text()
+snapshots=(root/'migrations/181_update_net_worth_snapshots.sql').read_text()
 original=(root/'migrations/075_add_account_balance_audit.sql').read_text();start_at=original.index('CREATE TABLE IF NOT EXISTS net_worth_snapshots')
 sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
@@ -426,7 +426,7 @@ for name in ('user_has_account_access','user_has_account_write_access'):
 sql(original[start_at:original.index('COMMENT ON TABLE',start_at)]+"GRANT ALL ON net_worth_snapshots TO service_role,authenticated; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated")
 def snapshot(worth,day='2026-12-28',budget=1):return f"INSERT INTO net_worth_snapshots(budget_account_id,snapshot_date,net_worth) VALUES({budget},'{day}',{worth}) ON CONFLICT(budget_account_id,snapshot_date) DO UPDATE SET budget_account_id=excluded.budget_account_id,snapshot_date=excluded.snapshot_date,net_worth=excluded.net_worth"
 def saved():return sql("SELECT string_agg(budget_account_id||':'||snapshot_date||':'||net_worth,' ' ORDER BY budget_account_id,snapshot_date) FROM net_worth_snapshots")
-person(owner,snapshot(100));person(owner,snapshot(150),False);assert saved()=='1:2026-12-28:100.00', 'the refusal that migration 180 fixes'
+person(owner,snapshot(100));person(owner,snapshot(150),False);assert saved()=='1:2026-12-28:100.00', 'the refusal that migration 181 fixes'
 for _ in range(2):sql(snapshots)
 for user,worth in ((owner,200),(editor,300),(owner,250)):person(user,snapshot(worth));assert saved()==f'1:2026-12-28:{worth}.00'
 # The daily job's row can be updated too, and the job can update a person's.
