@@ -637,12 +637,12 @@ export async function updateCreditCard(
       .eq('id', id)
       .single();
 
-    if (currentCard) {
+    const creditLimit = data.credit_limit ?? currentCard?.credit_limit;
+    const availableCredit = data.available_credit ?? currentCard?.available_credit;
+    // A form sends both even when only the name changed. What is owed isn't always the limit
+    // less the available credit, because of pending charges, so leave it alone then.
+    if (currentCard && (Number(creditLimit) !== Number(currentCard.credit_limit) || Number(availableCredit) !== Number(currentCard.available_credit))) {
       oldAvailableCredit = currentCard.available_credit;
-      
-      // If credit_limit or available_credit is being updated, recalculate current_balance
-      const creditLimit = data.credit_limit ?? currentCard.credit_limit;
-      const availableCredit = data.available_credit ?? currentCard.available_credit;
       data.current_balance = creditLimit - availableCredit;
     }
   }
