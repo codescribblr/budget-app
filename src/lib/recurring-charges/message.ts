@@ -57,15 +57,15 @@ export function toNotification(
   const all = alerts.flatMap((alert) => (known.has(alert.chargeKey) ? [{ alert, charge: known.get(alert.chargeKey)! }] : []));
   const changes = all.filter(({ alert }) => alert.type !== "upcoming").map(({ alert, charge }) => changeWords(alert, charge));
   const row = ({ alert, charge }: (typeof all)[number]) => ({ name: alert.name, when: dayAndDate(alert.date), amount: expected(charge, alert.cents) });
-  const due = all.filter(({ alert }) => alert.type === "upcoming" && !alert.early);
-  const week = due.map(row);
+  const thisWeek = all.filter(({ alert }) => alert.type === "upcoming" && !alert.early);
+  const week = thisWeek.map(row);
   const early = all.filter(({ alert }) => alert.early).map(row);
   const isRoundup = !!week.length || !!early.length;
-  const total = aboutDollars(due.reduce((sum, { alert }) => sum + alert.cents, 0)).toLowerCase();
+  const total = aboutDollars(thisWeek.reduce((sum, { alert }) => sum + alert.cents, 0)).toLowerCase();
 
   const what =
-    week.length > 1 ? `${week.length} due this week, ${total}`
-    : week.length ? `${week[0].name} is due ${week[0].when}`
+    week.length > 1 ? `${week.length} payments expected this week, ${total}`
+    : week.length ? `${week[0].name} is expected ${week[0].when}`
     : early.length ? `${early[0].name} renews ${early[0].when}${early.length > 1 ? `, and ${early.length - 1} more` : ""}`
     : changes.length > 1 ? count(changes.length, "price change")
     : changes[0].title;

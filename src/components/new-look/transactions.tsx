@@ -133,7 +133,7 @@ function TransactionReview() {
   const listHeading = useRef<HTMLHeadingElement>(null);
   const query = useMemo(() => {
     const next = new URLSearchParams(search);
-    ["transaction", "editId", "checkin", "dateRange"].forEach((key) =>
+    ["transaction", "editId", "dateRange"].forEach((key) =>
       next.delete(key),
     );
     return next.toString();
@@ -177,15 +177,9 @@ function TransactionReview() {
     [],
   );
   const clearFilters = () => {
-    const next = new URLSearchParams();
-    if (params.get("checkin") === "weekly") next.set("checkin", "weekly");
     setSearchText("");
-    latestSearch.current = next.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `/new/transactions${next.size ? `?${next}` : ""}`,
-    );
+    latestSearch.current = "";
+    window.history.replaceState(null, "", "/new/transactions");
   };
   const urlSearch = params.get("q") || "";
   useEffect(() => setSearchText(urlSearch), [urlSearch]);
@@ -437,11 +431,6 @@ function TransactionReview() {
     : "All matching transactions";
   return (
     <div className="nl-transactions">
-      {params.get("checkin") === "weekly" && (
-        <div className="nl-task-return">
-          <Link href={importPath()}>← Back to your weekly import review</Link>
-        </div>
-      )}
       <PageHeading
         eyebrow="Your spending history"
         title="Transactions"

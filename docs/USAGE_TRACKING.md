@@ -121,7 +121,7 @@ The numbers are close, not exact. Someone who loses their connection or blocks t
 - Both interfaces share the help and notification pages, so those count for neither one.
 - Several saves within 3 seconds of each other count as one use.
 - Changing a filter or a tab isn't a new page.
-- Setup and check-in progress, use of the assistant, and what connected agents ask for were already saved elsewhere. The report reads them from there.
+- Setup progress, use of the assistant, and what connected agents ask for were already saved elsewhere. The report reads them from there.
 - Records began when this shipped. There's nothing from before.
 
 ## For a page that wants to use this

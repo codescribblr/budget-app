@@ -1,5 +1,3 @@
-import type { Cadence } from "@/lib/new-look";
-import { checkinSteps } from "@/lib/checkins";
 import { featureLabel, namedFeatures } from "./names";
 
 /** What the database adds up (migrations 176 and 177). Totals only. */
@@ -19,7 +17,6 @@ export interface UsageReport {
   features: { feature: string; uses: number; people: number; cameBack: number }[];
   flows: Partial<Record<string, [started: number, finished: number]>>;
   setups: { status: "draft" | "guided" | "skipped" | "complete"; step: string | null; times: number }[];
-  checkins: { cadence: Cadence; done: boolean; lastStep: string | null; times: number }[];
   envelopes: { looks: number; people: number; opened: number; withoutBuying: number };
   changes: { kind: "envelopes" | "accounts" | "loans_and_assets"; who: "person" | "bank" | "agent" | "app" | "unknown"; times: number }[];
   requests: { agents: number; apps: number };
@@ -66,7 +63,7 @@ const setupSteps: Record<string, string> = {
 export const setupStep = (step: string | null) => (step && setupSteps[step]) || "Another step";
 
 /** Each thing people start, how often it's finished, and where the rest stopped. */
-export function startedAndFinished(report: Pick<UsageReport, "flows" | "setups" | "checkins">) {
+export function startedAndFinished(report: Pick<UsageReport, "flows" | "setups">) {
   const rows: { name: string; note: string; started: number; finished: number; stopped: { at: string; times: number }[] }[] = [];
   const setups = report.setups.filter((item) => item.status === "draft" || item.status === "complete");
   rows.push({
@@ -83,15 +80,6 @@ export function startedAndFinished(report: Pick<UsageReport, "flows" | "setups" 
   for (const [key, name, note] of flows) {
     const [started, finished] = report.flows[key] ?? [0, 0];
     rows.push({ name, note, started, finished, stopped: [] });
-  }
-  for (const cadence of ["daily", "weekly", "monthly"] as const) {
-    const found = report.checkins.filter((item) => item.cadence === cadence);
-    rows.push({
-      name: `${cadence[0].toUpperCase()}${cadence.slice(1)} check-in`, note: "Did one step, then all of them",
-      started: found.reduce((sum, item) => sum + item.times, 0),
-      finished: found.filter((item) => item.done).reduce((sum, item) => sum + item.times, 0),
-      stopped: found.filter((item) => !item.done).map((item) => ({ at: checkinSteps(cadence, true).find((step) => step.key === item.lastStep)?.label ?? "Another step", times: item.times })),
-    });
   }
   return rows;
 }

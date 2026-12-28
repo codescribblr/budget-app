@@ -11,7 +11,13 @@ export function envelopeReviewTarget(params: Pick<URLSearchParams, "get">) {
   };
 }
 
-/** Preserve the surrounding check-in/filter context when opening or closing. */
+/** Which envelopes the list shows, like only the ones that need covering. */
+export function envelopeFilter(params: Pick<URLSearchParams, "get">) {
+  const value = params.get("filter");
+  return value === "negative" || value === "surplus" ? value : "all";
+}
+
+/** Preserve the list's filter when opening or closing. */
 export function envelopeReviewHref(
   categoryId: number | null,
   tab: EnvelopeTab = "adjust",
@@ -30,11 +36,8 @@ export function envelopeReviewHref(
   return `${path}${query ? `?${query}` : ""}`;
 }
 
-/** Detail pages retain check-in context without carrying popup state with them. */
+/** Detail pages remember the list’s filter for the way back, without carrying popup state with them. */
 export function envelopeDetailHref(categoryId: number, search = "") {
-  const source = new URLSearchParams(search);
-  const params = new URLSearchParams();
-  const checkin = source.get("checkin");
-  if (checkin && ["daily", "weekly", "monthly"].includes(checkin)) params.set("checkin", checkin);
-  return `/new/budget/${categoryId}${params.size ? `?${params}` : ""}`;
+  const filter = envelopeFilter(new URLSearchParams(search));
+  return `/new/budget/${categoryId}${filter === "all" ? "" : `?filter=${filter}`}`;
 }

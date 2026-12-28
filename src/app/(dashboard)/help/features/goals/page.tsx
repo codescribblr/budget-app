@@ -208,7 +208,7 @@ export default function GoalsFeaturePage() {
                   "Import and categorize relevant purchases or contributions. Review envelope activity inside the goal to see funding, spending, transfers, and adjustments.",
               },
               {
-                title: "During your monthly check-in",
+                title: "Once a month",
                 content:
                   "Review the target, pace, and deadline. Update investment or debt balances where applicable. The “How to use this goal” instructions remain available inside each goal.",
               },

@@ -22,12 +22,10 @@ import type {
   CreditCard,
   DashboardSummary,
 } from "@/lib/types";
-import { localDate, type Cadence, type Funding } from "@/lib/new-look";
+import { localDate, type Funding } from "@/lib/new-look";
 import { connectBudgetTabs } from "@/lib/budget-tab-refresh";
 import { useBudgetLive } from "./use-budget-live";
-import { useCheckinProgress } from "./checkin-progress";
-import { checkinWindow } from "@/lib/checkins";
-import { watchCheckinDay } from "@/lib/checkin-calendar";
+import { watchLocalDay } from "@/lib/local-day";
 import { useFeatures } from "@/contexts/FeatureContext";
 
 import { budgetRequest } from "@/lib/budget-request";
@@ -61,7 +59,7 @@ interface Context {
 const BudgetContext = createContext<Context | null>(null);
 export function BudgetProvider({ children }: { children: React.ReactNode }) {
   const [today, setToday] = useState(() => localDate());
-  useEffect(() => watchCheckinDay(setToday), []);
+  useEffect(() => watchLocalDay(setToday), []);
   const [data, setData] = useState<BudgetData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -279,33 +277,6 @@ export function DataBoundary({
       {children}
     </>
   );
-}
-
-export function useCheckins(cadence: Cadence) {
-  const { data, today } = useBudget();
-  const period = checkinWindow(cadence, new Date(`${today}T12:00:00`));
-  const {
-    hasPremium,
-    isFeatureEnabled,
-    loading,
-    error: featureError,
-  } = useFeatures();
-  const planning =
-    hasPremium &&
-    (isFeatureEnabled("goals") || isFeatureEnabled("income_buffer"));
-  const progress = useCheckinProgress(
-    data && !(cadence === "monthly" && (loading || featureError))
-      ? {
-          userId: data.userId,
-          accountId: data.identity.activeAccountId,
-          cadence,
-          period: period.key,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          planning,
-        }
-      : null,
-  );
-  return { ...progress, period };
 }
 
 export function useUnsavedChanges(dirty: boolean) {

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   summarizeDashboardActivity,
-  envelopesNeedingAttention,
   type ActivityTransaction,
 } from "../dashboard-activity";
-import type { Category } from "../types";
 
 function expense(
   date: string,
@@ -21,27 +19,10 @@ function expense(
     splits: [{ category_id, amount, categories: null }],
   };
 }
-function envelope(
-  id: number,
-  current_balance: number,
-  extra: Partial<Category> = {},
-): Category {
-  return {
-    id,
-    current_balance,
-    name: String(id),
-    monthly_amount: 100,
-    sort_order: 0,
-    is_system: false,
-    created_at: "",
-    updated_at: "",
-    ...extra,
-  };
-}
 const summarize = (rows: ActivityTransaction[]) =>
   summarizeDashboardActivity(rows, "2026-12-05");
 
-describe("dashboard envelope attention", () => {
+describe("expected spending", () => {
   const history = ["09", "10", "11"].flatMap((month) => [
     ...["02", "15", "26"].map((day) => expense(`2026-${month}-${day}`)),
     expense(`2026-${month}-01`, 2, 500),
@@ -57,45 +38,13 @@ describe("dashboard envelope attention", () => {
       expense("2026-12-01", 3, 45),
       expense("2026-12-03", 3, 45),
     ];
-    const categories = [
-      envelope(1, 20),
-      envelope(2, 0),
-      envelope(3, 20),
-      envelope(4, -3),
-    ];
     const result = summarize(rows);
     expect(result.expectedSpending[1]).toEqual({
       purchasesLeft: 1,
       amount: 42,
     });
-    expect(
-      envelopesNeedingAttention(categories, result).map((c) => c.id),
-    ).toEqual([4, 1]);
-    expect(
-      envelopesNeedingAttention(
-        categories,
-        summarize([...rows, expense("2026-12-04")]),
-      ).map((c) => c.id),
-    ).toEqual([4]);
-    expect(
-      envelopesNeedingAttention([envelope(1, 42), envelope(1, 0)], result),
-    ).toEqual([]);
-  });
-  it("shows every negative ordinary envelope even without spending history", () => {
-    const negatives = Array.from({ length: 10 }, (_, i) => envelope(i, -1 - i));
-    const categories = [
-      ...negatives,
-      envelope(11, 20),
-      envelope(12, -20, { is_archived: true }),
-      envelope(13, -50, { is_buffer: true }),
-      envelope(14, -20, { is_system: true }),
-    ];
-    expect(envelopesNeedingAttention(categories, null)).toEqual(
-      negatives.reverse(),
-    );
-    expect(envelopesNeedingAttention([envelope(1, 20)], summarize([]))).toEqual(
-      [],
-    );
+    expect(Object.keys(result.expectedSpending)).toEqual(["1"]);
+    expect(summarize([...rows, expense("2026-12-04")]).expectedSpending).toEqual({});
   });
   it("counts repeat splits once and ignores a single unusually busy month", () => {
     const split = expense("2026-12-01");
@@ -122,22 +71,13 @@ describe("expected spending and the time left in the month", () => {
     summarizeDashboardActivity([...history, ...extra], today);
   const expectedOn = (today: string, ...extra: ActivityTransaction[]) =>
     activityOn(today, ...extra).expectedSpending[1];
-  const shownOn = (today: string, balance: number) =>
-    envelopesNeedingAttention([envelope(1, balance)], activityOn(today)).length;
 
   it("limits the forecast to the days left when nothing is recorded near month end", () => {
     expect(expectedOn("2026-12-25")).toEqual({ purchasesLeft: 1, amount: 34 });
-    expect(shownOn("2026-12-25", 33)).toBe(1);
-    // Enough for the one purchase still likely, though not for a whole month of them.
-    expect(shownOn("2026-12-25", 34)).toBe(0);
     expect(expectedOn("2026-12-31")).toBeUndefined();
-    expect(shownOn("2026-12-31", 1)).toBe(0);
-    expect(shownOn("2026-12-31", -1)).toBe(1);
   });
   it("still expects a whole month when nothing is recorded yet on the 1st", () => {
     expect(expectedOn("2026-12-01")).toEqual({ purchasesLeft: 5, amount: 170 });
-    expect(shownOn("2026-12-01", 169)).toBe(1);
-    expect(shownOn("2026-12-01", 170)).toBe(0);
   });
   it("subtracts recorded purchases without a time limit while records are up to date", () => {
     const recorded = [

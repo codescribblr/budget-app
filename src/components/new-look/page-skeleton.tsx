@@ -52,7 +52,6 @@ export type SkeletonView =
   | "reports"
   | "plan-report"
   | "net-worth"
-  | "checkin"
   | "settings";
 const headings: Record<SkeletonView, [string, string, string]> = {
   assistant: ["Your budget", "Budget assistant", ""],
@@ -170,7 +169,6 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Your net worth",
     "Step back from the monthly budget. See what you’ve built and what you still owe.",
   ],
-  checkin: ["Your routine", "Your check-in", ""],
   settings: [
     "Your workspace",
     "A budget that fits you",
@@ -216,7 +214,6 @@ export function skeletonViewForPath(path: string): SkeletonView {
     return detail === "net-worth" ? "net-worth" : "reports";
   if (area === "loans" || area === "investments")
     return detail ? "holding-detail" : area;
-  if (area === "check-in") return "checkin";
   return area && area in headings ? (area as SkeletonView) : "envelopes";
 }
 function Panel({ title, children }: { title?: string; children: ReactNode }) {
@@ -691,19 +688,6 @@ function ViewContent({
             </Panel>
           </div>
         </>
-      );
-    case "checkin":
-      return (
-        <div className="nl-checkin-summary">
-          <SkeletonLine width={56} height={56} className="nl-skeleton-circle" />
-          <div className="nl-skeleton-copy">
-            <SkeletonLine width="70%" height={30} />
-            <SkeletonLine />
-            <SkeletonLine width="80%" />
-          </div>
-          <SkeletonRows count={3} />
-          <SkeletonLine width={180} height={42} />
-        </div>
       );
     case "settings":
       return <SettingsContent section={settingsSection} />;

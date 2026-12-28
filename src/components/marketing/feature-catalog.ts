@@ -40,10 +40,10 @@ export const catalog: Group[] = [
   },
   {
     id: "reports",
-    title: "Reports & check-ins",
+    title: "Reports & staying caught up",
     features: [
       ["Spending reports", "Compare time periods, see spending by envelope or merchant and open the purchases behind a total. Tag reports are also available in the classic view.", "both"],
-      ["Guided check-ins", "In the new interface, check balances daily, catch up on purchases weekly and use last month’s spending to plan the next one.", "both"],
+      ["The next thing to do", "In the new interface, the home page shows what needs you next, like purchases to review or an envelope to cover. When nothing’s left, it says you’re caught up.", "both"],
       ["Advanced reporting", "Compare three complete months of spending with your current monthly plan and explore longer-term category trends.", "premium"],
       ["Budget assistant", "Ask questions like “What changed in my grocery spending last month?” Explore your own budget data and save reports to revisit. Usage limits apply.", "premium"],
     ],

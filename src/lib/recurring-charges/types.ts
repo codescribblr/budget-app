@@ -115,7 +115,7 @@ export interface Alert {
   occasion: string;
   date: DateOnly;
   cents: number;
-  /** Not due this week, but rare enough to mention while there's time to cancel. */
+  /** Not expected this week, but rare enough to mention while there's time to cancel. */
   early?: boolean;
   /** For a change: the amount it is measured against, and where that came from. */
   usualCents?: number;
@@ -132,7 +132,7 @@ export interface Message {
 }
 
 export interface AlertSettings {
-  /** The weekly roundup of what's due. */
+  /** The weekly roundup of what's expected. */
   upcoming: boolean;
   increased: boolean;
   unusual: boolean;

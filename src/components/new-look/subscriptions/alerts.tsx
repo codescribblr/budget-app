@@ -27,12 +27,12 @@ export function SubscriptionAlerts() {
         <div className="nl-subs-stack">
           <section className="nl-panel">
             <h2>What to tell me</h2>
-            <SwitchRow label="Weekly roundup" help={<Sample>3 due this week, about $1,559.</Sample>} {...set("upcoming")}>
+            <SwitchRow label="Weekly roundup" help={<Sample>3 payments expected this week, about $1,559.</Sample>} {...set("upcoming")}>
               {settings.upcoming && (
                 <div className="nl-subs-choices">
                   <Pick label="Which day" value={settings.weekday} options={weekdays} save={(weekday) => saveSettings({ weekday })} />
                   <p className="nl-subs-help">
-                    One message with everything due in the next 7 days. Yearly ones like a Costco membership also show up two weeks ahead, so there’s time to cancel. Nothing due means no message.
+                    One message with every payment we expect in the next 7 days. Yearly ones like a Costco membership also show up two weeks ahead, so there’s time to cancel. No payments means no message.
                   </p>
                   {roundup && <Link className="nl-subs-link" href={messageLink(roundup.id)}>Choose what’s in it</Link>}
                 </div>

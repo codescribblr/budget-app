@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchCheckinDay } from "../checkin-calendar";
+import { watchLocalDay } from "../local-day";
 import { localDate } from "../new-look";
 
 let stop: (() => void) | undefined;
@@ -15,11 +15,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("open check-in calendar", () => {
+describe("a page left open overnight", () => {
   it("rolls over at midnight without needing a reload and cleans up on unmount", () => {
     vi.setSystemTime(new Date(2026, 9, 31, 23, 59, 59));
     const onChange = vi.fn();
-    stop = watchCheckinDay(onChange);
+    stop = watchLocalDay(onChange);
     expect(onChange).toHaveBeenLastCalledWith("2026-10-31");
     vi.advanceTimersByTime(1100);
     expect(onChange).toHaveBeenLastCalledWith("2026-11-01");
@@ -33,7 +33,7 @@ describe("open check-in calendar", () => {
   it("catches up when a sleeping tab returns after several calendar periods", () => {
     vi.setSystemTime(new Date(2026, 9, 25, 20));
     const onChange = vi.fn();
-    stop = watchCheckinDay(onChange);
+    stop = watchLocalDay(onChange);
     vi.setSystemTime(new Date(2026, 10, 2, 9));
     window.dispatchEvent(new Event("focus"));
     expect(onChange).toHaveBeenLastCalledWith("2026-11-02");
@@ -47,7 +47,7 @@ describe("open check-in calendar", () => {
     (date) => {
       vi.setSystemTime(date);
       const onChange = vi.fn();
-      stop = watchCheckinDay(onChange);
+      stop = watchLocalDay(onChange);
       const midnight = new Date(date);
       midnight.setDate(midnight.getDate() + 1);
       vi.advanceTimersByTime(midnight.getTime() - date.getTime() - 1);

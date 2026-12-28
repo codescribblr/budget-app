@@ -68,7 +68,7 @@ function fuzzyMatch(text: string, search: string): boolean {
 
 export default function TransactionsPage() {
   const router = useRouter();
-  const { importPath, transactionsPath, transactionsHref } = useImportPaths();
+  const { importPath, transactionsPath } = useImportPaths();
   const searchParams = useSearchParams();
   const merchantFilter = searchParams.get('merchant');
   
@@ -624,11 +624,11 @@ export default function TransactionsPage() {
   }
 
   const handleClearMerchantFilter = () => {
-    router.push(transactionsHref);
+    router.push(transactionsPath);
   };
 
   const handleClearFilters = () => {
-    router.push(transactionsHref);
+    router.push(transactionsPath);
     setStartDateObj(undefined);
     setEndDateObj(undefined);
   };

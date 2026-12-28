@@ -27,8 +27,7 @@ import {
   type ReviewPeriod,
 } from "@/lib/budget-review";
 import { DataBoundary, useBudget } from "./budget-context";
-import { PageHeading, TaskReturn, CheckinFooter } from "./common";
-import { useTaskCheckin } from "./checkin-flow";
+import { PageHeading } from "./common";
 import { NativeSelect } from "./native-select";
 const day = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString("en-US", {
@@ -70,18 +69,11 @@ function BudgetReportsContent() {
   );
   const { data } = useBudget();
   const params = useSearchParams();
-  const checkin = useTaskCheckin("reports");
-  const defaultPreset =
-    checkin === "weekly"
-      ? "week"
-      : checkin === "monthly"
-        ? "last-month"
-        : "current-month";
   const preset =
     params.get("dateRange") ||
     (params.has("startDate") || params.has("endDate")
       ? "custom"
-      : defaultPreset);
+      : "current-month");
   const defaults = reportPreset(preset);
   const explicit =
     params.has("startDate") ||
@@ -187,7 +179,6 @@ function BudgetReportsContent() {
     (c) => includeSystem || (!c.is_system && !c.is_buffer),
   );
   const selected = data?.categories.find((c) => String(c.id) === categoryId);
-  const ready = !!report && !loading && !error;
   const txLink = (
     category?: number | null,
     type?: string,
@@ -217,22 +208,12 @@ function BudgetReportsContent() {
       .slice(0, 3) || [];
   return (
     <div className="nl-budget-reports">
-      <TaskReturn task="reports" cadence="weekly" />
       <PageHeading
-        eyebrow={
-          checkin
-            ? `${checkin === "monthly" ? "Monthly" : "Weekly"} · reflect & adjust`
-            : "Reports · understand your budget"
-        }
+        eyebrow="Reports · understand your budget"
         title="See what deserves your attention"
         description="Follow the money, notice what changed, and make a plan that fits real life."
       >
-        <Link
-          className="nl-secondary"
-          href={
-            checkin === "monthly" ? "/new/plan?checkin=monthly" : "/new/plan"
-          }
-        >
+        <Link className="nl-secondary" href="/new/plan">
           <SlidersHorizontal size={16} />
           Review monthly plan
         </Link>
@@ -602,13 +583,6 @@ function BudgetReportsContent() {
           </Link>
         </div>
       </details>
-      <CheckinFooter
-        task="reports"
-        cadence="weekly"
-        title="Ready to act on what you noticed?"
-        description="Take any observations into your envelope review or monthly plan. You don’t need to change anything to complete a review."
-        disabled={!ready}
-      />
     </div>
   );
 }
