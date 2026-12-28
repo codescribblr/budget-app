@@ -36,7 +36,7 @@ type Item = z.infer<typeof balanceChanges>['balances'][number];
 const TABLES: Record<AccountKind, string> = { bank_account: 'accounts', credit_card: 'credit_cards', loan: 'loans', other_asset: 'non_cash_assets' };
 const WORDS: Record<AccountKind, string> = { bank_account: 'bank account', credit_card: 'credit card', loan: 'loan', other_asset: 'asset' };
 /** A clock can be a little ahead. */
-const AHEAD = 5 * 60_000;
+export const AHEAD = 5 * 60_000;
 
 /** The one record an item names, or why there isn't one. */
 export function findAccount(records: AccountRecord[], item: { kind: AccountKind; id?: number; name?: string }): { record: AccountRecord } | { problem: string } {

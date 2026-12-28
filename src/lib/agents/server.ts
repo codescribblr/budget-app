@@ -9,7 +9,7 @@ import { accessOf, hasScope } from '@/lib/external-api/scopes';
 import type { ApiScopeSection, ExternalApiContext } from '@/lib/external-api/types';
 import { recordAction } from './actions';
 import { changeTransactions, transactionChanges } from './change-transactions';
-import { importedStatement, importReview, importStatement, readWaitingImports, reviewImports, waitingImports } from './change-imports';
+import { importReview, readWaitingImports, reviewImports, waitingImports } from './change-imports';
 import { balanceChanges, changeBalances } from './change-balances';
 import { RefusedWithResults } from './changes';
 import {
@@ -36,6 +36,7 @@ import {
   readTransactions,
   type BudgetReader,
 } from './reads';
+import { uploadedStatement, uploadTransactions } from './upload-transactions';
 
 const ABOUT = `Envelopes are budget categories that hold money. All amounts are US dollars.
 Start with get_budget_overview. It gives today's date and how recent the data is. Say so when the newest transaction is several days old or transactions are waiting for review, because totals are only as current as the last import.
@@ -282,11 +283,11 @@ export const AGENT_TOOLS = [
     name: 'import_transactions',
     title: 'Upload transactions',
     description:
-      'Uploads a bank or card statement, or a list of transactions. They wait for review and change nothing until review_imports puts them in envelopes. Sending the same ones twice adds them once.',
+      'Uploads a bank or card statement, or a list of transactions, for one account. They wait for review and change no balance or envelope until someone approves them. It is safe to send days you sent before: what is already in Jarback, or was left out, is skipped, and each result says why. Ones that only look like duplicates are added with a warning. Send whole days, and use dry_run to see the result first.',
     needs: ['imports', 'transactions', 'accounts', 'credit_cards'],
     writes: ['imports'],
-    input: importedStatement,
-    run: importStatement,
+    input: uploadedStatement,
+    run: uploadTransactions,
   }),
   tool({
     name: 'review_imports',

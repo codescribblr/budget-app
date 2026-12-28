@@ -4,6 +4,7 @@ const ORIGINAL_DATA_METADATA_KEYS = new Set([
   'isDuplicate',
   'duplicateType',
   '_uploadFileName',
+  '_possibleDuplicate',
 ]);
 
 export interface DuplicateMatchInput {

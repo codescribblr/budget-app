@@ -589,7 +589,31 @@ for attempt in ('DELETE FROM account_checks','UPDATE account_checks SET balance=
 for role in ('anon','authenticated'):
  for attempt in ('SELECT count(*) FROM account_checks','SELECT * FROM latest_account_checks(1)'):sql(f'SET ROLE {role}; {attempt}',False)
 print('PASS: what is owed on a card can differ from its limit less its available credit; checks are added only with a recorded action, newest last, and nobody can edit one')
-sql(f"DROP SCHEMA auth CASCADE; DROP TABLE account_checks,account_balance_audit,credit_card_balance_audit,agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write,save_guarded_account,save_account_checks")
+# Transactions an agent uploads. Each has a fingerprint, so it waits for review once.
+sql("""DROP TABLE IF EXISTS automatic_import_setups,imported_transactions CASCADE;
+CREATE TABLE automatic_import_setups(id bigserial PRIMARY KEY,account_id bigint,user_id uuid,created_by uuid,source_type text,source_identifier text,integration_name text,is_active boolean,is_historical boolean,source_config jsonb);
+CREATE TABLE imported_transactions(id bigserial PRIMARY KEY,account_id bigint,hash text);
+ALTER TABLE queued_imports ADD COLUMN IF NOT EXISTS import_setup_id bigint,ADD COLUMN IF NOT EXISTS transaction_date text,ADD COLUMN IF NOT EXISTS description text,ADD COLUMN IF NOT EXISTS merchant text,ADD COLUMN IF NOT EXISTS suggested_merchant text,ADD COLUMN IF NOT EXISTS amount numeric(10,2),
+ ADD COLUMN IF NOT EXISTS transaction_type text,ADD COLUMN IF NOT EXISTS hash text,ADD COLUMN IF NOT EXISTS original_data jsonb,ADD COLUMN IF NOT EXISTS target_account_id bigint,ADD COLUMN IF NOT EXISTS target_credit_card_id bigint,ADD COLUMN IF NOT EXISTS status text,ADD COLUMN IF NOT EXISTS is_historical boolean,
+ ADD COLUMN IF NOT EXISTS source_batch_id text,ADD COLUMN IF NOT EXISTS csv_data jsonb,ADD COLUMN IF NOT EXISTS csv_analysis jsonb,ADD COLUMN IF NOT EXISTS csv_fingerprint text,ADD COLUMN IF NOT EXISTS csv_file_name text,ADD COLUMN IF NOT EXISTS processing_tasks jsonb,ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,ADD COLUMN IF NOT EXISTS reviewed_by uuid,ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+DELETE FROM queued_imports; CREATE SEQUENCE IF NOT EXISTS queued_test_ids START 9000; ALTER TABLE queued_imports ALTER COLUMN id DROP IDENTITY IF EXISTS; ALTER TABLE queued_imports ALTER COLUMN id SET DEFAULT nextval('queued_test_ids'); GRANT USAGE ON SEQUENCE queued_test_ids TO service_role""")
+for _ in range(2):sql((root/'migrations/188_bank_uploads.sql').read_text())
+row=lambda mark,**more:{'hash':f'bank:{mark}','transaction_date':'2026-12-01','description':'Made-up shop','merchant':'Shop','amount':5,'transaction_type':'expense','target_account_id':1,**more}
+upload=lambda *rows,ok=True,back=[],budget=1:steps({'do':'upload','upload':{'rows':rows,'file':{'csv_data':[['Date']]},'bring_back':back}},ok=ok,budget=budget)
+waiting=lambda:sql("SELECT string_agg(hash||' '||status||coalesce(' '||csv_data::text,''),', ' ORDER BY hash) FROM queued_imports")
+assert json.loads(upload(row('a'),row('b')))[0]['added']==['bank:a','bank:b'] and json.loads(upload(row('b'),row('c')))[0]['added']==['bank:c']
+assert waiting()=='bank:a pending [["Date"]], bank:b pending, bank:c pending [["Date"]]' and sql('SELECT count(*) FROM automatic_import_setups')=='1'
+sql("UPDATE queued_imports SET status='rejected' WHERE hash='bank:a'; INSERT INTO imported_transactions(account_id,hash) VALUES(1,'bank:deleted')")
+left=sql("SELECT id FROM queued_imports WHERE hash='bank:a'");assert json.loads(upload(row('a'),row('deleted')))[0]['added']==[]
+assert json.loads(upload(back=[int(left)]))[0]['brought_back']==[int(left)] and waiting().startswith('bank:a pending')
+for bad in (row('x',target_account_id=2),row('x',target_account_id=None),row('x',target_credit_card_id=1),row('x',amount=0),row('x',amount=None),row('x',hash='plain')):upload(row('y'),bad,ok=False)
+steps({'do':'upload','upload':{'rows':[row('z')]}},{'do':'checks','checks':[{'kind':'bank_account','record_id':1,'topic':'transactions','result':'verified'}]},ok=False)
+assert sql('SELECT count(*) FROM queued_imports')=='3', 'a check that fails undoes the upload sent with it'
+agent(act('a3'),"SELECT save_bank_upload(1,'{\"rows\":[]}')",False)
+with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:list(pool.map(lambda _:upload(row('r1'),row('r2')),range(6)))
+assert sql("SELECT count(*) FROM queued_imports WHERE hash LIKE 'bank:r%'")=='2', 'six uploads at once'
+print('PASS: an uploaded transaction waits for review once, stays out when a person left it out, and goes only to the budget\'s own accounts; an upload and its check are saved together')
+sql(f"DROP SCHEMA auth CASCADE; DROP TABLE account_checks,account_balance_audit,credit_card_balance_audit,agent_changes,agent_actions,agent_codes,api_keys,budget_accounts,categories,transactions,transaction_tags,transaction_splits,{','.join(plain)} CASCADE; DROP FUNCTION agent_action_id,change_made_by,start_agent_action,finish_agent_action,record_agent_change,change_budget_for_agent,lock_budget_write,save_guarded_account,save_account_checks,save_bank_upload")
 
 # The day's net worth snapshot. The app saves it with the person's own access each time a balance changes.
 snapshots=(root/'migrations/181_update_net_worth_snapshots.sql').read_text()

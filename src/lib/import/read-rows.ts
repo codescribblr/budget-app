@@ -15,6 +15,8 @@ export interface ReadRowsOptions {
   doubts?: Record<number, string>;
   today?: string;
 }
+/** Why a row was left out when the bank has not posted it yet. */
+export const STILL_PENDING = "Still pending at your bank";
 export interface RowReading { transactions: ParsedTransaction[]; issues: RowIssue[]; /** Problems with the file as a whole. */ warnings: string[] }
 
 const localToday = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
@@ -124,9 +126,9 @@ export function readRows(data: string[][], mapping: ColumnMapping, options: Read
     if (heading === JSON.stringify(raw)) return leave("Repeated column names");
     if (status !== null && shouldExcludeTransactionByStatus(row[status]) === true) {
       if (!draft.moved && !draft.amountText) return leave("No amount");
-      return leave(/pend|process|hold|temp|author/i.test(row[status] ?? "") ? "Still pending at your bank" : "Declined or cancelled");
+      return leave(/pend|process|hold|temp|author/i.test(row[status] ?? "") ? STILL_PENDING : "Declined or cancelled");
     }
-    if (/^(?:pending|processing|scheduled)\b/i.test(draft.dateText) || (!sure && /^pending\s*[-:*]/i.test(draft.description))) return leave("Still pending at your bank");
+    if (/^(?:pending|processing|scheduled)\b/i.test(draft.dateText) || (!sure && /^pending\s*[-:*]/i.test(draft.description))) return leave(STILL_PENDING);
     if (!sure && (openingLine.test(draft.description) || (isTotal(draft) && (!draft.date || !draft.amountText)))) return leave("A balance or total, not a transaction");
     if (draft.moved === 0 && draft.amountText) return leave("The amount is zero");
 

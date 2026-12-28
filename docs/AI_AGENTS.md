@@ -61,6 +61,15 @@ The owner has to be able to see who changed what, when, and what it was before. 
 - A dry run is not recorded as an action, and the database refuses any change without one.
 - What the bank feed can't say is null. Never guess that an account is healthy.
 
+## Uploads
+
+- `upload-transactions.ts` reads what an agent sends the same way the upload page would. `save_bank_upload` (migration 188) puts it in the review queue, in the same step as the record that those days were checked. Nothing in it can approve one.
+- Each transaction has a fingerprint, `bank:` and a hash of the account, day, direction, amount, and the bank's id or else the wording. Two identical purchases get different ones, and the same one in a later download gets the same one. A unique index holds that, even for uploads at the same moment.
+- `upload-matching.ts` skips one only when everything about it is the same as one in Jarback, whether that came from a bank feed, a file, a person or an earlier upload. Each one in Jarback accounts for one in the upload. Anything less certain is added with a warning, which review shows.
+- One a person left out or deleted stays out. An agent can bring it back only by asking for that.
+- A card file can show the day of a purchase and the day it posted. Compare the same kind of day when both have it.
+- `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count.
+
 ## Rules for changing it
 
 - A tool that changes something names what it needs in `writes`. That is what hides it from a read-only connection, and what makes `callTool` record it.

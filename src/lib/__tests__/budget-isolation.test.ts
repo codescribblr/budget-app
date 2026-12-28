@@ -231,7 +231,8 @@ describe("one budget never reaches another's records", () => {
     expect(Object.keys(CHANGES)).toEqual(tools.map((tool) => tool.name));
     for (const tool of tools) {
       // Only an upload that isn't here yet adds anything.
-      Object.assign(db, { sent: [], rows: tool.name === "import_transactions" ? { ...own, queued_imports: [] } : own });
+      const upload = { ...own, queued_imports: [], transactions: [], change_budget_for_agent: [{ added: [], brought_back: [] }] };
+      Object.assign(db, { sent: [], rows: tool.name === "import_transactions" ? upload : own });
       const result = await callTool(tool, CHANGES[tool.name] as never, caller);
       expect(result.isError, `${tool.name}: ${JSON.stringify(result.content)}`).toBeUndefined();
       await Promise.all(db.after);
@@ -240,8 +241,7 @@ describe("one budget never reaches another's records", () => {
       expectOwnBudgetOnly();
       // An upload only joins the list waiting for review, and reviewing one can add its
       // merchant first. What it does to the budget is saved all at once, or not at all.
-      if (tool.name === "import_transactions") expect(written()).toEqual(new Set(["queued_imports"]));
-      else if (tool.name === "review_imports") expect(written()).toContain("change_budget_for_agent");
+      if (tool.name === "review_imports") expect(written()).toContain("change_budget_for_agent");
       // Today's net worth is worked out again after a balance changes.
       else expect(changed().map(({ table }) => table).filter((table) => table !== "net_worth_snapshots"), tool.name).toEqual(["change_budget_for_agent"]);
     }

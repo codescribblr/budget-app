@@ -23,6 +23,11 @@ function record(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : {};
 }
+/** Why an upload from an AI agent looked like something already in Jarback, when it was added. */
+export function uploadWarning(originalData: unknown): string | null {
+  const warning = record(originalData)._possibleDuplicate;
+  return typeof warning === "string" ? warning : null;
+}
 /** Count each remaining queued row once, using the same flags as import review. */
 export function summarizeBatchDuplicates(
   rows: QueuedDuplicateRow[],
