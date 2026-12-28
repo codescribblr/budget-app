@@ -44,6 +44,7 @@ vi.mock("@/lib/supabase/server", async () => {
     const sent: Record<string, unknown>[] = init.body ? [JSON.parse(String(init.body))].flat() : [];
     db.sent.push({ method, table, params: url.searchParams, rows: sent });
     if (method === "POST" && db.taken.includes(table)) return Response.json({ code: "23505", message: "Taken" }, { status: 409 });
+    if (table === "save_transaction_for_key") return Response.json({ status: "saved", record: { id: 1 } });
     const wanted = url.searchParams.get("id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [ROW.id];
     const stored = db.rows[table] ?? wanted.map((id) => ({ ...ROW, id: Number(id) }));
     const rows = method === "POST" && table !== "change_budget_for_agent" ? sent.map((row) => ({ id: 1, ...row })) : typeof stored === "function" ? stored(url.searchParams) : stored;
@@ -306,12 +307,14 @@ describe("one budget never reaches another's records", () => {
     ["PATCH", "goals/[id]", { funding_category_id: 5 }],
     ["POST", "recurring-transactions", { merchant_name: "Bill", account_id: 5 }],
     ["PATCH", "transactions/[id]", { merchant_group_id: 5 }],
+    ["PATCH", "transactions/[id]", { category_id: 5, amount: 1 }],
+    ["POST", "transactions", { description: "Shop", date: "2026-03-04", splits: [{ category_id: 5, amount: 1 }] }],
     ["POST", "merchants/category-rules", { category_id: 5 }],
     ["PATCH", "imports/queue/[id]", { suggested_category_id: 5 }],
     ["POST", "imports/queue/approve-batch", imported],
     ["POST", "imports/queue/[id]/approve", imported],
   ])("when an API key sends %s %s with a link", async (method, path, body) => {
-    db.rows = { accounts: [], categories: [], merchant_groups: [] };
+    db.rows = { accounts: [], categories: [], merchant_groups: [], transactions: [{ ...ROW, transaction_splits: [] }] };
     expect((await call(path, method, body)).status).toBe(400);
     expect(changed()).toEqual([]);
     expectRecorded();
@@ -320,7 +323,7 @@ describe("one budget never reaches another's records", () => {
   it("and links to its own records still save", async () => {
     expect((await call("transactions/[id]", "PATCH", { merchant_group_id: 1, account_id: 1 })).status).toBe(200);
     expect((await call("goals", "POST", { name: "Goal", goal_type: "envelope", target_amount: 1, linked_account_id: 1 })).status).toBe(201);
-    expect(changed().map((sent) => sent.table)).toEqual(["transactions", "goals"]);
+    expect(changed().map((sent) => sent.table)).toEqual(["save_transaction_for_key", "goals"]);
     expectRecorded(2);
   });
 
@@ -463,11 +466,12 @@ describe("one budget never reaches another's records", () => {
     expect(written()).toEqual(new Set());
   });
 
-  it("when an API key deletes a transaction or reorders envelopes", async () => {
+  it("when an API key saves or deletes a transaction, or reorders envelopes", async () => {
+    await call("transactions", "POST", { description: "Shop", date: "2026-03-04", category_id: 1, amount: 1 });
     await call("transactions/[id]", "DELETE");
     await call("categories/reorder", "PATCH", { categoryOrders: [{ id: 5, sort_order: 1 }] });
-    expect(changed().map(({ method, table }) => `${method} ${table}`)).toEqual(["DELETE transactions", "PATCH categories"]);
-    expectRecorded(2);
+    expect(changed().map(({ method, table }) => `${method} ${table}`)).toEqual(["POST save_transaction_for_key", "POST save_transaction_for_key", "PATCH categories"]);
+    expectRecorded(3);
     expectOwnBudgetOnly();
   });
 });

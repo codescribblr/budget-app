@@ -2,6 +2,22 @@ import { NextResponse } from "next/server";
 import { getActiveAccountId } from "./account-context";
 import { getAuthenticatedUser } from "./supabase-queries";
 import { scheduleCategoryOverBudgetCheck } from "./budget/budget-alert-check";
+const BAD_DETAILS = new Set([
+  "22P02",
+  "22003",
+  "22007",
+  "22008",
+  "23502",
+  "23503",
+  "23514",
+]);
+/** Why save_transaction_command turned a change down, in words for whoever sent it. Null when the fault isn't theirs. */
+export function transactionRefusal(error: { code: string; message: string }) {
+  if (error.code === "22023") return error.message;
+  return BAD_DETAILS.has(error.code)
+    ? "Check the transaction details and linked records."
+    : null;
+}
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function guardedTransactionUpdate(
   id: number | null,
@@ -67,27 +83,8 @@ export async function guardedTransactionUpdate(
         { error: "You no longer have edit access." },
         { status: 403 },
       );
-    if (
-      [
-        "22023",
-        "22P02",
-        "22003",
-        "22007",
-        "22008",
-        "23502",
-        "23503",
-        "23514",
-      ].includes(error.code)
-    )
-      return NextResponse.json(
-        {
-          error:
-            error.code === "22023"
-              ? error.message
-              : "Check the transaction details and linked records.",
-        },
-        { status: 400 },
-      );
+    const refusal = transactionRefusal(error);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
     throw error;
   }
   if (data.status === "missing")

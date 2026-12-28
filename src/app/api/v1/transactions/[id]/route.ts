@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
 import { externalApiData } from '@/lib/external-api/handler';
+import { ExternalApiNotFoundError, getExternalDb } from '@/lib/external-api/query-helpers';
 import {
-  BANK_ROW_LINKS,
-  ExternalApiNotFoundError,
-  getExternalDb,
-  requireOwnLinks,
-} from '@/lib/external-api/query-helpers';
+  buildExternalTransactionUpdate,
+  changeExternalTransaction,
+} from '@/lib/external-api/save-transaction';
 import {
   TRANSACTION_MERCHANT_SELECT,
   withResolvedMerchantName,
@@ -30,24 +29,15 @@ export const GET = externalApiIdRoute('transactions', async (_request, context, 
 });
 
 export const PATCH = externalApiIdRoute('transactions', async (request, context, id) => {
-  const supabase = getExternalDb();
   const body = await request.json();
-  const {
-    id: _id,
-    budget_account_id,
-    user_id,
-    created_at,
-    transaction_splits,
-    ...updates
-  } = body;
-  await requireOwnLinks(context.budgetAccountId, updates, BANK_ROW_LINKS);
+  const found = await changeExternalTransaction(context, id, (current) => buildExternalTransactionUpdate(body, current));
+  if (!found) throw new ExternalApiNotFoundError('Transaction not found');
 
-  const { data, error } = await supabase
+  const { data, error } = await getExternalDb()
     .from('transactions')
-    .update({ ...updates, updated_at: new Date().toISOString() })
+    .select('*, transaction_splits(*)')
     .eq('id', id)
     .eq('budget_account_id', context.budgetAccountId)
-    .select('*, transaction_splits(*)')
     .single();
 
   if (error) throw error;
@@ -55,14 +45,7 @@ export const PATCH = externalApiIdRoute('transactions', async (request, context,
 });
 
 export const DELETE = externalApiIdRoute('transactions', async (_request, context, id) => {
-  const supabase = getExternalDb();
-  // Its splits go with it.
-  const { error } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('id', id)
-    .eq('budget_account_id', context.budgetAccountId);
-
-  if (error) throw error;
+  // One that is already gone is fine, so sending it again is safe.
+  await changeExternalTransaction(context, id, () => null);
   return NextResponse.json(externalApiData({ success: true }, context));
 });
