@@ -231,9 +231,9 @@ describe("one budget never reaches another's records", () => {
     const tools = AGENT_TOOLS.filter((tool) => tool.writes);
     expect(Object.keys(CHANGES)).toEqual(tools.map((tool) => tool.name));
     for (const tool of tools) {
-      // Only an upload that isn't here yet adds anything.
+      // Only an upload that isn't here yet adds anything, and only days with none from the bank can be said to have none.
       const upload = { ...own, queued_imports: [], transactions: [], change_budget_for_agent: [{ added: [], brought_back: [] }] };
-      Object.assign(db, { sent: [], rows: tool.name === "import_transactions" ? upload : own });
+      Object.assign(db, { sent: [], rows: ["import_transactions", "record_account_checks"].includes(tool.name) ? upload : own });
       const result = await callTool(tool, CHANGES[tool.name] as never, caller);
       expect(result.isError, `${tool.name}: ${JSON.stringify(result.content)}`).toBeUndefined();
       await Promise.all(db.after);

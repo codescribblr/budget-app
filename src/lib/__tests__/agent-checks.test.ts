@@ -28,18 +28,19 @@ describe("days nobody checked", () => {
   const missed = (checked: [string, string][]) => uncheckedDays(checked.map(([from, to]) => ({ from, to })), TODAY, "2026-12-27").map(({ from, to }) => `${from} ${to}`);
   it("start 30 days back for an account that was never checked", () => expect(missed([])).toEqual(["2026-11-28 2026-12-27"]));
   it.each<[string, [string, string][], string[]]>([
-    ["none", [["2026-12-01", "2026-12-27"]], []],
-    ["none when today is covered too", [["2026-12-01", "2026-12-28"]], []],
-    ["the newest ones", [["2026-12-01", "2026-12-20"]], ["2026-12-21 2026-12-27"]],
-    ["one in the middle, in any order", [["2026-12-10", "2026-12-27"], ["2026-12-01", "2026-12-08"]], ["2026-12-09 2026-12-09"]],
-    ["the ones around a short check", [["2026-12-01", "2026-12-20"], ["2026-12-05", "2026-12-06"], ["2026-12-23", "2026-12-23"]], ["2026-12-21 2026-12-22", "2026-12-24 2026-12-27"]],
+    ["none", [["2026-11-20", "2026-12-27"]], []],
+    ["none when today is covered too", [["2026-11-20", "2026-12-28"]], []],
+    ["the newest ones", [["2026-11-20", "2026-12-20"]], ["2026-12-21 2026-12-27"]],
+    ["the rest of the first 30 days, after a check of only the last few", [["2026-12-24", "2026-12-27"]], ["2026-11-28 2026-12-23"]],
+    ["one in the middle, in any order", [["2026-12-10", "2026-12-27"], ["2026-11-20", "2026-12-08"]], ["2026-12-09 2026-12-09"]],
+    ["the ones around a short check", [["2026-11-20", "2026-12-20"], ["2026-12-05", "2026-12-06"], ["2026-12-23", "2026-12-23"]], ["2026-12-21 2026-12-22", "2026-12-24 2026-12-27"]],
     ["at most 90 days", [["2023-01-01", "2023-12-31"]], ["2026-09-29 2026-12-27"]],
   ])("are %s", (_what, checked, expected) => expect(missed(checked)).toEqual(expected));
 });
 
 describe("what an account needs", () => {
   const status = (...args: Parameters<typeof needs>) => needs(...args).status;
-  const covered = [{ from: "2026-12-01", to: "2026-12-27" }];
+  const covered = [{ from: "2026-11-20", to: "2026-12-27" }];
 
   it("is a look at both when nobody has looked, and each goes forward by itself", () => {
     expect(status()).toBe("check_both");
@@ -76,9 +77,13 @@ describe("what an account needs", () => {
     expect([result.balance.status, result.transactions.status]).toEqual([balance, transactions]);
   });
 
-  it("starts where a bank feed stopped, and a few days before", () => {
+  it("is a new look when a bank feed that works shows another balance", () => {
+    expect(needs([], { feeds: feed({}, fresh), account: { balance: 6 } }).balance).toMatchObject({ status: "due", why: expect.stringContaining("another balance") });
+  });
+
+  it("starts where a bank feed stopped, and early enough for a purchase that posted late", () => {
     const { transactions, problems } = needs([], { feeds: feed({ status: "reconnect", error_code: "ITEM_LOGIN_REQUIRED" }, { transactionsAsOf: noon("20") }) });
-    expect(transactions).toMatchObject({ unchecked_days: [{ from: "2026-12-20", to: "2026-12-27" }], check_days: { from: "2026-12-17", to: "2026-12-27" } });
+    expect(transactions).toMatchObject({ unchecked_days: [{ from: "2026-12-20", to: "2026-12-27" }], check_days: { from: "2026-12-10", to: "2026-12-27" } });
     expect(problems).toEqual([{ from: "bank_feed", problem: "sign_in_needed", code: "ITEM_LOGIN_REQUIRED" }]);
   });
 

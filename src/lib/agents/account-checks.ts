@@ -14,8 +14,11 @@ interface Days { from: string; to: string }
 const LOOK_BACK = 90;
 /** Where to start with an account that was never checked. */
 const FIRST_LOOK = 30;
-/** Banks can post a transaction a few days late. Sending a day twice is safe. */
-const LATE = 3;
+/**
+ * A site can list a purchase under the day it was made, and only once it posts. That can
+ * take more than a week, so look again at days already checked. Sending a day twice is safe.
+ */
+const LATE = 10;
 /** Assets a bank or a broker shows a balance for. */
 const AT_A_BANK = new Set(['investment', 'cryptocurrency', 'insurance']);
 
@@ -27,11 +30,12 @@ export const accountsToCheck = z.object({
 });
 export interface Limits { today: string; balance_days: number; loan_and_asset_days: number; feed_days: number }
 
-/** Days from the first one checked through `to` that nobody checked. */
+/** Days through `to` that nobody checked, from the first one checked or the last 30 days, whichever is earlier. */
 export function uncheckedDays(checked: Days[], today: string, to: string): Days[] {
   const sorted = [...checked].sort((a, b) => (a.from < b.from ? -1 : 1));
   const oldest = shiftDay(today, -LOOK_BACK);
-  let next = !sorted.length ? shiftDay(today, -FIRST_LOOK) : sorted[0].from > oldest ? sorted[0].from : oldest;
+  const first = [shiftDay(today, -FIRST_LOOK), ...sorted.map((range) => range.from)].sort()[0];
+  let next = first > oldest ? first : oldest;
   const missed: Days[] = [];
   for (const range of sorted) {
     if (range.from > next) missed.push({ from: next, to: shiftDay(range.from, -1) });
@@ -83,6 +87,7 @@ function balanceNeed(record: AccountRecord, checks: ReturnType<typeof latest>, l
   const seen = verified && onDay(verified.observed_at!);
   const changedSince = verified && row.updated_at && Date.parse(row.updated_at) > Date.parse(verified.checked_at) && !sameMoney(verified.balance, record.balance);
   if (seen && seen >= shiftDay(limits.today, -days) && !changedSince) return { status: 'current', why: `Checked at the bank on ${seen}.` };
+  if (feed.updates_balance && record.feed_agrees === false) return { status: 'due', why: 'The bank feed last showed another balance.' };
   if (feed.updates_balance) {
     const fed = feed.balance_as_of && onDay(feed.balance_as_of);
     const fresh = shiftDay(limits.today, -limits.feed_days);
@@ -227,7 +232,7 @@ export const checksToRecord = z.object({
 type Entry = z.infer<typeof checksToRecord>['checks'][number];
 
 function entryDays(entry: Entry, name: string): { covers_from: string; covers_to: string } | null {
-  const days = checkedDays(entry);
+  const days = checkedDays(entry, entry.observed_at ?? new Date().toISOString());
   if (entry.result === 'no_transactions') return days ?? refuse(`Send covers_from and covers_to for "${name}", so Jarback knows which days had no transactions.`);
   if (days) refuse('Only no_transactions has covers_from and covers_to. Transactions you upload with import_transactions record their own days.');
   return null;
@@ -243,7 +248,22 @@ function topicsOf(entry: Entry, record: AccountRecord): Topic[] {
   return keepsTransactions ? ['balance', 'transactions'] : ['balance'];
 }
 
-/** What Jarback has on days the bank is said to have had nothing. */
+/** What came from the bank on days it is now said to have had nothing. */
+async function fromBankOn({ db, budgetId }: BudgetReader, record: AccountRecord, from: string, to: string): Promise<number> {
+  const { count, error } = await db
+    .from('queued_imports')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', budgetId)
+    .eq(record.kind === 'credit_card' ? 'target_credit_card_id' : 'target_account_id', record.id)
+    .in('status', ['pending', 'reviewing', 'imported'])
+    .or('hash.like.bank:%,hash.like.plaid:%')
+    .gte('transaction_date', from)
+    .lte('transaction_date', to);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** What Jarback has on those days from anywhere. */
 async function countOn({ db, budgetId }: BudgetReader, record: AccountRecord, from: string, to: string): Promise<number> {
   const column = record.kind === 'credit_card' ? 'credit_card_id' : 'account_id';
   const counts = await Promise.all([
@@ -267,6 +287,10 @@ export async function recordAccountChecks(reader: BudgetReader, input: z.infer<t
     if (entry.result === 'could_not_check' ? !entry.problem : entry.problem) refuse(entry.problem ? 'Only could_not_check has a problem.' : `Say what the problem was for "${record.name}".`);
     const topics = topicsOf(entry, record);
     const days = entryDays(entry, record.name);
+    const shown = days ? await fromBankOn(reader, record, days.covers_from, days.covers_to) : 0;
+    if (shown) {
+      refuse(`Jarback has ${plural(shown, 'transaction')} from the bank for "${record.name}" from ${days!.covers_from} through ${days!.covers_to}. Check that you looked at the right account and days, then send what the bank shows with import_transactions. If the bank dates them a little earlier, start covers_from there.`);
+    }
     return { entry, record, topics, days, here: days ? await countOn(reader, record, days.covers_from, days.covers_to) : 0 };
   }));
 

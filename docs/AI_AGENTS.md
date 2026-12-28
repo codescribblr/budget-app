@@ -64,21 +64,24 @@ The owner has to be able to see who changed what, when, and what it was before. 
 ## Uploads
 
 - `upload-transactions.ts` reads what an agent sends the same way the upload page would. `save_bank_upload` (migration 188) puts it in the review queue, in the same step as the record that those days were checked. Nothing in it can approve one.
-- Each transaction has a fingerprint, `bank:` and a hash of the account, day, direction, amount, and the bank's id or else the wording. Two identical purchases get different ones, and the same one in a later download gets the same one. A unique index holds that, even for uploads at the same moment.
-- `upload-matching.ts` skips one only when everything about it is the same as one in Jarback, whether that came from a bank feed, a file, a person or an earlier upload. Each one in Jarback accounts for one in the upload. Anything less certain is added with a warning, which review shows.
+- Each transaction has a fingerprint, `bank:` and a hash of the account, days, direction, amount, wording and the bank's id. Two identical purchases get different ones, and the same one in a later download gets the same one. A unique index holds that, even for uploads at the same moment.
+- `upload-matching.ts` skips one only when nothing leaves a doubt that it is already in Jarback, whether that came from a bank feed, a file, a person or an earlier upload. Each one in Jarback accounts for one in the upload, however many ways it came in. Anything less certain is added with a warning, which review shows: a person can leave out a copy, but never sees one that was skipped.
 - One a person left out or deleted stays out. An agent can bring it back only by asking for that.
-- A card file can show the day of a purchase and the day it posted. Compare the same kind of day when both have it.
-- `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count.
+- A file can show the day of a purchase, the day it posted, both, or one day that could be either. Two identical purchases can be made on one day and post on different ones, so only the same kind of day proves anything. An OFX, QFX or QBO file gives the posted day.
+- A bank feed adds what it brings in without looking at uploads. When a feed stops, an agent uploads those days, and the feed comes back, both copies can wait. Review marks the second one after the first is saved.
+- `expected_count` and the totals catch an agent that dropped or misread a row. The days covered are recorded only with a count, when every row could be read, and never past the day the agent looked.
 
 ## Checking the banks
 
 - `account-checks.ts` holds `get_accounts_to_check` and `record_account_checks`. The list is worked out each time from `account_checks`, the bank feeds and the accounts, so there is no saved progress that can be wrong.
 - A balance and a list of transactions go forward by themselves. Saving a balance never says anything about transactions, and a check that failed moves neither.
 - `update_balances` and `import_transactions` record their own checks, in the same step as what they save. `record_account_checks` is for what they can't say: a look that failed, days with no transactions, and an account the person wants skipped.
-- `checked_days` (migration 189) joins the days that were checked into ranges. What is missing between them is due, up to 90 days back. An account nobody checked starts 30 days back.
+- `checked_days` (migration 189) joins the days that were checked into ranges. What is missing between them is due, up to 90 days back. A first look is due 30 days back, and stays due until all of it is checked.
+- A bank feed's balance is current only while it is the one Jarback has. A feed never replaces a balance someone saw at the bank later.
 - A bank feed counts as complete up to the day before it last heard from the bank. When it stops, only the days since are due.
 - "unknown" means the feed works but can't say how old its data is. It counts as due.
-- `check_days` starts 3 days early, because banks can post late. That is safe, because an upload skips what is already here.
+- `check_days` starts 10 days early, because a site can list a purchase under the day it was made and only once it posts. That is safe, because an upload skips what is already here.
+- Days can't be recorded as having no transactions while Jarback has some from the bank on them. One a person typed in is only mentioned.
 - Days are in US Eastern time, unless the agent sends `today`.
 - A note loses any long number or code before it is saved, in the check and in the record of what the agent sent.
 

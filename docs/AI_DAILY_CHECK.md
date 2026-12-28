@@ -20,9 +20,9 @@ The connection needs **Update balances and upload** in Settings → AI agents. T
       "transactions": {
         "status": "due", "why": "Checked through 2026-12-26.",
         "unchecked_days": [{ "from": "2026-12-27", "to": "2026-12-27" }],
-        "check_days": { "from": "2026-12-24", "to": "2026-12-27" },
+        "check_days": { "from": "2026-12-17", "to": "2026-12-27" },
         "last_checked": "2026-12-27T12:50:00.000Z",
-        "last_result": { "from": "2026-12-23", "to": "2026-12-26", "added": 1, "already_in_jarback": 3, "pending_not_added": 0 }
+        "last_result": { "from": "2026-12-16", "to": "2026-12-26", "added": 1, "already_in_jarback": 3, "pending_not_added": 0 }
       },
       "bank_feed": "not_connected"
     }
@@ -38,7 +38,7 @@ The connection needs **Update balances and upload** in Settings → AI agents. T
 | `not_needed` | Nothing. No bank shows it, such as cash or a car |
 
 - The balance and the transactions each have their own `status` and `why`. `due` needs a look. So does `unknown`: the bank feed works, but can't say how old its data is.
-- `check_days` is what to download. It starts a few days early to catch late ones.
+- `check_days` is what to download. It starts 10 days early to catch purchases that posted late.
 - `problems` says what went wrong with a bank feed or the last look. `sign_in_needed` may need the person.
 - To change what counts as recent, send `balance_days` (0), `loan_and_asset_days` (7) or `feed_days` (2). Send `today` if the person isn't in US Eastern time.
 - `get_accounts` has the rest: available credit, limits, and each bank feed in detail, with the last digits the bank shows.
@@ -87,7 +87,7 @@ Use `kind` and `id` in every other call. They stay the same after a rename.
     { "date": "2026-12-27", "description": "Made-up Coffee", "amount": 4.50, "type": "expense", "pending": true }
   ],
   "expected_count": 2, "expected_money_out": 31.20, "expected_money_in": 900,
-  "covers_from": "2026-12-24", "covers_to": "2026-12-27",
+  "covers_from": "2026-12-17", "covers_to": "2026-12-27",
   "source": "bank_website"
 }
 ```
@@ -97,7 +97,7 @@ Use `kind` and `id` in every other call. They stay the same after a rename.
   "summary": "1 transaction was added to the review queue for Checking. 1 already in Jarback was skipped. No balance or envelope changed.",
   "saved": true, "added": 1, "likely_duplicates": 0, "already_waiting": 1, "already_saved": 0, "left_out_before": 0,
   "received": 3, "posted": 2, "pending_not_added": 1, "money_out": 31.2, "money_in": 900,
-  "checked_days": { "from": "2026-12-24", "to": "2026-12-27", "recorded": true },
+  "checked_days": { "from": "2026-12-17", "to": "2026-12-27", "recorded": true },
   "transactions": [
     { "date": "2026-12-26", "description": "Made-up Grocer", "type": "expense", "amount": 31.2, "status": "already_waiting" },
     { "date": "2026-12-27", "description": "Payroll", "type": "income", "amount": 900, "status": "new" }
@@ -106,12 +106,14 @@ Use `kind` and `id` in every other call. They stay the same after a rename.
 ```
 
 - Send every transaction from every day in `check_days`, even ones you sent before and two that look the same.
+- `date` is the day of the purchase, or the only day the bank shows. If the bank says it is the posted date, send it as `posted_date`. Send both when the bank shows both.
+- Use the same kind of file or list for an account every day. After a change, copies of recent ones can show up for review with a warning.
 - Take the count and totals from the bank, not from your own list. If they differ from what Jarback reads, nothing is saved.
-- `covers_from` and `covers_to` say you sent everything that posted on those days. Leave them out if you aren't sure, and the days stay due.
+- `covers_from` and `covers_to` say you sent everything that posted on those days. Leave them out if you aren't sure, and the days stay due. They also stay due when `recorded` is false, and `why` says what to fix.
 - `likely_duplicate` is added with a warning, for the person to decide. The others that are already here are skipped.
-- Pending ones are counted and not added. Send them again once they post.
+- Pending ones are counted and not added. Send them again once they post, even if that is after their day left `check_days`.
 - When Jarback can't tell the columns, or which way a positive amount goes, it says what to send.
-- A transaction the person left out stays out. Send `bring_back` only when they ask for it.
+- A transaction the person left out stays out. Send `bring_back` only when they ask for it. One they deleted from the review queue can't be brought back this way.
 
 ## 4. Record everything else
 
@@ -126,7 +128,7 @@ Use `kind` and `id` in every other call. They stay the same after a rename.
 }
 ```
 
-- Use `no_transactions` only when the bank showed the account and nothing had posted.
+- Use `no_transactions` only when the bank showed the account and nothing had posted. It is refused when Jarback already has some from the bank on those days.
 - `could_not_check` takes `sign_in_needed`, `site_not_working`, `account_not_found`, `download_failed` or `other`. It never counts as a check.
 - `skip` and `resume` are for when the person says an account doesn't need checking, or does again.
 - Never put a password, a code or an account number in a note. Jarback removes long numbers, but don't count on it.

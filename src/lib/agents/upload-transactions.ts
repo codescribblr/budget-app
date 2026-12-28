@@ -11,7 +11,7 @@ import { AHEAD, observedAt } from './change-balances';
 import { amount, day } from './change-transactions';
 import { list, loadPlaces, money, pick, placeColumns, plural, refuse, refuseWith, saveChanges, type Source, type Step } from './changes';
 import type { BudgetReader } from './reads';
-import { fingerprints, loadKnownRows, matchUpload, type MatchedRow, type RowStatus, type UploadedRow } from './upload-matching';
+import { daysOfRow, fingerprints, loadKnownRows, matchUpload, type MatchedRow, type RowStatus, type UploadedRow } from './upload-matching';
 
 const name = z.string().trim().min(1).max(200);
 const total = z.number().min(0).max(999_999_999.99).multipleOf(0.01);
@@ -31,8 +31,8 @@ export const uploadedStatement = z.object({
   transactions: z
     .array(
       z.object({
-        date: day.describe('The day of the transaction. If the bank shows only a posted date, use that.'),
-        posted_date: day.optional().describe('The day it posted, if the bank shows both.'),
+        date: day.optional().describe('The day of the purchase, or the only day the bank shows. Leave it out if the bank says that day is the posted date.'),
+        posted_date: day.optional().describe('The day it posted, if the bank shows that. Send date, posted_date or both.'),
         description: z.string().trim().min(1).max(500).describe('What the statement says, word for word.'),
         amount: amount.describe('Always positive.'),
         type: z.enum(['expense', 'income']).describe('Money out, or money in such as a deposit, refund or card payment.'),
@@ -74,7 +74,8 @@ async function findPlace(reader: BudgetReader, input: Upload): Promise<Source> {
 async function openUpload(input: Upload): Promise<StatementSource> {
   const fileName = input.file_name ?? 'AI upload';
   if (input.transactions) {
-    const records = input.transactions.filter((row) => !row.pending).map((row) => ({ date: row.date, description: row.description, amount: row.type === 'income' ? row.amount : -row.amount, id: row.bank_id }));
+    if (input.transactions.some((row) => !row.date && !row.posted_date)) refuse('Send date or posted_date for every transaction.');
+    const records = input.transactions.filter((row) => !row.pending).map((row) => ({ date: (row.date ?? row.posted_date)!, description: row.description, amount: row.type === 'income' ? row.amount : -row.amount, id: row.bank_id }));
     const info = { key: 'list', label: fileName, kind: null, subtype: null, last4: null, bank: null, balance: null };
     // The agent listed each of these on purpose, so two that look alike are both real.
     const { rows, accepted, warnings } = buildAccount(info, records, { proven: true });
@@ -120,21 +121,21 @@ function positions(source: StatementSource, reading: StatementReading): number[]
 }
 
 /** The days a check covers, or null when it names none. */
-export function checkedDays({ covers_from, covers_to }: { covers_from?: string; covers_to?: string }) {
+export function checkedDays({ covers_from, covers_to }: { covers_from?: string; covers_to?: string }, observedAt: string) {
   if (!covers_from && !covers_to) return null;
   if (!covers_from || !covers_to) return refuse('Send covers_from and covers_to together.');
   if (covers_from > covers_to) refuse('covers_from is after covers_to.');
-  // It can already be tomorrow somewhere.
-  if (covers_to > new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10)) refuse('covers_to is in the future.');
+  // It can already be the next day where the person is.
+  if (covers_to > new Date(Date.parse(observedAt) + 14 * 3_600_000).toISOString().slice(0, 10)) refuse('covers_to is after the day you looked. The bank can only show days up to observed_at, which is now if you left it out.');
   return { covers_from, covers_to };
 }
 
 export async function uploadTransactions(reader: BudgetReader, input: Upload) {
   if (!input.file_text === !input.transactions) refuse('Send either file_text or transactions.');
-  const covers = checkedDays(input);
-  if (covers && input.expected_count === undefined) refuse('Send expected_count with covers_from and covers_to, so Jarback can tell that every transaction arrived.');
   const observed_at = input.observed_at ?? new Date().toISOString();
   if (Date.parse(observed_at) > Date.now() + AHEAD) refuse(`observed_at is in the future. It is ${new Date().toISOString()} now.`);
+  const covers = checkedDays(input, observed_at);
+  if (covers && input.expected_count === undefined) refuse('Send expected_count with covers_from and covers_to, so Jarback can tell that every transaction arrived.');
   const place = await findPlace(reader, input);
   const source = await openUpload(input);
   const reading = readUpload(source, input, place);
@@ -144,8 +145,14 @@ export async function uploadTransactions(reader: BudgetReader, input: Upload) {
   const posted = input.transactions?.filter((row) => !row.pending);
   const uploaded = reading.transactions.map((row, index): UploadedRow => {
     const original = Object.fromEntries((source.rows[at[index]] ?? []).flatMap((value, column) => (value ? [[headings[column]?.trim() || `Column ${column + 1}`, value]] : [])));
-    const posted_date = posted?.[at[index] - 1]?.posted_date;
-    return { date: row.date, description: row.description, type: row.transaction_type, amount: row.amount, original: posted_date ? { ...original, 'Posted Date': posted_date } : original };
+    const listed = posted?.[at[index] - 1];
+    // Bank download files give the day it posted. "Date" alone could be either.
+    const onlyPosted = source.format === 'ofx' || (listed && !listed.date);
+    const { Date: shown, ...rest } = original;
+    return {
+      date: row.date, description: row.description, type: row.transaction_type, amount: row.amount,
+      original: onlyPosted ? { 'Posted Date': shown, ...rest } : listed?.posted_date ? { ...original, 'Posted Date': listed.posted_date } : original,
+    };
   });
   const prints = fingerprints(place, uploaded);
   const rows = uploaded.map((row, index) => ({ ...row, ...prints[index] }));
@@ -189,8 +196,15 @@ export async function uploadTransactions(reader: BudgetReader, input: Upload) {
   };
   if (differs.length) refuseWith(`You expected ${differs.join('; ')}. Compare them with the bank and send it again.`, { ...read, ...shown() });
 
+  // A file for other days, or one with a row nobody could read, can't show that these days are complete.
+  const covered = (date: string) => !!covers && covers.covers_from <= date && date <= covers.covers_to;
+  if (covers && rows.length && !rows.some((row) => daysOfRow(row).some(covered))) {
+    refuseWith(`None of these are from ${covers.covers_from} through ${covers.covers_to}. Send the transactions from those days, or leave out covers_from and covers_to. If the bank showed none on those days, send that with record_account_checks.`, { ...read, ...shown() });
+  }
+  const complete = !!covers && !unreadable.length;
+
   const known = await loadKnownRows(reader, place, dates);
-  const found = matchUpload(rows, known, (date) => !!covers && covers.covers_from <= date && date <= covers.covers_to);
+  const found = matchUpload(rows, known, (date) => complete && covered(date));
   const adding = rows.map((row, index) => ({ ...row, ...found[index], index })).filter((row) => row.status === 'new' || row.status === 'likely_duplicate');
   const returning = input.bring_back ? found.flatMap((row) => (row.status === 'left_out_before' && row.known?.id ? [row.known.id] : [])) : [];
 
@@ -199,7 +213,7 @@ export async function uploadTransactions(reader: BudgetReader, input: Upload) {
   if (!input.dry_run) {
     const steps: Step[] = [];
     if (added || broughtBack) steps.push({ do: 'upload', upload: { rows: queueRows(place, input, reading, source, adding), file: fileDetails(source, reading, at, adding.map((row) => row.index), unreadable), bring_back: returning } });
-    if (covers) {
+    if (complete) {
       steps.push({
         do: 'checks',
         checks: [{ kind: read.account_kind, record_id: place.id, topic: 'transactions', result: 'verified', observed_at, ...covers, added, duplicates: rows.length - added, pending, source: input.source }],
@@ -215,19 +229,22 @@ export async function uploadTransactions(reader: BudgetReader, input: Upload) {
     }
   }
 
+  // Nothing is left in the queue to bring back, so only the person can add these again.
+  const deleted = input.bring_back ? found.filter((row) => row.status === 'left_out_before' && !row.known?.id).length : 0;
   const count = (status: RowStatus) => found.filter((row) => row.status === status).length;
   const skipped = rows.length - added - broughtBack;
   const did = input.dry_run ? 'would be' : added === 1 ? 'was' : 'were';
   return {
     summary: [
       added || !rows.length ? `${plural(added, 'transaction')} ${did} added to the review queue for ${place.name}.` : `Everything here was already in Jarback, so nothing ${input.dry_run ? 'would be' : 'was'} added for ${place.name}.`,
+      deleted ? `${deleted} can’t be brought back, because the person deleted ${deleted === 1 ? 'it' : 'them'} from the review queue. They can add ${deleted === 1 ? 'it' : 'them'} in Jarback.` : '',
       broughtBack ? `${broughtBack} left out before ${input.dry_run ? 'would be' : broughtBack === 1 ? 'is' : 'are'} waiting for review again.` : '',
       added && skipped ? `${skipped} already in Jarback ${input.dry_run ? 'would be' : skipped === 1 ? 'was' : 'were'} skipped.` : '',
       count('likely_duplicate') ? `${count('likely_duplicate')} of the added ones may be duplicates.` : '',
       input.dry_run ? 'This was a dry run, so nothing was saved.' : 'No balance or envelope changed.',
     ].filter(Boolean).join(' '),
     dry_run: !!input.dry_run,
-    saved: !input.dry_run && (added > 0 || broughtBack > 0 || !!covers),
+    saved: !input.dry_run && (added > 0 || broughtBack > 0 || complete),
     [input.dry_run ? 'would_add' : 'added']: added,
     ...(broughtBack ? { [input.dry_run ? 'would_bring_back' : 'brought_back']: broughtBack } : {}),
     likely_duplicates: count('likely_duplicate'),
@@ -235,7 +252,12 @@ export async function uploadTransactions(reader: BudgetReader, input: Upload) {
     already_saved: count('already_saved'),
     left_out_before: count('left_out_before') - broughtBack,
     ...read,
-    checked_days: covers ? { from: covers.covers_from, to: covers.covers_to, recorded: !input.dry_run } : null,
+    checked_days: covers
+      ? {
+          from: covers.covers_from, to: covers.covers_to, recorded: complete && !input.dry_run,
+          ...(complete ? {} : { why: `Jarback couldn’t read ${plural(unreadable.length, 'row')}, so these days still need a check. Send the transactions as a list, with the rows in could_not_read.` }),
+        }
+      : null,
     ...shown(found),
     ...(added && !input.dry_run ? { next_step: 'They wait for review. See them with get_waiting_imports.' } : {}),
   };
