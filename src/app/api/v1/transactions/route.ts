@@ -1,18 +1,9 @@
 import { NextResponse } from 'next/server';
 import { withExternalApi, externalApiData } from '@/lib/external-api/handler';
-import {
-  BANK_ROW_LINKS,
-  ExternalApiValidationError,
-  getExternalDb,
-  parsePagination,
-  requireOwnLinks,
-} from '@/lib/external-api/query-helpers';
+import { getExternalDb, parsePagination } from '@/lib/external-api/query-helpers';
 import { buildIlikePattern, sanitizeSearchQuery } from '@/lib/external-api/search-sanitize';
-import {
-  buildExternalTransactionCreate,
-  categoryBalanceChange,
-} from '@/lib/external-api/create-transaction';
-import { logBalanceChange } from '@/lib/audit/category-balance-audit';
+import { buildExternalTransactionCreate } from '@/lib/external-api/create-transaction';
+import { createExternalTransaction } from '@/lib/external-api/save-transaction';
 import {
   TRANSACTION_MERCHANT_SELECT,
   withResolvedMerchantName,
@@ -64,74 +55,15 @@ export const GET = withExternalApi('transactions', async (request, context) => {
 });
 
 export const POST = withExternalApi('transactions', async (request, context) => {
-  const body = await request.json();
-  const plan = buildExternalTransactionCreate(body, {
-    budgetAccountId: context.budgetAccountId,
-    createdBy: context.createdBy,
-  });
+  const id = await createExternalTransaction(context, buildExternalTransactionCreate(await request.json()));
 
-  const supabase = getExternalDb();
-  const categoryIds = [...new Set(plan.splits.map((split) => split.category_id))];
-  const { data: categories, error: categoryError } = await supabase
-    .from('categories')
-    .select('id, current_balance, is_system')
-    .eq('account_id', context.budgetAccountId)
-    .in('id', categoryIds);
-
-  if (categoryError) throw categoryError;
-  if (!categories || categories.length !== categoryIds.length) {
-    throw new ExternalApiValidationError('One or more categories do not belong to this account');
-  }
-
-  await requireOwnLinks(context.budgetAccountId, plan.transaction, BANK_ROW_LINKS);
-
-  const { data: transaction, error: txError } = await supabase
-    .from('transactions')
-    .insert(plan.transaction)
-    .select('*')
-    .single();
-
-  if (txError) throw txError;
-
-  const splits = plan.splits.map((split) => ({
-    transaction_id: transaction.id,
-    category_id: split.category_id,
-    amount: split.amount,
-  }));
-  const { error: splitError } = await supabase.from('transaction_splits').insert(splits);
-  if (splitError) throw splitError;
-
-  const categoryMap = new Map(categories.map((category) => [category.id, category]));
-  for (const split of plan.splits) {
-    const category = categoryMap.get(split.category_id);
-    if (!category || category.is_system) {
-      continue;
-    }
-    const oldBalance = Number(category.current_balance) || 0;
-    const newBalance = oldBalance + categoryBalanceChange(plan.transaction.transaction_type, split.amount);
-    const { error: balanceError } = await supabase
-      .from('categories')
-      .update({
-        current_balance: newBalance,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', category.id)
-      .eq('account_id', context.budgetAccountId);
-
-    if (balanceError) throw balanceError;
-    category.current_balance = newBalance;
-    await logBalanceChange(category.id, oldBalance, newBalance, 'transaction_create', {
-      transaction_id: transaction.id,
-      transaction_description: plan.transaction.description,
-    });
-  }
-
-  const { data: fullTransaction, error: fetchError } = await supabase
+  const { data, error } = await getExternalDb()
     .from('transactions')
     .select('*, transaction_splits(*)')
-    .eq('id', transaction.id)
+    .eq('id', id)
+    .eq('budget_account_id', context.budgetAccountId)
     .single();
 
-  if (fetchError) throw fetchError;
-  return NextResponse.json(externalApiData(fullTransaction, context), { status: 201 });
+  if (error) throw error;
+  return NextResponse.json(externalApiData(data, context), { status: 201 });
 });

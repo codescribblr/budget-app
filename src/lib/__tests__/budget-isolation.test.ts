@@ -44,6 +44,8 @@ vi.mock("@/lib/supabase/server", async () => {
     const sent: Record<string, unknown>[] = init.body ? [JSON.parse(String(init.body))].flat() : [];
     db.sent.push({ method, table, params: url.searchParams, rows: sent });
     if (method === "POST" && db.taken.includes(table)) return Response.json({ code: "23505", message: "Taken" }, { status: 409 });
+    if (table === "import_transactions") return Response.json({ imported: 1, skippedItems: [] });
+    if (table === "save_transaction_for_key") return Response.json({ status: "saved", record: { id: 1 } });
     const wanted = url.searchParams.get("id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [ROW.id];
     const stored = db.rows[table] ?? wanted.map((id) => ({ ...ROW, id: Number(id) }));
     const rows = method === "POST" && table !== "change_budget_for_agent" ? sent.map((row) => ({ id: 1, ...row })) : typeof stored === "function" ? stored(url.searchParams) : stored;
@@ -306,12 +308,14 @@ describe("one budget never reaches another's records", () => {
     ["PATCH", "goals/[id]", { funding_category_id: 5 }],
     ["POST", "recurring-transactions", { merchant_name: "Bill", account_id: 5 }],
     ["PATCH", "transactions/[id]", { merchant_group_id: 5 }],
+    ["PATCH", "transactions/[id]", { category_id: 5, amount: 1 }],
+    ["POST", "transactions", { description: "Shop", date: "2026-03-04", splits: [{ category_id: 5, amount: 1 }] }],
     ["POST", "merchants/category-rules", { category_id: 5 }],
     ["PATCH", "imports/queue/[id]", { suggested_category_id: 5 }],
     ["POST", "imports/queue/approve-batch", imported],
     ["POST", "imports/queue/[id]/approve", imported],
   ])("when an API key sends %s %s with a link", async (method, path, body) => {
-    db.rows = { accounts: [], categories: [], merchant_groups: [] };
+    db.rows = { accounts: [], categories: [], merchant_groups: [], transactions: [{ ...ROW, transaction_splits: [] }] };
     expect((await call(path, method, body)).status).toBe(400);
     expect(changed()).toEqual([]);
     expectRecorded();
@@ -320,7 +324,7 @@ describe("one budget never reaches another's records", () => {
   it("and links to its own records still save", async () => {
     expect((await call("transactions/[id]", "PATCH", { merchant_group_id: 1, account_id: 1 })).status).toBe(200);
     expect((await call("goals", "POST", { name: "Goal", goal_type: "envelope", target_amount: 1, linked_account_id: 1 })).status).toBe(201);
-    expect(changed().map((sent) => sent.table)).toEqual(["transactions", "goals"]);
+    expect(changed().map((sent) => sent.table)).toEqual(["save_transaction_for_key", "goals"]);
     expectRecorded(2);
   });
 
@@ -331,7 +335,7 @@ describe("one budget never reaches another's records", () => {
   const fresh: Record<string, Rows> = {
     // Nothing else from this file is in yet.
     queued_imports: (params) => (params.get("status") === "eq.imported" ? [] : [waiting]),
-    imported_transactions: [], imported_transaction_links: [], merchant_mappings: [], global_merchant_patterns: [],
+    merchant_mappings: [], global_merchant_patterns: [],
   };
   const shared = { global_merchant_patterns: [{ id: 1, global_merchant_id: 1 }], global_merchants: [{ id: 1, display_name: "Shop", status: "active" }] };
   const group = { id: 1, display_name: "SHOP", global_merchant_id: null };
@@ -342,7 +346,6 @@ describe("one budget never reaches another's records", () => {
     ["from a merchant everyone shares", { ...shared, merchant_groups: [] }],
     ["from a shared merchant it already groups", { ...shared, merchant_groups: [group] }],
     ["from a shared merchant it groups by name", { ...shared, merchant_groups: (params) => (params.get("global_merchant_id") === "eq.1" ? [] : [group]) }],
-    ["that stopped halfway before", { imported_transactions: [{ id: 1, hash: "hash", account_id: BUDGET }], transactions: [{ ...ROW, merchant_group_id: null }], merchant_groups: [] }],
   ])("when an API key approves an import %s", async (_name, rows) => {
     const chosen = [{ id: "queued-1", splits: [{ categoryId: 1, amount: 10 }] }];
     for (const [path, body] of [["[id]/approve", {}], ["approve-batch", { ids: [1] }], ["approve-batch", { ids: [1], transactionsWithSplits: chosen }]] as const) {
@@ -352,8 +355,9 @@ describe("one budget never reaches another's records", () => {
       expect([response.status, (await response.json()).data?.imported]).toEqual([200, 1]);
       await Promise.all(db.after);
       expectOwnBudgetOnly();
-      // Every step ran, from the first record to the last tag.
-      for (const table of ["transaction_splits", "categories", "imported_transaction_links", "transaction_tags", "csv_import_templates", "queued_imports"]) expect(written(), table).toContain(table);
+      // The database saves the import in one step, so nothing here writes to its tables.
+      for (const table of ["import_transactions", "csv_import_templates", "queued_imports"]) expect(written(), table).toContain(table);
+      for (const table of ["transactions", "transaction_splits", "categories", "category_balance_audit"]) expect(written(), table).not.toContain(table);
     }
   });
 
@@ -463,11 +467,32 @@ describe("one budget never reaches another's records", () => {
     expect(written()).toEqual(new Set());
   });
 
-  it("when an API key deletes a transaction or reorders envelopes", async () => {
+  it("when an API key saves or deletes a transaction, or reorders envelopes", async () => {
+    await call("transactions", "POST", { description: "Shop", date: "2026-03-04", category_id: 1, amount: 1 });
     await call("transactions/[id]", "DELETE");
     await call("categories/reorder", "PATCH", { categoryOrders: [{ id: 5, sort_order: 1 }] });
-    expect(changed().map(({ method, table }) => `${method} ${table}`)).toEqual(["DELETE transactions", "PATCH categories"]);
-    expectRecorded(2);
+    expect(changed().map(({ method, table }) => `${method} ${table}`)).toEqual(["POST save_transaction_for_key", "POST save_transaction_for_key", "PATCH categories"]);
+    expectRecorded(3);
     expectOwnBudgetOnly();
+  });
+
+  it("when an API key funds an envelope or moves buffer money", async () => {
+    db.rows.change_budget_for_agent = [{ status: "saved", result: { success: true, newBalance: 5 } }];
+    for (const [path, body, command] of [
+      ["allocations/manual", { categoryId: 1, amount: 5, month: "2026-03-15" }, { kind: "allocate", source: "manual", month: "2026-03-01", allocations: [{ categoryId: 1, amount: 5 }] }],
+      ["income-buffer/add", { amount: 5 }, { kind: "buffer-add", amount: 5 }],
+      ["income-buffer/fund-month", { amount: 5 }, { kind: "buffer-release", amount: 5 }],
+    ] as const) {
+      db.sent = [];
+      expect((await call(path, "POST", body)).status, path).toBe(200);
+      expect(changed().map(({ table, rows }) => [table, rows[0]])).toEqual([["change_budget_for_agent", { p_budget: BUDGET, p_steps: [{ do: "money", command }], p_expected: {} }]]);
+      expectRecorded();
+      expectOwnBudgetOnly();
+    }
+    // An envelope this budget doesn't have, or an amount that isn't one, changes nothing.
+    Object.assign(db, { sent: [], rows: { categories: [] } });
+    expect((await call("allocations/manual", "POST", { categoryId: 5, amount: 5 })).status).toBe(404);
+    for (const amount of [0, -5, 0.001, "none"]) expect((await call("income-buffer/add", "POST", { amount })).status, String(amount)).toBe(400);
+    expect(changed()).toEqual([]);
   });
 });

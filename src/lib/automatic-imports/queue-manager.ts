@@ -874,6 +874,7 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
     );
   }
 
+  // Every one of these is in now: the import saves all of them, except any that already were.
   // Map validTransactions back to queued import IDs
   // If transactionsWithSplits was provided, extract IDs from transaction.id (queued-{id})
   // Otherwise, use the queuedImports array we fetched earlier
@@ -889,18 +890,16 @@ export async function approveAndImportQueuedTransactions(queuedImportIds: number
         }
         return null;
       })
-      .filter((id): id is number => id !== null)
-      .slice(0, importedCount);
+      .filter((id): id is number => id !== null);
   } else if (queuedImports) {
     // Map validTransactions to queued import IDs by matching hashes
     const validHashes = new Set(validTransactions.map(t => t.hash));
     importedQueuedIds = queuedImports
       .filter(qi => validHashes.has(qi.hash))
-      .map(qi => qi.id)
-      .slice(0, importedCount);
+      .map(qi => qi.id);
   } else {
     // Fallback: use queuedImportIds in order (less accurate but better than nothing)
-    importedQueuedIds = queuedImportIds.slice(0, importedCount);
+    importedQueuedIds = queuedImportIds;
   }
   
   // Update queued imports to mark as imported

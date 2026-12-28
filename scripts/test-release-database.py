@@ -114,6 +114,154 @@ assert sql("SELECT (SELECT count(*) FROM agent_tokens)||','||(SELECT count(*) FR
 sql("DROP FUNCTION clean_agent_records; DROP TABLE agent_tokens,agent_codes,api_keys,agent_clients,budget_accounts; DROP SCHEMA auth CASCADE")
 print('PASS: agent sign-in records are server-only, rerun safe, cleaned up daily, and leave with their connection; ordinary keys unaffected')
 
+# An app with an API key moves the same money as a person making the same change.
+# These are the real commands, so they get a database of their own.
+maker,stranger=tokens;shared=env['PGDATABASE'];sql('DROP DATABASE IF EXISTS budget_release_test_keys');sql('CREATE DATABASE budget_release_test_keys');env['PGDATABASE']='budget_release_test_keys'
+sql("""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,deleted_at timestamptz); CREATE TABLE account_users(account_id bigint,user_id uuid,status text,role text);
+CREATE TABLE agent_codes(id bigint); CREATE TABLE api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,agent_host text,budget_account_id bigint,created_by uuid,permissions jsonb,revoked_at timestamptz,expires_at timestamptz);
+CREATE TABLE categories(id bigint PRIMARY KEY,account_id bigint,name text,is_system boolean DEFAULT false,is_buffer boolean,current_balance numeric(10,2) DEFAULT 100,updated_at timestamptz);
+CREATE TABLE accounts(id bigint PRIMARY KEY,account_id bigint,name text,balance numeric,include_in_totals boolean); CREATE TABLE pending_checks(id bigint,account_id bigint,type text,amount numeric);
+CREATE TABLE credit_cards(id bigint PRIMARY KEY,account_id bigint,name text,current_balance numeric,credit_limit numeric,available_credit numeric,include_in_totals boolean);
+CREATE TABLE global_merchants(id bigint PRIMARY KEY); CREATE TABLE merchant_groups(id bigint PRIMARY KEY,account_id bigint,display_name text,global_merchant_id bigint);
+CREATE TABLE tags(id bigint PRIMARY KEY,account_id bigint); CREATE TABLE tag_rules(account_id bigint,tag_id bigint,is_active boolean,rule_type text,rule_value text);
+CREATE TABLE transactions(id bigserial PRIMARY KEY,user_id uuid,budget_account_id bigint,date text NOT NULL,description text NOT NULL,total_amount numeric(10,2),transaction_type text,is_historical boolean,account_id bigint,credit_card_id bigint,merchant_group_id bigint,merchant_override_id bigint,updated_at timestamptz);
+CREATE TABLE transaction_splits(id bigserial PRIMARY KEY,transaction_id bigint REFERENCES transactions(id) ON DELETE CASCADE,category_id bigint,amount numeric(10,2)); CREATE TABLE transaction_tags(transaction_id bigint,tag_id bigint);
+CREATE TABLE queued_imports(id bigint PRIMARY KEY,account_id bigint);
+CREATE TABLE category_balance_audit(id bigserial PRIMARY KEY,category_id bigint,account_id bigint,user_id uuid,old_balance numeric,new_balance numeric,change_amount numeric,change_type text,transaction_id bigint REFERENCES transactions(id) ON DELETE SET NULL,description text,metadata jsonb)""")
+for name in ('131_guarded_account_edits','133_atomic_envelope_commands','135_atomic_transaction_commands','151_category_review'):sql((root/f'migrations/{name}.sql').read_text())
+made_by=(root/'migrations/177_who_changed_a_balance.sql').read_text();made_by=made_by[made_by.index('CREATE OR REPLACE FUNCTION public.change_made_by()'):made_by.index('DO $tables$')]
+sql(made_by+"ALTER TABLE category_balance_audit ADD COLUMN made_by text DEFAULT change_made_by();"+''.join(f'CREATE TABLE {table}(id bigserial PRIMARY KEY,account_id bigint,budget_account_id bigint);' for table in 'category_monthly_funding loans non_cash_assets goals income_streams settings user_feature_flags automatic_import_setups csv_import_templates merchant_mappings merchant_category_rules recurring_transactions recurring_charges account_invitations user_backups'.split()))
+sql((root/'migrations/179_agent_changes.sql').read_text())
+for _ in range(2):sql((root/'migrations/183_api_transaction_writes.sql').read_text())
+# Budget 1 is changed by its owner and budget 2 by a key its owner made. Envelopes and accounts end in the same digit.
+sql(f"INSERT INTO auth.users VALUES('{maker}'),('{stranger}'); INSERT INTO budget_accounts VALUES(1,'{maker}'),(2,'{maker}'),(3,'{stranger}'); INSERT INTO categories(id,account_id,name,is_system) SELECT b*10+n,b,n,n=2 FROM generate_series(1,3) b,generate_series(0,2) n; INSERT INTO accounts(id,account_id) VALUES(10,1),(20,2); INSERT INTO credit_cards(id,account_id) VALUES(10,1),(20,2)")
+def new_key(budget,person):return sql(f"INSERT INTO api_keys(name,budget_account_id,created_by,permissions) VALUES('Helper',{budget},'{person}','[\"transactions:write\"]') RETURNING id")
+key=new_key(2,maker);record=lambda budget,by:f"SELECT start_agent_action({budget},'{by}','DELETE','{{}}') \\g /dev/null\n"
+def sign_in(budget,by=None,start=True):return f"""SELECT set_config('request.jwt.claim.sub','{maker if budget==1 else ''}',false),set_config('request.headers',CASE WHEN {budget}>1 THEN json_build_object('x-agent-action',gen_random_uuid())::text END,false) \\g /dev/null
+SET ROLE {'authenticated' if budget==1 else 'service_role'};
+{record(start if start is not True else budget,by or key) if budget>1 and start else ''}"""
+def save(budget,transaction,patch,remove=False,by=None,ok=True,start=True):
+ value=json.dumps(patch(budget*10) if callable(patch) else patch);target=transaction or 'NULL'
+ call=f"save_transaction_command(1,{target},:revision,'{value}',{remove},{'NULL' if transaction else 'gen_random_uuid()'})" if budget==1 else f"save_transaction_for_key({budget},{target},:revision,'{value}',{remove})"
+ answer=sql(f"""SELECT coalesce((SELECT quote_literal(revision) FROM transactions WHERE id={target}),'NULL') AS revision \\gset
+{sign_in(budget,by,start)}SELECT {call}""",ok);return ok and json.loads(answer)
+def money():return json.loads(sql("SELECT json_agg(json_build_array((SELECT string_agg(name||'='||current_balance,' ' ORDER BY id) FROM categories WHERE account_id=b.id),(SELECT coalesce(string_agg(c.name||' '||a.change_type||' '||a.change_amount,', ' ORDER BY a.id),'') FROM category_balance_audit a JOIN categories c ON c.id=a.category_id WHERE a.account_id=b.id)) ORDER BY b.id) FROM budget_accounts b"))
+def parts(*amounts):return lambda b:{'date':'2026-12-01','description':'Made-up shop','splits':[{'category_id':b+n,'amount':amount} for n,amount in enumerate(amounts)]}
+def also(start,**more):return lambda b:{**start(b),**more}
+expense,income,past,split=parts(30),also(parts(30),transaction_type='income'),also(parts(30),is_historical=True),parts(30,12.5,5)
+changes=[(start,patch) for start in (expense,income,past,split) for patch in (None,{'transaction_type':'income'},{'transaction_type':'expense'},{'is_historical':True},{'is_historical':False},{'date':'2026-12-02'},lambda b:{'account_id':b},lambda b:{'credit_card_id':b},lambda b:{'splits':parts(50)(b)['splits']},lambda b:{'splits':parts(10,20)(b)['splits']},{'splits':[],'total_amount':30})]
+def change(budget):made=save(budget,None,start)['record']['id'];return save(budget,made,patch or {},patch is None)['status']
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+ for start,patch in changes:
+  assert list(pool.map(change,(1,2)))==['saved','saved']
+  found=money();assert found[0]==found[1], (start(0),patch,found)
+  sql("DELETE FROM category_balance_audit; DELETE FROM transactions; UPDATE categories SET current_balance=100")
+save(2,None,expense);assert money()[1][0]=='0=70.00 1=100.00 2=100.00' and sql("SELECT made_by||' '||user_id FROM category_balance_audit")==f'agent {maker}'
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:list(pool.map(lambda _:save(2,None,parts(5)),range(8)))
+assert money()[1][0]=='0=30.00 1=100.00 2=100.00', 'none of eight at once is lost'
+assert sql("SELECT count(*) FROM agent_changes WHERE table_name='categories'")>'0', 'the record shows the money that moved'
+# A key reaches only its own budget, and only while its maker may still edit it. What isn't recorded isn't saved.
+transaction=sql('SELECT min(id) FROM transactions');before=money();theirs=new_key(3,stranger)
+assert save(3,transaction,{},True,theirs)['status']=='missing'
+save(2,None,lambda b:parts(5)(b+10),ok=False);save(2,transaction,{},True,theirs,False,start=3);save(2,transaction,{},True,ok=False,start=False);save(2,transaction,{},True,new_key(2,stranger),False)
+for role in ('anon','authenticated'):sql(f"SET ROLE {role}; SELECT save_transaction_for_key(2,NULL,NULL,'{{}}')",False)
+assert money()==before and sql('SELECT count(*) FROM transactions')=='9'
+print('PASS: a transaction saved with an API key moves the same money as in the app, even many at once; a key reaches only its own budget, while its maker may edit it')
+
+# An import moves its money in the same step as it saves, so nothing else that happens at that moment is lost.
+sql("""CREATE TABLE imported_transactions(id bigserial PRIMARY KEY,user_id uuid,account_id bigint,import_date text NOT NULL,source_type text,source_identifier text,transaction_date text,merchant text,description text,amount numeric(10,2) NOT NULL,hash text NOT NULL,metadata jsonb,UNIQUE(account_id,hash));
+CREATE TABLE imported_transaction_links(imported_transaction_id bigint NOT NULL,transaction_id bigint NOT NULL REFERENCES transactions(id) ON DELETE CASCADE);
+ALTER TABLE tags ADD COLUMN name text; INSERT INTO tags VALUES(10,1),(11,1),(20,2),(21,2); INSERT INTO tag_rules SELECT id/10,id,true,'description','shop' FROM tags WHERE id%10=1""")
+for _ in range(2):sql((root/'migrations/185_import_transactions.sql').read_text())
+def reset():sql("DELETE FROM category_balance_audit; DELETE FROM transactions; DELETE FROM transaction_tags; DELETE FROM imported_transactions; UPDATE categories SET current_balance=100")
+def bring(budget,rows,ok=True,**who):
+ items=[{'hash':mark,'amount':sum(split['amount'] for split in patch(budget*10)['splits']),'merchant':'Shop','metadata':{},'patch':patch(budget*10)} for mark,patch in rows.items()]
+ answer=sql(f"{sign_in(budget,**who)}SELECT import_transactions({budget},'CSV Import','bank.csv','{json.dumps(items)}')",ok);return ok and json.loads(answer)
+def at_once(*calls):
+ # Hold every budget until all the calls are waiting for one, so they really do overlap.
+ hold=f"BEGIN; SELECT 1 FROM budget_accounts FOR UPDATE; DO $$ BEGIN FOR n IN 1..1000 LOOP PERFORM pg_stat_clear_snapshot(); IF (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock')={len(calls)} THEN RETURN; END IF; PERFORM pg_sleep(0.01); END LOOP; RAISE 'They never overlapped'; END $$; COMMIT"
+ with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls)+1) as pool:
+  held=pool.submit(sql,hold)
+  while sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid=l.relation WHERE c.relname='budget_accounts' AND l.mode='RowShareLock' AND l.granted")=='0':time.sleep(0.01)
+  results=[pool.submit(call) for call in calls];held.result();return [result.result() for result in results]
+saved=lambda:sql("SELECT (SELECT count(*) FROM transactions)||' '||(SELECT count(*) FROM transaction_splits)||' '||(SELECT count(*) FROM category_balance_audit)||' '||(SELECT count(*) FROM imported_transactions)||' '||(SELECT count(*) FROM imported_transaction_links)")
+for budget in (1,2):
+ reset();at_once(*[lambda n=n:bring(budget,{f'row {n}':parts(5)}) for n in range(8)])
+ assert money()[budget-1][0]=='0=60.00 1=100.00 2=100.00', 'none of eight imports at once is lost'
+ reset();at_once(*[lambda n=n:bring(budget,{f'row {n}':parts(5)}) if n%2 else save(budget,None,parts(5)) for n in range(8)])
+ assert money()[budget-1][0]=='0=60.00 1=100.00 2=100.00', 'nor is a transaction someone adds during one'
+ reset();twice=at_once(*[lambda:bring(budget,{'one':parts(30),'two':parts(12)})]*2)
+ assert sorted(result['imported'] for result in twice)==[0,2] and [row['reason'] for result in twice for row in result['skippedItems']]==['Already imported']*2
+ assert money()[budget-1][0]=='0=58.00 1=100.00 2=100.00' and saved()=='2 2 2 2 2', 'approved twice, saved once'
+ # A failure partway saves nothing, so trying again moves the money. Budget 1 has no envelope 20, nor budget 2 envelope 30.
+ reset();bring(budget,{'one':parts(30),'bad':lambda b:parts(5)(b+10)},ok=False);assert saved()=='0 0 0 0 0'
+ sql('ALTER TABLE imported_transaction_links RENAME TO away');bring(budget,{'one':parts(30)},ok=False);sql('ALTER TABLE away RENAME TO imported_transaction_links')
+ assert saved()=='0 0 0 0 0' and money()[budget-1][0]=='0=100.00 1=100.00 2=100.00'
+ bring(budget,{'one':parts(30)});assert money()[budget-1][0]=='0=70.00 1=100.00 2=100.00' and saved()=='1 1 1 1 1'
+print('PASS: imports at once keep every change to an envelope; one approved twice counts once; a failure partway saves nothing')
+# A person and a key get the same result. Past rows and the system envelope don't move, and only the chosen tags are added.
+reset()
+for budget in (1,2):
+ mixed={'late':also(split,date='2026-12-03',description='Later shop'),'early':also(income,date='2026-12-01',tag_ids=[budget*10,999]),'past':past}
+ assert bring(budget,mixed)=={'imported':3,'skippedItems':[]}
+ assert bring(budget,{**mixed,'new':expense})=={'imported':1,'skippedItems':[{'description':name,'reason':'Already imported'} for name in ('Later shop','Made-up shop','Made-up shop')]}, 'listed in the order sent'
+ assert (found:=money()[budget-1])==['0=70.00 1=87.50 2=100.00','0 transaction_import 30, 0 transaction_import -30, 1 transaction_import -12.5, 0 transaction_import -30'], found
+ assert sql(f"SELECT string_agg(DISTINCT made_by||' '||(metadata->>'import_file_name'),',') FROM category_balance_audit WHERE account_id={budget}")==f"{'person' if budget==1 else 'agent'} bank.csv"
+assert sql("SELECT string_agg(tag_id::text,',' ORDER BY tag_id) FROM transaction_tags")=='10,20'
+# Imports used to stop halfway. One without its envelopes is finished. One that has them may have moved its money, so that stays.
+for budget in (1,2):
+ for halfway,left in ((False,'70.00'),(True,'100.00')):
+  reset();stuck=sql(f"INSERT INTO imported_transactions(account_id,import_date,amount,hash) VALUES({budget},'2026-12-01',30,'one'); INSERT INTO transactions(budget_account_id,date,description,total_amount,transaction_type,is_historical) VALUES({budget},'2026-12-01','Made-up shop',30,'expense',false) RETURNING id")
+  if halfway:sql(f"INSERT INTO transaction_splits(transaction_id,category_id,amount) VALUES({stuck},{budget*10},30)")
+  assert bring(budget,{'one':expense})=={'imported':1,'skippedItems':[]}
+  assert money()[budget-1][0]==f'0={left} 1=100.00 2=100.00' and sql("SELECT string_agg(id::text,',') FROM transactions")==stuck
+# Only someone who may edit the budget can import into it, and what a key does has to be recorded.
+reset();bring(2,{'one':expense},ok=False,start=False);bring(2,{'one':expense},ok=False,by=theirs,start=3);bring(2,{'one':expense},ok=False,by=new_key(2,stranger));bring(1,{'':expense},ok=False)
+for role,person in (('anon',maker),('authenticated',stranger),('service_role','')):sql(f"SELECT set_config('request.jwt.claim.sub','{person}',false); SET ROLE {role}; SELECT import_transactions(1,'CSV Import','bank.csv','[]')",False)
+assert saved()=='0 0 0 0 0'
+print('PASS: a person and an API key import alike; a half-finished import is completed once; nobody else can import into a budget')
+# Merging duplicates, and the money an API key adds, start from the balance that's there when their turn comes. Envelope 2 is the buffer.
+sql("""ALTER TABLE categories ADD COLUMN is_archived boolean,ADD COLUMN monthly_amount numeric; UPDATE categories SET is_buffer=true WHERE id%10=2;
+ALTER TABLE user_feature_flags ADD COLUMN feature_name text,ADD COLUMN enabled boolean; INSERT INTO user_feature_flags(account_id,feature_name,enabled) VALUES(1,'income_buffer',true),(2,'income_buffer',true);
+ALTER TABLE category_monthly_funding ADD COLUMN user_id uuid,ADD COLUMN category_id bigint,ADD COLUMN month date,ADD COLUMN funded_amount numeric,ADD COLUMN target_amount numeric,ADD COLUMN updated_at timestamptz,ADD UNIQUE(user_id,category_id,month);
+UPDATE accounts SET balance=1000,include_in_totals=true""")
+sql((root/'migrations/166_allow_fully_funded_shortfall.sql').read_text())
+for _ in range(2):sql((root/'migrations/186_merge_transactions.sql').read_text())
+def merge(keep,*others,patch=expense,ok=True,role='authenticated',person=maker):return sql(f"SELECT set_config('request.jwt.claim.sub','{person}',false) \\g /dev/null\nSET ROLE {role}; SELECT merge_transactions(1,{keep},ARRAY[{','.join(map(str,others))}]::bigint[],'{json.dumps(patch(10))}')",ok)
+def add_money(ok=True,**command):return sql(f"{sign_in(2)}SELECT change_budget_for_agent(2,'{json.dumps([{'do':'money','command':command}])}','{{}}')",ok)
+def fund(envelope,amount,ok=True):return add_money(ok,kind='allocate',source='manual',month='2026-12-01',allocations=[{'categoryId':envelope,'amount':amount}])
+def went(call):
+ try:call();return True
+ except AssertionError:return False
+new_ones=lambda budget,count,patch=parts(5):[save(budget,None,patch)['record']['id'] for _ in range(count)]
+reset();ids=new_ones(1,8);at_once(*[lambda n=n:merge(*ids[n:n+2],patch=parts(5)) for n in range(0,8,2)],*[lambda:save(1,None,parts(5))]*2,lambda:bring(1,{'row':parts(5)}))
+assert money()[0][0]=='0=65.00 1=100.00 2=100.00', 'four merges at once, two new transactions and an import'
+reset();ids=new_ones(1,4);at_once(lambda:save(1,ids[0],{},True),lambda:save(1,ids[1],{'splits':parts(20)(10)['splits'],'total_amount':20}),lambda:merge(ids[2],ids[3],patch=parts(5)),lambda:save(1,None,parts(5)))
+assert money()[0][0]=='0=70.00 1=100.00 2=100.00', 'a delete, an edit, a merge and a new one at once'
+reset();ids=new_ones(1,3);assert sorted(at_once(*[lambda:went(lambda:merge(*ids,patch=parts(5)))]*2))==[False,True] and money()[0][0]=='0=95.00 1=100.00 2=100.00', 'merged twice, counted once'
+reset();at_once(*[lambda:fund(20,5)]*3,*[lambda:add_money(kind='buffer-add',amount=7)]*2,lambda:add_money(kind='buffer-release',amount=20),lambda:save(2,None,parts(5)),lambda:bring(2,{'row':parts(5)}))
+assert money()[1][0]=='0=105.00 1=100.00 2=94.00' and sql("SELECT sum(funded_amount) FROM category_monthly_funding")=='15', 'money added with a key while a transaction and an import use the same envelopes'
+assert sql("SELECT string_agg(DISTINCT change_type||' '||made_by,', ' ORDER BY change_type||' '||made_by) FROM category_balance_audit WHERE change_type NOT LIKE 'transaction%'")=='allocation_manual agent, income_buffer_fund agent'
+print('PASS: merges, edits, deletes, new transactions, imports and money added with a key keep every change when they overlap')
+# The one that stays answers for every import. Past ones never took money, so they give none back.
+reset();ids=new_ones(1,1,split)+new_ones(1,1,income)+new_ones(1,1,past)
+sql(f"INSERT INTO imported_transactions(id,account_id,import_date,amount,hash) SELECT n,1,'2026-12-01',5,n FROM generate_series(1001,1003) n; INSERT INTO imported_transaction_links VALUES(1001,{ids[0]}),(1001,{ids[1]}),(1002,{ids[1]}),(1003,{ids[2]})")
+merge(ids[0],ids[1],ids[2],patch=lambda b:{**parts(40,7.5)(b),'date':'2026-12-05','is_historical':False})
+assert (found:=money()[0])==['0=60.00 1=92.50 2=100.00','0 transaction_create -30, 1 transaction_create -12.5, 0 transaction_create 30, 0 transaction_merge -30.00, 0 transaction_merge -10.00, 1 transaction_merge 5.00'], found
+assert sql("SELECT string_agg(id||' '||date||' '||total_amount,',') FROM transactions")==f'{ids[0]} 2026-12-05 47.50' and sql("SELECT string_agg(imported_transaction_id||' '||transaction_id,',' ORDER BY imported_transaction_id) FROM imported_transaction_links")==','.join(f'{n} {ids[0]}' for n in (1001,1002,1003))
+assert sql("SELECT DISTINCT made_by||' '||(metadata->>'merged_transaction_ids') FROM category_balance_audit WHERE change_type='transaction_merge'")==f'person {ids}'
+# A failure partway saves nothing. The last one here is only found after the others are gone.
+reset();ids=new_ones(1,3);theirs_too=save(2,None,parts(5))['record']['id'];before=money(),saved()
+for bad in (lambda:merge(ids[0],ids[1],theirs_too,patch=parts(5),ok=False),lambda:merge(theirs_too,ids[1],patch=parts(5),ok=False),lambda:merge(ids[0],ids[1],ids[1],patch=parts(5),ok=False),lambda:merge(ids[0],ids[0],patch=parts(5),ok=False),lambda:merge(*ids,patch=parts(6),ok=False)):bad()
+for role,person in (('anon',maker),('authenticated',stranger),('service_role',maker)):merge(*ids,patch=parts(5),ok=False,role=role,person=person)
+for amount,envelope in ((5,10),(5,22),(5000,20)):fund(envelope,amount,ok=False)
+add_money(False,kind='buffer-add',amount=5000);add_money(False,kind='buffer-release',amount=101)
+assert (money(),saved())==before
+print('PASS: a merge keeps every import and only moves money once; a failure partway saves nothing; nobody else can merge, and a key adds no more than there is')
+env['PGDATABASE']=shared;sql('DROP DATABASE budget_release_test_keys')
+
 # The tables behind the Subscriptions & bills pages.
 recurring=(root/'migrations/175_recurring_charges.sql').read_text()
 access=(root/'migrations/045_fix_function_search_path.sql').read_text()
