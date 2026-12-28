@@ -40,6 +40,7 @@ const views = [
   ["/new/check-in/complete", "Check-in summary"],
   ["/new/settings/profile", "Profile settings"],
   ["/new/settings/notifications", "Notification settings"],
+  ["/new/settings/privacy", "Privacy settings"],
   ["/new/settings/subscription", "Subscription settings"],
   ["/new/settings/import-templates", "Import templates"],
 ];

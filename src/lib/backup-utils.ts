@@ -1983,6 +1983,7 @@ export async function importUserDataFromFile(
       ...audit 
     }) => ({
       ...audit,
+      made_by: audit.made_by ?? null, // Not in older backups, and we shouldn't guess
       category_id: category_id ? (categoryIdMap.get(category_id) || null) : null,
       account_id: accountId,
       user_id: user.id, // Remap to current importing user
@@ -2026,6 +2027,7 @@ export async function importUserDataFromFile(
       ...audit 
     }) => ({
       ...audit,
+      made_by: audit.made_by ?? null, // Not in older backups, and we shouldn't guess
       account_id: account_id ? (accountIdMap.get(account_id) || null) : null,
       budget_account_id: accountId,
       user_id: user.id, // Remap to current importing user
@@ -2067,6 +2069,7 @@ export async function importUserDataFromFile(
       ...audit 
     }) => ({
       ...audit,
+      made_by: audit.made_by ?? null, // Not in older backups, and we shouldn't guess
       credit_card_id: credit_card_id ? (creditCardIdMap.get(credit_card_id) || null) : null,
       budget_account_id: accountId,
       user_id: user.id, // Remap to current importing user
@@ -2108,6 +2111,7 @@ export async function importUserDataFromFile(
       ...audit 
     }) => ({
       ...audit,
+      made_by: audit.made_by ?? null, // Not in older backups, and we shouldn't guess
       loan_id: loan_id ? (loanIdMap.get(loan_id) || null) : null,
       budget_account_id: accountId,
       user_id: user.id, // Remap to current importing user
@@ -2144,6 +2148,7 @@ export async function importUserDataFromFile(
       const assetValueAuditToInsert = backupData.asset_value_audit
         .map(({ id, asset_id, budget_account_id, user_id, ...audit }: any) => ({
           ...audit,
+          made_by: audit.made_by ?? null, // Not in older backups, and we shouldn't guess
           asset_id: asset_id != null ? (assetIdMap.get(asset_id) ?? null) : null,
           budget_account_id: accountId,
           user_id: user.id,

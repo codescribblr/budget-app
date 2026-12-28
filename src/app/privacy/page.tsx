@@ -52,9 +52,12 @@ const sections = [
         <ul>
           <li>Device information (browser type, operating system)</li>
           <li>IP address and location data</li>
-          <li>Usage patterns and feature interactions</li>
+          <li>Which pages you open and which tools you use, when, in which budget, and whether you’re on a phone or a desktop</li>
           <li>Error logs and performance data</li>
         </ul>
+        <p>
+          Our records of the pages and tools you use never include amounts, balances, names, descriptions, searches, notes or messages. If you open an envelope, we record its internal number and not its name. Other members of your budget can’t see these records.
+        </p>
       </>
     ),
   },
@@ -126,6 +129,7 @@ const sections = [
           <li>Correct inaccurate or incomplete information</li>
           <li>Delete your account and associated data</li>
           <li>Opt-out of marketing communications</li>
+          <li>Turn off our records of the pages and tools you use, in Settings under Privacy. This also deletes the ones we have</li>
           <li>Export your data in a portable format</li>
         </ul>
       </>
@@ -149,6 +153,9 @@ const sections = [
       <>
         <p>
           We retain your personal information for as long as your account is active or as needed to provide services. If you delete your account, we will delete your data within 30 days, except where we are required to retain it for legal purposes.
+        </p>
+        <p>
+          We delete our records of the pages and tools you use after 13 months, or sooner if you turn them off.
         </p>
       </>
     ),

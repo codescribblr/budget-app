@@ -264,6 +264,12 @@ function SettingsContent({ section = "" }: { section?: string }) {
         <SkeletonRows kind="toggles" count={5} label="Loading preferences" />
       </Panel>
     );
+  if (section === "privacy")
+    return (
+      <Panel>
+        <SkeletonRows kind="toggles" count={1} label="Loading your choice" />
+      </Panel>
+    );
   if (["profile", "account", "password", "integrations"].includes(section))
     return (
       <Panel>

@@ -180,11 +180,11 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     WHERE c.period_start >= (SELECT first_day FROM period) AND c.items <> '{}'
       AND c.user_id IS DISTINCT FROM p_without AND public.usage_is_on(c.user_id)
   ), looks AS (
-    SELECT s.user_id, s.category_id, EXISTS (
+    SELECT s.user_id, s.category_id, count(*) AS times, EXISTS (
       SELECT 1 FROM public.transaction_splits p JOIN public.transactions t ON t.id = p.transaction_id
       WHERE p.category_id = s.category_id AND t.transaction_type = 'expense' AND NOT t.is_historical
         AND t.date::text >= (SELECT first_day FROM period)::text) AS bought
-    FROM steps s WHERE s.event = 'envelope_opened'
+    FROM steps s WHERE s.event = 'envelope_opened' GROUP BY 1, 2
   )
   SELECT jsonb_build_object(
     'firstDay', (SELECT first_day FROM period),
@@ -221,8 +221,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     'checkins', (SELECT coalesce(jsonb_agg(c ORDER BY c.cadence, c.done DESC, c.times DESC), '[]') FROM (
       SELECT cadence, done, CASE WHEN NOT done THEN last_step END AS "lastStep", count(*) AS times
       FROM checkins GROUP BY 1, 2, 3) c),
-    'envelopes', (SELECT jsonb_build_object('looks', count(*), 'people', count(DISTINCT user_id),
-      'opened', count(DISTINCT (user_id, category_id)), 'withoutBuying', count(*) FILTER (WHERE NOT bought)) FROM looks)
+    'envelopes', (SELECT jsonb_build_object('looks', coalesce(sum(times), 0), 'people', count(DISTINCT user_id),
+      'opened', count(*), 'withoutBuying', coalesce(sum(times) FILTER (WHERE NOT bought), 0)) FROM looks)
   )
 $$;
 

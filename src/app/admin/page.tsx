@@ -1,6 +1,6 @@
 import { isAdmin } from "@/lib/admin"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Store, Settings, Shield, Bell, TestTube, MessageSquare, Users, BookOpen } from "lucide-react"
+import { Store, Settings, Shield, Bell, TestTube, MessageSquare, Users, BookOpen, ChartNoAxesCombined } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
@@ -19,6 +19,13 @@ export default async function AdminDashboard() {
       icon: Users,
       href: "/admin/users",
       color: "text-cyan-600",
+    },
+    {
+      title: "How people use it",
+      description: "See which pages and tools people use, and what they start but don’t finish",
+      icon: ChartNoAxesCombined,
+      href: "/admin/usage",
+      color: "text-indigo-600",
     },
     {
       title: "Global Merchants",

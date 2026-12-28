@@ -34,6 +34,7 @@ import {
   categoryReviewSaveRow,
   confirmImportReview,
 } from "@/lib/import/confirm-review";
+import { noteFeature } from "@/lib/usage/client";
 import { formatCurrency } from "@/lib/utils";
 import { TransactionFlowAmount } from "@/components/new-look/transaction-flow-amount";
 import { initialReviewFilter, reviewViewIds } from "@/lib/import/review-view";
@@ -577,6 +578,7 @@ export default function NewImportReview({
           return result;
         }, (progress) => setMessage(`Imported ${progress.imported} of ${ready.length} transactions...`)),
       );
+      if (data.imported) noteFeature("approve_import");
       const remaining = snapshot.filter(
         (t) => categorizationBucket(t) === "attention" && !canImportTransaction(t),
       ).length;

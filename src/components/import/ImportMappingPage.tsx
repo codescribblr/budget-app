@@ -28,6 +28,7 @@ import { saveTemplate } from '@/lib/mapping-templates';
 import { resolveStatusColumnIndex } from '@/lib/csv-parser-helpers';
 import { detectMapping } from '@/lib/import/detect-mapping';
 import { clearHandoff, takeHandoff } from '@/lib/import/handoff';
+import { noteFeature } from '@/lib/usage/client';
 import type { RowFixes } from '@/lib/import/issues';
 import { applyFixes, readRows, type RowReading } from '@/lib/import/read-rows';
 import RowIssues, { importCount } from './RowIssues';
@@ -375,6 +376,7 @@ export default function MapColumnsPage() {
 
       const result = await queueResponse.json();
       if (!result.batchId) throw new Error('The import was saved without a batch ID. Return to imports to find it.');
+      noteFeature('save_import');
       openBatchReview(result.batchId);
     } catch (err) {
       console.error('Error processing file with mapping:', err);
