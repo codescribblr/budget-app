@@ -40,6 +40,7 @@ async function safeDelete(
 export async function deleteSelectedBackupDataTypes(
   supabase: SupabaseClient,
   accountId: number,
+  userId: string,
   selectedTypes: Set<BackupDataType>
 ): Promise<void> {
   const has = (type: BackupDataType) => selectedTypes.has(type);
@@ -118,7 +119,7 @@ export async function deleteSelectedBackupDataTypes(
   }
 
   if (has('notifications')) {
-    await supabase.from('notifications').delete().eq('budget_account_id', accountId);
+    await supabase.from('notifications').delete().eq('budget_account_id', accountId).eq('user_id', userId);
   }
 
   if (has('account_balance_audit')) {

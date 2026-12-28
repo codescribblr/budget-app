@@ -623,7 +623,22 @@ for user in (viewer,stranger):
 for user in (owner,editor):
  server(snapshot(700,'2026-12-20'));person(user,restore);assert saved()=='1:2026-12-27:500.00 1:2026-12-28:600.00 3:2026-12-28:700.00'
 print('PASS: only owners and editors add balance history, in their own name; a restore replaces a budget\'s net worth snapshots and no other budget\'s')
-sql(f"DROP SCHEMA auth CASCADE; DROP TABLE net_worth_snapshots,budget_accounts,account_users,transactions,{','.join(histories)},{','.join(parent for parent,*_ in histories.values())}; DROP FUNCTION user_has_account_access,user_has_account_write_access")
+# A person's notifications. A restore deletes the person's own for that budget, then adds the saved ones.
+for name in ('058_add_notification_system','060_add_notifications_insert_policy'):sql((root/f'migrations/{name}.sql').read_text())
+sql("GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role,authenticated; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO service_role,authenticated")
+def notify(user,title,budget=1):return f"INSERT INTO notifications(user_id,budget_account_id,notification_type_id,title,message) VALUES('{user}',{budget},'import_completed','{title}','x');"
+def titles():return sql("SELECT string_agg(title,' ' ORDER BY title,id) FROM notifications")
+bring_back=f"DELETE FROM notifications WHERE budget_account_id=1 AND user_id='{owner}'; {notify(owner,'saved')}"
+sql(notify(owner,'saved')+notify(owner,'newer')+notify(owner,'other-budget',3)+notify(owner,'no-budget','NULL')+notify(editor,'theirs')+"INSERT INTO notification_delivery_log(notification_id,channel,status) SELECT id,'in_app','sent' FROM notifications")
+person(owner,bring_back);assert titles()=='newer no-budget other-budget saved saved theirs', 'the duplicates that migration 184 fixes'
+for _ in range(2):sql((root/'migrations/184_delete_own_notifications.sql').read_text())
+for _ in range(2):person(owner,bring_back);assert titles()=='no-budget other-budget saved theirs'
+server(bring_back);assert titles()=='no-budget other-budget saved theirs'
+# Nobody can delete another person's, whatever their role in the budget.
+for user in (owner,viewer,stranger):assert person(user,f"DELETE FROM notifications WHERE user_id='{editor}' RETURNING id")==''
+assert person(viewer,"DELETE FROM notifications RETURNING id")=='' and sql("SET ROLE anon; DELETE FROM notifications",False)=='' and titles()=='no-budget other-budget saved theirs'
+print("PASS: a restore replaces the person's own notifications for that budget, without duplicates; nobody can delete another person's")
+sql(f"DROP SCHEMA auth CASCADE; DROP TABLE notification_delivery_log,notifications,user_notification_preferences,notification_types,net_worth_snapshots,budget_accounts,account_users,transactions,{','.join(histories)},{','.join(parent for parent,*_ in histories.values())}; DROP FUNCTION user_has_account_access,user_has_account_write_access")
 
 # Envelopes pinned to the home page. Each person has their own, only on envelopes they can see.
 home=(root/'migrations/180_home_page.sql').read_text()
