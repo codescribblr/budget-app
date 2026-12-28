@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { withExternalApi, externalApiData } from '@/lib/external-api/handler';
+import { inOldShape, refuseIfMoved } from '@/lib/recurring-charges/old-api';
 import { BANK_ROW_LINKS, getExternalDb, requireOwnLinks } from '@/lib/external-api/query-helpers';
 
 export const GET = withExternalApi('recurring_transactions', async (request, context) => {
+  const moved = await inOldShape(context.budgetAccountId, request.nextUrl.searchParams);
+  if (moved) return NextResponse.json(externalApiData(moved, context));
+
   const supabase = getExternalDb();
   const isActive = request.nextUrl.searchParams.get('isActive');
   const isConfirmed = request.nextUrl.searchParams.get('isConfirmed');
@@ -23,6 +27,8 @@ export const GET = withExternalApi('recurring_transactions', async (request, con
 });
 
 export const POST = withExternalApi('recurring_transactions', async (request, context) => {
+  const refused = await refuseIfMoved(context.budgetAccountId);
+  if (refused) return refused;
   const body = await request.json();
   await requireOwnLinks(context.budgetAccountId, body, BANK_ROW_LINKS);
   const supabase = getExternalDb();

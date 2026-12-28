@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
+import { refuseIfMoved } from '@/lib/recurring-charges/old-api';
 import { detectRecurringTransactions } from '@/lib/recurring-transactions/detection';
 import { saveDetectedPatterns } from '@/lib/recurring-transactions/save-patterns';
 
@@ -15,6 +16,8 @@ export async function POST(request: NextRequest) {
     if (!accountId) {
       return NextResponse.json({ error: 'No active account' }, { status: 400 });
     }
+    const refused = await refuseIfMoved(accountId);
+    if (refused) return refused;
 
     const body = await request.json();
     const lookbackMonths = body.lookbackMonths || 15;

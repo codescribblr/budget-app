@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
+import { inOldShape, refuseIfMoved } from '@/lib/recurring-charges/old-api';
 import { createClient } from '@/lib/supabase/server';
 import { detectRecurringTransactions } from '@/lib/recurring-transactions/detection';
 
@@ -17,6 +18,10 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
+    // The category report still asks here, whichever system the budget uses.
+    const moved = await inOldShape(accountId, searchParams);
+    if (moved) return NextResponse.json({ recurringTransactions: moved });
+
     const isActive = searchParams.get('isActive');
     const isConfirmed = searchParams.get('isConfirmed');
     const categoryId = searchParams.get('categoryId');
@@ -83,6 +88,8 @@ export async function POST(request: NextRequest) {
     if (!accountId) {
       return NextResponse.json({ error: 'No active account' }, { status: 400 });
     }
+    const refused = await refuseIfMoved(accountId);
+    if (refused) return refused;
 
     const body = await request.json();
     const {

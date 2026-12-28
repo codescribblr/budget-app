@@ -1,112 +1,54 @@
 "use client";
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { defaultSettings } from "@/lib/recurring-charges/alerts";
-import { findRecurringCharges } from "@/lib/recurring-charges/find";
-import { messageFor } from "@/lib/recurring-charges/message";
+import type { SubscriptionsChange } from "@/app/api/new/subscriptions/route";
+import { useFeatures } from "@/contexts/FeatureContext";
 import type { System } from "@/lib/recurring-charges/old-system";
-import { sampleOldItems, samplePurchases } from "@/lib/recurring-charges/sample";
-import { weekdayOf } from "@/lib/recurring-charges/schedule";
-import type { AlertSettings, AlertType, Choice, OwnSettings } from "@/lib/recurring-charges/types";
-import { useBudget } from "../budget-context";
-import { NativeSelect } from "../native-select";
+import type { SubscriptionsData } from "@/lib/recurring-charges/store";
+import type { AlertSettings, AlertType, Choice } from "@/lib/recurring-charges/types";
+import { budgetRequest, useBudget } from "../budget-context";
 import { PageSkeleton } from "../page-skeleton";
+import { useBudgetResource } from "../use-budget-resource";
 
-/**
- * STUB: the pages read made-up purchases through the real engine, and saves
- * only change this page's memory. To go live, keep this shape and fill it from
- * the database. Pages use nothing else, so they won't need to change.
- */
-const previews = {
-  list: "Everything it found",
-  move: "Offer to move over",
-  none: "Nothing found yet",
-  empty: "No transactions yet",
-  loading: "Loading",
-  error: "Can't load",
-  unsaved: "Saving fails",
-};
-type Preview = keyof typeof previews;
-const isPreview = (value: string | null): value is Preview => !!value && Object.hasOwn(previews, value);
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const address = "/api/new/subscriptions";
 
-function useSample() {
-  const { today } = useBudget();
-  const asked = useSearchParams().get("preview");
-  const [preview, setPreview] = useState<Preview>(isPreview(asked) ? asked : "list");
-  const [system, setSystem] = useState<System>(preview === "move" ? "old" : "new");
-  const [choices, setChoices] = useState(new Map<string, Choice>());
-  const [settings, setSettings] = useState<AlertSettings>(defaultSettings);
-  const [own, setOwn] = useState(new Map<string, OwnSettings>());
+/** Everything the pages show, from one request. A save sends one change and gets it all back. */
+function useLoaded() {
+  const { today, data: budget } = useBudget();
+  const budgetId = budget!.identity.activeAccountId;
+  const { data: loaded, error, loading, retry } = useBudgetResource<SubscriptionsData>(`${address}?${new URLSearchParams({ budgetId: String(budgetId), today })}`, ["transactions", "settings"]);
+  // What a save gave back stands in until the next load.
+  const [saved, setSaved] = useState<{ over: SubscriptionsData; data: SubscriptionsData } | null>(null);
+  const now = useRef({ loaded, loading });
+  now.current = { loaded, loading };
+  const data = saved && saved.over === loaded ? saved.data : loaded;
 
-  const found = useMemo(() => {
-    const purchases = preview === "none" || preview === "empty" ? [] : samplePurchases(today);
-    const everything = findRecurringCharges({ purchases, today });
-    return {
-      charges: findRecurringCharges({ purchases, today, choices }),
-      hidden: everything.filter((charge) => choices.get(charge.key) === "hide"),
-    };
-  }, [preview, today, choices]);
-
-  /** What was sent stays as it was, whatever gets switched off afterward. */
-  const message = useMemo(() => {
-    const charges = findRecurringCharges({ purchases: preview === "none" || preview === "empty" ? [] : samplePurchases(today), today });
-    return messageFor(charges, { settings: { ...defaultSettings, weekday: weekdayOf(today) }, own: new Map(), lastRoundup: null }, today);
-  }, [preview, today]);
-
-  /** Nothing on the page changes until the save is done. */
-  async function save() {
-    await pause(600);
-    if (preview === "unsaved") throw new Error("Preview: this save fails on purpose");
+  async function save(change: SubscriptionsChange) {
+    const data = await budgetRequest<SubscriptionsData>(address, { budgetId, today, change });
+    setSaved({ over: now.current.loaded!, data });
+    // One that started before the save would bring back what it was.
+    if (now.current.loading) retry();
   }
+  const own = useMemo(() => new Map(Object.entries(data?.own ?? {})), [data]);
   return {
-    preview,
-    showPreview(next: Preview) {
-      setPreview(next);
-      setSystem(next === "move" ? "old" : "new");
-    },
-    today,
-    ...found,
-    hasTransactions: preview !== "empty",
-    settings,
-    own,
-    /** This person's latest message, newest first. The page for an older one loads it by its id. */
-    messages: message ? [{ ...message, id: "sample" }] : [],
-    system,
-    oldItems: preview === "move" ? sampleOldItems : [],
-    async choose(key: string, choice: Choice | null) {
-      await save();
-      setChoices((all) => changed(all, key, choice));
-    },
-    async saveSettings(patch: Partial<AlertSettings>) {
-      await save();
-      setSettings((all) => ({ ...all, ...patch }));
-    },
-    /** The same as the usual setting means it follows that again. No type clears every one. */
-    async saveOwn(key: string, type?: AlertType, value: boolean | null = null) {
-      await save();
-      setOwn((all) => {
-        const mine = { ...(type && all.get(key)) };
-        if (type && value !== null && value !== settings[type]) mine[type] = value;
-        else if (type) delete mine[type];
-        return changed(all, key, Object.keys(mine).length ? mine : null);
-      });
-    },
-    async switchSystem(next: System) {
-      await save();
-      setSystem(next);
+    error,
+    retry,
+    value: data && {
+      ...data,
+      own,
+      today,
+      choose: (key: string, choice: Choice | null) => save({ charge: Number(key), choice }),
+      saveSettings: (settings: Partial<AlertSettings>) => save({ settings }),
+      /** The same as the usual setting means it follows that again. No type clears every one. */
+      saveOwn: (key: string, alert?: AlertType, on: boolean | null = null) => save({ charge: Number(key), alert, on }),
+      switchSystem: (system: System) => save({ system }),
     },
   };
 }
-function changed<T>(all: Map<string, T>, key: string, value: T | null) {
-  const next = new Map(all);
-  if (value === null) next.delete(key);
-  else next.set(key, value);
-  return next;
-}
 
-const SubscriptionsContext = createContext<ReturnType<typeof useSample> | null>(null);
+const SubscriptionsContext = createContext<NonNullable<ReturnType<typeof useLoaded>["value"]> | null>(null);
 export function useSubscriptions() {
   const context = useContext(SubscriptionsContext);
   if (!context) throw new Error("SubscriptionsProvider is required");
@@ -114,34 +56,59 @@ export function useSubscriptions() {
 }
 
 export function SubscriptionsProvider({ children }: { children: ReactNode }) {
-  const data = useSample();
-  const { preview, showPreview } = data;
+  const { loading, error, hasPremium, isFeatureEnabled, refreshFeatures } = useFeatures();
+  const { data: budget } = useBudget();
+  const opening = useBudgetInLink();
+  if (opening === "failed") return <CantLoad retry={() => window.location.reload()} />;
+  if (opening || !budget) return <PageSkeleton />;
+  if (hasPremium && isFeatureEnabled("recurring_transactions")) return <Loaded>{children}</Loaded>;
+  if (error) return <CantLoad retry={() => void refreshFeatures()} />;
+  if (loading) return <PageSkeleton />;
   return (
-    <SubscriptionsContext.Provider value={data}>
-      <div className="nl-notice nl-subs-preview">
-        <label>
-          Preview{" "}
-          <NativeSelect aria-label="Preview" value={preview} onChange={(event) => showPreview(event.target.value as Preview)}>
-            {Object.entries(previews).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </NativeSelect>
-        </label>
-        <span>Made-up data. Nothing is saved or sent.</span>
-      </div>
-      {preview === "loading" ? (
-        <PageSkeleton />
-      ) : preview === "error" ? (
-        <section className="nl-panel" role="alert">
-          <h2>We couldn’t load your subscriptions</h2>
-          <p>Nothing is lost. Check your connection and try again.</p>
-          <button type="button" className="nl-primary" onClick={() => showPreview("list")}>Try again</button>
-        </section>
-      ) : (
-        children
-      )}
-    </SubscriptionsContext.Provider>
+    <section className="nl-panel">
+      <h2>Subscriptions & bills is off for this budget</h2>
+      <p>Turn on {hasPremium ? "it" : "Premium"} and we’ll find them in your transactions, then tell you when one is due or costs more.</p>
+      <Link className="nl-primary" href={hasPremium ? "/new/settings/features" : "/new/settings/subscription"}>{hasPremium ? "Turn it on" : "See Premium"}</Link>
+    </section>
   );
+}
+
+function Loaded({ children }: { children: ReactNode }) {
+  const { value, error, retry } = useLoaded();
+  if (value)
+    return (
+      <SubscriptionsContext.Provider value={value}>
+        {error && (
+          <p className="nl-notice" role="alert">
+            We couldn’t check for anything new, so this is what we had. <button type="button" className="nl-secondary" onClick={retry}>Try again</button>
+          </p>
+        )}
+        {children}
+      </SubscriptionsContext.Provider>
+    );
+  return error ? <CantLoad retry={retry} /> : <PageSkeleton />;
+}
+
+const CantLoad = ({ retry }: { retry: () => void }) => (
+  <section className="nl-panel" role="alert">
+    <h2>We couldn’t load your subscriptions</h2>
+    <p>Nothing is lost. Check your connection and try again.</p>
+    <button type="button" className="nl-primary" onClick={retry}>Try again</button>
+  </section>
+);
+
+/** A link in an email names its budget. Opens that one first if they were last in another. */
+function useBudgetInLink(): boolean | "failed" {
+  const wanted = Number(useSearchParams().get("budget"));
+  const pathname = usePathname();
+  const { data: budget } = useBudget();
+  const [failed, setFailed] = useState(false);
+  const opening = !!budget && wanted !== budget.identity.activeAccountId && budget.identity.accounts.some(({ accountId }) => accountId === wanted);
+  useEffect(() => {
+    if (!opening) return;
+    budgetRequest("/api/budget-accounts/switch", { accountId: wanted }).then(() => window.location.replace(pathname), () => setFailed(true));
+  }, [opening, wanted, pathname]);
+  return opening && failed ? "failed" : opening;
 }
 
 /** One save at a time per control. A second tap does nothing until the first settles. */

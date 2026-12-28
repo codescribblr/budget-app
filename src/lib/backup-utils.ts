@@ -13,6 +13,7 @@ import {
   validateImportSelection,
 } from './backup-data-types';
 import { deleteSelectedBackupDataTypes } from './backup-selective-delete';
+import { backUpCharges, restoreCharges, type ChargeBackup } from './recurring-charges/store';
 import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
 import { restoreImportSource, archivedImportFileName } from './automatic-imports/archive';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -141,6 +142,7 @@ export interface AccountBackupData {
   tag_rules?: any[];
   recurring_transactions?: any[];
   recurring_transaction_matches?: any[];
+  recurring_charges?: ChargeBackup[];
   notifications?: any[];
   category_balance_audit?: any[];
   account_balance_audit?: any[];
@@ -187,6 +189,7 @@ export interface UserBackupData {
   tag_rules?: any[];
   recurring_transactions?: any[];
   recurring_transaction_matches?: any[];
+  recurring_charges?: ChargeBackup[];
   notifications?: any[];
   category_balance_audit?: any[];
   account_balance_audit?: any[];
@@ -484,6 +487,8 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     tag_rules: tag_rules,
     recurring_transactions: recurring_transactions,
     recurring_transaction_matches: recurring_transaction_matches,
+    // The server keeps these, so its client reads them. Access was checked above.
+    recurring_charges: await backUpCharges(createServiceRoleClient(), accountId, user.id),
     notifications: notifications,
     category_balance_audit: category_balance_audit,
     account_balance_audit: account_balance_audit,
@@ -546,6 +551,7 @@ export async function exportUserData(): Promise<UserBackupData> {
     tag_rules: accountData.tag_rules,
     recurring_transactions: accountData.recurring_transactions,
     recurring_transaction_matches: accountData.recurring_transaction_matches,
+    recurring_charges: accountData.recurring_charges,
     notifications: accountData.notifications,
     category_balance_audit: accountData.category_balance_audit,
     account_balance_audit: accountData.account_balance_audit,
@@ -1491,6 +1497,8 @@ export async function importUserDataFromFile(
       console.log('[Import] Inserted', recurringTransactionMatchesToInsert.length, 'recurring transaction matches');
     }
   }
+
+  if (backupData.recurring_charges?.length) await restoreCharges(createServiceRoleClient(), accountId, user.id, backupData.recurring_charges, transactionIdMap);
 
   // Insert notifications (after transactions are inserted, in case metadata references them)
   // Note: We only export account-scoped notifications (budget_account_id IS NOT NULL)

@@ -35,7 +35,6 @@ import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
 import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
-import { showSubscriptions } from "@/lib/recurring-charges/release";
 import { FloatingAssistant } from "./assistant/workspace";
 import { Tour } from "./tour/tour";
 import "./new-look.css";
@@ -51,9 +50,7 @@ const navigation = [
   { href: "/new/accounts", label: "Accounts", icon: Landmark },
   { href: "/new/imports", label: "Import & review", icon: ArrowDownToLine },
   { href: "/new/transactions", label: "Transactions", icon: ReceiptText },
-  ...(showSubscriptions
-    ? [{ href: "/new/subscriptions", label: "Subscriptions", icon: Repeat }]
-    : []),
+  { href: "/new/subscriptions", label: "Subscriptions", icon: Repeat },
   { href: "/new/reports", label: "Reports", icon: ChartNoAxesCombined },
   { href: "/new/plan", label: "Monthly plan", icon: CalendarDays },
   { href: "/new/income", label: "Income", icon: Banknote },
@@ -88,12 +85,11 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
   const hasPlanning =
     hasPremium &&
     (isFeatureEnabled("goals") || isFeatureEnabled("income_buffer"));
-  const links = hasPlanning
-    ? [
-        ...navigation,
-        { href: "/new/goals", label: "Goals & buffer", icon: Target },
-      ]
-    : navigation;
+  const findsSubscriptions = hasPremium && isFeatureEnabled("recurring_transactions");
+  const links = [
+    ...navigation.filter(({ href }) => findsSubscriptions || href !== "/new/subscriptions"),
+    ...(hasPlanning ? [{ href: "/new/goals", label: "Goals & buffer", icon: Target }] : []),
+  ];
   const assistantEnabled = hasPremium && isFeatureEnabled("ai_chat");
   const visibleLinks = assistantEnabled ? [...links,{href:"/new/assistant",label:"Assistant",icon:Sparkles}] : links;
   const activeLink = visibleLinks.find(

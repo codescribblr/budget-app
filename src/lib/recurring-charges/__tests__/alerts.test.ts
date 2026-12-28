@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildNotificationMessageHtml } from "@/lib/notifications/email-message-formatter";
-import { noAdvisor, type Advisor, type MerchantAnswer } from "../ai";
 import { alertRules, changeAlert, defaultSettings, upcomingAlert, wants, weekToSend } from "../alerts";
 import { findRecurringCharges } from "../find";
 import { messageFor, toNotification } from "../message";
-import { planMove, systemThatAlerts } from "../old-system";
-import { checkBudget, type Person, type RecurringStore } from "../run";
+import { planMove } from "../old-system";
 import { sampleOldItems, samplePurchases } from "../sample";
 import { addDays, addMonths } from "../schedule";
 import type { Purchase } from "../types";
@@ -105,10 +103,10 @@ describe("the weekly roundup", () => {
   });
 
   const charges = findRecurringCharges({ purchases: samplePurchases(today), today });
-  const someone = { settings: defaultSettings, own: new Map(), lastRoundup: null };
+  const someone = { since: "2026-01-01", settings: defaultSettings, own: new Map(), lastRoundup: null };
   const key = (name: string) => charges.find((item) => item.name === name)!.key;
   it("puts the week, a yearly renewal and price changes in one message", () => {
-    const { title, message, actionUrl, metadata } = toNotification(messageFor(charges, someone, today)!, charges, 7, "https://example.test");
+    const { title, message, actionUrl, metadata } = toNotification({ ...messageFor(charges, someone, today)!, id: 7 }, charges, 3, "https://example.test");
     expect(title).toBe("3 due this week, about $1,559, and 2 price changes");
     expect(metadata.intro).toBe("Here’s what we expect from Sun, Dec 27 to Sat, Jan 2.");
     expect(metadata.week).toEqual([
@@ -118,8 +116,8 @@ describe("the weekly roundup", () => {
     ]);
     expect(metadata.early).toEqual([{ name: "Costco membership", when: "Wed, Jan 13", amount: "$65.00" }]);
     expect(metadata.changes.map((change) => change.title).sort()).toEqual(["Netflix went up $2.00", "Riverbend Electric was higher than usual"]);
-    expect(metadata.chooseUrl).toBe("https://example.test/new/subscriptions/alerts/7");
-    expect(actionUrl).toBe("https://example.test/new/subscriptions");
+    expect(metadata.chooseUrl).toBe("https://example.test/new/subscriptions/alerts/7?budget=3");
+    expect(actionUrl).toBe("https://example.test/new/subscriptions?budget=3");
     expect(message.split("\n")).toHaveLength(6);
   });
   it("leaves out what a person switched off", () => {
@@ -133,11 +131,15 @@ describe("the weekly roundup", () => {
     const own = new Map([[key("Riverbend Electric"), { unusual: false }]]);
     const found = messageFor(charges, { ...someone, own, lastRoundup: today }, today)!;
     expect(found.weekOf).toBeNull();
-    expect(toNotification(found, charges, 7, "")).toMatchObject({
+    expect(toNotification({ ...found, id: 7 }, charges, 3, "")).toMatchObject({
       notificationTypeId: "recurring_charge_increased",
       title: "Netflix went up $2.00",
       message: "Now $17.99 a month, up from $15.99. That’s $24.00 more a year.",
     });
+  });
+  it("treats price changes from before the budget started here as old news", () => {
+    const { alerts } = messageFor(charges, { ...someone, since: today }, today)!;
+    expect(new Set(alerts.map((alert) => alert.type))).toEqual(new Set(["upcoming"]));
   });
   it("sends nothing in a week with nothing due", () => {
     expect(messageFor([charge("Netflix", [15.99, 15.99, 15.99])], someone, today)).toBeNull();
@@ -154,74 +156,9 @@ describe("the weekly roundup", () => {
   });
 });
 
-describe("a budget's daily check", () => {
-  function setup({ firstLook = false, alertedBy = "new" as Person["alertedBy"], isNew = true } = {}) {
-    const told = new Set<string>();
-    const days = new Set<string>();
-    const sent: { person: string; title: string }[] = [];
-    const saved: MerchantAnswer[] = [];
-    let lastRoundup: string | null = null;
-    const store: RecurringStore = {
-      siteUrl: "https://example.test",
-      open: async () => (isNew ? { firstLook, questionsLeft: 20, everyoneLeft: 100 } : null),
-      purchases: async () => samplePurchases(today),
-      choices: async () => new Map(),
-      answers: async () => new Map(saved.map((answer) => [answer.key, answer])),
-      saveAnswers: async (_, answers) => { saved.push(...answers); },
-      saveCharges: async () => {},
-      people: async () => [{ id: "sam", alertedBy, settings: defaultSettings, own: new Map([["netflix", { increased: false }]]), lastRoundup }],
-      claim: async (_, person, message) => {
-        const alerts = message.alerts.filter((alert) => {
-          const key = [person, alert.type, alert.chargeKey, alert.occasion].join();
-          return !told.has(key) && !!told.add(key);
-        });
-        if (!alerts.length || days.has(message.day)) return null;
-        days.add(message.day);
-        lastRoundup = message.weekOf ?? lastRoundup;
-        return { ...message, alerts, id: days.size };
-      },
-      send: async (_, person, { title }) => { sent.push({ person: person.id, title }); },
-    };
-    return { store, sent, saved };
-  }
-
-  it("sends one message, never twice, and follows each charge's own settings", async () => {
-    const { store, sent } = setup();
-    for (const day of [today, today, addDays(today, 1)]) await checkBudget(store, noAdvisor, 1, day);
-    expect(sent).toEqual([{ person: "sam", title: "3 due this week, about $1,559, and 1 price change" }]);
-  });
-  it.each([
-    ["on the first look", { firstLook: true }],
-    ["while the old system still alerts this person", { alertedBy: "old" as const }],
-    ["when the budget hasn't moved", { isNew: false }],
-  ])("sends nothing %s", async (_, options) => {
-    const { store, sent } = setup(options);
-    await checkBudget(store, noAdvisor, 1, today);
-    expect(sent).toEqual([]);
-  });
-  it("asks the AI once and uses only answers to its own questions", async () => {
-    const { store, saved } = setup();
-    let calls = 0;
-    const advisor: Advisor = {
-      ask: async (questions) => {
-        calls++;
-        return [...questions.map(({ key }) => ({ key, recurring: "unsure" as const })), { key: "netflix", recurring: "no" as const }];
-      },
-    };
-    await checkBudget(store, advisor, 1, today);
-    await checkBudget(store, advisor, 1, today);
-    expect(calls).toBe(1);
-    expect(saved.map((answer) => answer.key)).not.toContain("netflix");
-  });
-});
-
 describe("moving from the old system", () => {
   it("keeps what the person decided and checks the rest again", () => {
     const plan = planMove(sampleOldItems);
     expect([plan.comesOver.length, plan.staysHidden.length, plan.checkedAgain.length]).toEqual([7, 2, 2]);
-  });
-  it("never lets both systems alert one person", () => {
-    expect(systemThatAlerts([{ system: "new", hasOldAlerts: true }, { system: "old", hasOldAlerts: true }])).toBe("old");
-    expect(systemThatAlerts([{ system: "new", hasOldAlerts: true }, { system: "old", hasOldAlerts: false }])).toBe("new");
   });
 });

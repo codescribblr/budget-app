@@ -12,6 +12,7 @@ import {
   EXTERNAL_API_USAGE_LOG_RETENTION_DAYS,
 } from '@/lib/external-api/constants';
 import { processRecurringNotifications } from '@/lib/recurring-transactions/recurring-notification-check';
+import { checkEveryBudget } from '@/lib/recurring-charges/run';
 import { processBudgetAlerts } from '@/lib/budget/budget-alert-check';
 import { NotificationService } from '@/lib/notifications/notification-service';
 import { getUsersNeedingTrialNotifications, createTrialEndingNotification } from '@/lib/notifications/subscription-helpers';
@@ -26,9 +27,32 @@ export interface JobResult {
 }
 
 /**
- * Handler for check_recurring_transactions job
+ * Handler for check_recurring_transactions job. Budgets that moved to
+ * Subscriptions & bills are checked by the second half, the rest by the first.
  */
 export async function handleCheckRecurringTransactions(): Promise<JobResult> {
+  const [old, current] = [await checkOldRecurring(), await checkSubscriptions()];
+  return {
+    success: old.success && current.success,
+    message: [old, current].map((result) => result.message ?? result.error).join('. '),
+  };
+}
+
+async function checkSubscriptions(): Promise<JobResult> {
+  try {
+    const { checked, sent, failed } = await checkEveryBudget(createServiceRoleClient(), new Date().toISOString().slice(0, 10));
+    // A failed job stops until someone looks at it, so one bad budget can't stop everyone else's alerts.
+    return {
+      success: checked > 0 || !failed,
+      message: `Checked ${checked} budget(s) for subscriptions and bills, sent ${sent} message(s)${failed ? `, ${failed} failed` : ''}`,
+    };
+  } catch (error: any) {
+    console.error('Error checking subscriptions and bills:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+async function checkOldRecurring(): Promise<JobResult> {
   try {
     const result = await processRecurringNotifications();
 

@@ -1,71 +1,52 @@
-import { aiLimits, askAdvisor, planQuestions, type Advisor, type MerchantAnswer } from "./ai";
-import { findRecurringCharges } from "./find";
-import { messageFor, toNotification, type Listener } from "./message";
-import type { System } from "./old-system";
-import type { Choice, DateOnly, Message, Purchase, RecurringCharge } from "./types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { NotificationService } from "@/lib/notifications/notification-service";
+import { messageFor, toNotification } from "./message";
+import { chargesOf, claimMessage, isShown, loadPeople, startedOn } from "./store";
+import type { DateOnly } from "./types";
 
-/**
- * STUB: no scheduled job runs this and no store reads the database yet.
- * Every store method must filter by `budgetId`, because the job's database
- * client can see every budget.
- */
-export interface RecurringStore {
-  /** For links in emails, with no slash at the end. */
-  siteUrl: string;
-  /** Null when this budget isn't using the new system. */
-  open(budgetId: number): Promise<{ firstLook: boolean; questionsLeft: number; everyoneLeft: number } | null>;
-  purchases(budgetId: number): Promise<Purchase[]>;
-  choices(budgetId: number): Promise<Map<string, Choice>>;
-  answers(budgetId: number): Promise<Map<string, MerchantAnswer>>;
-  saveAnswers(budgetId: number, answers: MerchantAnswer[], asked: number): Promise<void>;
-  saveCharges(budgetId: number, charges: RecurringCharge[]): Promise<void>;
-  people(budgetId: number): Promise<Person[]>;
-  /**
-   * Saves the message with only what this person hasn't been told. Null when that
-   * leaves nothing, or when they already got a message today or a roundup this
-   * week. The database decides (`claim_recurring_message`), so two runs can't both win.
-   */
-  claim(budgetId: number, personId: string, message: Message): Promise<(Message & { id: number }) | null>;
-  send(budgetId: number, person: Person, notification: ReturnType<typeof toNotification>): Promise<void>;
-}
-export interface Person extends Listener {
-  id: string;
-  /** From systemThatAlerts, across every budget this person belongs to. */
-  alertedBy: System;
+const service = new NotificationService();
+const siteUrl = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+/** Leaves time for the other daily jobs. Whatever is left goes first tomorrow. */
+const longestRun = 150_000;
+
+/** One budget: look for new charges, then tell each person what they want to hear. Gives back how many messages went out. */
+export async function checkBudget(db: SupabaseClient, budgetId: number, today: DateOnly): Promise<number> {
+  const charges = (await chargesOf(db, budgetId, today))?.filter(isShown);
+  if (!charges) return 0;
+  const since = await startedOn(db, budgetId);
+  let sent = 0;
+  for (const person of await loadPeople(db, budgetId)) {
+    const message = messageFor(charges, { ...person, since }, today);
+    const claimed = message && (await claimMessage(db, budgetId, person.id, message));
+    if (!claimed) continue;
+    const notificationId = await service.createNotification({ ...toNotification(claimed, charges, budgetId, siteUrl()), userId: person.id, budgetAccountId: budgetId });
+    await db.from("recurring_charge_messages").update({ notification_id: notificationId }).eq("id", claimed.id).eq("budget_account_id", budgetId);
+    sent++;
+  }
+  return sent;
 }
 
-/** One budget, once a day and after an import. The rules cost nothing, so it can run often. */
-export async function checkBudget(store: RecurringStore, advisor: Advisor, budgetId: number, today: DateOnly) {
-  const budget = await store.open(budgetId);
-  if (!budget) return;
-  const [purchases, choices, answers] = await Promise.all([
-    store.purchases(budgetId),
-    store.choices(budgetId),
-    store.answers(budgetId),
+/** Every budget with this turned on, the longest unchecked first. One that fails doesn't stop the rest. */
+export async function checkEveryBudget(db: SupabaseClient, today: DateOnly) {
+  const [enabled, checked] = await Promise.all([
+    db.from("user_feature_flags").select("account_id,budget_accounts!inner(deleted_at)").eq("feature_name", "recurring_transactions").eq("enabled", true).is("budget_accounts.deleted_at", null),
+    db.from("recurring_charge_budgets").select("budget_account_id,checked_at"),
   ]);
-  const find = () => findRecurringCharges({ purchases, choices, answers, today });
-  let charges = find();
-
-  const questions = planQuestions(
-    charges.filter((charge) => charge.status === "unsure"),
-    new Set(answers.keys()),
-    { budget: Math.min(budget.questionsLeft, aiLimits.firstLook), everyone: budget.everyoneLeft },
-  );
-  if (questions.length) {
-    const learned = await askAdvisor(advisor, questions);
-    // Count every question, answered or not, so a silent AI can't be asked forever.
-    await store.saveAnswers(budgetId, learned, questions.length);
-    for (const answer of learned) answers.set(answer.key, answer);
-    charges = find();
+  if (enabled.error) throw enabled.error;
+  if (checked.error) throw checked.error;
+  const lastCheck = new Map(checked.data.map((row) => [row.budget_account_id, row.checked_at ?? ""]));
+  const budgets = enabled.data.map((row) => row.account_id as number).sort((a, b) => (lastCheck.get(a) ?? "").localeCompare(lastCheck.get(b) ?? ""));
+  const result = { checked: 0, sent: 0, failed: 0 };
+  const started = Date.now();
+  for (const budgetId of budgets) {
+    if (Date.now() - started > longestRun) break;
+    try {
+      result.sent += await checkBudget(db, budgetId, today);
+      result.checked++;
+    } catch (error) {
+      console.error(`Could not check budget ${budgetId} for subscriptions and bills:`, error);
+      result.failed++;
+    }
   }
-  await store.saveCharges(budgetId, charges);
-
-  // The first look only learns. Nobody wants twenty alerts about things already paid.
-  if (budget.firstLook) return;
-  for (const person of await store.people(budgetId)) {
-    if (person.alertedBy !== "new") continue;
-    const message = messageFor(charges, person, today);
-    const claimed = message && (await store.claim(budgetId, person.id, message));
-    if (claimed) await store.send(budgetId, person, toNotification(claimed, charges, claimed.id, store.siteUrl));
-  }
+  return result;
 }

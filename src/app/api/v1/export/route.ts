@@ -5,7 +5,8 @@ import { hasScope } from '@/lib/external-api/scopes';
 import { stripExternalApiExportData } from '@/lib/external-api/sanitize-export';
 import type { ApiScopeSection } from '@/lib/external-api/types';
 
-const SECTION_EXPORT_KEYS: Partial<Record<ApiScopeSection, keyof Awaited<ReturnType<typeof exportAccountDataForAccount>>>> = {
+type ExportKey = keyof Awaited<ReturnType<typeof exportAccountDataForAccount>>;
+const SECTION_EXPORT_KEYS: Partial<Record<ApiScopeSection, ExportKey | ExportKey[]>> = {
   transactions: 'transactions',
   categories: 'categories',
   accounts: 'accounts',
@@ -18,7 +19,7 @@ const SECTION_EXPORT_KEYS: Partial<Record<ApiScopeSection, keyof Awaited<ReturnT
   imports: 'csv_import_templates',
   merchants: 'merchant_groups',
   tags: 'tags',
-  recurring_transactions: 'recurring_transactions',
+  recurring_transactions: ['recurring_transactions', 'recurring_charges'],
   notifications: 'notifications',
   settings: 'settings',
   collaborators: 'account_users',
@@ -45,9 +46,8 @@ export const GET = withExternalApi('backup', async (request, context) => {
 
   for (const section of requestedSections) {
     if (!hasScope(context.permissions, section, 'read')) continue;
-    const key = SECTION_EXPORT_KEYS[section];
-    if (key && key in exportData) {
-      filtered[key as string] = exportData[key as keyof typeof exportData];
+    for (const key of [SECTION_EXPORT_KEYS[section] ?? []].flat()) {
+      if (key in exportData) filtered[key] = exportData[key as keyof typeof exportData];
     }
   }
 

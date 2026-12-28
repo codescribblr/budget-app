@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getActiveAccountId } from '@/lib/account-context';
+import { systemOf } from '@/lib/recurring-charges/store';
+import { createClient, createServiceRoleClient } from '@/lib/supabase/server';
 
 /**
  * GET /api/notifications/types
@@ -16,7 +18,11 @@ export async function GET() {
 
     if (error) throw error;
 
-    return NextResponse.json({ notificationTypes: notificationTypes || [] });
+    // A budget has the old recurring alerts or the new ones, never both.
+    const budgetId = await getActiveAccountId();
+    const moved = budgetId && (await systemOf(createServiceRoleClient(), budgetId)) === 'new';
+    const unused = moved ? 'recurring_transactions' : 'recurring_charges';
+    return NextResponse.json({ notificationTypes: (notificationTypes || []).filter((type) => type.category !== unused) });
   } catch (error: any) {
     console.error('Error fetching notification types:', error);
     return NextResponse.json(

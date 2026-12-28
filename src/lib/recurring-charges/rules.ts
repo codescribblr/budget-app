@@ -31,7 +31,7 @@ export const rules: Rule[] = [
     const choice = choices.get(stream.key);
     if (!choice) return null;
     return choice === "keep"
-      ? { answer: "yes", rule: "you-said", because: "You told us you pay this regularly." }
+      ? { answer: "yes", rule: "you-said", because: "You told us you pay this regularly.", kind: stream.fact?.kind ?? kindOf(stream) }
       : { answer: "no", rule: "you-said", because: "You told us this isn’t one." };
   },
   function knownShop({ fact }) {

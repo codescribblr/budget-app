@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
+import { refuseIfMoved } from '@/lib/recurring-charges/old-api';
 import { recordRecurringFeedback } from '@/lib/recurring-transactions/user-feedback';
 
 /**
@@ -73,6 +74,8 @@ export async function PATCH(
     if (!accountId) {
       return NextResponse.json({ error: 'No active account' }, { status: 400 });
     }
+    const refused = await refuseIfMoved(accountId);
+    if (refused) return refused;
 
     const { id } = await params;
     const body = await request.json();
@@ -189,6 +192,8 @@ export async function DELETE(
     if (!accountId) {
       return NextResponse.json({ error: 'No active account' }, { status: 400 });
     }
+    const refused = await refuseIfMoved(accountId);
+    if (refused) return refused;
 
     const { id } = await params;
 

@@ -10,8 +10,11 @@ import { runWithExternalApiContext } from "../external-api/operation-context";
 import { API_SCOPE_PRESETS } from "../external-api/scopes";
 import type { ExternalApiContext } from "../external-api/types";
 import * as categoryRules from "../merchant-category-rules";
+import * as store from "../recurring-charges/store";
+import { checkBudget } from "../recurring-charges/run";
 import { processRecurringNotifications } from "../recurring-transactions/recurring-notification-check";
 import { formatDateISO } from "../recurring-transactions/utils/dates";
+import { createServiceRoleClient } from "../supabase/server";
 
 // API keys, agents and background jobs use the server's database client, which
 // skips the rules that keep customers apart. Only the filters on each query do.
@@ -105,16 +108,19 @@ const BUDGET_RECORDS = new Set(["accounts", "categories", "credit_cards", "goals
 /** Not kept per budget, or loaded by the ids of rows that already passed. */
 const NOT_BY_BUDGET = new Set([
   "notification_types", "user_notification_preferences", "transaction_splits", "transaction_tags", "imported_transaction_links",
+  "recurring_charge_alerts", "recurring_charge_preferences",
 ]);
 /** One list for every budget. Anyone may read it, but a change to it reaches everyone. */
 const SHARED = new Set(["global_merchants", "global_merchant_patterns"]);
 /** Here `account_id` is the bank account, so it says nothing about the budget. */
 const BANK_ROWS = ["transactions", "recurring_transactions"];
+/** Everything about one of these belongs to its budget, so a select can be held to it through them too. */
+const PARENTS = [...BANK_ROWS, "recurring_charges"];
 
 function isHeldToBudget({ method, table, params, rows }: Sent) {
   if (SHARED.has(table)) return method === "GET";
-  if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.budget_account_id ?? row.account_id) === BUDGET);
-  const joined = BANK_ROWS.filter((parent) => params.get("select")?.includes(`${parent}!inner(`));
+  if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.p_budget ?? row.budget_account_id ?? row.account_id) === BUDGET);
+  const joined = PARENTS.filter((parent) => params.get("select")?.includes(`${parent}!inner(`));
   const columns = ["budget_account_id", ...joined.map((parent) => `${parent}.budget_account_id`)];
   if (!BANK_ROWS.includes(table)) columns.push("account_id");
   if (table === "budget_accounts") columns.push("id");
@@ -124,7 +130,7 @@ function isHeldToBudget({ method, table, params, rows }: Sent) {
 /** Checks everything sent so far, and returns the linked records it asked for. */
 function expectOwnBudgetOnly() {
   return new Set(db.sent.flatMap((sent) => {
-    const joined = BANK_ROWS.some((table) => sent.params.get("select")?.includes(`${table}!inner(`));
+    const joined = PARENTS.some((table) => sent.params.get("select")?.includes(`${table}!inner(`));
     if (joined || !NOT_BY_BUDGET.has(sent.table)) expect(isHeldToBudget(sent), `${sent.method} ${sent.table}: ${sent.params}`).toBe(true);
     return links(sent.params.get("select") ?? "").filter((link) => BUDGET_RECORDS.has(link.table)).map(({ path }) => {
       expect(sent.params.get(`${path}.account_id`), `${path} on ${sent.table}: ${sent.params}`).toBe(OWN);
@@ -173,6 +179,40 @@ describe("one budget never reaches another's records", () => {
       "goals: funding_category",
       "goals: linked_non_cash_asset",
     ]));
+  });
+
+  const today = formatDateISO(new Date());
+  const moved: Record<string, Rows> = {
+    recurring_charge_budgets: [{ system: "new", switched_at: "2026-01-01T00:00:00Z", checked_at: null, checked_day: null, checked_revision: null }],
+    recurring_charges: [{ id: 1, search_key: "m1", choice: null, recurring_charge_transactions: [{ transaction_id: 1 }], recurring_charge_preferences: [] }],
+    recurring_transactions: [],
+    transactions: [{ ...ROW, date: today, description: "NETFLIX.COM", transaction_type: "expense", merchant_groups: { display_name: "Netflix" }, transaction_splits: [] }],
+    budget_accounts: [{ owner_id: context.createdBy }], account_users: [], user_notification_preferences: [], income_streams: [], recurring_charge_messages: [],
+  };
+  const fromTransactions = ["transactions: merchant_groups", "transactions: accounts", "transactions: credit_cards", "transactions: transaction_splits.categories"];
+  it("in anything read or sent about subscriptions and bills", async () => {
+    const server = createServiceRoleClient();
+    db.rows = moved;
+    for (const address of ["recurring-transactions", "recurring-transactions/[id]"]) await call(address, "GET");
+    const agent = AGENT_TOOLS.find((tool) => tool.name === "get_recurring")!;
+    const result = await callTool(agent, {}, { context, ipAddress: null, userAgent: null } as never);
+    expect(JSON.stringify(result)).toContain("Netflix");
+    await store.readSubscriptions(server, BUDGET, context.createdBy, today);
+    await store.backUpCharges(server, BUDGET, context.createdBy);
+    await store.restoreCharges(server, BUDGET, context.createdBy, [], new Map());
+    expect(db.sent.map(({ table }) => table)).toContain("save_recurring_charges");
+    expect(expectOwnBudgetOnly()).toEqual(new Set([...fromTransactions, "recurring_transactions: merchant_groups"]));
+
+    db.sent = [];
+    await checkBudget(server, BUDGET, today);
+    expectOwnBudgetOnly();
+  });
+  it("and a budget that moved refuses changes through the old addresses", async () => {
+    db.rows = moved;
+    const bill = { merchant_name: "Bill" };
+    for (const [method, path] of [["POST", "recurring-transactions"], ["PATCH", "recurring-transactions/[id]"], ["DELETE", "recurring-transactions/[id]"], ["POST", "recurring-transactions/detect"]] as const)
+      expect((await call(path, method, bill)).status, `${method} ${path}`).toBe(409);
+    expect(db.sent.filter((sent) => sent.method !== "GET" && sent.method !== "HEAD")).toEqual([]);
   });
 
   it("when a bill alert looks up the balance it will be paid from", async () => {

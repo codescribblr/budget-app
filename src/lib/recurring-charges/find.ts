@@ -8,6 +8,8 @@ import type { Choice, DateOnly, Decision, Purchase, RecurringCharge, Stream } fr
 
 export interface FindInput {
   purchases: Purchase[];
+  /** What findStreams already made of those purchases, to save doing it twice. */
+  streams?: Stream[];
   today: DateOnly;
   choices?: Map<string, Choice>;
   /** Saved AI answers. Finding never waits for one. */
@@ -28,7 +30,7 @@ export function findRecurringCharges(input: FindInput): RecurringCharge[] {
   const dataThrough = ({ purchases }: Stream) =>
     [newest.get(purchases[purchases.length - 1].paidFrom)!, addDays(latest, purchases.length > 1 ? -90 : -45)].sort()[1];
 
-  const found = findStreams(input.purchases, input.facts).flatMap((stream) => {
+  const found = (input.streams ?? findStreams(input.purchases, input.facts)).flatMap((stream) => {
     const decision = withAnswer(stream, decide(stream, context), input.answers);
     if (decision.answer === "no") return [];
     const last = stream.purchases[stream.purchases.length - 1];

@@ -1,9 +1,6 @@
 -- =====================================================
--- PROPOSED, NOT APPROVED: Recurring charges (the "Subscriptions" pages)
+-- Migration 175: Recurring charges (the "Subscriptions & bills" pages)
 -- =====================================================
--- Nothing runs files in this folder. When this is approved, move it up to
--- migrations/ with the next free number, in the same release as the pages.
---
 -- Description: Subscriptions and bills found in a budget's transactions, each
 --              person's alert choices for them, and which system (old or new)
 --              a budget uses. The design is in docs/SUBSCRIPTIONS.md.
@@ -15,26 +12,30 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
--- Which system a budget uses. No row means the old one.
+-- Which system a budget uses. A budget gets a row when it moves over, or on its
+-- first look if it has nothing in the old one. Until then it's on the old one.
 CREATE TABLE IF NOT EXISTS public.recurring_charge_budgets (
   budget_account_id bigint PRIMARY KEY REFERENCES public.budget_accounts(id) ON DELETE CASCADE,
-  system text NOT NULL DEFAULT 'old' CHECK (system IN ('old', 'new')),
-  switched_at timestamptz,
+  system text NOT NULL CHECK (system IN ('old', 'new')),
+  -- Price changes from before this are old news, so nobody is alerted about them.
+  switched_at timestamptz NOT NULL DEFAULT now(),
   switched_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  -- Empty until the first look, which learns without alerting anyone.
-  first_checked_at timestamptz,
-  last_checked_at timestamptz
+  -- The last search: when it was saved, the day it counted as today, and which
+  -- version of the budget's transactions it read (budget_resource_versions).
+  checked_at timestamptz,
+  checked_day date,
+  checked_revision uuid
 );
 
 CREATE TABLE IF NOT EXISTS public.recurring_charges (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   budget_account_id bigint NOT NULL REFERENCES public.budget_accounts(id) ON DELETE CASCADE,
-  -- The same charge keeps the same key every time the search runs.
-  charge_key text NOT NULL,
-  merchant_group_id bigint REFERENCES public.merchant_groups(id) ON DELETE SET NULL,
+  -- The search's own name for it. It can change, so results are matched to these
+  -- rows by the payments they share. This only helps when none are left.
+  search_key text NOT NULL,
   name text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('subscription', 'bill')),
-  -- 'no' is kept so that a merchant the AI ruled out is never asked about again.
+  -- 'no' means the last search didn't find it. The row stays for its choice and alerts.
   status text NOT NULL CHECK (status IN ('active', 'unsure', 'stopped', 'no')),
   rhythm text NOT NULL CHECK (rhythm IN ('weekly', 'every-2-weeks', 'monthly', 'every-2-months', 'quarterly', 'twice-a-year', 'yearly')),
   rhythm_sure boolean NOT NULL DEFAULT false,
@@ -44,14 +45,13 @@ CREATE TABLE IF NOT EXISTS public.recurring_charges (
   -- Which rule decided, and the sentence people see.
   rule text NOT NULL,
   because text NOT NULL,
-  ai_answer text CHECK (ai_answer IN ('yes', 'no', 'unsure')),
-  ai_asked_at timestamptz,
-  -- What a person said. It always wins, and the search never writes it.
+  -- What a person said, here or in the old system. It always wins, and a new
+  -- search never changes it.
   choice text CHECK (choice IN ('keep', 'hide')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (budget_account_id, charge_key)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_recurring_charges_budget ON public.recurring_charges(budget_account_id);
 
 -- A payment belongs to one charge at most, so it can't be counted twice.
 CREATE TABLE IF NOT EXISTS public.recurring_charge_transactions (
@@ -105,16 +105,6 @@ CREATE TABLE IF NOT EXISTS public.recurring_charge_alerts (
 CREATE INDEX IF NOT EXISTS idx_recurring_charge_alerts_charge ON public.recurring_charge_alerts(charge_id);
 CREATE INDEX IF NOT EXISTS idx_recurring_charge_alerts_message ON public.recurring_charge_alerts(message_id);
 
--- What the AI (or an admin) said about a merchant in the shared directory. It holds
--- nothing about any budget, so one answer serves everyone and is paid for once.
-CREATE TABLE IF NOT EXISTS public.merchant_billing_facts (
-  global_merchant_id bigint PRIMARY KEY REFERENCES public.global_merchants(id) ON DELETE CASCADE,
-  bills text NOT NULL CHECK (bills IN ('always', 'sometimes', 'never')),
-  kind text CHECK (kind IN ('subscription', 'bill')),
-  source text NOT NULL CHECK (source IN ('ai', 'admin')),
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-
 -- Access. Signed-in people get exactly what is listed here and nothing more.
 ALTER TABLE public.recurring_charge_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charges ENABLE ROW LEVEL SECURITY;
@@ -122,17 +112,16 @@ ALTER TABLE public.recurring_charge_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_charge_alerts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.merchant_billing_facts ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
-  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts, public.merchant_billing_facts
+  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts
   FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
   public.recurring_charge_messages, public.recurring_charge_alerts TO authenticated;
 GRANT UPDATE (choice) ON public.recurring_charges TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.recurring_charge_preferences TO authenticated;
 GRANT ALL ON public.recurring_charge_budgets, public.recurring_charges, public.recurring_charge_transactions,
-  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts, public.merchant_billing_facts TO service_role;
+  public.recurring_charge_preferences, public.recurring_charge_messages, public.recurring_charge_alerts TO service_role;
 
 DROP POLICY IF EXISTS "Members can see which system" ON public.recurring_charge_budgets;
 CREATE POLICY "Members can see which system" ON public.recurring_charge_budgets
@@ -169,14 +158,87 @@ CREATE POLICY "People see their own alerts" ON public.recurring_charge_alerts
   FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.recurring_charges c WHERE c.id = charge_id));
 
+-- Someone in two budgets keeps the old alerts until no budget sends them any.
+CREATE OR REPLACE FUNCTION public.gets_old_recurring_alerts(p_user uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.recurring_transactions r
+    LEFT JOIN public.recurring_charge_budgets b ON b.budget_account_id = r.budget_account_id
+    WHERE r.user_id = p_user AND r.is_active AND coalesce(b.system, 'old') = 'old')
+$$;
+REVOKE ALL ON FUNCTION public.gets_old_recurring_alerts(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gets_old_recurring_alerts(uuid) TO service_role;
+
+-- Saves one search. It writes nothing and returns nothing if another search was
+-- saved since this one read the budget (p_seen), so two at once can't add
+-- everything twice. Otherwise it returns each item's row, in the order given.
+CREATE OR REPLACE FUNCTION public.save_recurring_charges(
+  p_budget bigint, p_seen timestamptz, p_revision uuid, p_day date, p_charges jsonb)
+RETURNS bigint[] LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  item jsonb;
+  charge bigint;
+  saved bigint[] := '{}';
+BEGIN
+  UPDATE public.recurring_charge_budgets
+  SET checked_at = clock_timestamp(), checked_day = p_day, checked_revision = p_revision
+  WHERE budget_account_id = p_budget AND system = 'new' AND checked_at IS NOT DISTINCT FROM p_seen;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  FOR item IN SELECT value FROM jsonb_array_elements(p_charges) WITH ORDINALITY ORDER BY ordinality LOOP
+    charge := NULL;
+    IF item->>'id' IS NOT NULL THEN
+      -- The choice isn't here. Someone may have changed it while the search ran.
+      UPDATE public.recurring_charges SET
+        search_key = item->>'search_key', name = item->>'name', kind = item->>'kind', status = item->>'status',
+        rhythm = item->>'rhythm', rhythm_sure = (item->>'rhythm_sure')::boolean, price = item->>'price',
+        expected_cents = (item->>'expected_cents')::bigint, next_date = (item->>'next_date')::date,
+        rule = item->>'rule', because = item->>'because', updated_at = now()
+      WHERE id = (item->>'id')::bigint AND budget_account_id = p_budget
+      RETURNING id INTO charge;
+    END IF;
+    IF charge IS NULL THEN
+      INSERT INTO public.recurring_charges (budget_account_id, search_key, name, kind, status, rhythm, rhythm_sure,
+        price, expected_cents, next_date, rule, because, choice)
+      VALUES (p_budget, item->>'search_key', item->>'name', item->>'kind', item->>'status', item->>'rhythm',
+        (item->>'rhythm_sure')::boolean, item->>'price', (item->>'expected_cents')::bigint, (item->>'next_date')::date,
+        item->>'rule', item->>'because', item->>'choice')
+      RETURNING id INTO charge;
+    END IF;
+    saved := saved || charge;
+  END LOOP;
+
+  UPDATE public.recurring_charges SET status = 'no', next_date = NULL, updated_at = now()
+  WHERE budget_account_id = p_budget AND status <> 'no' AND NOT id = ANY (saved);
+
+  -- An item the search didn't find keeps its payments, so its choice can find it again.
+  WITH found AS (
+    SELECT t.id AS transaction_id, saved[c.ordinality] AS charge_id
+    FROM jsonb_array_elements(p_charges) WITH ORDINALITY AS c
+    CROSS JOIN LATERAL jsonb_array_elements_text(c.value->'payments') AS p(id)
+    JOIN public.transactions t ON t.id = p.id::bigint AND t.budget_account_id = p_budget
+  ), gone AS (
+    DELETE FROM public.recurring_charge_transactions l
+    WHERE l.charge_id = ANY (saved) AND NOT EXISTS (SELECT 1 FROM found f WHERE f.transaction_id = l.transaction_id)
+  )
+  INSERT INTO public.recurring_charge_transactions AS l (transaction_id, charge_id)
+  SELECT f.transaction_id, f.charge_id FROM found f
+  ON CONFLICT (transaction_id) DO UPDATE SET charge_id = excluded.charge_id WHERE l.charge_id <> excluded.charge_id;
+  RETURN saved;
+END $$;
+REVOKE ALL ON FUNCTION public.save_recurring_charges(bigint, timestamptz, uuid, date, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_recurring_charges(bigint, timestamptz, uuid, date, jsonb) TO service_role;
+
 -- Saves a message with only what this person hasn't been told, and gives back its
--- number. Nothing comes back when it's all old news, or when they already got a
--- message today or a roundup this week. Then nothing is saved either.
+-- number. Nothing comes back when it's all old news, when they already got a
+-- message today or a roundup this week, or when they still get the old alerts.
+-- Then nothing is saved either.
 CREATE OR REPLACE FUNCTION public.claim_recurring_message(p_user uuid, p_budget bigint, p_day date, p_week_of date, p_alerts jsonb)
 RETURNS bigint LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   message bigint;
 BEGIN
+  IF public.gets_old_recurring_alerts(p_user) THEN RETURN NULL; END IF;
   INSERT INTO public.recurring_charge_messages (user_id, budget_account_id, day, week_of)
   VALUES (p_user, p_budget, p_day, p_week_of) ON CONFLICT DO NOTHING RETURNING id INTO message;
   IF message IS NULL THEN RETURN NULL; END IF;
@@ -196,7 +258,7 @@ REVOKE ALL ON FUNCTION public.claim_recurring_message(uuid, bigint, date, date, 
 GRANT EXECUTE ON FUNCTION public.claim_recurring_message(uuid, bigint, date, date, jsonb) TO service_role;
 
 -- The one-time move, and the way back. Nothing in the old tables is changed or
--- deleted. The first look reads the old choices and carries them over.
+-- deleted. The first search carries over what people chose there.
 CREATE OR REPLACE FUNCTION public.set_recurring_system(p_budget bigint, p_system text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -206,8 +268,7 @@ BEGIN
   INSERT INTO public.recurring_charge_budgets AS b (budget_account_id, system, switched_at, switched_by)
   VALUES (p_budget, p_system, now(), auth.uid())
   ON CONFLICT (budget_account_id) DO UPDATE
-    -- Moving again starts with another silent look.
-    SET system = excluded.system, switched_at = now(), switched_by = auth.uid(), first_checked_at = NULL
+    SET system = excluded.system, switched_at = now(), switched_by = auth.uid()
     WHERE b.system <> excluded.system;
   RETURN p_system;
 END $$;
@@ -216,7 +277,8 @@ GRANT EXECUTE ON FUNCTION public.set_recurring_system(bigint, text) TO authentic
 
 -- The last word on "never both systems for the same person". The jobs check this
 -- first. This refuses the notification if a job ever gets it wrong, and the app
--- sends nothing when the notification can't be saved.
+-- sends nothing when the notification can't be saved. A backup being restored
+-- brings back notifications that were already sent, so those are let through.
 CREATE OR REPLACE FUNCTION public.one_recurring_alert_system()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -227,12 +289,7 @@ BEGIN
   IF is_new <> (budget_system = 'new') THEN
     RAISE EXCEPTION 'This budget uses the % recurring alerts', budget_system;
   END IF;
-  -- Someone in two budgets keeps the old alerts until no budget sends them any.
-  IF is_new AND EXISTS (
-    SELECT 1 FROM public.recurring_transactions r
-    LEFT JOIN public.recurring_charge_budgets b ON b.budget_account_id = r.budget_account_id
-    WHERE r.user_id = NEW.user_id AND r.is_active AND coalesce(b.system, 'old') = 'old'
-  ) THEN
+  IF is_new AND public.gets_old_recurring_alerts(NEW.user_id) THEN
     RAISE EXCEPTION 'This person still gets the old recurring alerts from another budget';
   END IF;
   RETURN NEW;
@@ -240,7 +297,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.one_recurring_alert_system() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS one_recurring_alert_system ON public.notifications;
 CREATE TRIGGER one_recurring_alert_system BEFORE INSERT ON public.notifications
-  FOR EACH ROW WHEN (NEW.notification_type_id LIKE 'recurring_%')
+  FOR EACH ROW WHEN (NEW.notification_type_id LIKE 'recurring_%' AND NEW.sent_at IS NULL)
   EXECUTE FUNCTION public.one_recurring_alert_system();
 
 INSERT INTO public.notification_types
@@ -250,10 +307,5 @@ VALUES
   ('recurring_charge_increased', 'Price went up', 'When a subscription or bill costs more than last time', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE),
   ('recurring_charge_unusual', 'Much higher than usual', 'When a bill is far above its normal range', 'recurring_charges', TRUE, TRUE, TRUE, TRUE, TRUE)
 ON CONFLICT (id) DO NOTHING;
-
--- So the cost of these questions shows up next to every other AI cost.
-ALTER TABLE public.ai_usage_tracking DROP CONSTRAINT IF EXISTS ai_usage_tracking_feature_type_check;
-ALTER TABLE public.ai_usage_tracking ADD CONSTRAINT ai_usage_tracking_feature_type_check
-  CHECK (feature_type IN ('chat','categorization','insights','reports','prediction','dashboard_insights','setup','recurring_charges')) NOT VALID;
 
 COMMIT;
