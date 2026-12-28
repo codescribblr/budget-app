@@ -1,27 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useTaskCheckin } from "./checkin-flow";
-import { useImportPaths } from "@/components/import/use-import-paths";
 import ImportTransactionsPage from "@/components/import/ImportTransactionsPage";
 export { GuidedTransactions } from "./transactions";
-import { PageHeading, TaskReturn, CheckinFooter } from "./common";
+import { PageHeading } from "./common";
 
 export function GuidedImports() {
-  const checkin = useTaskCheckin("imports");
-  const { transactionsHref } = useImportPaths();
   return (
     <>
-      <TaskReturn task="imports" cadence="weekly" />
       <PageHeading
-        eyebrow={checkin ? "Weekly · catch up on spending" : "Import & review"}
-        title={
-          checkin
-            ? "Bring the week into focus"
-            : "Bring your spending into focus"
-        }
+        eyebrow="Import & review"
+        title="Bring your spending into focus"
         description="Upload files from your bank or card, then review transactions before importing."
       >
-        <Link className="nl-secondary" href={transactionsHref}>
+        <Link className="nl-secondary" href="/new/transactions">
           View transactions →
         </Link>
       </PageHeading>
@@ -36,12 +27,6 @@ export function GuidedImports() {
           Automatic import settings →
         </Link>
       </p>
-      <CheckinFooter
-        task="imports"
-        cadence="weekly"
-        title="Ready to look at your spending?"
-        description="Check that you’ve imported and reviewed the accounts you use. Continuing records your review; it does not approve queued transactions."
-      />
     </>
   );
 }

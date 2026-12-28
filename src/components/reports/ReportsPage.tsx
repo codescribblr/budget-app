@@ -26,12 +26,11 @@ interface MerchantGroupStat {
   icon_name?: string | null;
 }
 
-export default function ReportsPage({ onReviewReadyChange }: { onReviewReadyChange?: (ready: boolean) => void }) {
+export default function ReportsPage() {
   const router = useRouter();
   const pathname = usePathname();
   const reportsPath = pathname.startsWith('/new/') ? '/new/reports' : '/reports';
   const searchParams = useSearchParams();
-  const checkin = searchParams.get('checkin');
   const [transactions, setTransactions] = useState<TransactionWithSplits[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
@@ -71,7 +70,7 @@ export default function ReportsPage({ onReviewReadyChange }: { onReviewReadyChan
       setDateRange(dateRangeParam || 'custom');
     } else {
       // No URL params, use default (current-month)
-      setDateRange(checkin === 'weekly' ? 'week' : checkin === 'monthly' ? 'last-month' : 'current-month');
+      setDateRange('current-month');
     }
 
     setSelectedCategoryId(categoryParam ? parseInt(categoryParam) : null);
@@ -147,7 +146,6 @@ export default function ReportsPage({ onReviewReadyChange }: { onReviewReadyChan
   // Update URL when filters change
   const updateURL = useCallback((start: string, end: string, range: string, categoryId: number | null) => {
     const params = new URLSearchParams();
-    if (checkin) params.set('checkin', checkin);
 
     if (start) params.set('startDate', start);
     if (end) params.set('endDate', end);
@@ -155,7 +153,7 @@ export default function ReportsPage({ onReviewReadyChange }: { onReviewReadyChan
     if (categoryId !== null) params.set('category', categoryId.toString());
 
     router.push(`${reportsPath}?${params.toString()}`, { scroll: false });
-  }, [router, reportsPath, checkin]);
+  }, [router, reportsPath]);
 
   // Update dates when date range preset changes
   useEffect(() => {
@@ -297,9 +295,6 @@ export default function ReportsPage({ onReviewReadyChange }: { onReviewReadyChan
   }, [filteredTransactionIds, retryAttempt]);
 
   const reportError = transactionError || categoryError || merchantError;
-  useEffect(() => {
-    onReviewReadyChange?.(isInitialized && !loadingTransactions && !loadingCategories && !loadingMerchantStats && !reportError);
-  }, [onReviewReadyChange, isInitialized, loadingTransactions, loadingCategories, loadingMerchantStats, reportError]);
 
   const handleCategoryClick = (categoryId: number) => {
     setSelectedCategoryId(categoryId);

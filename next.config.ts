@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
       { key: 'Referrer-Policy', value: 'no-referrer' },
     ],
   }],
+  redirects: async () => [
+    { source: '/new/check-in/:path*', destination: '/new', permanent: false },
+  ],
   experimental: {
     // Default 10MB truncates large backup imports (middleware buffers the full body).
     middlewareClientMaxBodySize: '100mb',

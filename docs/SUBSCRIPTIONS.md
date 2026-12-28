@@ -6,14 +6,14 @@ The old recurring transactions pages stay until every budget has moved. See [Wha
 
 ## The idea
 
-You shouldn't have to manage this. The app looks at your transactions, works out what repeats, and speaks up when something is due or costs more. There's no Detect button and nothing to confirm.
+You shouldn't have to manage this. The app looks at your transactions, works out what repeats, and speaks up when something is coming up or costs more. There's no Detect button and nothing to confirm.
 
 - **Who it's for:** someone who opens Jarback a few times a week, mostly on a phone. They don't come here to do work. They come because an alert sent them, or to ask "what am I paying for?"
-- **What they should get in 5 seconds:** what changed, what it all costs, and what's due next.
+- **What they should get in 5 seconds:** what changed, what it all costs, and what's coming up next.
 
 | Page | What it shows first |
 | --- | --- |
-| `/new/subscriptions` | What changed lately. Then the monthly cost of subscriptions and of bills, what's due in the next 2 weeks, and the full list. |
+| `/new/subscriptions` | What changed lately. Then the monthly cost of subscriptions and of bills, what's expected in the next 2 weeks, and the full list. |
 | `/new/subscriptions/[id]` | The latest change and the next charge. Then every payment, alerts for this one, and why it's on the list. |
 | `/new/subscriptions/alerts` | The three alerts with an example of each, which day the roundup comes, where to send them, and which items are set differently. |
 | `/new/subscriptions/alerts/[message]` | Everything that was in one email, with a switch for each. The email links here. |
@@ -68,7 +68,7 @@ It also keeps a normal gap apart from a real stop. A charge only counts as misse
 **Known weak spots:**
 
 - A merchant that isn't on our list needs two or three charges before it shows up.
-- After the last charge, an item you canceled looks active until the next one is well overdue.
+- After the last charge, an item you canceled looks active until the next one is well past its usual date.
 - A plan that changes its schedule, such as monthly to yearly, shows the old one until then too.
 - Two bills from one company show the same name. The amount, date and envelope tell them apart.
 - A Costco membership paid at the register looks like groceries, and app stores (Apple, Google) hide what was bought.
@@ -105,14 +105,14 @@ The numbers are in [`alerts.ts`](../src/lib/recurring-charges/alerts.ts) and are
 
 | Alert | When | Example |
 | --- | --- | --- |
-| **Weekly roundup** | Once a week, on Sunday unless you pick another day. It lists everything due in the next 7 days. | "3 due this week, about $1,559." |
+| **Weekly roundup** | Once a week, on Sunday unless you pick another day. It lists every payment expected in the next 7 days. | "3 payments expected this week, about $1,559." |
 | **Price went up** | A fixed price rises at least 50¢ and 1%, compared with the price it had settled on and the last charge. | "Netflix went up $2.00." |
 | **Much higher than usual** | A bill that varies is over its usual by $20 or more, by 20% or more, and by three times its normal wobble. Without a year of history: $25 and 30%. A fixed price that jumps $20 and 40% counts too. | "Riverbend Electric was higher than usual. $75.20 more than last December." |
 
 - **"Usual" for a power bill** is the same time last year, adjusted for how this year has been running. A cold January isn't a surprise. With less than a year of history, it's the middle of the last six.
 - **The roundup is on by default and holds everything.** A reminder for each charge gets noisy fast, because the same payments come up every month. Grouped, it's one message a week, so nothing has to be left out to keep it quiet.
-- **Yearly and twice-a-year charges show up twice:** once 14 to 20 days ahead under "Renewing soon", so there's time to cancel, and again the week they're due.
-- **A week with nothing due sends nothing.** If the daily job misses the day, the roundup can still go out up to 2 days late.
+- **Yearly and twice-a-year charges show up twice:** once 14 to 20 days ahead under "Renewing soon", so there's time to cancel, and again the week they're expected.
+- **A week with no payments sends nothing.** If the daily job misses the day, the roundup can still go out up to 2 days late.
 - **One message a day at most** for each budget. A price change found on roundup day rides along in the roundup. One found later that day waits until tomorrow.
 - **Moving over is quiet.** Price changes from before a budget moved, or before someone joined it, never set off an alert. Neither does importing old statements.
 - **Settings are per person.** Each item follows your usual settings until you change it there.

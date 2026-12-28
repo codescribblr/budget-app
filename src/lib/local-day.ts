@@ -1,7 +1,7 @@
 import { localDate } from "./new-look";
 
 /** Follow local midnights (including DST), and catch up after a suspended tab. */
-export function watchCheckinDay(onChange: (day: string) => void) {
+export function watchLocalDay(onChange: (day: string) => void) {
   let timer: ReturnType<typeof setTimeout>;
   function update() {
     clearTimeout(timer);

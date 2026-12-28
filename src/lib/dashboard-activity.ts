@@ -1,8 +1,7 @@
-import { cents, ordinaryEnvelopes } from "./new-look";
+import { cents } from "./new-look";
 import { daysBetween } from "./recurring-transactions/utils/dates";
 import { calculateMedian } from "./recurring-transactions/utils/stats";
 import { hasPayrollKeyword } from "./recurring-transactions/classification/text-utils";
-import type { Category } from "./types";
 
 export interface ActivityTransaction {
   date: string;
@@ -11,6 +10,7 @@ export interface ActivityTransaction {
   transaction_type: string | null;
   account_id: number | null;
   credit_card_id: number | null;
+  is_historical?: boolean | null;
   splits: {
     category_id: number;
     amount: number;
@@ -23,10 +23,22 @@ interface ExpectedSpending {
   amount: number;
 }
 
-export interface DashboardActivity {
+interface LedgerActivity {
   accountCounts: Record<string, number>;
+  /** Net cents that moved well after an account's balance last changed, so the balance can't include it. */
+  missed: Record<string, number>;
+  latestPurchase: string | null;
   paycheckDate: string | null;
   expectedSpending: Record<number, ExpectedSpending>;
+}
+
+export interface DashboardActivity extends LedgerActivity {
+  /** Transactions waiting in the import queue. */
+  waiting: number;
+  /** How often this person bought from and opened each envelope in the last 90 days. */
+  used: { id: number; purchases: number; looks: number }[];
+  /** The envelopes this person pinned. */
+  pinned: number[];
 }
 
 /** Purchases are often imported weekly, so a shorter gap is not a sign of missing records. */
@@ -61,11 +73,16 @@ function looksLikePaycheck(row: ActivityTransaction) {
   return hasPayrollKeyword(text) || /\b(pay\s?checks?|dir\s?dep)\b/i.test(text);
 }
 
+/** Banks can post a purchase a day or two after it's made, so that long isn't a sign of an old balance. */
+const POSTING_DAYS = 3;
+
 /** Rows span the three previous calendar months through the budget user's local today. */
 export function summarizeDashboardActivity(
   rows: ActivityTransaction[],
   today: string,
-): DashboardActivity {
+  /** The day each account's balance last changed. */
+  changed: Record<string, string> = {},
+): LedgerActivity {
   const month = today.slice(0, 7);
   const firstPayday = new Date(today);
   firstPayday.setUTCDate(firstPayday.getUTCDate() - 6);
@@ -74,7 +91,8 @@ export function summarizeDashboardActivity(
   const firstActivityDay = new Date(today);
   firstActivityDay.setUTCDate(firstActivityDay.getUTCDate() - 89);
   const activityStart = firstActivityDay.toISOString().slice(0, 10);
-  const accountCounts: DashboardActivity["accountCounts"] = {};
+  const accountCounts: LedgerActivity["accountCounts"] = {};
+  const missed: LedgerActivity["missed"] = {};
   const recordedMonths = new Set<string>();
   const purchases = new Map<number, Map<string, number[]>>();
   // Across every envelope: one envelope can be quiet while the budget's records are current.
@@ -89,7 +107,13 @@ export function summarizeDashboardActivity(
           : row.account_id != null
             ? `account-${row.account_id}`
             : null;
-      if (key) accountCounts[key] = (accountCounts[key] ?? 0) + 1;
+      if (key) {
+        accountCounts[key] = (accountCounts[key] ?? 0) + 1;
+        // History brought in from elsewhere doesn't move a balance.
+        if (changed[key] && !row.is_historical && daysBetween(changed[key], row.date) >= POSTING_DAYS) {
+          missed[key] = (missed[key] ?? 0) + cents(row.total_amount) * (row.transaction_type === "income" ? 1 : -1);
+        }
+      }
     }
     if (row.transaction_type === "income") {
       if (
@@ -123,7 +147,7 @@ export function summarizeDashboardActivity(
   }
 
   const monthAhead = shareOfMonthAhead(latestPurchase, today);
-  const expectedSpending: DashboardActivity["expectedSpending"] = {};
+  const expectedSpending: LedgerActivity["expectedSpending"] = {};
   for (const [id, byMonth] of purchases) {
     const history = Array.from(recordedMonths, (m) => byMonth.get(m) ?? []);
     const typicalCount = calculateMedian(
@@ -142,24 +166,11 @@ export function summarizeDashboardActivity(
       };
     }
   }
-  return { paycheckDate, expectedSpending, accountCounts };
-}
-
-export function envelopesNeedingAttention(
-  categories: Category[],
-  activity: DashboardActivity | null,
-) {
-  return ordinaryEnvelopes(categories)
-    .filter((category) => {
-      const balance = cents(category.current_balance);
-      const expected = activity?.expectedSpending[category.id];
-      return (
-        balance < 0 ||
-        (balance > 0 && expected && balance < cents(expected.amount))
-      );
-    })
-    .sort(
-      (a, b) =>
-        a.current_balance - b.current_balance || a.name.localeCompare(b.name),
-    );
+  return {
+    paycheckDate,
+    expectedSpending,
+    accountCounts,
+    missed,
+    latestPurchase: latestPurchase || null,
+  };
 }

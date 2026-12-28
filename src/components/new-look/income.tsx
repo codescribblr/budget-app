@@ -4,7 +4,6 @@ import { useResourceVersion } from "./use-resource-version";
 import { guardedMetadata } from "./record-guard";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { ArrowRight, Plus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -38,11 +37,6 @@ export function GuidedIncome() {
 function IncomeContent() {
   const resourceVersion = useResourceVersion("planning");
   const { data, canEdit, refresh } = useBudget();
-  const params = useSearchParams();
-  const planHref =
-    params.get("checkin") === "monthly"
-      ? "/new/plan?checkin=monthly"
-      : "/new/plan";
   const [streams, setStreams] = useState<IncomeStream[]>([]);
   const [assets, setAssets] = useState<NonCashAsset[]>([]);
   const [assetsError, setAssetsError] = useState<string | null>(null);
@@ -233,7 +227,7 @@ function IncomeContent() {
   }
   return (
     <>
-      <Link className="nl-income-back" href={planHref}>
+      <Link className="nl-income-back" href="/new/plan">
         ← Back to monthly plan
       </Link>
       <PageHeading
@@ -285,7 +279,7 @@ function IncomeContent() {
                 {remaining < 0 ? "over income" : "left to plan"}
               </strong>
               <p>Your envelopes target {money(target)} per month.</p>
-              <Link href={planHref}>
+              <Link href="/new/plan">
                 Review monthly targets <ArrowRight size={15} />
               </Link>
             </div>

@@ -27,11 +27,8 @@ import {
 import { budgetRequest, DataBoundary, useBudget } from "./budget-context";
 import {
   PageHeading,
-  TaskReturn,
-  CheckinFooter,
   ReadOnlyNotice,
 } from "./common";
-import { useTaskCheckin } from "./checkin-flow";
 import { GoalHousekeeping } from "./goal-housekeeping";
 import { GoalEditor } from "./goal-editor";
 import { GuidedBuffer } from "./income-buffer";
@@ -51,7 +48,6 @@ function GoalsContent() {
     "balances",
     "envelopes",
   );
-  const checkin = useTaskCheckin("goals");
   const { data, canEdit, refresh } = useBudget();
   const {
     loading: featuresLoading,
@@ -111,7 +107,7 @@ function GoalsContent() {
   }, [load, featuresLoading, data?.identity.activeAccountId, resourceVersion]);
   function openGoal(id: number | "new" | null, edit = false) {
     if (id === null && params.get("from") === "plan") {
-      router.push(`/new/plan${checkin ? "?checkin=monthly" : ""}`);
+      router.push("/new/plan");
       return;
     }
     const next = new URLSearchParams(params.toString());
@@ -173,9 +169,8 @@ function GoalsContent() {
   }
   return (
     <>
-      <TaskReturn task="goals" cadence="monthly" />
       <PageHeading
-        eyebrow={checkin ? "Monthly · look further ahead" : "Goals & buffer"}
+        eyebrow="Goals & buffer"
         title="Make room for what’s next"
         description="Build breathing room and make steady progress toward the things that matter to you."
       >
@@ -349,13 +344,6 @@ function GoalsContent() {
             />
           )
         ))}
-      <CheckinFooter
-        task="goals"
-        cadence="monthly"
-        disabled={!ready || !!selected || creating}
-        title="Still heading toward what matters?"
-        description="Review the pace of your goals and the breathing room in your buffer, then finish your monthly check-in."
-      />
     </>
   );
 }

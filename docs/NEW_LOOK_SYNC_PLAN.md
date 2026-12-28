@@ -15,7 +15,7 @@ Status: stages 1–4 deployed successfully · 2026-10-31 · release `61f075b`. T
 
 ### Freshness and loading
 
-- One shared snapshot and resource coordinator covers balances, envelopes, transactions, imports, planning and settings. Mounted reports, activity/detail views, lists and settings subscribe only to relevant families. Personal check-ins retain their separate user/household/period scope.
+- One shared snapshot and resource coordinator covers balances, envelopes, transactions, imports, planning and settings. Mounted reports, activity/detail views, lists and settings subscribe only to relevant families.
 - One Supabase browser client uses two private topics per visible tab. Signals contain resource names, not records. Database transactions coalesce each resource family once, with a one-second source publication bound across transactions and explicit import-completion signals. Durable tokens preserve catch-up when a trailing signal is suppressed or missed.
 - Initial join/rejoin, focus, visibility, online, navigation, mutation and manual retry refresh the view. Visible, online reconciliation runs every 60–70 seconds, backing off on repeated failure to about 15 minutes. Hidden/offline tabs do no polling or live subscription work. No money mutation is queued offline or retried automatically.
 - Read ordering/generation checks protect scope changes and filters. Background reads retain content, editor drafts and focus. The shared status shows checked time, pending reads, failed refreshes and offline state; it does not equate a connected socket with current data.
@@ -53,6 +53,8 @@ A user should be able to leave the budget open on a phone and desktop, return to
 - No offline mutation queue, automatic financial-write retry, collaborative typing, or classic UI redesign.
 
 ## Original baseline (before this implementation)
+
+> This plan mentions guided check-ins throughout. They were removed in December 2026, along with the personal channel that carried their progress to the app. The `budget_checkins` table and its trigger are still in the database, unused.
 
 The daily balance page saves only edited rows; untouched autofilled accounts are already omitted. However, it does not retain an edit's original server revision or check that revision when saving. Returning to the page on the same day does not reliably refresh the shared budget data. A second device can therefore submit a stale edit.
 

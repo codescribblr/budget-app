@@ -9,29 +9,6 @@ import type {
 import { cents, parseMoney } from "./new-look";
 
 export type AccountKind = "account" | "card";
-export function setupReturnTarget(
-  section: "accounts" | "envelopes",
-  from: string | null,
-) {
-  if (section === "accounts" && from === "daily")
-    return {
-      href: "/new/accounts?checkin=daily",
-      label: "Return to daily check-in →",
-    };
-  if (section === "envelopes" && from === "monthly")
-    return {
-      href: "/new/plan?checkin=monthly",
-      label: "Return to monthly check-in →",
-    };
-  if (section === "envelopes" && (from === "daily" || from === "weekly"))
-    return {
-      href: `/new/budget?checkin=${from}`,
-      label: `Return to ${from} check-in →`,
-    };
-  return section === "accounts"
-    ? { href: "/new/accounts", label: "Update balances →" }
-    : { href: "/new/budget", label: "Review envelopes →" };
-}
 export type AccountSelection =
   | { kind: "account"; item: Account | null }
   | { kind: "card"; item: CreditCard | null };

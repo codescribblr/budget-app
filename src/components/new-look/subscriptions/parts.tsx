@@ -21,8 +21,8 @@ export const Tile = ({ name }: { name: string }) => (
 /** A phone shows the date under the amount. A wider screen has room for a year's cost too. */
 export function ChargeRow({ charge, today, tag }: { charge: RecurringCharge; today: string; tag?: string }) {
   const { nextDate, purchases } = charge;
-  const due = nextDate
-    ? { date: nextDate < today ? "Due any day" : `Due ${shortDate(nextDate)}`, note: howSoon(nextDate, today) }
+  const next = nextDate
+    ? { date: nextDate < today ? "Any day now" : `Expected ${shortDate(nextDate)}`, note: howSoon(nextDate, today) }
     : { date: `Last ${shortDate(purchases.at(-1)!.date)}`, note: "" };
   return (
     <li>
@@ -32,11 +32,11 @@ export function ChargeRow({ charge, today, tag }: { charge: RecurringCharge; tod
           <strong>{charge.name} {tag && <span className="nl-subs-tag">{tag}</span>}</strong>
           <small>{[rhythms[charge.rhythm].label, charge.envelope].filter(Boolean).join(" · ")}</small>
         </span>
-        <span className="nl-subs-due">{due.date}<small>{due.note}</small></span>
+        <span className="nl-subs-expected">{next.date}<small>{next.note}</small></span>
         <span className="nl-subs-amount">
           <strong>{expected(charge)}</strong>
           <small className="nl-subs-year">{aYear(charge)}</small>
-          <small className="nl-subs-due-phone">{due.date}</small>
+          <small className="nl-subs-expected-phone">{next.date}</small>
         </span>
       </Link>
     </li>

@@ -5,7 +5,6 @@ import { AccountNavigation } from "./account-navigation";
 import { NativeSelect } from "./native-select";
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Landmark, CreditCard as CardIcon, Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -14,7 +13,6 @@ import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import {
   accountBudgetContribution,
   prepareAccountSetup,
-  setupReturnTarget,
   type AccountSelection,
   type AccountSetupDraft,
 } from "@/lib/budget-setup";
@@ -32,8 +30,6 @@ export function GuidedAccountSetup() {
 function AccountSetupContent() {
   const { data, canEdit, refresh } = useBudget();
   const [editing, setEditing] = useState<AccountSelection | null>(null);
-  const params = useSearchParams();
-  const back = setupReturnTarget("accounts", params.get("from"));
   if (!data) return null;
   return (
     <>
@@ -43,8 +39,8 @@ function AccountSetupContent() {
         title="Choose what belongs in your budget"
         description="Add your bank accounts and cards, keep their details current, and decide which balances count toward available to save."
       >
-        <Link className="nl-secondary" href={back.href}>
-          {back.label}
+        <Link className="nl-secondary" href="/new/accounts">
+          Update balances →
         </Link>
       </PageHeading>
       <ReadOnlyNotice />

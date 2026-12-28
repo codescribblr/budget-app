@@ -38,9 +38,9 @@ a.nl-subs-change:hover { border-color: var(--ring); }
 /* Shared lists keep bold text on one line. A long merchant name has to wrap here. */
 .new-look .nl-subs-name strong { white-space: normal; }
 .nl-subs-row small, .nl-subs-ask small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.nl-subs-due { flex: none; width: 104px; }
+.nl-subs-expected { flex: none; width: 128px; }
 .nl-subs-amount { flex: none; min-width: 136px; text-align: right; font-variant-numeric: tabular-nums; }
-.new-look .nl-subs-due-phone { display: none; }
+.new-look .nl-subs-expected-phone { display: none; }
 .nl-subs-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; vertical-align: 1px; white-space: nowrap; border-radius: 5px; background: var(--nl-warning-background); color: var(--nl-warning); font-size: 11px; font-weight: 550; }
 
 .nl-subs-more { border-top: 1px solid var(--border); }
@@ -111,8 +111,8 @@ a.nl-subs-change:hover { border-color: var(--ring); }
 @media (max-width: 700px) {
   .new-look :is(.nl-subs-actions button, .nl-subs-actions a, .nl-subs-ask button) { min-height: 44px; }
   .nl-subs-row { padding: 13px 14px; gap: 12px; }
-  .new-look :is(.nl-subs-due, .nl-subs-year) { display: none; }
-  .new-look .nl-subs-due-phone { display: block; }
+  .new-look :is(.nl-subs-expected, .nl-subs-year) { display: none; }
+  .new-look .nl-subs-expected-phone { display: block; }
   .nl-subs-amount { min-width: 0; }
   .nl-subs-tag { margin-left: 0; }
   .new-look .nl-stat-grid > .nl-subs-total { padding: 12px 18px; }
