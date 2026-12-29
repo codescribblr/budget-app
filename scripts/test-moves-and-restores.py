@@ -240,7 +240,7 @@ def made_up(db):
 
 def tagged(db, purchases='1, 2, 6'):
     """Which tags these purchases have, and on which part of them."""
-    return db.sql(f"""SELECT string_agg(says, ', ' ORDER BY says) FROM (SELECT concat_ws(' ', x.transaction_id, coalesce(btrim(c.name), 'all'), g.name) || ':' || g.account_id AS says FROM transaction_tags x JOIN tags g ON g.id = x.tag_id
+    return db.sql(f"""SELECT string_agg(says, ', ' ORDER BY says COLLATE "C") FROM (SELECT concat_ws(' ', x.transaction_id, coalesce(btrim(c.name), 'all'), g.name) || ':' || g.account_id AS says FROM transaction_tags x JOIN tags g ON g.id = x.tag_id
       LEFT JOIN transaction_splits s ON s.id = x.split_id LEFT JOIN categories c ON c.id = s.category_id WHERE x.transaction_id IN ({purchases})) t""")
 
 
