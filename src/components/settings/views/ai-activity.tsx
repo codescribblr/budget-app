@@ -113,7 +113,7 @@ function ActionDetails({ action }: { action: AgentAction }) {
         <p className="text-muted-foreground">Nothing in your budget changed.</p>
       )}
       <p className="text-muted-foreground">
-        {action.app} ({agentSource(action.app_site)}) was allowed to do this by {action.approved_by ?? "someone who no longer has an account"}.
+        {action.app} ({agentSource(action.app_site)}) was allowed to do this by {action.approved_by ?? "someone who no longer has a login"}.
       </p>
       <details>
         <summary className="cursor-pointer text-muted-foreground">What the app sent</summary>

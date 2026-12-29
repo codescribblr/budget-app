@@ -19,7 +19,7 @@ let tables: Record<string, object[]>;
 
 beforeEach(() => {
   sent = [];
-  tables = { api_keys: [row], budget_accounts: [budget], user_subscriptions: [{ account_id: 1, tier: "premium", status: "active" }] };
+  tables = { api_keys: [row], budget_accounts: [budget], budget_subscription: [{ user_id: "owner", tier: "premium", status: "active" }] };
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "key");
   vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {

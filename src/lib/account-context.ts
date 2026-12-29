@@ -1,3 +1,4 @@
+import { startNewBudget } from './subscription-access-control';
 import { getAuthenticatedUser } from './supabase-queries';
 import { getExternalApiAccountOverride } from './external-api-overrides';
 import { cookies, headers } from 'next/headers';
@@ -128,6 +129,7 @@ export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | 
     .select('id')
     .eq('email', user.email?.toLowerCase() || '')
     .is('accepted_at', null)
+    .gt('expires_at', new Date().toISOString())
     .limit(1);
 
   if (pendingInvitations && pendingInvitations.length > 0) {
@@ -198,6 +200,7 @@ export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | 
       status: 'active',
       accepted_at: new Date().toISOString(),
     });
+  await startNewBudget(user.id, newAccount.id);
 
   await setActiveAccountIdCookie(newAccount.id);
   return newAccount.id;
@@ -259,7 +262,7 @@ export async function setActiveAccountId(accountId: number): Promise<void> {
       .single();
     
     if (!account) {
-      throw new Error('Unauthorized: User does not have access to this account');
+      throw new Error('Unauthorized: You don’t have access to this budget');
     }
   }
   
@@ -361,7 +364,7 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
             accountPublicId: account.public_id,
             role: au.role as 'owner' | 'editor' | 'viewer',
             revision: account.revision,
-        accountName: account.name || 'Unknown Account',
+        accountName: account.name || 'Unknown budget',
             isOwner: account.owner_id === user.id,
           });
         }

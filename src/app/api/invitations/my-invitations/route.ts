@@ -36,7 +36,7 @@ export async function GET() {
           .single();
 
         // Get owner email as fallback for account name
-        let accountName = account?.name || 'Unknown Account';
+        let accountName = account?.name || 'Unknown budget';
         if (!account?.name && account?.owner_id) {
           try {
             const { data: owner } = await adminSupabase.auth.admin.getUserById(account.owner_id);

@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account found' },
+        { error: 'No budget is open' },
         { status: 400 }
       );
     }
@@ -161,8 +161,8 @@ export async function POST(request: NextRequest) {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (error.message === 'No active account') {
-      return NextResponse.json({ error: 'No active account found' }, { status: 400 });
+    if (error.message === 'No budget is open') {
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
     return NextResponse.json(
       { error: 'Failed to complete budget setup' },

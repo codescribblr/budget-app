@@ -314,7 +314,7 @@ export async function createMerchantGroup(displayName: string): Promise<Merchant
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('merchant_groups')
@@ -358,7 +358,7 @@ export async function updateMerchantGroup(
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get current group to check existing link
   const { data: currentGroup, error: fetchError } = await supabase
@@ -425,7 +425,7 @@ export async function deleteMerchantGroup(id: number): Promise<void> {
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('merchant_groups')
@@ -519,7 +519,7 @@ export async function createMerchantMapping(
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('merchant_mappings')
@@ -570,7 +570,7 @@ export async function updateMerchantMapping(
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('merchant_mappings')
@@ -592,7 +592,7 @@ export async function deleteMerchantMapping(id: number): Promise<void> {
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('merchant_mappings')
@@ -852,7 +852,7 @@ export async function getOrCreateMerchantGroup(
   const globalMerchant = await getGlobalMerchantForDescription(supabase, description);
   if (globalMerchant) {
     const accountId = await getActiveAccountId();
-    if (!accountId) throw new Error('No active account');
+    if (!accountId) throw new Error('No budget is open');
 
     // Register this raw descriptor on the global pattern table so future imports match
     await ensureGlobalPatternMapped(description, globalMerchant.id);
@@ -969,7 +969,7 @@ export async function getOrCreateMerchantGroup(
   const normalized = normalizeMerchantName(description);
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get all existing groups with their normalized patterns
   const { data: allMappings, error: mappingsError } = await supabase

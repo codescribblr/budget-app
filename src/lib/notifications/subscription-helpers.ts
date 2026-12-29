@@ -1,6 +1,6 @@
 import { NotificationService } from './notification-service';
 import { createServiceRoleClient } from '../supabase/server';
-import { getUserSubscription } from '../subscription-utils';
+import { getOwnSubscription } from '../subscription-utils';
 import { getSubscriptionBillingInfo, formatBillingDescription } from '../subscription-price-utils';
 
 const service = new NotificationService();
@@ -10,7 +10,6 @@ const service = new NotificationService();
  */
 export async function createTrialEndingNotification(
   userId: string,
-  accountId: number,
   daysRemaining: number,
   trialEndDate: string
 ): Promise<number> {
@@ -18,7 +17,7 @@ export async function createTrialEndingNotification(
   const actionUrl = `${baseUrl}/settings/subscription`;
 
   // Get subscription to fetch billing info
-  const subscription = await getUserSubscription(accountId);
+  const subscription = await getOwnSubscription(userId);
   const billingInfo = await getSubscriptionBillingInfo(subscription);
   
   // Default to $100/year if we can't get billing info
@@ -45,7 +44,6 @@ export async function createTrialEndingNotification(
 
   return service.createNotification({
     userId,
-    budgetAccountId: accountId,
     notificationTypeId: 'subscription_trial_ending',
     title,
     message,
@@ -66,7 +64,6 @@ export async function createTrialEndingNotification(
  */
 export async function createPaymentFailedNotification(
   userId: string,
-  accountId: number,
   subscriptionId: string,
   nextRetryDate?: string
 ): Promise<number> {
@@ -80,7 +77,6 @@ export async function createPaymentFailedNotification(
 
   return service.createNotification({
     userId,
-    budgetAccountId: accountId,
     notificationTypeId: 'subscription_payment_failed',
     title,
     message,
@@ -98,7 +94,6 @@ export async function createPaymentFailedNotification(
  */
 export async function getUsersNeedingTrialNotifications(): Promise<Array<{
   userId: string;
-  accountId: number;
   trialEnd: string;
   daysRemaining: number;
 }>> {
@@ -106,13 +101,12 @@ export async function getUsersNeedingTrialNotifications(): Promise<Array<{
   const today = new Date();
   
   // Get all trialing subscriptions with trial_end in the next 7 days
-  // Include billing info so we can use it in notifications
   const sevenDaysFromNow = new Date();
   sevenDaysFromNow.setDate(sevenDaysFromNow.getDate() + 7);
   
   const { data: subscriptions, error } = await supabase
     .from('user_subscriptions')
-    .select('user_id, account_id, trial_end, billing_amount, billing_interval, billing_currency, stripe_price_id')
+    .select('user_id, trial_end')
     .eq('status', 'trialing')
     .not('trial_end', 'is', null)
     .lte('trial_end', sevenDaysFromNow.toISOString())
@@ -128,7 +122,6 @@ export async function getUsersNeedingTrialNotifications(): Promise<Array<{
   // Calculate days remaining and filter for 7, 3, or 1 days
   const usersNeedingNotifications: Array<{
     userId: string;
-    accountId: number;
     trialEnd: string;
     daysRemaining: number;
   }> = [];
@@ -148,15 +141,13 @@ export async function getUsersNeedingTrialNotifications(): Promise<Array<{
         .select('id')
         .eq('user_id', sub.user_id)
         .eq('notification_type_id', 'subscription_trial_ending')
-        .eq('budget_account_id', sub.account_id)
         .gte('created_at', today.toISOString().split('T')[0])
         .limit(1);
 
-      // Only add if we haven't sent a notification today for this account
+      // Only add if we haven't sent a notification today
       if (!existingNotifications || existingNotifications.length === 0) {
         usersNeedingNotifications.push({
           userId: sub.user_id,
-          accountId: sub.account_id,
           trialEnd: sub.trial_end,
           daysRemaining,
         });

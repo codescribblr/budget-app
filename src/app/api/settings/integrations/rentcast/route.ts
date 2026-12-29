@@ -35,7 +35,7 @@ export async function GET() {
 
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { supabase } = await getAuthenticatedUser();
@@ -60,7 +60,7 @@ export async function PATCH(request: NextRequest) {
 
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const body = await request.json();
@@ -139,7 +139,7 @@ export async function DELETE(request: NextRequest) {
 
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { supabase } = await getAuthenticatedUser();

@@ -12,7 +12,7 @@ describe('backup authorization across overlapping requests',()=>{
   const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),single:vi.fn(()=>pending)};
   mocks.service.mockReturnValue({from:vi.fn(()=>query)});
   const privileged=exportAccountDataForAccount(101,'api-owner');
-  const outcome=expect(privileged).rejects.toThrow('Account not found');
+  const outcome=expect(privileged).rejects.toThrow('Budget not found');
   expect(query.eq).toHaveBeenCalledWith('id',101);
   try {
    await expect(exportAccountData()).rejects.toThrow('session authentication required');

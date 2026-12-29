@@ -114,7 +114,7 @@ const settingsNavItems = [
     title: 'Collaborators',
     href: '/settings/collaborators',
     icon: UserPlus,
-    description: 'Manage account collaborators',
+    description: 'Manage who can use this budget',
   },
   {
     title: 'Profile',
@@ -123,10 +123,10 @@ const settingsNavItems = [
     description: 'Manage your profile information',
   },
   {
-    title: 'Account',
+    title: 'Budget',
     href: '/settings/account',
     icon: Trash2,
-    description: 'Delete your account',
+    description: 'Rename or delete this budget',
   },
 ];
 

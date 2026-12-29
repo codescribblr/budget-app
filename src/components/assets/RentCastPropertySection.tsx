@@ -210,7 +210,7 @@ export default function RentCastPropertySection({ asset, onAssetUpdated }: RentC
         ) : !integrationEnabled ? (
           <Alert>
             <AlertDescription>
-              RentCast is not enabled for this account. The account owner can add an API key in{' '}
+              RentCast isn’t turned on for this budget. The budget owner can add an API key in{' '}
               <Link href="/settings/integrations" className="font-medium underline">
                 Settings → Integrations
               </Link>

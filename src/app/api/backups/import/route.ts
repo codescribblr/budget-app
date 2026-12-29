@@ -143,7 +143,7 @@ export async function POST(request: Request) {
       error.message?.includes('Viewers can only view')
     ) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners and editors can import backups.' },
+        { error: 'Unauthorized: Only budget owners and editors can import backups.' },
         { status: 403 }
       );
     }

@@ -10,7 +10,7 @@ export async function checkWriteAccess(): Promise<NextResponse | null> {
   const accountId = await getActiveAccountId();
   if (!accountId) {
     return NextResponse.json(
-      { error: 'No active account. Please select an account first.' },
+      { error: 'No budget is open. Choose a budget first.' },
       { status: 400 }
     );
   }
@@ -36,7 +36,7 @@ export async function checkOwnerAccess(): Promise<NextResponse | null> {
   
   if (!accountId) {
     return NextResponse.json(
-      { error: 'No active account. Please select an account first.' },
+      { error: 'No budget is open. Choose a budget first.' },
       { status: 400 }
     );
   }
@@ -44,14 +44,14 @@ export async function checkOwnerAccess(): Promise<NextResponse | null> {
   const account = await getAccountById(accountId);
   if (!account) {
     return NextResponse.json(
-      { error: 'Account not found' },
+      { error: 'Budget not found' },
       { status: 404 }
     );
   }
 
   if (account.owner_id !== user.id) {
     return NextResponse.json(
-      { error: 'Unauthorized: Only account owners can perform this action.' },
+      { error: 'Unauthorized: Only budget owners can do this.' },
       { status: 403 }
     );
   }

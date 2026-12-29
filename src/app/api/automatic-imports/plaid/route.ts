@@ -187,7 +187,7 @@ export async function POST(req: Request) {
       "Activate this connection first.",
       "Check the current connection before starting another.",
       "The ten trial connections are in use.",
-      "Choose a matching budget account",
+      "Choose a matching account in your budget",
       "Choose a different target for each account",
       "Connection changed. Reload and try again.",
     ];

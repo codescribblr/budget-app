@@ -79,12 +79,12 @@ export function AccountSelectionPage() {
         window.location.href = '/dashboard'
       } else {
         const data = await response.json()
-        toast.error(data.error || 'Failed to select account')
+        toast.error(data.error || 'Couldn’t open that budget')
         setSelecting(null)
       }
     } catch (error) {
       console.error('Error selecting account:', error)
-      toast.error('Failed to select account')
+      toast.error('Couldn’t open that budget')
       setSelecting(null)
     }
   }
@@ -124,9 +124,9 @@ export function AccountSelectionPage() {
   return (
     <div className="container mx-auto px-4 py-8 max-w-6xl">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Select an Account</h1>
+        <h1 className="text-3xl font-bold mb-2">Choose a budget</h1>
         <p className="text-muted-foreground">
-          Choose an account to access or accept a pending invitation.
+          Open a budget or accept an invitation.
         </p>
       </div>
 
@@ -138,7 +138,7 @@ export function AccountSelectionPage() {
               <CardHeader>
                 <CardTitle className="text-lg break-words">{account.accountName}</CardTitle>
                 <CardDescription className="mt-1">
-                  {account.isOwner ? 'You own this account' : `You are a ${account.role}`}
+                  {account.isOwner ? 'You own this budget' : `You are a ${account.role}`}
                 </CardDescription>
                 <div className="mt-2">
                   <Badge 
@@ -162,7 +162,7 @@ export function AccountSelectionPage() {
                   ) : (
                     <>
                       <CheckCircle2 className="mr-2 h-4 w-4" />
-                      Activate Account
+                      Open budget
                     </>
                   )}
                 </Button>
@@ -219,9 +219,9 @@ export function AccountSelectionPage() {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>No Accounts Found</CardTitle>
+            <CardTitle>No budgets found</CardTitle>
             <CardDescription>
-              You don't have access to any budget accounts yet.
+              You don’t have any budgets yet.
             </CardDescription>
           </CardHeader>
           <CardContent>

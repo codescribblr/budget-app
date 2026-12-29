@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     if (createError || !newUser.user) {
       console.error('Error creating user:', createError);
       return NextResponse.json(
-        { error: 'Failed to create account' },
+        { error: 'Couldn’t create your login' },
         { status: 500 }
       );
     }
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Error in signup-with-invite:', error);
     return NextResponse.json(
-      { error: 'Failed to create account' },
+      { error: 'Couldn’t create your login' },
       { status: 500 }
     );
   }

@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     const hasAccess = await userHasAccountAccess(accountId);
     if (!hasAccess) {
       return NextResponse.json(
-        { error: 'Unauthorized: You do not have access to this account.' },
+        { error: 'Unauthorized: You don’t have access to this budget.' },
         { status: 403 }
       );
     }

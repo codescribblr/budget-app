@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { finishDisconnects } from '@/lib/plaid/service';
 
 /**
  * PUT /api/budget-accounts/[id]
@@ -20,7 +21,7 @@ export async function PUT(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -32,7 +33,7 @@ export async function PUT(
 
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return NextResponse.json(
-        { error: 'Account name is required' },
+        { error: 'Enter a budget name' },
         { status: 400 }
       );
     }
@@ -47,14 +48,14 @@ export async function PUT(
 
     if (accountError || !account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }
 
     if (account.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can rename accounts' },
+        { error: 'Only budget owners can rename a budget' },
         { status: 403 }
       );
     }
@@ -80,7 +81,7 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to update account' },
+      { error: 'Couldn’t update the budget' },
       { status: 500 }
     );
   }
@@ -102,7 +103,7 @@ export async function DELETE(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -117,14 +118,14 @@ export async function DELETE(
 
     if (accountError || !account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }
 
     if (account.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can delete accounts' },
+        { error: 'Only budget owners can delete a budget' },
         { status: 403 }
       );
     }
@@ -181,15 +182,13 @@ export async function DELETE(
       throw removeUsersError;
     }
 
-    // Clear the active account cookie if this was the active account
-    const activeAccountId = await getActiveAccountId();
-    if (activeAccountId === accountId) {
-      // The cookie will be cleared by the client after redirect
-    }
+    // The database already stopped everything that ran for this budget. Bank connections also have to be
+    // ended with the bank provider. The bank worker tries again if that fails now.
+    await finishDisconnects([accountId]).catch(() => console.error('Bank connections will be ended later for budget', accountId));
 
     return NextResponse.json({
       success: true,
-      message: 'Account deleted successfully',
+      message: 'Budget deleted',
       isOnlyAccount,
       remainingAccounts: remainingAccounts,
     });
@@ -199,7 +198,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to delete account' },
+      { error: 'Couldn’t delete the budget' },
       { status: 500 }
     );
   }

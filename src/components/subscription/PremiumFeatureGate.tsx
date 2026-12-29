@@ -76,7 +76,7 @@ export function PremiumFeatureGate({
           <CardHeader>
             <CardTitle>Feature Not Enabled</CardTitle>
             <CardDescription>
-              {featureName} is not enabled for your account.
+              {featureName} isn’t turned on for this budget.
             </CardDescription>
           </CardHeader>
           <CardContent>

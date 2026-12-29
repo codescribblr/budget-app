@@ -14,11 +14,10 @@ import {
 } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2, Key } from "lucide-react";
-import { useAccountPermissions } from "@/hooks/use-account-permissions";
+
 
 export default function PasswordPage() {
   const supabase = createClient();
-  const { isOwner, isLoading: permissionsLoading } = useAccountPermissions();
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -63,7 +62,7 @@ export default function PasswordPage() {
           <Key className="h-5 w-5" />
           Change Password
         </CardTitle>
-        <CardDescription>Update your account password</CardDescription>
+        <CardDescription>Change the password for your login</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
@@ -88,24 +87,13 @@ export default function PasswordPage() {
         </div>
         <Button
           onClick={handleUpdatePassword}
-          disabled={
-            isUpdatingPassword ||
-            !newPassword ||
-            !confirmPassword ||
-            !isOwner ||
-            permissionsLoading
-          }
+          disabled={isUpdatingPassword || !newPassword || !confirmPassword}
         >
           {isUpdatingPassword && (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           )}
           Update Password
         </Button>
-        {!isOwner && !permissionsLoading && (
-          <p className="text-sm text-muted-foreground">
-            Only account owners can change passwords
-          </p>
-        )}
       </CardContent>
     </Card>
   );

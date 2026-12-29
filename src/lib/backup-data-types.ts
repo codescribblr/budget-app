@@ -186,7 +186,7 @@ export const BACKUP_DATA_TYPE_INFO: Record<BackupDataType, BackupDataTypeInfo> =
   settings: {
     key: 'settings',
     label: 'Settings',
-    description: 'Account preferences and configuration',
+    description: 'Budget preferences and configuration',
     group: 'Budget & Settings',
   },
   goals: {
@@ -241,7 +241,7 @@ export const BACKUP_DATA_TYPE_INFO: Record<BackupDataType, BackupDataTypeInfo> =
   notifications: {
     key: 'notifications',
     label: 'Notifications',
-    description: 'Account-scoped notification history',
+    description: 'Notification history for this budget',
     group: 'Other',
   },
   net_worth_snapshots: {

@@ -140,7 +140,7 @@ export async function GET() {
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }
@@ -227,7 +227,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error: 'Premium subscription required',
-            message: `${feature.name} requires a Premium subscription. Start your 60-day free trial to unlock this feature.`,
+            message: `${feature.name} comes with Premium. You can start it in Settings, Subscription.`,
           },
           { status: 403 }
         );
@@ -239,7 +239,7 @@ export async function POST(request: Request) {
       const accountId = await getActiveAccountId();
       if (!accountId) {
         return NextResponse.json(
-          { error: 'No active account. Please select an account first.' },
+          { error: 'No budget is open. Choose a budget first.' },
           { status: 400 }
         );
       }
@@ -272,7 +272,7 @@ export async function POST(request: Request) {
       const accountId = await getActiveAccountId();
       if (!accountId) {
         return NextResponse.json(
-          { error: 'No active account. Please select an account first.' },
+          { error: 'No budget is open. Choose a budget first.' },
           { status: 400 }
         );
       }
@@ -308,7 +308,7 @@ export async function POST(request: Request) {
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }

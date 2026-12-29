@@ -579,7 +579,7 @@ export default function CategoriesFeaturePage() {
                 <li>The previous balance and new balance</li>
                 <li>The amount of change (with + or - indicator)</li>
                 <li>When the change occurred</li>
-                <li>Who made the change (in multi-user accounts)</li>
+                <li>Who made the change (in shared budgets)</li>
                 <li>A link to the related transaction (if applicable)</li>
                 <li>The type of change (transaction, adjustment, transfer, etc.)</li>
               </ul>

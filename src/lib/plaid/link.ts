@@ -2,6 +2,7 @@ import { APP_NAME } from "@/lib/branding";
 import { NotificationService } from "@/lib/notifications/notification-service";
 import {
   db,
+  finishDisconnects,
   pilot,
   checked,
   access,
@@ -359,6 +360,7 @@ export async function tick() {
     const p = await pilot(s.account_id);
     if (p) await finish(p, s).catch(() => {});
   }
+  await finishDisconnects();
   const due = checked(
     await storage
       .from("plaid_items")

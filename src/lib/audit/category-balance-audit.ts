@@ -46,7 +46,7 @@ export async function logBalanceChange(
     const accountId = await getActiveAccountId();
     
     if (!accountId) {
-      console.warn('No active account found, skipping audit log');
+      console.warn('No budget is open, skipping audit log');
       return;
     }
 

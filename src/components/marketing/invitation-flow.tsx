@@ -219,7 +219,7 @@ export function InvitationFlow({ token }: { token?: string }) {
         ) : (
           <Action outline type="button" busy={pending === "create"} pending="Creating budget…" disabled={!!pending} onClick={createOrOpen}>Create my own budget</Action>
         )}
-        <p className={styles.aside}>You can also accept an invitation later from the account switcher.</p>
+        <p className={styles.aside}>You can also accept an invitation later from the budget switcher.</p>
       </div>
     </>
   );

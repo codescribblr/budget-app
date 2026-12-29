@@ -74,7 +74,7 @@ export function SignupForm() {
         const signupData = await signupResponse.json();
 
         if (!signupResponse.ok) {
-          setError(signupData.error || 'Failed to create account');
+          setError(signupData.error || 'Couldn’t create your login');
           setLoading(false);
           return;
         }
@@ -86,7 +86,7 @@ export function SignupForm() {
         });
 
         if (signInError) {
-          setError(signInError.message || 'Account created but failed to sign in. Please try signing in.');
+          setError(signInError.message || 'Your login was created, but we couldn’t sign you in. Please try signing in.');
           setLoading(false);
           return;
         }
@@ -233,8 +233,8 @@ export function SignupForm() {
   }
 
   return (
-    <AccountLayout artwork="envelope" switchLink={{hint: "Already have an account?", label: "Log in", href: loginHref}}>
-      <AccountTitle accent="account.">Create an</AccountTitle>
+    <AccountLayout artwork="envelope" switchLink={{hint: "Already signed up?", label: "Log in", href: loginHref}}>
+      <AccountTitle accent="up.">Sign</AccountTitle>
       <p className={styles.lead}>
         {isInviteSignup ? "Use the email address on your invitation."
           : plan === "premium" ? "Try Premium free for 60 days, then $100 a year."
@@ -247,7 +247,7 @@ export function SignupForm() {
           <small>At least 6 characters</small>
         </PasswordField>
         <PasswordField newPassword confirm value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} />
-        <Action busy={loading} pending="Creating account…">Create account</Action>
+        <Action busy={loading} pending="Signing up…">Sign up</Action>
       </AuthForm>
     </AccountLayout>
   );

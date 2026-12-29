@@ -2,6 +2,7 @@
 
 import { premiumHighlights } from "@/lib/plan-highlights";
 import { useInterfacePath } from "@/hooks/use-interface-path";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -18,6 +19,7 @@ export function UpgradePrompt({ featureName, featureDescription }: UpgradePrompt
   const interfacePath = useInterfacePath();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const { trialUsed } = useSubscription();
 
   const handleUpgrade = () => {
     setLoading(true);
@@ -61,21 +63,23 @@ export function UpgradePrompt({ featureName, featureDescription }: UpgradePrompt
               <span className="text-2xl font-bold text-foreground">$8.33</span>/month
             </div>
             <p className="text-xs text-muted-foreground">Billed annually as $100/year</p>
-            <div className="bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-lg p-3">
-              <p className="text-sm font-semibold text-green-800 dark:text-green-200">
-                🎉 Start with a 60-day free trial!
-              </p>
-              <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                Cancel anytime before the trial ends - no charge
-              </p>
-            </div>
+            {!trialUsed && (
+              <div className="bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-lg p-3">
+                <p className="text-sm font-semibold text-green-800 dark:text-green-200">
+                  🎉 Start with a 60-day free trial!
+                </p>
+                <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                  Cancel anytime before the trial ends - no charge
+                </p>
+              </div>
+            )}
             <Button
               size="lg"
               className="w-full"
               onClick={handleUpgrade}
               disabled={loading}
             >
-              {loading ? 'Loading...' : 'Start Free Trial'}
+              {loading ? 'Loading...' : trialUsed ? 'Get Premium' : 'Start Free Trial'}
             </Button>
             <p className="text-xs text-muted-foreground">
               Credit card required • Cancel anytime

@@ -16,14 +16,14 @@ export async function handleApiError(response: Response, defaultMessage: string 
     // Check if this is a read-only access error
     if (response.status === 403 && (errorMessage.includes('read-only') || errorMessage.includes('Viewers can only view') || errorMessage.includes('do not have permission to modify'))) {
       toast.error('Read-only access', {
-        description: 'You only have read access to this account. Contact the account owner to request edit permissions.',
+        description: 'You can only view this budget. Ask the budget owner if you need to edit it.',
         duration: 6000,
       });
       return errorMessage;
     }
     
     // Check if this is an owner/editor-only access error
-    if (response.status === 403 && (errorMessage.includes('Only account owners and editors') || errorMessage.includes('owners and editors can'))) {
+    if (response.status === 403 && (errorMessage.includes('Only budget owners and editors') || errorMessage.includes('owners and editors can'))) {
       toast.error('Write access required', {
         description: errorMessage.includes('Unauthorized:') ? errorMessage.replace('Unauthorized: ', '') : errorMessage,
         duration: 6000,
@@ -32,7 +32,7 @@ export async function handleApiError(response: Response, defaultMessage: string 
     }
     
     // Check if this is an owner-only access error (for actions that truly require owner)
-    if (response.status === 403 && (errorMessage.includes('Only account owners') || (errorMessage.includes('account owner') && !errorMessage.includes('editors')))) {
+    if (response.status === 403 && (errorMessage.includes('Only budget owners') || (errorMessage.includes('budget owner') && !errorMessage.includes('editors')))) {
       toast.error('Owner access required', {
         description: errorMessage.includes('Unauthorized:') ? errorMessage.replace('Unauthorized: ', '') : errorMessage,
         duration: 6000,
@@ -65,7 +65,7 @@ export function isReadOnlyError(response: Response, errorMessage: string): boole
  */
 export function showReadOnlyToast(): void {
   toast.error('Read-only access', {
-    description: 'You only have read access to this account. Contact the account owner to request edit permissions.',
+    description: 'You can only view this budget. Ask the budget owner if you need to edit it.',
     duration: 6000,
   });
 }

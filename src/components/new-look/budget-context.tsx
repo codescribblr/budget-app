@@ -95,7 +95,7 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
           );
         if (scope && scope.userId !== next.userId)
           throw new BudgetRequestError(
-            "Your signed-in account changed. Reload to continue.",
+            "You’re signed in with a different login now. Reload to continue.",
             401,
           );
         if (id !== requestId.current) return;

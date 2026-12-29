@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { isPremiumUser, PremiumRequiredError } from '@/lib/subscription-utils';
+import { getUserSubscription, isPremiumUser, PremiumRequiredError } from '@/lib/subscription-utils';
 import type { ApiKeyRecord, ApiScope, ExternalApiContext } from './types';
 import { InvalidApiKeyError } from './scopes';
 import { AGENT_KEY_PREFIX, extractBearerToken, getKeyPrefix, verifyApiKey } from './key-crypto';
@@ -70,19 +70,7 @@ export async function contextForKey(keyRecord: ApiKeyRecord): Promise<ExternalAp
 }
 
 export async function requirePremiumAccount(accountId: number): Promise<void> {
-  const supabase = createServiceRoleClient();
-  const { data: subscription, error } = await supabase
-    .from('user_subscriptions')
-    .select('*')
-    .eq('account_id', accountId)
-    .maybeSingle();
-
-  if (error) {
-    console.error('Error fetching subscription for external API:', error);
-    throw new PremiumRequiredError(EXTERNAL_API_PREMIUM_DISABLED_MESSAGE);
-  }
-
-  if (!isPremiumUser(subscription)) {
+  if (!isPremiumUser(await getUserSubscription(accountId))) {
     throw new PremiumRequiredError(EXTERNAL_API_PREMIUM_DISABLED_MESSAGE);
   }
 }

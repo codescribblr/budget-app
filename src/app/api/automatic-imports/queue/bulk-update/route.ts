@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     const { supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const body = await request.json();
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 
         if (!tags || tags.length !== updates.tagIds.length) {
           return NextResponse.json(
-            { error: 'One or more tags do not belong to the active account' },
+            { error: 'One or more tags do not belong to this budget' },
             { status: 400 }
           );
         }

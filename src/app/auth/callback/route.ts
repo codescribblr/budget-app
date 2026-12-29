@@ -1,3 +1,4 @@
+import { startNewBudget } from '@/lib/subscription-access-control';
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
             .select('token')
             .eq('email', user.email?.toLowerCase() || '')
             .is('accepted_at', null)
+            .gt('expires_at', new Date().toISOString())
             .order('created_at', { ascending: true })
             .limit(1);
 
@@ -129,6 +131,7 @@ export async function GET(request: NextRequest) {
                     status: 'active',
                     accepted_at: new Date().toISOString(),
                   });
+                await startNewBudget(user.id, newAccount.id);
 
                 // Set the newly created account as the active account
                 response.cookies.set('active_account_id', newAccount.id.toString(), {

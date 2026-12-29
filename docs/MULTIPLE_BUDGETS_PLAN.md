@@ -64,10 +64,12 @@ The app is about half ready. Budgets and people are already separate in the data
 | Ready | Not ready |
 | --- | --- |
 | Nearly every table is stored per budget | The button for a second budget is hidden from anyone who already owns one |
-| A switcher, and an address that creates a budget | Two open tabs share one "current budget" |
-| Sharing, with owner, editor and viewer | Premium is tied to one budget |
-| Live updates, per budget | Net worth only looks at the current budget |
-| API keys and AI connections, per budget | Nothing can move between budgets |
+| A switcher, and an address that creates a budget | Net worth only looks at the current budget |
+| Each tab keeps its own budget, and a save says which budget it's for | Nothing can move between budgets |
+| One Premium plan covers every budget its owner has | There's no default budget to open after signing in |
+| Deleting a budget stops everything that ran for it | A deleted budget can't be brought back |
+| Sharing, with owner, editor and viewer | |
+| Live updates, API keys and AI connections, per budget | |
 
 This comes from reading the code and the migrations. The live database hasn't been checked, and phase 1 starts with that check.
 
@@ -139,11 +141,11 @@ Phase 1 repeats this search across all the code and adds a test with one person 
 ### Premium
 
 - A subscription belongs to a person and covers every budget they own. It doesn't cover budgets others share with them. Those use their own owner's plan.
-- One function answers "does this budget have Premium?" for the app, the API, AI connections, bank connections, webhooks and the database functions. Today about ten files and two database functions each do their own check.
+- One function answers "does this budget have Premium?" for the app, the API, AI connections, bank connections, webhooks and the database functions.
 - If Premium ends, every budget stays open and readable. Premium tools turn off in all of them, and no new budgets can be added. Nothing is locked or deleted.
-- Checkout starts a 60-day trial each time. With one plan per person, a second budget can't start another trial.
-- Deleting a budget never touches billing. Today, deleting the one that holds the subscription would drop Premium while Stripe keeps charging.
-- When existing subscriptions are moved, anyone paying twice is listed for a person to sort out. Nothing is canceled automatically.
+- Each person gets one 60-day trial. A second budget doesn't start another.
+- Deleting a budget never touches billing.
+- Moving existing subscriptions sets aside the extra one for anyone paying twice, for a person to sort out. Nothing is canceled automatically.
 
 ### Net worth
 
@@ -163,7 +165,7 @@ Home and the Net worth page open on **All my budgets**, with a line for each one
 - **Privacy.** The total only includes budgets that person can open. Someone who shares Personal but not Rentals sees Personal's net worth, and nothing hints at a second budget.
 - **History.** The combined line adds each budget's daily snapshots. If a budget has no snapshot for a day, its last known value carries forward. Before a budget existed, it counts as zero.
 - **After a move.** Both budgets' snapshots for that day are rewritten together, so the combined line has no jump. Personal's own line steps down, with a note saying why. Older history isn't rewritten.
-- **Duplicate warning.** If two budgets seem to hold the same account (same bank connection, or same name and last digits), the Net worth page and the add-account form say so.
+- **Duplicate warning.** If two budgets seem to hold the same account (same bank, name and last digits), the Net worth page and the add-account form say so. Plaid gives the same bank account a different ID in each connection, so its IDs can't be used for this.
 - **Per-account switches stay as they are.** "Include in totals" still decides whether a cash account counts in both places.
 - **Retirement forecast.** It reads the current budget only, so moving the rentals would quietly drop them from the forecast. It lives in classic but the new reports page links to it, so it adds up the budgets that person chose to count. Its switch is separate from the net worth one, and starts on for budgets you own and off for budgets shared with you.
 
@@ -210,7 +212,7 @@ The move is refused if the "together" row or combined net worth changes by a cen
 
 - Creating a budget for someone who has bank connections turns them on for the new one too.
 - After a move, the screen lists which accounts need reconnecting. Balances stay put until then.
-- **If personal and rental accounts are at the same bank,** it needs two connections with the same bank login. Plaid says a second one [can break the first at some banks](https://plaid.com/docs/link/duplicate-items/), naming Chase, PNC, Navy Federal and Schwab. A separate Plaid page says [Chase connections made since April 2024 stay healthy](https://support.plaid.com/hc/en-us/articles/25835578989847-How-do-duplicate-Items-work-with-Chase) if both cover the same accounts. Test this with a real bank before promising it. The fallback is one connection that feeds accounts in both budgets, which needs more work. <!-- secret-scan: allow (public help page address) -->
+- **If personal and rental accounts are at the same bank,** it needs two connections with the same bank login. Plaid says a second one [can break the first at some banks](https://plaid.com/docs/link/duplicate-items/), naming Chase, PNC, Navy Federal and Schwab. Wells Fargo isn't named. A separate Plaid page says [Chase connections made since April 2024 stay healthy](https://support.plaid.com/hc/en-us/articles/25835578989847-How-do-duplicate-Items-work-with-Chase) if both cover the same accounts. Test this with a real bank before promising it. The fallback is one connection that feeds accounts in both budgets, which needs more work. <!-- secret-scan: allow (public help page address) -->
 
 ### Money that moves between budgets
 
@@ -235,7 +237,7 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 
 - **Creating** asks for a name and a color, then offers the guided setup, an empty budget, or moving accounts from another one. Two budgets you own can't share a name.
 - **Deleting** asks you to type the name, and shows what's inside and how net worth changes. You can't delete your only budget. Deleting the default asks for a new default.
-- Deleting stops the budget's API keys, AI connections, imports, bank connections and alerts right away. Today, API keys and imports for a deleted budget aren't stopped.
+- Deleting stops the budget's API keys, AI connections, imports, bank connections and alerts right away. If the bank provider can't end a connection right then, the app tries again every hour.
 - A deleted budget can be brought back for 30 days. Keys and connections have to be set up again.
 - **Remove the duplicate cleanup.** The app has an address that deletes any budget with no transactions when you own more than one. Nothing uses it, but it would delete a brand-new Rentals budget.
 
@@ -297,15 +299,10 @@ Each phase can ship on its own. Net worth comes before moving, because otherwise
 
 Nobody sees much change. Everything here is worth doing even with one budget.
 
-- Test two connections to the same bank with one sign-in. The answer decides how phase 4 handles bank connections.
+What's left:
+
+- Connect a real bank twice with one sign-in, once per budget. In Plaid's test mode this works: each budget gets only its own account's balance and transactions, and deleting one budget leaves the other connected. Test mode doesn't show whether a real bank ends the first connection, and the answer decides how phase 4 handles bank connections.
 - Check the live database: one subscription per person, no one with extra budgets, and the limits the migrations describe.
-- Every request names its budget. Record and role checks use that budget.
-- Fix the lookups that go by person.
-- Move Premium to the person.
-- Deleting a budget stops its keys, connections and imports.
-- Fix the nightly net worth numbers.
-- Tie half-finished imports to their budget. Remove the duplicate cleanup.
-- Change the wording.
 
 **Done when:** one person with two budgets passes the isolation tests on every address, and a tab showing Personal can't change Rentals.
 

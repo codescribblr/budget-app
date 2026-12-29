@@ -44,7 +44,7 @@ export default function IntegrationsSettingsPage() {
           ) : !isOwner ? (
             <Alert>
               <AlertDescription>
-                Only the account owner can manage integrations and API keys.
+                Only the budget owner can manage integrations and API keys.
               </AlertDescription>
             </Alert>
           ) : (

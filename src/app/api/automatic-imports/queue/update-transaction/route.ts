@@ -15,7 +15,7 @@ export async function PUT(request: Request) {
     const { supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const body = await request.json();

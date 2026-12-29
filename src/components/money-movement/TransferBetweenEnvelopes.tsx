@@ -94,7 +94,7 @@ export default function TransferBetweenEnvelopes({ categories, onSuccess }: Tran
       {!isEditor && !permissionsLoading && (
         <div className="p-4 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-md">
           <p className="text-sm text-yellow-800 dark:text-yellow-200">
-            You only have read access to this account. Only account owners and editors can transfer funds between envelopes.
+            You can only view this budget. Only budget owners and editors can transfer funds between envelopes.
           </p>
         </div>
       )}

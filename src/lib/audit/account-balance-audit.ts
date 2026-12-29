@@ -53,7 +53,7 @@ export async function logAccountBalanceChange(
     const budgetAccountId = await getActiveAccountId();
     
     if (!budgetAccountId) {
-      console.warn('No active account found, skipping audit log');
+      console.warn('No budget is open, skipping audit log');
       return;
     }
 
@@ -104,7 +104,7 @@ export async function logCreditCardBalanceChange(
     const budgetAccountId = await getActiveAccountId();
     
     if (!budgetAccountId) {
-      console.warn('No active account found, skipping audit log');
+      console.warn('No budget is open, skipping audit log');
       return;
     }
 
@@ -154,7 +154,7 @@ export async function logLoanBalanceChange(
     const budgetAccountId = await getActiveAccountId();
     
     if (!budgetAccountId) {
-      console.warn('No active account found, skipping audit log');
+      console.warn('No budget is open, skipping audit log');
       return;
     }
 
@@ -204,7 +204,7 @@ export async function logAssetValueChange(
     const budgetAccountId = await getActiveAccountId();
     
     if (!budgetAccountId) {
-      console.warn('No active account found, skipping audit log');
+      console.warn('No budget is open, skipping audit log');
       return;
     }
 
@@ -247,7 +247,7 @@ export async function createNetWorthSnapshot(): Promise<void> {
     const budgetAccountId = await getActiveAccountId();
     
     if (!budgetAccountId) {
-      console.warn('No active account found, skipping net worth snapshot');
+      console.warn('No budget is open, skipping net worth snapshot');
       return;
     }
 

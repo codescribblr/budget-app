@@ -183,7 +183,7 @@ export default function GettingStartedFAQPage() {
         />
 
         <FAQItem
-          question="What's the first thing I should do after creating my account?"
+          question="What’s the first thing I should do after I sign up?"
           answer={
             <>
               <p>
@@ -266,17 +266,18 @@ export default function GettingStartedFAQPage() {
                 Yes! Here are some approaches:
               </p>
               <p className="mt-2">
-                <strong>Option 1: Shared account</strong>
+                <strong>Option 1: Share one budget</strong>
               </p>
               <p className="mt-1">
-                Both use the same login and manage the budget together. This works well if you
-                share all finances.
+                Invite them under{' '}
+                <Link href="/settings/collaborators" className="text-primary hover:underline">Settings → Collaborators</Link>.
+                You each use your own login and manage the same budget. This works well if you share all finances.
               </p>
               <p className="mt-2">
-                <strong>Option 2: Separate accounts with shared categories</strong>
+                <strong>Option 2: Separate budgets with similar categories</strong>
               </p>
               <p className="mt-1">
-                Each person has their own account but uses similar category structures. Good for
+                Each person has their own budget but uses similar categories. Good for
                 couples who keep some finances separate.
               </p>
               <p className="mt-2">

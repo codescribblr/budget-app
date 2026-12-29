@@ -44,9 +44,9 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
       'Returns the authenticated key name, granted scopes, available scope sections, and the full endpoint catalog.',
   },
   'GET /api/v1/export': {
-    summary: 'Export account data',
+    summary: 'Export budget data',
     description:
-      'Returns a full or partial account export (same shape as backups). Use the sections query param to limit output to scopes your key can read.',
+      'Returns a full or partial budget export (same shape as backups). Use the sections query param to limit output to scopes your key can read.',
     parameters: [
       {
         name: 'sections',
@@ -128,7 +128,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
   'POST /api/v1/backups/{id}/restore': {
     summary: 'Restore a backup',
     description:
-      'Destructive operation: replaces all account data with the backup. Requires the X-Confirm-Action: restore-backup header.',
+      'Destructive operation: replaces all data in the budget with the backup. Requires the X-Confirm-Action: restore-backup header.',
     parameters: [
       {
         name: 'X-Confirm-Action',
@@ -428,7 +428,7 @@ function buildFullDescriptionLines(): string[] {
   ).join('\n');
 
   return [
-    'REST API for programmatic access to budget account data via scoped API keys.',
+    'REST API for programmatic access to budget data via scoped API keys.',
     '',
     '## Authentication',
     'Send your API key as a Bearer token:',
@@ -436,7 +436,7 @@ function buildFullDescriptionLines(): string[] {
     'Authorization: Bearer bud_test_...',
     '```',
     '',
-    'Keys are created in **Settings → API Keys** (premium account owners only).',
+    'Keys are created in **Settings → API Keys** (budget owners with Premium only).',
     'Development keys use the `bud_test_` prefix; production keys use `bud_live_`.',
     '',
     '## Permissions',

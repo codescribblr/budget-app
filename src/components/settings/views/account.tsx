@@ -71,7 +71,7 @@ export default function AccountPage() {
     setLoadError(false);
     try {
       const response = await fetch("/api/budget-accounts");
-      if (!response.ok) throw new Error("Could not load account");
+      if (!response.ok) throw new Error("Couldn’t load this budget");
       {
         const data = await response.json();
         if(id!==sequence.current)return;
@@ -119,23 +119,23 @@ export default function AccountPage() {
     try {
       await navigator.clipboard.writeText(accountPublicId);
       setAccountIdCopied(true);
-      toast.success("Account reference copied");
+      toast.success("Budget reference copied");
       setTimeout(() => setAccountIdCopied(false), 2000);
     } catch (error) {
       console.error("Error copying account ID:", error);
-      toast.error("Failed to copy account reference");
+      toast.error("Couldn’t copy the budget reference");
     }
   };
 
   const handleSaveRename = async () => {
     if (!activeAccountId) {
-      toast.error("No active account found");
+      toast.error("No budget is open");
       return;
     }
 
     const trimmedName = newAccountName.trim();
     if (!trimmedName) {
-      toast.error("Account name cannot be empty");
+      toast.error("Enter a budget name");
       return;
     }
 
@@ -157,14 +157,14 @@ export default function AccountPage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to rename account");
+        throw new Error(errorData.error || "Couldn’t rename the budget");
       }
 
       const data = await response.json();
       dirty.current=false; setRevision(data.account.revision); setLatestRevision(data.account.revision);
       setAccountName(data.account.name);
       setEditingName(false);
-      toast.success("Account renamed successfully");
+      toast.success("Budget renamed");
 
       // Clear cache and trigger account switcher refresh
       clearBudgetAccountsCache();
@@ -179,7 +179,7 @@ export default function AccountPage() {
       router.refresh();
     } catch (error: any) {
       console.error("Error renaming account:", error);
-      toast.error(error.message || "Failed to rename account");
+      toast.error(error.message || "Couldn’t rename the budget");
       void fetchAccountInfo();
     } finally {
       setIsRenaming(false);
@@ -188,7 +188,7 @@ export default function AccountPage() {
 
   const handleDeleteAccount = async () => {
     if (!activeAccountId) {
-      toast.error("No active account found");
+      toast.error("No budget is open");
       return;
     }
 
@@ -202,14 +202,14 @@ export default function AccountPage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to delete account");
+        throw new Error(errorData.error || "Couldn’t delete the budget");
       }
 
       const data = await response.json();
       const isOnlyAccount = data.isOnlyAccount;
       const remainingAccounts = data.remainingAccounts || 0;
 
-      toast.success("Account deleted successfully");
+      toast.success("Budget deleted");
 
       // Clear the budget accounts cache
       clearBudgetAccountsCache();
@@ -227,7 +227,7 @@ export default function AccountPage() {
             console.error("Failed to delete user account:", errorMessage);
 
             // Show error to user and don't log out - they still have an account
-            toast.error("Failed to delete user account", {
+            toast.error("Couldn’t delete your login", {
               description: errorMessage,
             });
             setIsDeleting(false);
@@ -244,9 +244,9 @@ export default function AccountPage() {
             if (currentUser) {
               // User still exists - deletion didn't work
               console.error("User account still exists after deletion attempt");
-              toast.error("Failed to delete user account", {
+              toast.error("Couldn’t delete your login", {
                 description:
-                  "User account deletion did not complete. Please contact support.",
+                  "Your login wasn’t fully deleted. Please contact support.",
               });
               setIsDeleting(false);
               setShowDeleteAccountDialog(false);
@@ -258,13 +258,13 @@ export default function AccountPage() {
           }
 
           // User account deletion succeeded - now log out
-          toast.success("Account and user deleted successfully");
+          toast.success("Your budget and login were deleted");
           await supabase.auth.signOut();
           setTabBudget(null);
           router.push("/login");
         } catch (error) {
           console.error("Error deleting user account:", error);
-          toast.error("Failed to delete user account", {
+          toast.error("Couldn’t delete your login", {
             description: "An unexpected error occurred. Please try again.",
           });
           setIsDeleting(false);
@@ -282,7 +282,7 @@ export default function AccountPage() {
       }
     } catch (error: any) {
       console.error("Error deleting account:", error);
-      toast.error(error.message || "Failed to delete account");
+      toast.error(error.message || "Couldn’t delete the budget");
       setIsDeleting(false);
     }
   };
@@ -290,7 +290,7 @@ export default function AccountPage() {
   if (loadError && !loaded.current)
     return (
       <div role="alert" className="space-y-4">
-        <p>We couldn’t load this budget account.</p>
+        <p>We couldn’t load this budget.</p>
         <Button onClick={fetchAccountInfo}>Try again</Button>
       </div>
     );
@@ -299,11 +299,9 @@ export default function AccountPage() {
     <>
       <Card className="mb-6">
         <CardHeader>
-          <CardTitle>Account Reference</CardTitle>
+          <CardTitle>Budget reference</CardTitle>
           <CardDescription>
-            A unique reference for this budget account. Share it with support or
-            use it in admin scripts. It cannot be used to guess or access other
-            accounts.
+            A unique reference for this budget. Share it with support or use it in admin scripts. It can’t be used to guess or open other budgets.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -311,7 +309,7 @@ export default function AccountPage() {
             <code className="flex-1 rounded-md border bg-muted px-3 py-2 text-sm font-mono break-all">
               {loadingAccountInfo
                 ? (modern ? <SkeletonLine width="75%" height={16} /> : "Loading...")
-                : (accountPublicId ?? "No active account")}
+                : (accountPublicId ?? "No budget is open")}
             </code>
             <Button
               variant="outline"
@@ -324,7 +322,7 @@ export default function AccountPage() {
               ) : (
                 <Copy className="h-4 w-4" />
               )}
-              <span className="sr-only">Copy account reference</span>
+              <span className="sr-only">Copy budget reference</span>
             </Button>
           </div>
         </CardContent>
@@ -334,9 +332,9 @@ export default function AccountPage() {
       {isOwner && (
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Account Name</CardTitle>
+            <CardTitle>Budget name</CardTitle>
             <CardDescription>
-              Change the name of your budget account
+              Change the name of your budget
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -344,7 +342,7 @@ export default function AccountPage() {
             {editingName ? (
               <div className="space-y-4">
                 <div>
-                  <Label htmlFor="account-name">Account Name</Label>
+                  <Label htmlFor="account-name">Budget name</Label>
                   <Input
                     id="account-name"
                     value={newAccountName}
@@ -392,8 +390,7 @@ export default function AccountPage() {
                     {accountName || (modern && loadingAccountInfo ? <SkeletonLine width={160} height={16} /> : "Loading...")}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    This name appears in the account switcher and throughout the
-                    app
+                    This name appears in the budget switcher and throughout the app
                   </p>
                 </div>
                 <Button
@@ -414,16 +411,15 @@ export default function AccountPage() {
       <Card className="border-destructive">
         <CardHeader>
           <CardTitle className="text-destructive">Danger Zone</CardTitle>
-          <CardDescription>Irreversible account actions</CardDescription>
+          <CardDescription>These can’t be undone</CardDescription>
         </CardHeader>
         <CardContent>
           <div>
             <h3 className="font-semibold mb-2 text-destructive">
-              Delete Account
+              Delete this budget
             </h3>
             <p className="text-sm text-muted-foreground mb-3">
-              Permanently delete the current budget account and all associated
-              data. This action cannot be undone.
+              Permanently delete this budget and everything in it. This can’t be undone.
             </p>
             <Button
               variant="destructive"
@@ -431,36 +427,35 @@ export default function AccountPage() {
               disabled={!isOwner || permissionsLoading || loadingAccountInfo}
             >
               <Trash2 className="mr-2 h-4 w-4" />
-              Delete Account
+              Delete this budget
             </Button>
             {!isOwner && !permissionsLoading && (
               <p className="text-sm text-muted-foreground mt-2">
-                Only account owners can delete accounts
+                Only budget owners can delete a budget
               </p>
             )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Delete Account Confirmation Dialog */}
+      {/* Delete budget confirmation */}
       <AlertDialog
         open={showDeleteAccountDialog}
         onOpenChange={setShowDeleteAccountDialog}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Account Permanently?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this budget permanently?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
                 {accountCount === 1 ? (
                   <>
                     <p className="mb-2">
-                      This will permanently delete your budget account and all
-                      associated data.
+                      This will permanently delete your budget and everything in it.
+                      Its bank connections, API keys, imports and alerts stop right away.
                     </p>
                     <p className="mb-2 font-semibold text-destructive">
-                      Since this is your only account, your user account will
-                      also be deleted.
+                      This is your only budget, so your login will be deleted too.
                     </p>
                     <p className="text-sm text-muted-foreground">
                       This action cannot be undone. You will be logged out
@@ -470,13 +465,12 @@ export default function AccountPage() {
                 ) : (
                   <>
                     <p className="mb-2">
-                      This will permanently delete the current budget account
-                      and all associated data.
+                      This will permanently delete this budget and everything in it.
+                      Its bank connections, API keys, imports and alerts stop right away.
                     </p>
                     <p className="mb-2 text-sm text-muted-foreground">
-                      You have {accountCount} account
-                      {accountCount !== 1 ? "s" : ""} total. After deletion,
-                      you'll be able to select another account.
+                      You have {accountCount} budget{accountCount !== 1 ? "s" : ""} in all.
+                      After this one is deleted, you can choose another.
                     </p>
                     <p className="text-sm font-semibold text-destructive">
                       This action cannot be undone.
@@ -494,7 +488,7 @@ export default function AccountPage() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Delete Account
+              Delete this budget
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

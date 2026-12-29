@@ -18,7 +18,7 @@ export async function PATCH(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -41,7 +41,7 @@ export async function PATCH(
 
     if (account?.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can update member roles' },
+        { error: 'Only budget owners can change member roles' },
         { status: 403 }
       );
     }
@@ -102,7 +102,7 @@ export async function DELETE(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -125,7 +125,7 @@ export async function DELETE(
 
     if (account?.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can remove members' },
+        { error: 'Only budget owners can remove members' },
         { status: 403 }
       );
     }
@@ -133,7 +133,7 @@ export async function DELETE(
     // Prevent removing owner
     if (userId === account.owner_id) {
       return NextResponse.json(
-        { error: 'Cannot remove account owner' },
+        { error: 'You can’t remove the budget owner' },
         { status: 400 }
       );
     }

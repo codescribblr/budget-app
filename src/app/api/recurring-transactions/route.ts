@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const { user, supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     const { user, supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
     const refused = await refuseIfMoved(accountId);
     if (refused) return refused;

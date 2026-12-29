@@ -45,6 +45,6 @@ export async function markTaskCompleteForBatchServer(
   const { getActiveAccountId } = await import("@/lib/account-context");
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error("No active account");
+  if (!accountId) throw new Error("No budget is open");
   await persistCompletedTasks(supabase, accountId, batchId, [task]);
 }

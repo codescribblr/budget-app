@@ -25,7 +25,7 @@ async function requireOwn(
 
     if (error) throw error;
     if (data.length !== chunk.length) {
-      throw new Error(`One or more ${table} do not belong to the active account`);
+      throw new Error(`One or more ${table} do not belong to this budget`);
     }
   }
 }
@@ -210,7 +210,7 @@ export async function createTag(data: { name: string; color?: string; descriptio
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Automatically lowercase tag names to prevent duplicates
   const lowercasedName = data.name.trim().toLowerCase();
@@ -240,7 +240,7 @@ export async function updateTag(
 ): Promise<Tag> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const updateData: any = {};
   // Automatically lowercase tag names to prevent duplicates
@@ -270,7 +270,7 @@ export async function deleteTag(
 ): Promise<{ success: boolean; deleted_transactions_count?: number }> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get count of affected transactions
   const { count } = await supabase
@@ -302,7 +302,7 @@ export async function mergeTags(
 ): Promise<{ success: boolean; merged_count: number }> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Verify all tags belong to active account
   const { data: tags } = await supabase
@@ -312,7 +312,7 @@ export async function mergeTags(
     .eq('account_id', accountId);
 
   if (!tags || tags.length !== sourceTagIds.length + 1) {
-    throw new Error('One or more tags do not belong to the active account');
+    throw new Error('One or more tags do not belong to this budget');
   }
 
   // Move all transaction_tags from source tags to target tag
@@ -383,7 +383,7 @@ export async function getTransactionTags(transactionId: number): Promise<Tag[]> 
 export async function addTagsToTransaction(transactionId: number, tagIds: number[]): Promise<Tag[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (tagIds.length === 0) return [];
 
@@ -409,7 +409,7 @@ export async function addTagsToTransaction(transactionId: number, tagIds: number
 export async function removeTagFromTransaction(transactionId: number, tagId: number): Promise<boolean> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   await requireOwn(supabase, accountId, 'transactions', [transactionId]);
 
@@ -429,7 +429,7 @@ export async function removeTagFromTransaction(transactionId: number, tagId: num
 export async function setTransactionTags(transactionId: number, tagIds: number[]): Promise<Tag[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   await requireOwn(supabase, accountId, 'tags', tagIds);
   await requireOwn(supabase, accountId, 'transactions', [transactionId]);
@@ -461,7 +461,7 @@ export async function setTransactionTags(transactionId: number, tagIds: number[]
 export async function bulkAssignTags(transactionIds: number[], tagIds: number[]): Promise<number> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (tagIds.length === 0 || transactionIds.length === 0) return 0;
 
@@ -497,7 +497,7 @@ export async function bulkAssignTags(transactionIds: number[], tagIds: number[])
 export async function bulkRemoveTags(transactionIds: number[], tagIds: number[]): Promise<number> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   await requireOwn(supabase, accountId, 'transactions', transactionIds);
   await requireOwn(supabase, accountId, 'tags', tagIds);

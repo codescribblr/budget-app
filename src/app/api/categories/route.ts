@@ -20,8 +20,8 @@ export async function GET(request: NextRequest) {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (error.message === 'No active account') {
-      return NextResponse.json({ error: 'No active account. Please select an account first.' }, { status: 400 });
+    if (error.message === 'No budget is open') {
+      return NextResponse.json({ error: 'No budget is open. Choose a budget first.' }, { status: 400 });
     }
     return NextResponse.json({ error: error.message || 'Failed to fetch categories' }, { status: 500 });
   }

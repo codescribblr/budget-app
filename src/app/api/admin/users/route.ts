@@ -78,50 +78,12 @@ export async function GET(request: NextRequest) {
     const profileMap = new Map<string, { is_admin: boolean }>();
     profiles?.forEach((p) => profileMap.set(p.user_id, { is_admin: p.is_admin }));
 
-    // 3. Subscriptions: user_subscriptions join budget_accounts to get owner_id
-    const { data: accounts } = await serviceSupabase
-      .from('budget_accounts')
-      .select('id, owner_id')
-      .in('owner_id', userIds);
-
-    const accountIdsByOwner = new Map<string, number[]>();
-    accounts?.forEach((a) => {
-      const list = accountIdsByOwner.get(a.owner_id) || [];
-      list.push(a.id);
-      accountIdsByOwner.set(a.owner_id, list);
-    });
-
-    const allAccountIds = accounts?.map((a) => a.id) ?? [];
-    let subscriptions: { account_id: number; status: string; tier: string; trial_end: string | null; current_period_end: string | null }[] = [];
-    if (allAccountIds.length > 0) {
-      const { data: subData } = await serviceSupabase
-        .from('user_subscriptions')
-        .select('account_id, status, tier, trial_end, current_period_end')
-        .in('account_id', allAccountIds);
-      subscriptions = subData ?? [];
-    }
-
-    const subByAccountId = new Map<number, (typeof subscriptions)[0]>();
-    subscriptions?.forEach((s) => subByAccountId.set(s.account_id, s));
-
-    const userSubMap = new Map<
-      string,
-      { status: string; tier: string; trial_end: string | null; current_period_end: string | null }
-    >();
-    accounts?.forEach((a) => {
-      const sub = subByAccountId.get(a.id);
-      if (sub) {
-        const existing = userSubMap.get(a.owner_id);
-        if (!existing || sub.status === 'active' || sub.status === 'trialing') {
-          userSubMap.set(a.owner_id, {
-            status: sub.status,
-            tier: sub.tier,
-            trial_end: sub.trial_end,
-            current_period_end: sub.current_period_end,
-          });
-        }
-      }
-    });
+    // 3. Each person's plan
+    const { data: plans } = await serviceSupabase
+      .from('user_subscriptions')
+      .select('user_id, status, tier, trial_end, current_period_end')
+      .in('user_id', userIds);
+    const userSubMap = new Map((plans ?? []).map((plan) => [plan.user_id as string, plan]));
 
     // 4. Wizard completed: settings where key = 'budget_wizard_completed'
     const { data: wizardSettings } = await serviceSupabase

@@ -16,7 +16,7 @@ export async function requireRetirementPlanningNetWorthAccess(): Promise<NextRes
   const accountId = await getActiveAccountId();
   if (!accountId) {
     return NextResponse.json(
-      { error: 'No active account. Please select an account first.' },
+      { error: 'No budget is open. Choose a budget first.' },
       { status: 400 }
     );
   }
@@ -32,7 +32,7 @@ export async function requireRetirementPlanningNetWorthAccess(): Promise<NextRes
   const enabled = await isFeatureEnabled('retirement_planning');
   if (!enabled) {
     return NextResponse.json(
-      { error: 'Retirement Planning is not enabled for this account.', code: 'FEATURE_DISABLED' },
+      { error: 'Retirement Planning isn’t turned on for this budget.', code: 'FEATURE_DISABLED' },
       { status: 403 }
     );
   }

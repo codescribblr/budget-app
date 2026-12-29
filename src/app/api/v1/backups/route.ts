@@ -4,7 +4,7 @@ import { exportAccountDataForAccount } from '@/lib/backup-utils';
 import { compressBackup } from '@/lib/backup-storage';
 import { getExternalDb } from '@/lib/external-api/query-helpers';
 import { stripExternalApiExportData } from '@/lib/external-api/sanitize-export';
-import { isPremiumUser } from '@/lib/subscription-utils';
+import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 
 export const GET = withExternalApi('backup', async (_request, context) => {
   const supabase = getExternalDb();
@@ -16,11 +16,7 @@ export const GET = withExternalApi('backup', async (_request, context) => {
 
   if (error) throw error;
 
-  const { data: subscription } = await supabase
-    .from('user_subscriptions')
-    .select('*')
-    .eq('account_id', context.budgetAccountId)
-    .maybeSingle();
+  const subscription = await getUserSubscription(context.budgetAccountId);
 
   return NextResponse.json(
     externalApiData(

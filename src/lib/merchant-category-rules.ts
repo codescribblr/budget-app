@@ -310,7 +310,7 @@ export async function getAllCategoryRules(): Promise<MerchantCategoryRule[]> {
 export async function updateRuleCategory(id: number, newCategoryId: number): Promise<void> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // First, get the rule we're updating
   const { data: ruleToUpdate } = await supabase

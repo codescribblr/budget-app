@@ -32,7 +32,7 @@ export const settingsGroups = [
   },
   {
     id: "personal",
-    title: "Your account & preferences",
+    title: "Your login & preferences",
     description:
       "Manage your personal details, notifications, and subscription.",
   },
@@ -80,12 +80,12 @@ export const settingsSections = [
   {
     id: "account",
     group: "budget",
-    title: "Budget account",
+    title: "Budget",
     description: "Rename your budget, find its reference, or close it.",
     detail:
-      "Manage the budget selected in the sidebar. This is your budgeting workspace, not a bank account.",
+      "Manage the budget selected in the sidebar.",
     icon: House,
-    keywords: "household rename delete account reference id",
+    keywords: "household rename delete budget account reference id",
     scope: "Current budget",
   },
   {
@@ -159,7 +159,7 @@ export const settingsSections = [
     group: "personal",
     title: "Password",
     description: "Change the password you use to sign in.",
-    detail: "Use a unique password for your budgeting account.",
+    detail: "Use a password you don’t use anywhere else.",
     icon: KeyRound,
     keywords: "security login password",
     scope: "Your sign-in",

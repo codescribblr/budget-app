@@ -12,6 +12,8 @@ interface SubscriptionContextType {
   isPremium: boolean;
   isTrialing: boolean;
   trialDaysRemaining: number | null;
+  /** Each person gets one free trial. */
+  trialUsed: boolean;
   refreshSubscription: () => Promise<void>;
 }
 
@@ -77,6 +79,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     isPremium,
     isTrialing: subscription?.status === 'trialing',
     trialDaysRemaining,
+    trialUsed: Boolean(subscription?.trial_start),
     refreshSubscription: fetchSubscription,
   };
 

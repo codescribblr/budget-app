@@ -66,7 +66,7 @@ export async function fetchBudgetAccounts(): Promise<BudgetAccountsData> {
     .then(async (response) => {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        const errorMessage = errorData.error || 'Failed to fetch budget accounts';
+        const errorMessage = errorData.error || 'Couldn’t load your budgets';
         
         // If unauthorized, redirect to login
         if (response.status === 401) {

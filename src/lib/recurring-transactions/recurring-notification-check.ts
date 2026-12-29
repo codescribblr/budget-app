@@ -231,9 +231,10 @@ export async function processRecurringNotifications(): Promise<RecurringNotifica
   const [{ data: activeRecurring, error }, moved] = await Promise.all([
     supabase
       .from('recurring_transactions')
-      .select('*')
+      .select('*,budget_accounts!inner(deleted_at)')
       .eq('is_active', true)
-      .not('next_expected_date', 'is', null),
+      .not('next_expected_date', 'is', null)
+      .is('budget_accounts.deleted_at', null),
     supabase.from('recurring_charge_budgets').select('budget_account_id').eq('system', 'new'),
   ]);
 

@@ -16,8 +16,8 @@ export async function GET() {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (error.message === 'No active account') {
-      return NextResponse.json({ error: 'No active account found' }, { status: 400 });
+    if (error.message === 'No budget is open') {
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
     return NextResponse.json(
       { error: 'Failed to fetch bank accounts' },
@@ -43,8 +43,8 @@ export async function POST(request: NextRequest) {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (error.message === 'No active account') {
-      return NextResponse.json({ error: 'No active account found' }, { status: 400 });
+    if (error.message === 'No budget is open') {
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
     return NextResponse.json(
       { error: 'Failed to create bank account' },

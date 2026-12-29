@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const searchParams = request.nextUrl.searchParams;
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
 
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const body = await request.json();

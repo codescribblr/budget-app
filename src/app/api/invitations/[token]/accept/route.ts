@@ -43,7 +43,7 @@ export async function POST(
     const { data: authUser } = await supabase.auth.getUser();
     if (invitation.email.toLowerCase() !== authUser.user?.email?.toLowerCase()) {
       return NextResponse.json(
-        { error: 'Invitation email does not match your account email' },
+        { error: 'This invitation was sent to a different email than your login' },
         { status: 403 }
       );
     }
@@ -59,7 +59,7 @@ export async function POST(
 
     if (existingMember) {
       return NextResponse.json(
-        { error: 'You are already a member of this account' },
+        { error: 'You’re already a member of this budget' },
         { status: 400 }
       );
     }
@@ -71,15 +71,19 @@ export async function POST(
       .from('budget_accounts')
       .select('id, name, owner_id')
       .eq('id', invitation.account_id)
-      .single();
+      .is('deleted_at', null)
+      .maybeSingle();
 
+    if (!accountError && !account) {
+      return NextResponse.json({ error: 'This budget was deleted' }, { status: 410 });
+    }
     if (accountError) {
       console.error('Error fetching account:', accountError);
       throw accountError;
     }
 
     // Get owner email as fallback for account name and to display owner info
-    let accountName = account?.name || 'Unknown Account';
+    let accountName = account?.name || 'Unknown budget';
     let ownerEmail = null;
     if (account?.owner_id) {
       try {

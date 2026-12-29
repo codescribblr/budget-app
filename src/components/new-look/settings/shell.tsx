@@ -87,7 +87,7 @@ export function SettingsOverview() {
       <PageHeading
         eyebrow="Your workspace"
         title="A budget that fits you"
-        description="Manage your budget tools, connections, and account."
+        description="Manage your budget tools, connections, and login."
       />
       <div className="nl-settings-search">
         <Search size={18} />

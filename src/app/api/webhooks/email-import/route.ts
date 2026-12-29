@@ -69,13 +69,16 @@ export async function POST(request: Request) {
     const supabase = createServiceRoleClient();
     const { data: setup, error: setupError } = await supabase
       .from('automatic_import_setups')
-      .select('*')
+      .select('*,budget_accounts!inner(deleted_at)')
       .eq('id', importSetupId)
       .eq('source_type', 'email')
-      .eq('is_active', true)
       .single();
 
-    if (setupError || !setup) {
+    // Nobody can fix this one, so accept the email instead of having it sent again and again.
+    if (setup?.budget_accounts.deleted_at) {
+      return NextResponse.json({ received: true, ignored: true });
+    }
+    if (setupError || !setup?.is_active) {
       return NextResponse.json(
         { error: 'Import setup not found or inactive' },
         { status: 404 }

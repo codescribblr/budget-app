@@ -5,8 +5,8 @@ import { AccountLayout, AccountSkeleton } from "@/components/marketing/account-l
 import { SignupForm } from "./signup-form";
 
 export const metadata = searchPage("/signup", {
-  title: `Create a free account | ${APP_NAME}`,
-  description: `Start budgeting with digital envelopes for free. Create a ${APP_NAME} account without a trial or credit card, and invite your partner to share the budget.`,
+  title: `Sign up for free | ${APP_NAME}`,
+  description: `Start budgeting with digital envelopes for free. Sign up for ${APP_NAME} without a trial or credit card, and invite your partner to share the budget.`,
 });
 
 export default function SignupPage() {

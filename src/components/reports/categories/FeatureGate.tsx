@@ -23,7 +23,7 @@ export function FeatureGate({ children, featureName }: FeatureGateProps) {
           <CardHeader>
             <CardTitle>Feature Not Enabled</CardTitle>
             <CardDescription>
-              Advanced Reporting feature is not enabled for your account.
+              Advanced Reporting isn’t turned on for this budget.
             </CardDescription>
           </CardHeader>
           <CardContent>

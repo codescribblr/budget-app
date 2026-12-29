@@ -727,3 +727,56 @@ sql('DELETE FROM categories WHERE id=20');assert sql('SELECT count(*) FROM envel
 assert sql("SELECT string_agg(description,'|' ORDER BY id) FROM notification_types")=='kept|Once a week, with the subscriptions and bills expected in the next 7 days'
 print('PASS: pins belong to one person, only on envelopes in their own budgets, and go away with the envelope')
 sql("DROP SCHEMA auth CASCADE; DROP TABLE envelope_pins,budget_accounts,account_users,categories,notification_types CASCADE; DROP FUNCTION user_has_account_access")
+
+# Premium belongs to the person who pays, and covers every budget they own.
+per_person=(root/'migrations/190_premium_per_person.sql').read_text()
+person_premium="JOIN user_subscriptions s ON s.account_id=b.id AND s.tier='premium' AND s.status IN ('active','trialing') WHERE b.id=i.account_id;"
+assert body(made_by).replace(person_premium,"WHERE b.id=i.account_id AND public.budget_has_premium(b.id);")==body(per_person), 'the bank refresh changed by more than who has Premium'
+one,twice,moved,none=[f'00000000-0000-0000-0000-0000000000c{n}' for n in range(1,5)]
+sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,deleted_at timestamptz); CREATE TABLE plaid_items(id uuid); CREATE TABLE user_feature_flags(id bigint); CREATE TABLE refreshed(id bigint);
+CREATE FUNCTION mark_budget_resource(p_id bigint,p_resource text) RETURNS void LANGUAGE sql AS $$ INSERT INTO public.refreshed VALUES(p_id) $$;
+CREATE TABLE user_subscriptions(id bigserial PRIMARY KEY,account_id bigint NOT NULL UNIQUE REFERENCES budget_accounts(id) ON DELETE CASCADE,user_id uuid,tier text,status text,stripe_subscription_id text,updated_at timestamptz DEFAULT now());
+ALTER TABLE user_subscriptions ENABLE ROW LEVEL SECURITY; GRANT ALL ON user_subscriptions TO authenticated,service_role;
+CREATE POLICY "Account owners can insert subscriptions" ON user_subscriptions FOR INSERT WITH CHECK (true); CREATE POLICY "Account owners can update subscriptions" ON user_subscriptions FOR UPDATE USING (true);
+INSERT INTO budget_accounts VALUES(1,'{one}',NULL),(2,'{one}',NULL),(3,'{twice}',NULL),(4,'{twice}',NULL),(5,'{moved}',now()),(6,'{moved}',NULL),(7,'{none}',NULL);
+INSERT INTO user_subscriptions(account_id,user_id,tier,status,stripe_subscription_id,updated_at) VALUES(1,'{one}','free','active',NULL,now()),(2,'{none}','premium','trialing','s2',now()-interval '1 year'),
+(3,'{twice}','premium','active','s3',now()-interval '1 year'),(4,'{twice}','premium','active','s4',now()),(5,NULL,'premium','active','s5',now()-interval '1 year'),(6,'{moved}','free','active',NULL,now())""")
+sql(per_person)
+covered=lambda:sql("SELECT string_agg(id::text,',' ORDER BY id) FROM budget_accounts WHERE budget_has_premium(id)")
+assert covered()=='1,2,3,4,6', 'every budget an owner has, but not a deleted one or somebody without Premium'
+assert sql("SELECT string_agg(stripe_subscription_id,',') FROM user_subscriptions WHERE user_id IS NULL AND stripe_subscription_id IS NOT NULL")=='s3', 'paying twice is set aside, and nothing is canceled'
+sql("DELETE FROM budget_accounts WHERE id=2");assert covered()=='1,3,4,6', 'a deleted budget takes no plan with it'
+sql("DELETE FROM refreshed");sql(f"UPDATE user_subscriptions SET status='past_due' WHERE user_id='{twice}'")
+assert covered()=='1,6' and sql("SELECT string_agg(id::text,',' ORDER BY id) FROM refreshed")=='3,4'
+sql(f"INSERT INTO user_subscriptions(user_id,tier,status) VALUES('{one}','premium','active')",False)
+sql(f"SET ROLE authenticated; INSERT INTO user_subscriptions(user_id,tier,status) VALUES('{none}','premium','active')",False)
+for name in ('budget_subscription','budget_has_premium'):sql(f'SET ROLE authenticated; SELECT {name}(1)',False)
+print('PASS: one plan covers every budget its owner has, survives deleting any of them, and only the server can change it')
+sql("DROP SCHEMA auth CASCADE; DROP FUNCTION budget_subscription,budget_has_premium,mark_budget_resource,save_guarded_feature,apply_plaid_sync; DROP TABLE user_subscriptions,budget_accounts,plaid_items,user_feature_flags,refreshed CASCADE; DROP FUNCTION track_owner_subscription")
+
+# Deleting a budget stops everything that runs for it, and leaves every other budget alone.
+running="""SELECT string_agg(concat_ws(' ',b.id,(SELECT count(*) FROM api_keys WHERE budget_account_id=b.id AND revoked_at IS NULL),(SELECT lifecycle FROM plaid_items WHERE account_id=b.id),
+(SELECT count(*) FROM plaid_link_sessions WHERE account_id=b.id),(SELECT count(*) FROM automatic_import_setups WHERE account_id=b.id AND is_active),(SELECT count(*) FROM integration_settings WHERE account_id=b.id AND is_enabled),
+(SELECT count(*) FROM account_invitations WHERE account_id=b.id AND expires_at>now()),(SELECT count(*) FROM notifications WHERE budget_account_id=b.id AND sent_at IS NULL)),', ' ORDER BY b.id) FROM budget_accounts b"""
+sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '{one}'::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,name text,deleted_at timestamptz); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text);
+CREATE TABLE api_keys(budget_account_id bigint,revoked_at timestamptz,updated_at timestamptz); CREATE TABLE plaid_link_sessions(account_id bigint);
+CREATE TABLE plaid_items(account_id bigint,lifecycle text,incident uuid,revision uuid,next_check timestamptz); CREATE TABLE automatic_import_setups(account_id bigint,is_active boolean);
+CREATE TABLE integration_settings(account_id bigint,is_enabled boolean); CREATE TABLE account_invitations(account_id bigint,accepted_at timestamptz,expires_at timestamptz);
+CREATE TABLE notifications(budget_account_id bigint,scheduled_for timestamptz,sent_at timestamptz);
+INSERT INTO budget_accounts VALUES(1,'{one}','Kept',NULL),(2,'{one}','Deleted next',NULL),(3,'{one}','Deleted before',now()),(4,'{twice}','Shared',NULL),(5,'{twice}','Shared, only to look',NULL);
+INSERT INTO account_users VALUES(4,'{one}','editor','active'),(5,'{one}','viewer','active');
+INSERT INTO api_keys SELECT id FROM budget_accounts; INSERT INTO plaid_link_sessions SELECT id FROM budget_accounts; INSERT INTO plaid_items SELECT id,'active' FROM budget_accounts;
+INSERT INTO automatic_import_setups SELECT id,true FROM budget_accounts; INSERT INTO integration_settings SELECT id,true FROM budget_accounts;
+INSERT INTO account_invitations SELECT id,NULL,now()+interval '1 day' FROM budget_accounts; INSERT INTO notifications SELECT id,now(),NULL FROM budget_accounts""")
+sql((root/'migrations/192_stop_deleted_budgets.sql').read_text())
+going,stopped='1 active 1 1 1 1 1','0 disconnecting 0 0 0 0 0'
+assert sql(running)==f'1 {going}, 2 {going}, 3 {stopped}, 4 {going}, 5 {going}', 'a budget deleted earlier is caught up'
+sql("UPDATE budget_accounts SET name='Renamed' WHERE id=1; UPDATE budget_accounts SET deleted_at=now() WHERE id=2")
+assert sql(running)==f'1 {going}, 2 {stopped}, 3 {stopped}, 4 {going}, 5 {going}', 'only the deleted budget stops'
+opened=lambda name:sql(f"SELECT string_agg(id::text,',' ORDER BY id) FROM budget_accounts WHERE {name}(id)")
+assert opened('user_has_account_access')=='1,4,5' and opened('user_has_account_write_access')=='1,4', 'nobody opens a deleted budget, not even its owner'
+for name in ('stop_budget(1)','stop_deleted_budget()'):sql(f'SET ROLE authenticated; SELECT {name}',False)
+print('PASS: a deleted budget stops its keys, banks, imports, invitations and alerts, and nobody can open it')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,account_users,api_keys,plaid_link_sessions,plaid_items,automatic_import_setups,integration_settings,account_invitations,notifications CASCADE; DROP FUNCTION stop_budget,stop_deleted_budget,user_has_account_access,user_has_account_write_access")

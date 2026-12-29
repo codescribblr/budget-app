@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getUserAccountCount } from '@/lib/account-context';
 import { checkOwnerAccess } from '@/lib/api-helpers';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { finishDisconnects } from '@/lib/plaid/service';
 
 /**
  * DELETE /api/user/delete-account
@@ -50,10 +51,10 @@ export async function DELETE() {
       if ((ownedCount || 0) > 0) {
         return NextResponse.json(
           {
-            error: 'Cannot delete account while owner of accounts',
+            error: 'You can’t delete your login while you still own a budget',
             ownedAccounts: ownedCount || 0,
             sharedAccounts: sharedCount || 0,
-            message: 'To delete your account, first delete all accounts you own and leave all shared accounts.',
+            message: 'To delete your login, first delete every budget you own and leave every shared budget.',
           },
           { status: 400 }
         );
@@ -63,7 +64,7 @@ export async function DELETE() {
       if (sharedCount > 0) {
         return NextResponse.json(
           {
-            error: 'Unauthorized: Only account owners can delete accounts. Please leave all shared accounts first.',
+            error: 'Unauthorized: Leave all shared budgets before you delete your login.',
             ownedAccounts: 0,
             sharedAccounts: sharedCount || 0,
           },
@@ -82,7 +83,10 @@ export async function DELETE() {
     // Since data is now scoped by account_id/budget_account_id, we need to delete by account
     if (ownedAccounts && ownedAccounts.length > 0) {
       const accountIds = ownedAccounts.map(acc => acc.id);
-      
+
+      // Last chance to end bank connections. What's needed to do it is deleted below.
+      await finishDisconnects(accountIds).catch(() => console.error('Could not end every bank connection before deleting a login'));
+
       // First, delete all account-scoped data (this will cascade delete related records)
       // Use service role client to delete account-scoped data (bypasses RLS)
       const accountScopedTables = [
@@ -203,12 +207,12 @@ export async function DELETE() {
 
     return NextResponse.json({
       success: true,
-      message: 'Account deleted successfully',
+      message: 'Your login was deleted',
     });
   } catch (error) {
     console.error('Error deleting account:', error);
     return NextResponse.json(
-      { error: 'Failed to delete account' },
+      { error: 'Couldn’t delete your login' },
       { status: 500 }
     );
   }

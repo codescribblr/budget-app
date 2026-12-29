@@ -55,7 +55,7 @@ interface State {
 }
 const endpoint = "/api/automatic-imports/plaid";
 const statusText: Record<string, string> = {
-  mapping: "Choose the budget account for each bank account.",
+  mapping: "Match each bank account to an account in your budget.",
   retry: "The bank is temporarily unavailable. We’ll retry automatically.",
   connected: "Connected",
   reconnect: "Bank sign-in needs attention.",
@@ -555,7 +555,7 @@ export default function PlaidConnections() {
                                     ? "To " + destination
                                     : m.excluded
                                       ? "Excluded from sync"
-                                      : "Choose a budget account"}
+                                      : "Choose an account in your budget"}
                                   {destination && m.balanceSnapshot && (
                                     <span className="block text-xs">
                                       Bank balance{" "}

@@ -554,7 +554,7 @@ export const HELP_CONTENT = {
             <ul className="list-disc list-inside space-y-1">
               <li><strong>Batch Review:</strong> Transactions are grouped by import source and date range</li>
               <li><strong>Categorization:</strong> Transactions are pre-categorized using merchant rules and AI</li>
-              <li><strong>Account Mapping:</strong> Transactions are mapped to your budget accounts or credit cards</li>
+              <li><strong>Account Mapping:</strong> Transactions are matched to the accounts and credit cards in your budget</li>
               <li><strong>Approval Required:</strong> You must review and approve batches before they're imported</li>
               <li><strong>Edit Before Import:</strong> Change categories, amounts, dates, or accounts before approving</li>
             </ul>
@@ -572,7 +572,7 @@ export const HELP_CONTENT = {
               Your financial data security is our top priority:
             </p>
             <ul className="list-disc list-inside space-y-1">
-              <li><strong>Email:</strong> Unique import addresses are account-specific and encrypted</li>
+              <li><strong>Email:</strong> Each budget gets its own encrypted import address</li>
               <li><strong>API Integrations:</strong> Use bank-level security (OAuth) - we never see your login credentials</li>
               <li><strong>Read-Only Access:</strong> Integrations can only read transactions, never move money</li>
               <li><strong>Data Storage:</strong> All transaction data is encrypted at rest</li>
@@ -811,7 +811,7 @@ export const HELP_CONTENT = {
             <p>
               Non-Cash Assets are valuable items you own that aren't cash or cash-equivalent accounts. These assets 
               are important for calculating your net worth and planning for retirement, but they're separate from 
-              your cash-based budgeting accounts.
+              the cash accounts in your budget.
             </p>
             <p className="mt-2">
               <strong>Common Examples:</strong>
