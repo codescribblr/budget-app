@@ -1,13 +1,48 @@
 import { rowPrecondition, staleRowResponse, optionalDeleteBody } from "@/lib/row-precondition";
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { getActiveAccountId } from '@/lib/account-context';
+import { getActiveAccountId, getUserAccounts } from '@/lib/account-context';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
+import { isBudgetColor } from '@/lib/budget-colors';
+import { budgetName, budgetProblem, sawEverythingGo } from '@/lib/budgets';
+
+/**
+ * GET /api/budget-accounts/[id]
+ * What's inside a budget, for its owner to see before deleting it
+ */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser();
+    const accountId = Number((await params).id);
+    const { data: budget } = Number.isSafeInteger(accountId)
+      ? await supabase.from('budget_accounts').select('id').eq('id', accountId).eq('owner_id', user.id).is('deleted_at', null).maybeSingle()
+      : { data: null };
+    if (!budget) return NextResponse.json({ error: 'Budget not found' }, { status: 404 });
+
+    const count = async (table: string, column = 'account_id') => {
+      const { count: rows, error } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(column, accountId);
+      if (error) throw error;
+      return rows ?? 0;
+    };
+    const [cash, cards, loans, assets, envelopes, transactions, members] = await Promise.all([
+      count('accounts'), count('credit_cards'), count('loans'), count('non_cash_assets'),
+      count('categories'), count('transactions', 'budget_account_id'), count('account_users'),
+    ]);
+    // The owner is a member too.
+    return NextResponse.json({ accounts: cash + cards + loans + assets, envelopes, transactions, people: Math.max(0, members - 1) });
+  } catch (error: any) {
+    if (error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    console.error('Error counting what a budget holds:', error);
+    return NextResponse.json({ error: 'Couldn’t load what’s in this budget' }, { status: 500 });
+  }
+}
 
 /**
  * PUT /api/budget-accounts/[id]
- * Update a budget account (currently only supports renaming)
+ * Changes a budget's name, and its color when the body has one
  * Only account owners can update their accounts
  */
 export async function PUT(
@@ -27,13 +62,13 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const { name } = body;
+    const name = budgetName(body.name);
     const guard = rowPrecondition(body, await getActiveAccountId());
     if (guard.response) return guard.response;
 
-    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    if (!name || (body.color !== undefined && !isBudgetColor(body.color))) {
       return NextResponse.json(
-        { error: 'Enter a budget name' },
+        { error: 'Enter a budget name of up to 60 characters' },
         { status: 400 }
       );
     }
@@ -61,9 +96,11 @@ export async function PUT(
     }
 
     // Update the account name
-    let query=supabase.from('budget_accounts').update({name:name.trim(),updated_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
+    let query=supabase.from('budget_accounts').update({name,...(body.color && {color:body.color}),updated_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
     if (guard.revision) query=query.eq('revision',guard.revision);
-    const {data:updatedAccount,error:updateError}=await query.select('id,name,owner_id,updated_at,revision').maybeSingle();
+    const {data:updatedAccount,error:updateError}=await query.select('id,name,color,owner_id,updated_at,revision').maybeSingle();
+    // The database allows one budget of each name per owner.
+    if (updateError?.code === '23505') return budgetProblem('name');
     if (!updateError && !updatedAccount && guard.revision) return staleRowResponse();
 
     if (updateError) {
@@ -89,8 +126,11 @@ export async function PUT(
 
 /**
  * DELETE /api/budget-accounts/[id]
- * Delete a budget account (soft delete)
- * Only account owners can delete their accounts
+ * Deletes a budget its owner can bring back for 30 days. Only its owner can.
+ *
+ * Somebody's only budget takes their login with it. The app deletes the login right after this, so the body
+ * says that's what the person agreed to: { deleteLogin: true, losing: [ids of deleted budgets they'd lose too] }.
+ * When that isn't how things stand anymore, nothing is deleted.
  */
 export async function DELETE(
   request: NextRequest,
@@ -130,33 +170,14 @@ export async function DELETE(
       );
     }
 
-    // Get count of ALL accounts for this user BEFORE deletion
-    // This includes the account being deleted
-    const { count: ownedCountBefore } = await supabase
-      .from('budget_accounts')
-      .select('id', { count: 'exact', head: true })
-      .eq('owner_id', user.id)
-      .is('deleted_at', null);
-
-    // Count shared accounts (where user is a member, not owner)
-    const { data: sharedAccounts } = await supabase
-      .from('account_users')
-      .select('account_id, budget_accounts!inner(owner_id, deleted_at)')
-      .eq('user_id', user.id)
-      .eq('status', 'active');
-
-    // Filter out accounts where user is the owner (already counted above) and non-deleted accounts
-    const sharedCount = sharedAccounts?.filter(
-      (au: any) => au.budget_accounts?.owner_id !== user.id && !au.budget_accounts?.deleted_at
-    ).length || 0;
-
-    const totalAccountsBefore = (ownedCountBefore || 0) + sharedCount;
-    const isOnlyAccount = totalAccountsBefore === 1; // This is the only account if total is 1
-    const remainingAccounts = totalAccountsBefore - 1; // After deletion
-
-    // Soft delete the budget account by setting deleted_at
-    const guard=rowPrecondition(await optionalDeleteBody(request),await getActiveAccountId());
+    const body = await optionalDeleteBody(request);
+    const guard = rowPrecondition(body, await getActiveAccountId());
     if (guard.response) return guard.response;
+
+    const isOnlyAccount = (await getUserAccounts()).length === 1;
+    if (isOnlyAccount !== (body.deleteLogin === true)) return budgetProblem('changed');
+    if (isOnlyAccount && !(await sawEverythingGo(user.id, body.losing))) return budgetProblem('changed');
+
     let query=supabase.from('budget_accounts').update({deleted_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
     if(guard.revision) query=query.eq('revision',guard.revision);
     const {data:deleted,error:deleteError}=await query.select('id');
@@ -167,20 +188,9 @@ export async function DELETE(
       throw deleteError;
     }
 
-    // Remove all account_users entries for this account
-    // Use service role client to bypass RLS since owners can't delete their own entry via regular policies
-    const serviceRoleSupabase = createServiceRoleClient();
-    const { error: removeUsersError } = await serviceRoleSupabase
-      .from('account_users')
-      .delete()
-      .eq('account_id', accountId);
-
-    if (removeUsersError) {
-      console.error('Error removing account users:', removeUsersError);
-      // This is critical - if we can't remove account_users, the user won't be able to delete their account
-      // Throw error to prevent inconsistent state
-      throw removeUsersError;
-    }
+    // It's deleted now, whatever happens next. Nobody can open it, so a leftover membership does no harm.
+    const { error: removeUsersError } = await createServiceRoleClient().from('account_users').delete().eq('account_id', accountId);
+    if (removeUsersError) console.error('Error removing people from a deleted budget:', removeUsersError);
 
     // The database already stopped everything that ran for this budget. Bank connections also have to be
     // ended with the bank provider. The bank worker tries again if that fails now.
@@ -190,7 +200,6 @@ export async function DELETE(
       success: true,
       message: 'Budget deleted',
       isOnlyAccount,
-      remainingAccounts: remainingAccounts,
     });
   } catch (error: any) {
     console.error('Error deleting budget account:', error);

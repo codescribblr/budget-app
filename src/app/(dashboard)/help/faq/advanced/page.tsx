@@ -253,6 +253,25 @@ export default function AdvancedFAQPage() {
         />
 
         <FAQItem
+          question="How do I keep a rental or a side business separate?"
+          answer={
+            <>
+              <p>
+                Give it its own budget. Each budget has its own accounts, envelopes and transactions, so its money never shows up in your personal Available to Save.
+              </p>
+              <ol className="list-decimal list-inside mt-2 space-y-1">
+                <li>In the new look, tap the budget’s name at the top and choose <strong>New budget</strong></li>
+                <li>Pick a name and a color, and copy your settings from another budget if you like</li>
+                <li>Add the accounts that belong to it. Keep each account in only one budget, so nothing is counted twice</li>
+              </ol>
+              <p className="mt-2">
+                Tap the name again to switch. You can keep each budget open in its own browser tab, and choose which one opens first under <strong>Manage budgets</strong>. Premium covers up to 5 budgets of your own. The free plan covers one.
+              </p>
+            </>
+          }
+        />
+
+        <FAQItem
           question="Can I budget for annual expenses?"
           answer={
             <>

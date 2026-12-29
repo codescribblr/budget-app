@@ -780,3 +780,58 @@ assert opened('user_has_account_access')=='1,4,5' and opened('user_has_account_w
 for name in ('stop_budget(1)','stop_deleted_budget()'):sql(f'SET ROLE authenticated; SELECT {name}',False)
 print('PASS: a deleted budget stops its keys, banks, imports, invitations and alerts, and nobody can open it')
 sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,account_users,api_keys,plaid_link_sessions,plaid_items,automatic_import_setups,integration_settings,account_invitations,notifications CASCADE; DROP FUNCTION stop_budget,stop_deleted_budget,user_has_account_access,user_has_account_write_access")
+
+# One login makes, names, copies and brings back several budgets. The limit is the plan's, whatever arrives at the same time.
+made=(root/'migrations/193_create_and_switch_budgets.sql').read_text();server_only=(root/'migrations/194_budgets_are_made_by_the_server.sql').read_text()
+sql(f"""DROP TABLE IF EXISTS merchant_groups,merchant_mappings,tags,tag_rules,csv_import_templates,user_feature_flags CASCADE;
+CREATE TABLE budget_accounts(id bigserial PRIMARY KEY,owner_id uuid,name text NOT NULL,deleted_at timestamptz,updated_at timestamptz); CREATE TABLE user_profiles(user_id uuid PRIMARY KEY);
+CREATE TABLE account_users(account_id bigint REFERENCES budget_accounts(id) ON DELETE CASCADE,user_id uuid,role text,status text,accepted_at timestamptz,UNIQUE(account_id,user_id));
+CREATE TABLE user_subscriptions(user_id uuid,tier text,status text);
+CREATE TABLE user_feature_flags(account_id bigint,user_id uuid,feature_name text,enabled boolean,enabled_at timestamptz,disabled_at timestamptz,requires_premium boolean);
+CREATE TABLE merchant_groups(id bigserial PRIMARY KEY,account_id bigint,user_id uuid,display_name text,global_merchant_id bigint);
+CREATE TABLE merchant_mappings(id bigserial PRIMARY KEY,account_id bigint,user_id uuid,merchant_group_id bigint,pattern text,normalized_pattern text,is_automatic boolean,confidence_score numeric,updated_at timestamptz,UNIQUE(account_id,user_id,pattern));
+CREATE TABLE tags(id bigserial PRIMARY KEY,account_id bigint,user_id uuid,name text,color text,description text); CREATE TABLE tag_rules(account_id bigint,user_id uuid,tag_id bigint,rule_type text,rule_value text,priority int,is_active boolean);
+CREATE TABLE csv_import_templates(id bigserial PRIMARY KEY,account_id bigint,user_id uuid,template_name text,fingerprint text,column_count int,date_column int,amount_column int,description_column int,debit_column int,credit_column int,date_format text,has_headers boolean,skip_rows int,transaction_type_column int,amount_sign_convention text,status_column int,last_used timestamptz);
+ALTER TABLE budget_accounts ENABLE ROW LEVEL SECURITY; GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated,service_role; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated,service_role;
+CREATE POLICY "Users can create their own budget accounts" ON budget_accounts FOR INSERT WITH CHECK (true);
+INSERT INTO budget_accounts(owner_id,name,deleted_at) VALUES('{one}','Home',NULL),('{one}',' home ',NULL),('{one}','Home',now()),('{twice}','Home',NULL);
+INSERT INTO user_subscriptions VALUES('{one}','premium','trialing'),('{twice}','premium','past_due')""")
+sql(made)
+names=lambda user:sql(f"SELECT string_agg(id||':'||name,',' ORDER BY id) FROM budget_accounts WHERE owner_id='{user}' AND deleted_at IS NULL")
+assert names(one)=='1:Home,2:home 2' and names(twice)=='4:Home', 'only a second budget with the same name is renamed'
+create=lambda user,name,more='':json.loads(server(f"SELECT create_budget('{user}','{name}'{more})"))
+restore_it=lambda user,budget:json.loads(server(f"SELECT restore_budget('{user}',{budget})"))
+assert create(one,'HOME')=={'problem':'name'} and create(one,'Rentals',",'blue',4")=={'problem':'copy'} and create(twice,'Rentals')=={'problem':'limit'}
+sql(f"""INSERT INTO user_feature_flags(account_id,user_id,feature_name,enabled) VALUES(1,'{one}','goals',true),(1,'{one}','loans',false);
+INSERT INTO merchant_groups(account_id,user_id,display_name) VALUES(1,'{one}','Shop'),(1,'{twice}','Shop'),(1,'{one}','Cafe'),(4,'{twice}','Elsewhere');
+INSERT INTO merchant_mappings(account_id,user_id,merchant_group_id,pattern) VALUES(1,'{one}',1,'SHOP 1'),(1,'{twice}',2,'SHOP 1'),(1,'{one}',3,'CAFE');
+INSERT INTO tags(account_id,user_id,name) VALUES(1,'{one}','Trip'); INSERT INTO tag_rules VALUES(1,'{one}',1,'merchant','Cafe',1,true),(1,'{one}',1,'category','10',1,true);
+INSERT INTO csv_import_templates(account_id,user_id,template_name,fingerprint) VALUES(1,'{one}','Bank','f1'),(1,'{twice}','Bank again','f1')""")
+rentals=create(one,' Rentals ',",'blue',1")['id']
+assert sql(f"SELECT b.name||' '||b.color||' '||m.role||' '||m.status FROM budget_accounts b JOIN account_users m ON m.account_id=b.id WHERE b.id={rentals}")=='Rentals blue owner active'
+assert sql(f"SELECT string_agg(feature_name||enabled,',' ORDER BY feature_name) FROM user_feature_flags WHERE account_id={rentals}")=='goalstrue,loansfalse'
+assert sql(f"SELECT string_agg(m.pattern||' '||g.display_name||' '||(g.account_id=m.account_id),',' ORDER BY m.pattern) FROM merchant_mappings m JOIN merchant_groups g ON g.id=m.merchant_group_id WHERE m.account_id={rentals}")=='CAFE Cafe true,SHOP 1 Shop true'
+assert sql(f"SELECT string_agg(r.rule_type||' '||t.name||' '||(t.account_id=r.account_id),',') FROM tag_rules r JOIN tags t ON t.id=r.tag_id WHERE r.account_id={rentals}")=='merchant Trip true', "a rule that points at an envelope isn't copied"
+assert sql(f"SELECT count(*) FROM csv_import_templates WHERE account_id={rentals}")=='1' and sql("SELECT count(*) FROM merchant_groups WHERE account_id=1")=='3'
+# Each keeps its change open for a moment, so all of them really do overlap.
+slowly=lambda call:json.loads(sql(f"BEGIN; SET LOCAL ROLE service_role; SELECT {call}; SELECT pg_sleep(0.3); COMMIT").splitlines()[0])
+with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:answers=list(pool.map(slowly,[f"create_budget('{one}','Made {n}')" for n in range(4)]+[f"restore_budget('{one}',3)"]))
+assert sum('id' in answer for answer in answers)==2 and sum(answer.get('problem') in ('limit','full') for answer in answers)==3, 'five at once, with room for two'
+sql(f"UPDATE budget_accounts SET deleted_at=now(),name='Home' WHERE id=3; DELETE FROM budget_accounts WHERE name LIKE 'Made %'; INSERT INTO budget_accounts(owner_id,name) SELECT '{one}','Made '||n FROM generate_series(1,2) n")
+assert restore_it(one,3)=={'problem':'full'} and restore_it(twice,3)=={'problem':'gone'}
+sql(f"INSERT INTO user_profiles VALUES('{one}',2); UPDATE budget_accounts SET deleted_at=now() WHERE id=2; DELETE FROM account_users WHERE account_id=3; INSERT INTO account_users VALUES(3,'{one}','owner','removed'),(3,'{twice}','editor','active')")
+assert restore_it(one,3)=={'id':3,'name':'Home 2'} and restore_it(one,3)=={'problem':'gone'}, 'its old name was taken'
+assert sql("SELECT string_agg(role||' '||status,',') FROM account_users WHERE account_id=3")=='owner active', "the people it was shared with don't come back with it"
+sql("UPDATE budget_accounts SET deleted_at=now() WHERE id=4")
+assert 'id' in create(twice,'Home') and create(twice,'Another')=={'problem':'limit'} and restore_it(twice,4)=={'id':4,'name':'Home 2'}, 'without Premium, what was theirs still comes back'
+sql("UPDATE budget_accounts SET deleted_at=now()-interval '31 days' WHERE id=2");assert restore_it(one,2)=={'problem':'gone'}
+sql("DELETE FROM budget_accounts WHERE id=2");assert sql("SELECT default_budget_id IS NULL FROM user_profiles")=='t'
+sql("UPDATE budget_accounts SET name='RENTALS' WHERE id=1",False);sql("UPDATE budget_accounts SET color='chartreuse' WHERE id=1",False)
+sql("SET ROLE authenticated; INSERT INTO budget_accounts(owner_id,name) VALUES(NULL,'Past the limit')")
+sql(f"CREATE SCHEMA IF NOT EXISTS auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT '{one}'::uuid $$; CREATE POLICY own ON budget_accounts FOR SELECT USING (owner_id=auth.uid()); UPDATE budget_accounts SET deleted_at=NULL WHERE id=3")
+sql(server_only);sql("SET ROLE authenticated; INSERT INTO budget_accounts(owner_id,name) VALUES(NULL,'Past the limit again')",False)
+mine=lambda change:sql(f"SET ROLE authenticated; WITH done AS (UPDATE budget_accounts SET {change} RETURNING id) SELECT string_agg(id::text,',') FROM done")
+assert mine("name='Named again' WHERE id=3")=='3' and mine('deleted_at=now() WHERE id=3')=='3' and mine('deleted_at=NULL WHERE id=3')=='' and mine("name='Not mine' WHERE id=4")=='', 'an owner names and deletes a budget, but only the server brings it back'
+for call in (f"create_budget('{one}','x')",f"restore_budget('{one}',3)",f"budget_limit('{one}')",f"copy_budget_settings(1,3,'{one}')"):sql(f'SET ROLE authenticated; SELECT {call}',False)
+sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,user_profiles,account_users,user_subscriptions,user_feature_flags,merchant_groups,merchant_mappings,tags,tag_rules,csv_import_templates CASCADE; DROP FUNCTION budget_limit,copy_budget_settings,count_owned_budgets,create_budget,free_budget_name,restore_budget")
+print('PASS: one login makes several budgets with their own names, copies settings but nothing that points at an envelope, brings a deleted one back, and never passes its limit')

@@ -5,7 +5,8 @@ import type { ExternalApiContext } from "../external-api/types";
 // A made-up person who owns budgets 1 and 2, can edit 3, and has nothing to do with 4. They deleted 5.
 const ME = "11111111-1111-4111-8111-111111111111";
 const request = vi.hoisted(() => ({ headers: new Headers(), cookie: undefined as string | undefined }));
-const db = vi.hoisted(() => ({ sent: [] as { method: string; table: string; params: URLSearchParams }[] }));
+const profile = { user_id: ME, default_budget_id: null as number | null };
+const db = vi.hoisted(() => ({ sent: [] as { method: string; table: string; params: URLSearchParams }[], down: "" }));
 const budgets = [
   { id: 1, owner_id: ME, deleted_at: null }, { id: 2, owner_id: ME, deleted_at: null },
   { id: 3, owner_id: "other", deleted_at: null }, { id: 4, owner_id: "other", deleted_at: null },
@@ -27,8 +28,9 @@ vi.mock("@/lib/supabase/server", async () => {
     if (url.pathname.startsWith("/auth/")) return Response.json({ id: ME });
     const table = url.pathname.split("/").pop()!;
     db.sent.push({ method: init.method ?? "GET", table, params: url.searchParams });
-    const all: Record<string, unknown>[] = { budget_accounts: budgets, account_users: members, accounts }[table] ?? [];
-    let rows = all.filter((row) => [...url.searchParams].every(([key, value]) => !(key in row) || value === `eq.${row[key]}` || (value === "is.null" && row[key] === null)));
+    if (table === db.down) return Response.json({ message: "The database can't answer" }, { status: 500 });
+    const all: Record<string, unknown>[] = { budget_accounts: budgets, account_users: members, user_profiles: [profile], accounts }[table] ?? [];
+    let rows = all.filter((row) => [...url.searchParams].every(([key, value]) => !(key in row) || value === `eq.${row[key]}` || value.startsWith("in.") && value.slice(4, -1).split(",").includes(String(row[key])) || (value === "is.null" && row[key] === null)));
     const limit = Number(url.searchParams.get("limit"));
     if (limit) rows = rows.slice(0, limit);
     const headers = { "content-range": `0-0/${rows.length}` };
@@ -44,14 +46,15 @@ vi.mock("@/lib/supabase/server", async () => {
   return { createServiceRoleClient: client, createClient: async () => client() };
 });
 
-const { getActiveAccountId, tabBudgetUnavailable } = await import("../account-context");
+const { getActiveAccountId, getUserAccounts, tabBudgetUnavailable, userHasAccountWriteAccess, userHasOwnAccount } = await import("../account-context");
 const queries = await import("../supabase-queries");
 
-function open({ tab, cookie }: { tab?: string; cookie?: string }) {
+function open({ tab, cookie, chosen = null }: { tab?: string; cookie?: string; chosen?: number | null }) {
+  profile.default_budget_id = chosen;
   request.headers = new Headers(tab === undefined ? {} : { "x-budget-id": tab });
   request.cookie = cookie;
 }
-beforeEach(() => { db.sent = []; open({}); });
+beforeEach(() => { db.sent = []; db.down = ""; open({}); });
 
 describe("the budget a request is for", () => {
   it.each([
@@ -60,6 +63,11 @@ describe("the budget a request is for", () => {
     ["the cookie's, when no tab is named", { cookie: "2" }, 2],
     ["the oldest they own, with neither", {}, 1],
     ["the oldest they own, when the cookie's was deleted", { cookie: "5" }, 1],
+    ["their default, with neither", { chosen: 2 }, 2],
+    ["their default, when the cookie's was deleted", { cookie: "5", chosen: 2 }, 2],
+    ["the cookie's, over their default", { cookie: "1", chosen: 2 }, 1],
+    ["the oldest they own, when their default was deleted", { chosen: 5 }, 1],
+    ["the oldest they own, when they lost their default", { chosen: 4 }, 1],
   ])("is %s", async (_, from, expected) => {
     open(from);
     expect(await getActiveAccountId()).toBe(expected);
@@ -72,10 +80,37 @@ describe("the budget a request is for", () => {
     expect(await tabBudgetUnavailable()).toBe(true);
   });
 
+  it.each([
+    ["the tab's budget", { tab: "3", cookie: "1" }, "budget_accounts"], ["membership in it", { tab: "3", cookie: "1" }, "account_users"],
+    ["the cookie's budget", { cookie: "3" }, "account_users"], ["the default", { chosen: 2 }, "user_profiles"], ["the oldest", {}, "budget_accounts"],
+  ])("is an error, never none or another one, when %s can't be looked up", async (_, from, table) => {
+    open(from);
+    db.down = table;
+    await expect(getActiveAccountId()).rejects.toThrow();
+  });
+
   it("is always an API key's own, whatever the header says", async () => {
     open({ tab: "1", cookie: "1" });
     const key = { apiKeyId: "k", keyName: "Key", budgetAccountId: 2, createdBy: ME, permissions: [] } as unknown as ExternalApiContext;
     expect(await runWithExternalApiContext(key, () => getActiveAccountId())).toBe(2);
+  });
+});
+
+describe("somebody's budgets", () => {
+  it("are listed oldest first, their own before the ones shared with them", async () => {
+    expect((await getUserAccounts()).map(({ accountId }) => accountId)).toEqual([1, 2, 3]);
+    expect(db.sent.filter(({ params }) => params.has("order")).map(({ params }) => params.get("order"))).toEqual(["id.asc", "account_id.asc"]);
+  });
+
+  it.each(["budget_accounts", "account_users"])("aren't an empty list when %s can't be read", async (table) => {
+    db.down = table;
+    await expect(getUserAccounts()).rejects.toThrow();
+  });
+
+  it("aren't reported as none, or as only to look at, when they can't be checked", async () => {
+    db.down = "budget_accounts";
+    await expect(userHasOwnAccount()).rejects.toThrow();
+    await expect(userHasAccountWriteAccess(1)).rejects.toThrow();
   });
 });
 

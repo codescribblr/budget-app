@@ -1,6 +1,7 @@
 "use client"
 import { PageSkeleton } from "@/components/new-look/page-skeleton";
 
+import { Suspense } from "react"
 import { usePathname } from "next/navigation"
 import { AppLayout } from "@/components/layout/app-layout"
 import { FeatureProvider } from "@/contexts/FeatureContext"
@@ -10,6 +11,7 @@ import { SetupBones, SetupShell } from "@/components/setup/setup-shell"
 import { NewLookLayout } from "@/components/new-look/new-look-layout"
 import { HomeLoadingShell } from "@/components/new-look/home-skeleton"
 import { UsageTracker } from "@/components/usage/usage-tracker"
+import { BudgetLinks } from "@/components/layout/budget-links"
 
 export default function DashboardLayout({
   children,
@@ -44,6 +46,7 @@ export default function DashboardLayout({
 
   return (
     <FeatureProvider>
+      <Suspense fallback={null}><BudgetLinks /></Suspense>
       <AccountSelectionGuard checkingFallback={modern ? <HomeLoadingShell><PageSkeleton /></HomeLoadingShell> : undefined}>
         <UsageTracker />
         <Layout>
@@ -54,5 +57,3 @@ export default function DashboardLayout({
     </FeatureProvider>
   )
 }
-
-

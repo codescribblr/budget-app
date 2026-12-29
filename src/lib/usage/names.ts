@@ -28,6 +28,8 @@ const pageNames: Record<string, string> = {
   "/new/investments/[id]": "One investment",
   "/new/assistant/reports/[id]": "One assistant report",
   "/new/setup": "First-time setup",
+  "/new/settings/account": "Manage budgets",
+  "/new/unavailable": "A budget they can’t open",
   "/dashboard": "Home (classic)",
   other: "Anything else",
 };
@@ -52,6 +54,8 @@ const featureNames = {
   bring_history: "Bring in history",
   assistant: "Ask the assistant",
   ai_envelope_picks: "Have AI pick envelopes",
+  switch_budget: "Open another budget",
+  edit_budget: "Add or change a budget",
 } as const;
 type Feature = keyof typeof featureNames;
 
@@ -75,6 +79,8 @@ const saves: [RegExp, Feature | ""][] = [
   [/^POST \/api\/import\/queue-manual$/, "save_import"],
   [/^POST \/api\/(automatic-imports\/queue\/approve-batch|import\/transactions)$/, "approve_import"],
   [/^POST \/api\/import\/history$/, "bring_history"],
+  [/^POST \/api\/budget-accounts\/switch$/, "switch_budget"],
+  [/^\w+ \/api\/budget-accounts(\/default|\/\[id\](\/restore)?)?$/, "edit_budget"],
   [/^\w+ \/api\/(ai|setup|settings$|push|merchant-group-mappings|import\/(ai-|check|get|process)|subscription\/sync)/, ""],
 ];
 

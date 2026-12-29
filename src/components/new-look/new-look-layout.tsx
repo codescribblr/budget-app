@@ -26,13 +26,15 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
-import { AccountSwitcher } from "@/components/layout/account-switcher";
+import { useBudgets } from "@/hooks/use-budgets";
 import { UserMenu } from "@/components/layout/user-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { InterfaceSwitch } from "./interface-switch";
 import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
+import { UNAVAILABLE } from "@/lib/tab-budget";
+import { BudgetSwitcher } from "./budgets/switcher";
 import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
 import { FloatingAssistant } from "./assistant/workspace";
@@ -82,6 +84,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
     requestAnimationFrame(() => menuRef.current?.focus());
   }
   const { isFeatureEnabled, hasPremium } = useFeatures();
+  const { current } = useBudgets();
   const hasPlanning =
     hasPremium &&
     (isFeatureEnabled("goals") || isFeatureEnabled("income_buffer"));
@@ -158,7 +161,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
               }}
             >
               <div className="nl-brand">
-                <AccountSwitcher />
+                <BudgetSwitcher onNavigate={() => setMenu(false)} />
                 <button
                   className="nl-mobile-close"
                   aria-label="Close navigation"
@@ -227,11 +230,12 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                 >
                   <Menu size={21} />
                 </button>
+                <BudgetSwitcher compact="phone" />
                 <span className="nl-breadcrumb">
-                  Your budget <span>/</span>{" "}
+                  <b className="nl-breadcrumb-budget">{current?.accountName ?? "Your budget"}</b> <span>/</span>{" "}
                   {pathname.startsWith("/new/settings")
                     ? "Settings"
-                    : activeLink?.label || "New look"}
+                    : activeLink?.label || (pathname === UNAVAILABLE ? "Your budgets" : "New look")}
                   {pathname.endsWith("/manage") ? " / Setup" : ""}
                 </span>
                 <div className="nl-top-actions">

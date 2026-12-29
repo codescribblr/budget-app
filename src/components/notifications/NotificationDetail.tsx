@@ -8,6 +8,8 @@ import { ArrowLeft, Archive, ArchiveRestore, Check } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import { alertLink } from '@/lib/notification-utils';
+import { BudgetLabel } from "@/components/new-look/budgets/label";
 
 interface Notification {
   id: number;
@@ -15,6 +17,7 @@ interface Notification {
   message: string;
   action_url: string | null;
   action_label: string | null;
+  budget_account_id: number | null;
   is_read: boolean;
   is_archived?: boolean;
   archived_at?: string | null;
@@ -153,8 +156,9 @@ export function NotificationDetail({ notification: initialNotification }: { noti
             <Badge variant="secondary">Archived</Badge>
           )}
         </div>
-        <p className="text-muted-foreground mt-2">
+        <p className="text-muted-foreground mt-2 flex items-center gap-3">
           {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+          <BudgetLabel budgetId={notification.budget_account_id} />
         </p>
       </div>
 
@@ -183,7 +187,7 @@ export function NotificationDetail({ notification: initialNotification }: { noti
           </CardHeader>
           <CardContent>
             <Button
-              onClick={() => router.push(notification.action_url!)}
+              onClick={() => router.push(alertLink(notification)!)}
               variant="default"
             >
               {notification.action_label || 'View'}

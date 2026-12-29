@@ -14,6 +14,11 @@ let held: MappingHandoff | null = null;
 /** The rest of what an import keeps in this tab. */
 const steps = ["parsedTransactions", "parsedFileName", "importIsHistorical", "queuedBatchId", "queuedProcessedTransactions", "queuedBatchInfo"];
 
+/** A file is being read or matched in this tab, and isn't in the review queue yet. */
+export function importUnderway() {
+  try { return !!held || [KEY, "parsedTransactions"].some((key) => sessionStorage.getItem(key)); } catch { return !!held; }
+}
+
 /** A file read for one budget must not be finished in another. What was already queued is saved with its budget. */
 export function forgetImport() {
   clearHandoff();

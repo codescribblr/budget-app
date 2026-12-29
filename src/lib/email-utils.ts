@@ -2,9 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { Resend } from 'resend';
 import { APP_ICON, APP_NAME } from './branding';
+import { escapeHtml } from './notifications/email-message-formatter';
 
 /**
- * Load email template and replace variables
+ * Load email template and replace variables. Values are plain text, because people type some of them
+ * (a budget's name, their own name). Only one whose name ends in HTML goes in as markup.
  */
 export function renderEmailTemplate(
   templateName: string,
@@ -35,13 +37,9 @@ export function renderEmailTemplate(
     }
   }
 
-  // Replace variables in format {{ .VariableName }}
-  for (const [key, value] of Object.entries(variables)) {
-    const regex = new RegExp(`\\{\\{\\s*\\.${key}\\s*\\}\\}`, 'g');
-    template = template.replace(regex, () => value);
-  }
-
-  return template;
+  // Replace variables in format {{ .VariableName }}, all at once so a value is never read as a variable itself
+  return template.replace(/\{\{\s*\.(\w+)\s*\}\}/g, (whole, key: string) =>
+    !(key in variables) ? whole : key.endsWith('HTML') ? variables[key] : escapeHtml(variables[key]));
 }
 
 /** Build the From header using APP_NAME and the address from SMTP_FROM_EMAIL. */
@@ -118,7 +116,7 @@ export async function sendInvitationEmail(
     LogoURL: new URL(APP_ICON, baseUrl).href,
     AccountName: accountName,
     InviterName: inviterName || inviterEmail.split('@')[0],
-    RoleDescription: roleDescription,
+    RoleHTML: roleDescription,
   });
 
   await sendEmail(

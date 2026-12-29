@@ -1,98 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { startNewBudget } from '@/lib/subscription-access-control';
-import {
-  getUserAccounts,
-  resolveActiveAccountId,
-  provisionDefaultBudgetAccountIfNeeded,
-  tabBudgetUnavailable,
-  userHasOwnAccount,
-} from '@/lib/account-context';
+import { defaultBudgetId, getActiveAccountId, getUserAccounts, tabBudgetUnavailable } from '@/lib/account-context';
 import { isAdmin } from '@/lib/admin';
+import { isBudgetColor } from '@/lib/budget-colors';
+import { budgetName, budgetProblem, createBudget } from '@/lib/budgets';
 
-/**
- * GET /api/budget-accounts
- * Get all budget accounts user belongs to
- */
+/** Every budget this person can open, which one this request is for, and which opens first. */
 export async function GET() {
   try {
     const accounts = await getUserAccounts();
-
-    const activeAccountId = await resolveActiveAccountId(accounts);
-    const hasOwnAccount = await userHasOwnAccount();
-    const userIsAdmin = await isAdmin();
-
     return NextResponse.json({
       accounts,
-      activeAccountId,
-      hasOwnAccount,
-      isAdmin: userIsAdmin,
+      activeAccountId: await getActiveAccountId(),
+      defaultAccountId: await defaultBudgetId(),
+      hasOwnAccount: accounts.some((account) => account.isOwner),
+      isAdmin: await isAdmin(),
       tabBudgetUnavailable: await tabBudgetUnavailable(),
     });
   } catch (error: any) {
-    console.error('Error fetching budget accounts:', error);
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    return NextResponse.json(
-      { error: 'Couldn’t load your budgets' },
-      { status: 500 }
-    );
+    console.error('Error fetching budget accounts:', error);
+    return NextResponse.json({ error: 'Couldn’t load your budgets' }, { status: 500 });
   }
 }
 
-/**
- * POST /api/budget-accounts
- * Create a new budget account
- */
+/** Makes a budget. The body is { name, color?, copyFrom?, skipSetup? }. */
 export async function POST(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser();
-    const body = await request.json();
-    const { name } = body;
+    const { user } = await getAuthenticatedUser();
+    const { name: typed, color, copyFrom, skipSetup } = await request.json();
+    const name = budgetName(typed);
+    if (!name) return NextResponse.json({ error: 'Enter a budget name of up to 60 characters' }, { status: 400 });
+    if ((color !== undefined && !isBudgetColor(color)) || (copyFrom !== undefined && !Number.isSafeInteger(copyFrom)))
+      return NextResponse.json({ error: 'We couldn’t read that. Reload and try again.' }, { status: 400 });
 
-    if (!name || typeof name !== 'string') {
-      return NextResponse.json(
-        { error: 'Enter a budget name' },
-        { status: 400 }
-      );
-    }
-
-    // Create the account
-    const { data: account, error: accountError } = await supabase
-      .from('budget_accounts')
-      .insert({
-        owner_id: user.id,
-        name: name.trim(),
-      })
-      .select('id, name, owner_id, created_at, updated_at')
-      .single();
-
-    if (accountError) throw accountError;
-
-    // Add user as owner in account_users
-    const { error: userError } = await supabase
-      .from('account_users')
-      .insert({
-        account_id: account.id,
-        user_id: user.id,
-        role: 'owner',
-        status: 'active',
-        accepted_at: new Date().toISOString(),
-      });
-
-    if (userError) throw userError;
-    await startNewBudget(user.id, account.id);
-
-    return NextResponse.json({ account }, { status: 201 });
+    const made = await createBudget(user.id, name, { color, copyFrom, skipSetup: skipSetup === true });
+    if ('problem' in made) return budgetProblem(made.problem);
+    return NextResponse.json({ account: { id: made.id, name } }, { status: 201 });
   } catch (error: any) {
-    console.error('Error creating budget account:', error);
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    return NextResponse.json(
-      { error: 'Couldn’t create the budget' },
-      { status: 500 }
-    );
+    console.error('Error creating budget account:', error);
+    return NextResponse.json({ error: 'Couldn’t create the budget' }, { status: 500 });
   }
 }

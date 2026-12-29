@@ -1,4 +1,5 @@
 import type { NotificationData } from "@/lib/notifications/types";
+import { inBudget } from "@/lib/tab-budget";
 import { changeAlert, upcomingAlert, wants, weekToSend } from "./alerts";
 import { addDays } from "./schedule";
 import type { AlertSettings, DateOnly, Message, OwnSettings, RecurringCharge } from "./types";
@@ -29,9 +30,6 @@ export function messageFor(charges: RecurringCharge[], { since, settings, own, l
 
 /** Where a message's own page is, with a switch for each thing in it. */
 export const messageLink = (id: string | number) => `/new/subscriptions/alerts/${id}`;
-
-/** A link in an email opens in the budget it's about, even if another one was open last. */
-export const inBudget = (path: string, budgetId: number) => `${path}?budget=${budgetId}`;
 
 /** What the email template needs. Every word is ready to show. */
 export interface MessageDetails {

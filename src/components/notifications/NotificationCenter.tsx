@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 import { getNotificationPreview } from '@/lib/notification-utils';
 import { usePortalTheme } from '@/hooks/use-portal-theme';
+import { BudgetLabel } from "@/components/new-look/budgets/label";
 
 interface Notification {
   id: number;
@@ -22,6 +23,7 @@ interface Notification {
   message: string;
   action_url: string | null;
   action_label: string | null;
+  budget_account_id: number | null;
   is_read: boolean;
   created_at: string;
   notification_type_id: string;
@@ -239,7 +241,8 @@ export function NotificationCenter() {
                       <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
                         {getNotificationPreview(notification.message, 100)}
                       </p>
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
+                        <BudgetLabel budgetId={notification.budget_account_id} />
                         {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
                       </p>
                     </div>
