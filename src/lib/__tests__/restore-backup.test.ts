@@ -12,8 +12,8 @@ vi.mock("../supabase/server", () => ({
 }));
 vi.mock("../plaid/backup", () => ({ openBackup: mocks.open, restorePlaid: mocks.bank }));
 import type { UserBackupData } from "../backup-utils";
-import { restoreBackup, RestoreError } from "../restore-backup";
-import { BACKUP_DATA_TYPES, type BackupDataType } from "../backup-data-types";
+import { pickedTypes, restoreBackup, RestoreError } from "../restore-backup";
+import { BACKUP_DATA_TYPES, contentsOf, planRestore, type BackupDataType } from "../backup-data-types";
 
 /** Made up. */
 const file = (over: object = {}) => ({
@@ -21,6 +21,7 @@ const file = (over: object = {}) => ({
   accounts: [{ id: 5, name: "Checking" }], categories: [{ id: 7, name: "Groceries" }], credit_cards: [], merchant_groups: [], transactions: [], transaction_splits: [], loans: [], ...over,
 }) as unknown as UserBackupData;
 const restore = (backup = file(), options?: Parameters<typeof restoreBackup>[3]) => restoreBackup(1, "me", backup, options);
+const planFor = (backup: UserBackupData, selected?: BackupDataType[]) => planRestore(contentsOf(backup as never), selected);
 const sent = (kind: string) => mocks.parts.filter((part) => part.kind === kind).flatMap(({ rows }) => rows);
 const failure = async (promise: Promise<unknown>) => { const error = await promise.then(() => null, (error) => error); expect(error).toBeInstanceOf(RestoreError); return error as RestoreError; };
 
@@ -34,27 +35,58 @@ beforeEach(() => {
 });
 
 describe("what a restore replaces", () => {
-  const kinds = async (backup: UserBackupData, selected?: BackupDataType[]) => { mocks.calls = []; await restore(backup, { selected }); return mocks.calls[0].p_kinds as string[]; };
-  it("is everything the backup says something about, even that there was none", async () => {
-    const all = ["accounts", "categories", "credit_cards", "loans", "transactions", "transaction_splits", "merchant_groups"];
-    expect(new Set(await kinds(file()))).toEqual(new Set(all));
+  /** A whole budget with nothing in it but these. */
+  const full = (over: object = {}) => file({ ...Object.fromEntries(BACKUP_DATA_TYPES.map((type) => [type, []])), accounts: [{ id: 5 }], categories: [{ id: 7 }], transactions: [{ id: 1, account_id: 5 }], transaction_splits: [{ id: 2, transaction_id: 1, category_id: 7 }], ...over });
+  it("is everything, when that's picked, and what there was none of is emptied", () => {
+    const { mode, types } = planFor(full());
+    expect([mode, types]).toEqual(["whole", BACKUP_DATA_TYPES.filter((type) => !["recurring_charges", "plaid_connections", "income_settings", "pre_tax_deductions"].includes(type))]);
     // The page picks what it can show, which is what there was some of.
-    expect(new Set(await kinds(file(), ["accounts", "categories"]))).toEqual(new Set(all));
+    expect(planFor(full(), ["accounts", "categories", "transactions", "transaction_splits"])).toEqual({ mode, types });
   });
-  it("is only what was picked, and what that needs, when that isn't everything", async () => {
-    expect(await kinds(file(), ["categories"])).toEqual(["categories"]);
-    expect(await kinds(file({ transactions: [{ id: 1 }] }), ["transactions"])).toEqual(["accounts", "transactions"]);
+  it("is everything but what wasn't picked, when that's only an extra", () => {
+    const plan = planFor(full({ settings: [{ id: 1 }] }), ["accounts", "categories", "transactions", "transaction_splits"]);
+    expect([plan.mode, plan.types.includes("settings"), plan.types.includes("loans")]).toEqual(["most", false, true]);
+    // An older backup, or one through the API, doesn't know about some of them.
+    const { ai_conversations: _, ...older } = full({ included_types: undefined }) as unknown as Record<string, unknown>;
+    expect([planFor(older as never).mode, planFor(older as never).types.includes("ai_conversations")]).toEqual(["most", false]);
   });
-  it("leaves alone what a partial or older backup doesn't have", async () => {
-    expect(await kinds(file({ included_types: ["categories"], accounts: [] }))).toEqual(["categories"]);
-    // An export through the API has no chats in it.
-    const { loans: _, ...older } = file() as unknown as Record<string, unknown>;
-    expect(await kinds({ ...older, included_types: undefined, ai_conversations: undefined } as never)).not.toEqual(expect.arrayContaining(["loans"]));
+  it("is only what was picked, when that isn't the budget itself", () => {
+    expect(planFor(full(), ["categories"])).toEqual({ mode: "some", types: ["categories"] });
+    // A purchase comes with its envelopes and tags, and links to the account that's here now.
+    expect(planFor(full({ transaction_tags: [{ id: 3 }] }), ["transactions"])).toEqual({ mode: "some", types: ["transactions", "transaction_splits", "transaction_tags"] });
+    // Somebody who downloaded only their envelopes gets only those back.
+    expect(planFor(full({ included_types: ["categories"], accounts: [], transactions: [], transaction_splits: [] }))).toEqual({ mode: "some", types: ["categories"] });
   });
   it("never empties the bills or bank connections of somebody who had none yet", async () => {
-    expect(await kinds(file({ recurring_charges: [], plaid_connections: [] }))).not.toEqual(expect.arrayContaining(["recurring_charges"]));
-    expect(await kinds(file({ recurring_charges: [{ id: 1 }] }))).toContain("recurring_charges");
+    await restore(full());
+    expect(mocks.calls[0].p_kinds).not.toContain("recurring_charges");
+    expect(planFor(full({ recurring_charges: [{ id: 1 }] })).types).toContain("recurring_charges");
     expect(mocks.open).not.toHaveBeenCalled();
+  });
+  it("sends what the picked ones link to as well, only to find those here", async () => {
+    const backup = full({ tags: [{ id: 9 }] });
+    await restore(backup, { plan: planFor(backup, ["transactions"]) });
+    expect([mocks.calls[0].p_mode, mocks.calls[0].p_kinds]).toEqual(["some", ["transactions", "transaction_splits"]]);
+    expect(new Set(mocks.parts.map(({ kind }) => kind))).toEqual(new Set(["transactions", "transaction_splits", "accounts", "categories"]));
+    expect(mocks.calls[0].p_rows).toBe(4);
+    // A whole one has all of those anyway.
+    mocks.parts = [];
+    await restore(backup);
+    expect([mocks.calls[1].p_mode, mocks.parts.length]).toEqual(["whole", 5]);
+  });
+});
+
+describe("what somebody picked", () => {
+  const picked = (value: unknown, backup = file()) => { try { return pickedTypes(value, backup); } catch (error) { return [(error as RestoreError).status, (error as RestoreError).message]; } };
+  it("is taken as it is, and it's everything when they didn't say", () => {
+    expect([picked(undefined), picked(null), picked(["categories"])]).toEqual([undefined, undefined, ["categories"]]);
+  });
+  it("is refused when it's nothing, or something a backup doesn't have", () => {
+    for (const nothing of [[], "accounts", {}]) expect(picked(nothing)).toEqual([400, "Pick at least one type of data to restore."]);
+    expect(picked(["accounts", "passwords", 4])).toEqual([400, "Backups don’t have these types of data: passwords, 4."]);
+    // Without its accounts, nobody could tell where a purchase was.
+    expect(picked(["transactions"], file({ included_types: ["transactions"], transactions: [{ id: 1 }], accounts: [] })))
+      .toEqual([400, "This backup is missing data that goes with what you picked: Bank Accounts, Credit Cards and Merchant Groups."]);
   });
 });
 
@@ -99,7 +131,9 @@ describe("when something goes wrong", () => {
     mocks.insert.mockReturnValue({ error: { code: "57014", message: "timeout" } });
     mocks.calls = [];
     expect((await failure(restore())).message).toContain("nothing changed");
-    // It never got to restoring half of it.
+    // It never got to restoring half of it, also when the connection was lost before that.
+    mocks.insert.mockReturnValue({ error: { code: "", message: "TypeError: fetch failed" } });
+    expect((await failure(restore())).message).toContain("nothing changed");
     expect(mocks.calls).toEqual([]);
   });
   it("tells a refusal, a busy budget and a lost answer apart", async () => {
@@ -107,6 +141,8 @@ describe("when something goes wrong", () => {
     expect(await failure(restore())).toMatchObject({ status: 403 });
     mocks.rpc.mockReturnValue({ data: { problem: "busy" }, error: null });
     expect(await failure(restore())).toMatchObject({ status: 409, message: expect.stringContaining("Wait a minute") });
+    // What was sent doesn't stay behind then.
+    expect(mocks.deleted).toEqual(mocks.calls.map(({ p_restore }) => p_restore));
     mocks.rpc.mockReturnValue({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
     const lost = await failure(restore());
     expect(lost.message).toContain("can’t tell");
@@ -127,7 +163,8 @@ describe("bank connections", () => {
     expect((await failure(restore(file(banks)))).message).toContain("nothing was restored");
     expect([mocks.parts, mocks.calls]).toEqual([[], []]);
     // Without them, the rest can be restored.
-    await restore(file({ ...banks, transactions: [{ id: 1 }] }), { selected: ["categories"] });
+    const backup = file({ ...banks, transactions: [{ id: 1 }] });
+    await restore(backup, { plan: planFor(backup, ["categories"]) });
     expect(mocks.calls).toHaveLength(1);
   });
   it("stay behind when the backup is from another budget", async () => {

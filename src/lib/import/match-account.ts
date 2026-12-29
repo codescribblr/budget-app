@@ -1,4 +1,4 @@
-import type { KnownRecord } from "../same-account";
+import type { KnownRecord, OtherRecords } from "../same-account";
 import type { StatementSource } from "./statement";
 
 interface Named { id: number; name: string; account_type?: string }
@@ -36,14 +36,20 @@ function similarAccounts(source: Source, accounts: Named[], cards: Named[]) {
 export const matchAccount = (source: Source, accounts: Named[], cards: Named[]): string =>
   namedAccount(source, accounts, cards) ?? only(similarAccounts(source, accounts, cards)) ?? "none";
 
-/** `sure` when the file names it. Otherwise these are all it could be, so an account here is no clear match either. */
-export interface Elsewhere { sure: boolean; records: KnownRecord[] }
-/** What a file could be for in somebody's other budgets, unless it names an account here. */
-export function inOtherBudget(source: Source, accounts: Named[], cards: Named[], others: KnownRecord[]): Elsewhere | null {
+/**
+ * `sure` when the file names it. Otherwise these are all it could be, so an account here is no clear match either.
+ * `hidden` when there's more than the records: one like it "moved" to a budget this person can't open, or it's "unknown" what the others have.
+ */
+export interface Elsewhere { sure: boolean; records: KnownRecord[]; hidden?: "moved" | "unknown" }
+/** What a file could be for in somebody's other budgets, unless it names an account here. Null for the others when they couldn't be checked. */
+export function inOtherBudget(source: Source, accounts: Named[], cards: Named[], others: OtherRecords | null): Elsewhere | null {
   if (namedAccount(source, accounts, cards)) return null;
-  const of = (kind: KnownRecord["kind"]) => others.filter((record) => record.kind === kind).map(({ id, name, type }) => ({ id, name, account_type: type }));
+  if (!others) return only(similarAccounts(source, accounts, cards)) ? { sure: false, records: [], hidden: "unknown" } : null;
+  const of = (kind: KnownRecord["kind"]) => others.records.filter((record) => record.kind === kind).map(({ id, name, type }) => ({ id, name, account_type: type }));
   const named = namedAccount(source, of("cash"), of("cards"));
   const values = named ? [named] : similarAccounts(source, of("cash"), of("cards")).map(({ value }) => value);
-  const records = others.filter(({ kind, id }) => (kind === "cash" && values.includes(`account-${id}`)) || (kind === "cards" && values.includes(`card-${id}`)));
+  const records = others.records.filter(({ kind, id }) => (kind === "cash" && values.includes(`account-${id}`)) || (kind === "cards" && values.includes(`card-${id}`)));
+  const gone = (kind: "cash" | "cards") => others.away.filter((one) => one.kind === kind).map(({ type }, id) => ({ id, name: "", account_type: type }));
+  if (!named && similarAccounts(source, gone("cash"), gone("cards")).length) return { sure: false, records, hidden: "moved" };
   return records.length ? { sure: !!named, records } : null;
 }

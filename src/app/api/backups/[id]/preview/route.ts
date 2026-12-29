@@ -3,9 +3,8 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import {
   BACKUP_DATA_TYPES,
+  contentsOf,
   getBackupRecordCount,
-  getTypesCovered,
-  getTypesPresentInBackup,
   type BackupDataType,
 } from '@/lib/backup-data-types';
 import { openBackup } from '@/lib/backup-storage';
@@ -38,7 +37,6 @@ export async function GET(
       return NextResponse.json({ error: 'Backup not found' }, { status: 404 });
     }
 
-    const typesPresent = getTypesPresentInBackup(backupData);
     const recordCounts = Object.fromEntries(
       BACKUP_DATA_TYPES.map((type) => [type, getBackupRecordCount(backupData, type)])
     ) as Record<BackupDataType, number>;
@@ -46,9 +44,8 @@ export async function GET(
     return NextResponse.json({
       version: backupData.version,
       created_at: backupData.created_at,
-      typesPresent,
+      contents: contentsOf(backupData),
       recordCounts,
-      typesCovered: getTypesCovered(backupData),
       check: await checkRestore(accountId, user.id, backupFacts(backupData)),
     });
   } catch (error: unknown) {

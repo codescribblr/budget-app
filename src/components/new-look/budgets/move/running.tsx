@@ -4,17 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useBudgets } from "@/hooks/use-budgets";
 import { runningMove, type RunningMove } from "@/lib/running-move";
-import { useBudget } from "../../budget-context";
 import { PageHeading } from "../../common";
 
 export const MOVE_PAGE = "/new/settings/account/move";
 
 /** The move this person started in this tab, until they know how it went. */
 export function useRunningMove(): RunningMove | null {
-  const { data } = useBudget();
+  const { person } = useBudgets();
   const move = useSyncExternalStore(runningMove.subscribe, runningMove.now, () => null);
-  return move && move.person === data?.userId ? move : null;
+  return move && move.person === person ? move : null;
 }
 
 /** Takes the place of the list while a move is on its way, because what's in the list may be gone by now. */
@@ -46,7 +46,7 @@ export function StillMoving({ move: { from, to, what, stage } }: { move: Running
 }
 
 const [ONGOING, OUTCOME] = ["account-move", "account-move-outcome"];
-/** For somebody who left a move's page while it was on its way. It's on every page, so it also picks up after a reload. */
+/** For somebody who left a move's page while it was on its way. It's on every page, the classic ones too, so it also picks up after a reload. */
 export function MoveNotice() {
   const move = useRunningMove(), page = usePathname();
   const away = page !== MOVE_PAGE && page !== `${MOVE_PAGE}/${move?.id}`;
@@ -60,9 +60,10 @@ export function MoveNotice() {
     const link = (words: string, page: string) => <Link data-button href={page}>{words}</Link>;
     const again = `${MOVE_PAGE}?from=${from.id}&to=${to.id}&step=check`;
     // They stay until somebody closes them.
-    const ongoing = { id: ONGOING, duration: Infinity }, outcome = { id: OUTCOME, duration: Infinity };
-    if (stage === "moving" || stage === "lost") toast.loading(`Moving to ${to.name}`, ongoing);
-    if (stage === "unsure") toast.warning(`We can’t tell yet if your move to ${to.name} went through`, { ...ongoing, action: link("Find out", again) });
+    const ongoing = { id: ONGOING, duration: Infinity, closeButton: true }, outcome = { id: OUTCOME, duration: Infinity, closeButton: true };
+    // A loading toast can't be closed, and on a phone it's over the menu.
+    if (stage === "moving" || stage === "lost") toast(`Moving to ${to.name}`, { ...ongoing, icon: <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> });
+    if (stage === "unsure") toast.warning(`We can’t tell yet if your move to ${to.name} went through`, { ...ongoing, icon: undefined, action: link("Find out", again) });
     if (stage === "done") toast.success(`Moved to ${to.name}`, { ...outcome, description: `${what}, from ${from.name}.`, action: link("See what’s next", `${MOVE_PAGE}/${id}`) });
     if (stage === "refused") toast.error(`Your move to ${to.name} stopped`, { ...outcome, description: error, action: link("Check again", again) });
     if (stage === "done" || stage === "refused") runningMove.forget();

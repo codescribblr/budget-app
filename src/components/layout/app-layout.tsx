@@ -10,6 +10,7 @@ import { SubscriptionProvider } from "@/contexts/SubscriptionContext"
 import { NotificationCenter } from "@/components/notifications/NotificationCenter"
 import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner"
 import { InterfaceSwitch } from "@/components/new-look/interface-switch"
+import { MoveNotice } from "@/components/new-look/budgets/move/running"
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -33,6 +34,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </main>
         </SidebarInset>
         <CommandPalette />
+        <MoveNotice />
       </SidebarProvider>
     </SubscriptionProvider>
   )

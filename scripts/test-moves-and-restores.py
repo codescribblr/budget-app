@@ -23,6 +23,10 @@ FREE_PLAN = "UPDATE user_subscriptions SET status = 'canceled', tier = 'free'"
 NOT_RECORDS = {'budget_resource_versions', 'account_moves', 'account_move_rows', 'restore_parts', '_migrations'}
 # An undo leaves these: net worth history, tools somebody may be using by now, and when the app last looked for charges.
 STAY_AFTER_UNDO = {'net_worth_snapshots', 'user_feature_flags', 'recurring_charge_budgets'}
+# What the app sends along with each kind of record that's restored by itself, only to find what it links to.
+ALSO_SENT = """
+const { BACKUP_DATA_TYPES, typesToFind } = require('./src/lib/backup-data-types.ts');
+console.log(JSON.stringify(Object.fromEntries(BACKUP_DATA_TYPES.map((type) => [type, typesToFind({ mode: 'some', types: [type] }, BACKUP_DATA_TYPES)]))));"""
 CATALOG = """
 SELECT json_object_agg(t.relname, json_build_object(
   'needs', (SELECT coalesce(json_object_agg(a.attname, format_type(a.atttypid, NULL)) FILTER (WHERE a.attnotnull AND NOT a.atthasdef AND a.attidentity = ''), '{}') FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped),
@@ -37,7 +41,16 @@ def move_id(n):
     return f'00000000-0000-4000-8000-{n:012}'
 
 
+def app(source, given=''):
+    """What the app's own code answers."""
+    done = subprocess.run(['node', '--import', 'tsx', '-e', source], cwd=ROOT, text=True, capture_output=True, input=given)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
 class Budgets(whole.Lab):
+    also_sent = None
+
     def __init__(self, part, copied=None):
         super().__init__(f'moves_{part}', copied)
         self.waiting, self.numbers, self.tables = [], itertools.count(10_000 if copied else 100), copied and copied.tables
@@ -103,14 +116,18 @@ class Budgets(whole.Lab):
               'own', (SELECT to_jsonb(o) - '{{charge_id,user_id,updated_at}}'::text[] FROM recurring_charge_preferences o WHERE o.charge_id = c.id AND o.user_id = '{who}')) ORDER BY c.id), '[]')) FROM recurring_charges c WHERE c.budget_account_id = {budget}""")
         return dict(json.loads(line) for line in found.splitlines())
 
-    def restore(self, saved, into=PERSONAL, who=OWNER, kinds=None, keep_from=None, made_in=PERSONAL, made_by=OWNER):
-        """Restores it the way the server does."""
-        id, kinds = uuid.uuid4(), kinds or [kind for kind in saved if kind != 'recurring_charges' or saved[kind]]
-        parts = [(kind, part, saved[kind][at:at + 3]) for kind in kinds for part, at in enumerate(range(0, len(saved[kind]), 3))]
+    def restore(self, saved, into=PERSONAL, who=OWNER, kinds=None, mode=None, keep_from=None, made_in=PERSONAL, made_by=OWNER):
+        """Restores it the way the server does. With "kinds" only those are put back, and the rest stays."""
+        id, mode, sent = uuid.uuid4(), mode or ('some' if kinds else 'whole'), kinds
+        if kinds:
+            Budgets.also_sent = Budgets.also_sent or app(ALSO_SENT)
+            sent = [kind for kind in saved if kind in kinds or any(kind in self.also_sent[one] for one in kinds)]
+        kinds, sent = ([kind for kind in saved if (only is None or kind in only) and (kind != 'recurring_charges' or saved[kind])] for only in (kinds, sent))
+        parts = [(kind, part, saved[kind][at:at + 3]) for kind in sent for part, at in enumerate(range(0, len(saved[kind]), 3))]
         came_from = json.loads(self.sql(f"SELECT jsonb_build_object('id', id, 'created_at', created_at, 'created_by', '{made_by}') FROM budget_accounts WHERE id = {made_in}"))
         return json.loads(self.sql('SET ROLE service_role;' + ''.join(
             f"INSERT INTO restore_parts(restore_id, budget_account_id, kind, part, rows) VALUES ('{id}', {into}, '{kind}', {part}, $row${json.dumps(rows)}$row$);" for kind, part, rows in parts)
-            + f"SELECT restore_backup('{id}', {into}, '{who}', ARRAY[{','.join(repr(kind) for kind in kinds)}], {sum(len(rows) for _, _, rows in parts)}, '{json.dumps(came_from)}', ARRAY['goals', 'loans'], {f'{keep_from!r}' if keep_from else 'NULL'})"))
+            + f"SELECT restore_backup('{id}', {into}, '{who}', ARRAY[{','.join(repr(kind) for kind in kinds)}], '{mode}', {sum(len(rows) for _, _, rows in parts)}, '{json.dumps(came_from)}', ARRAY['goals', 'loans'], {f'{keep_from!r}' if keep_from else 'NULL'})"))
 
     def same_backup(self, saved, why, but=(), budget=PERSONAL, who=OWNER):
         now, wrong = self.backup(budget, who), []
@@ -227,10 +244,13 @@ def tagged(db, purchases='1, 2, 6'):
       LEFT JOIN transaction_splits s ON s.id = x.split_id LEFT JOIN categories c ON c.id = s.category_id WHERE x.transaction_id IN ({purchases})) t""")
 
 
+def signed_in(person=OWNER):
+    return f"""SELECT set_config('request.jwt.claim.sub', '{person}', true), set_config('request.jwt.claims', '{{"sub": "{person}", "role": "authenticated"}}', true)"""
+
+
 def save_again(budget, purchase, person=OWNER):
     """Saving a purchase in the app, with the same envelopes and amounts."""
-    return f"""SELECT set_config('request.jwt.claim.sub', '{person}', true), set_config('request.jwt.claims', '{{"sub": "{person}", "role": "authenticated"}}', true);
-      SELECT save_transaction_command({budget}, {purchase}, (SELECT revision FROM transactions WHERE id = {purchase}), (SELECT jsonb_build_object('splits', jsonb_agg(jsonb_build_object('category_id', category_id, 'amount', amount) ORDER BY id))
+    return f"""{signed_in(person)}; SELECT save_transaction_command({budget}, {purchase}, (SELECT revision FROM transactions WHERE id = {purchase}), (SELECT jsonb_build_object('splits', jsonb_agg(jsonb_build_object('category_id', category_id, 'amount', amount) ORDER BY id))
         FROM transaction_splits WHERE transaction_id = {purchase}), false, gen_random_uuid())"""
 
 
@@ -309,6 +329,38 @@ def undoing(db):
     assert db.undo(1, after=f"INSERT INTO transactions(user_id, budget_account_id, date, description, total_amount, account_id) VALUES ('{OWNER}', {RENTALS}, '2026-04-01', 'New there', 1, 2)")['problem'] == 'used', "a new purchase can't be left without its account"
     again = f"INSERT INTO queued_imports SELECT (jsonb_populate_record(q, jsonb_build_object('id', 99999, 'account_id', {PERSONAL}, 'import_setup_id', 1, 'target_account_id', 1, 'status', 'pending', 'imported_transaction_id', NULL))).* FROM queued_imports q WHERE hash = 'a'"
     assert db.undo(1, after=again) == {'undone': True}, 'an import that waits here again is no reason to say no'
+    # What somebody did since that's no reason to say no, and what's there after the undo.
+    def and_then(change, look):
+        says = db.sql(f"BEGIN; {change}; SELECT undo_account_move('{OWNER}', '{move_id(1)}'); {look}; ROLLBACK").splitlines()
+        assert json.loads(says[-2]) == {'undone': True}, says[-2]
+        return says[-1]
+    def came_in(state, source):
+        return f"""INSERT INTO queued_imports SELECT (jsonb_populate_record(q, jsonb_build_object('id', 99998, 'account_id', {RENTALS}, 'import_setup_id', {source}, 'hash', 'new', 'status', '{state}'))).* FROM queued_imports q WHERE hash = 'e'"""
+    theirs = "INSERT INTO automatic_import_setups SELECT (jsonb_populate_record(f, '{\"id\": 99996, \"source_identifier\": \"new@example.invalid\"}')).* FROM automatic_import_setups f WHERE id = 2"
+    refused = db.undo(1, after=f'{theirs}; {came_in("reviewing", 99996)}')
+    assert refused['problem'] == 'used' and refused['links'] == {'queued_imports.target_account_id': 1}, refused
+    # Oak statements, number 2, moved along with the account and goes back with it.
+    for state, source, home in (('rejected', 99996, f'{RENTALS} nowhere'), ('imported', 99996, f'{RENTALS} nowhere'), ('rejected', 2, f'{PERSONAL} 2')):
+        now = and_then(f'{theirs}; {came_in(state, source)}', "SELECT concat_ws(' ', account_id, coalesce(target_account_id::text, 'nowhere')) FROM queued_imports WHERE id = 99998")
+        assert now == home, f"an import that's finished isn't waiting for its account: {now}"
+    again = "INSERT INTO imported_transactions SELECT (jsonb_populate_record(i, '{\"id\": 99997, \"hash\": \"new\"}')).* FROM imported_transactions i WHERE id = 3; INSERT INTO imported_transaction_links(imported_transaction_id, transaction_id) VALUES (99997, 2)"
+    assert and_then(again, 'SELECT count(*) FROM imported_transaction_links WHERE imported_transaction_id = 99997') == '0', 'a file that brought the same purchase in again'
+    # An archived Repairs stayed behind for the third purchase. Saving it again keeps it there, and deleting it gives its 5 back.
+    deleted = f"{signed_in()}; SELECT save_transaction_command({PERSONAL}, 3, (SELECT revision FROM transactions WHERE id = 3), '{{}}', true, gen_random_uuid())"
+    where = f"""SELECT string_agg(concat_ws(' ', c.id, c.current_balance, (SELECT string_agg(s.transaction_id::text, '+' ORDER BY s.transaction_id) FROM transaction_splits s WHERE s.category_id = c.id)), ', ' ORDER BY c.is_archived, c.id)
+      FROM categories c WHERE account_id = {PERSONAL} AND name = 'Repairs'"""
+    left = db.sql(f"SELECT id FROM categories WHERE account_id = {PERSONAL} AND name = 'Repairs' AND is_archived")
+    for change, one, both in ((save_again(PERSONAL, 3), '3 200.10 1+2+3+4', f'3 200.10 1+2+4, {left} 0.00 3'), (deleted, '3 205.10 1+2+4', f'3 200.10 1+2+4, {left} 5.00')):
+        assert and_then(change, where) == one, and_then(change, where)
+        kept = and_then(f'UPDATE categories SET is_archived = false WHERE id = {left}; {change}', where)
+        assert kept == both, f'somebody uses it as an envelope of its own by now: {kept}'
+    history = and_then(deleted, f"SELECT string_agg(concat_ws(' ', category_id, old_balance, new_balance), ', ') FROM category_balance_audit WHERE account_id = {PERSONAL}")
+    assert history == '3 200.10 205.10', history
+    assert and_then(f"UPDATE categories SET is_archived = false, name = 'Sheds' WHERE id = {left}", f'SELECT count(*) FROM categories WHERE id = {left}') == '1', "an envelope that somebody uses by now isn't deleted"
+    # A column that's added to the database later has its usual value in what comes back.
+    dropped = db.sql("SELECT DISTINCT table_name FROM account_move_rows WHERE how = 'dropped' ORDER BY 1").splitlines()
+    assert dropped and and_then(';'.join(f"ALTER TABLE {table} ADD COLUMN later text NOT NULL DEFAULT 'usual'" for table in dropped), f"SELECT min(later) || max(later) FROM {dropped[0]}") == 'usualusual'
+
     assert db.undo(1) == db.undo(1) == {'undone': True}
     db.same(first, 'An undo puts everything back, and says whose it was', STAY_AFTER_UNDO)
     assert db.sql('SELECT count(*) FROM account_move_rows') == '0'
@@ -341,17 +393,15 @@ def undoing(db):
     # A backup from before the move comes back without what moved. The envelope that's left for old purchases gets a new id then.
     saved = db.backup()
     db.move(0)
-    left_out = subprocess.run(['node', '--import', 'tsx', '-e', """
+    db.restore(app("""
         const { withoutMoved } = require('./src/lib/restore-check.ts');
         const { backup, records } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-        console.log(JSON.stringify(withoutMoved(backup, { records, transactions: [], sources: [2, 4] })))"""], cwd=ROOT, text=True, capture_output=True,
-        input=json.dumps({'backup': saved, 'records': [{'type': kind, 'id': id} for kind, name in (('accounts', 'accounts'), ('credit_cards', 'cards'), ('loans', 'loans'), ('non_cash_assets', 'assets'), ('categories', 'envelopes')) for id in OAK[name]]}))
-    assert left_out.returncode == 0, left_out.stderr[-2000:]
-    db.restore(json.loads(left_out.stdout))
+        console.log(JSON.stringify(withoutMoved(backup, { records, transactions: [], sources: [2, 4] })))""",
+        json.dumps({'backup': saved, 'records': [{'type': kind, 'id': id} for kind, name in (('accounts', 'accounts'), ('credit_cards', 'cards'), ('loans', 'loans'), ('non_cash_assets', 'assets'), ('categories', 'envelopes')) for id in OAK[name]]})))
     assert db.sql("SELECT string_agg(name, ',' ORDER BY id) FROM accounts WHERE account_id = 1") == 'Home checking' and db.sql(f'SELECT budget_crossings({PERSONAL}, {RENTALS})') == '{}'
     assert db.undo(0) == {'undone': True}
-    # What was learned from old purchases isn't in a backup, and what an old file brought in may be a new record of the same thing.
-    db.same(first, 'An undo works after a restore', STAY_AFTER_UNDO | {'ai_categorization_history', 'transaction_category_evidence', 'imported_transactions', 'imported_transaction_links', 'duplicate_group_reviews'})
+    # What was learned from old purchases isn't in a backup, what an old file brought in may be a new record of the same thing, and a bank starts over.
+    db.same(first, 'An undo works after a restore', STAY_AFTER_UNDO | {'ai_categorization_history', 'transaction_category_evidence', 'imported_transactions', 'imported_transaction_links', 'duplicate_group_reviews', 'plaid_items'})
     print('PASS: an undo puts everything back, in whatever order, also after a restore, and says no when something changed since')
 
 
@@ -417,10 +467,13 @@ def restores(db):
     first, saved, rentals, theirs = db.rows(), db.backup(), db.backup(RENTALS), db.backup(who=PARTNER)
     assert not [kind for kind, rows in saved.items() if not rows], 'something of every kind'
     db.restore(saved)
-    db.same(first, 'Restoring what is there already changes nothing', {'recurring_charge_budgets'})
+    db.same(first, 'Restoring what is there already changes nothing', {'recurring_charge_budgets', 'plaid_items'})
+    # What the bank sent since could be gone now, so it sends everything again. A purchase that's still here isn't added twice.
+    assert db.sql("SELECT string_agg((m->>'target') || (m->>'cursor' IS NULL)::text, ',') || (last_success IS NULL AND next_check <= now())::text FROM plaid_items, jsonb_array_elements(mappings) m GROUP BY id") == '1true,2truetrue'
 
     # Things are deleted, changed, swapped and added. Among the new ones are goals of every type, and an envelope that the assistant's history names.
-    everything = ''.join(f"DELETE FROM {table} WHERE user_id = '{PARTNER}';" for table in ['goals', *saved] if db.tables[table]['person'] and table not in ('ai_conversations', 'notifications'))
+    # Where imports come from isn't deleted, because an address for emailed statements gets a new number when it comes back.
+    everything = ''.join(f"DELETE FROM {table} WHERE user_id = '{PARTNER}';" for table in ['goals', *saved] if db.tables[table]['person'] and table not in ('ai_conversations', 'notifications', 'automatic_import_setups'))
     new = one_of_everything(db, OWNER)
     db.add('goals', user_id=OWNER, account_id=PERSONAL, goal_type='debt-paydown', purpose='debt', linked_credit_card_id=1, funding_category_id=new)
     db.save()
@@ -439,14 +492,11 @@ def restores(db):
     db.same_backup(saved, "And so do the owner's")
     assert db.sql('SELECT count(*) FROM restore_parts') == '0'
 
-    # Only some kinds: the rest stays as it is.
-    db.sql("UPDATE accounts SET balance = 1234 WHERE id = 1; UPDATE categories SET current_balance = 4321 WHERE id = 2")
-    db.restore(saved, kinds=['categories'])
-    assert db.sql('SELECT (SELECT balance::float FROM accounts WHERE id = 1) || (SELECT current_balance::float FROM categories WHERE id = 2)::text') == '1234300'
-    # The purchases without their tags. The tags stay, and one on a part that's gone by then is on the whole purchase.
-    db.sql(f'BEGIN; {save_again(PERSONAL, 2)}; DELETE FROM transaction_tags WHERE transaction_id = 1; COMMIT')
-    db.restore(saved, kinds=['accounts', 'credit_cards', 'merchant_groups', 'categories', 'transactions', 'transaction_splits'])
-    assert tagged(db) == '2 all oak:1, 2 all water:1, 6 all oak:1', tagged(db)
+    only_some(db, saved)
+    # Everything but the tags. Those stay, and one that's only on a part that goes is on the whole purchase.
+    db.sql(f'BEGIN; {save_again(PERSONAL, 2)}; UPDATE transaction_splits SET amount = 21 WHERE transaction_id = 2 AND category_id = 3; DELETE FROM transaction_tags WHERE transaction_id = 1; COMMIT')
+    db.restore({kind: rows for kind, rows in saved.items() if kind != 'transaction_tags'}, mode='most')
+    assert tagged(db) == '2 Groceries water:1, 2 all oak:1, 6 all oak:1', tagged(db)
     # When only the part's envelope is missing from a file, its tags don't end up on the whole purchase.
     db.restore({**saved, 'transaction_splits': [part for part in saved['transaction_splits'] if part['id'] != 2]})
     assert tagged(db) == '1 all oak:1, 2 Groceries water:1, 6 all oak:1', tagged(db)
@@ -456,8 +506,34 @@ def restores(db):
     elsewhere(db, saved)
     imports(db, saved)
     refusals(db, saved)
+    made_up_files(db, saved)
     two_of_the_same(db)
     print('PASS: a restore makes a budget exactly what it was in one step or changes nothing, also when two people had the same store, and only somebody who can edit it can do that')
+
+
+def only_some(db, saved):
+    """Only some kinds are picked. What's new since the backup stays, and so does everything of another kind."""
+    first = db.rows()
+    db.sql("""UPDATE accounts SET balance = 1234 WHERE id = 1; UPDATE categories SET current_balance = 4321 WHERE id = 2; UPDATE transactions SET total_amount = 99 WHERE id = 6;
+      DELETE FROM transactions WHERE id = 4; UPDATE plaid_items SET mappings = '[{"cursor": "now"}]'""")
+    pets = db.add('categories', user_id=OWNER, account_id=PERSONAL, name='Pets', current_balance=5)
+    vet = db.add('transactions', user_id=OWNER, budget_account_id=PERSONAL, account_id=1, total_amount=5)
+    db.add('transaction_splits', transaction_id=vet, category_id=pets, amount=5)
+    db.save()
+
+    def changed(before, after):
+        return {(table, row.get('id')) for table, row in map(json.loads, before ^ after) if table != 'net_worth_snapshots'}  # Today's is always up to date.
+    later = db.rows()
+    db.restore(saved, kinds=['categories'])
+    envelopes = db.rows()
+    assert changed(later, envelopes) == {('categories', 2)}, changed(later, envelopes)
+    db.restore(saved, kinds=['transactions', 'transaction_splits', 'transaction_tags'])
+    purchases = db.rows()
+    assert changed(envelopes, purchases) == {('transactions', 6), ('transactions', 4), ('transaction_splits', 5)}, changed(envelopes, purchases)
+    db.restore(saved, kinds=['accounts'])
+    db.sql(f'DELETE FROM transactions WHERE id = {vet}; DELETE FROM categories WHERE id = {pets}')
+    db.same(first, 'What was picked is what it was', {'plaid_items', 'transaction_category_evidence', 'global_merchant_patterns'})
+    assert db.sql('SELECT mappings FROM plaid_items') == '[{"cursor": "now"}]', "a bank doesn't start over when nothing it sent is gone"
 
 
 def elsewhere(db, saved):
@@ -502,16 +578,20 @@ def imports(db, saved):
         'sure': {'suggested_category_id': 2, 'category_suggestion': {'outcome': 'auto', 'automaticBasis': 'ai', 'categoryId': 3, 'ai': {'confidence': 1}}}}
     like = {**saved['queued_imports'][0], **nothing, 'import_setup_id': 1, 'imported_transaction_id': None, 'status': 'pending'}
     file = {**saved, 'queued_imports': [{**like, **row, 'id': 900_000 + n, 'hash': name} for n, (name, row) in enumerate(rows.items())]}
-    for budget, kinds in ((PERSONAL, None), (RENTALS, None), (PERSONAL, ['accounts', 'credit_cards', 'categories', 'csv_import_templates', 'automatic_import_setups', 'queued_imports'])):
+    for budget, kinds in ((PERSONAL, None), (RENTALS, None), (PERSONAL, ['queued_imports'])):
+        if kinds:
+            # By itself, one that's still waiting stays as it is, and one that somebody took in since doesn't wait again.
+            db.sql(f"DELETE FROM queued_imports WHERE account_id = {budget} AND hash <> 'odd'; UPDATE queued_imports SET description = 'Changed since' WHERE account_id = {budget}")
+            file['queued_imports'].append({**like, 'id': 900_099, 'hash': 'a'})
         db.restore(file, into=budget, kinds=kinds)
+        assert not kinds or db.sql("SELECT string_agg(hash, ',') FROM queued_imports WHERE description = 'Changed since'") == 'odd'
         repairs, groceries, bank, card, tag = (int(db.sql(f"SELECT min(id) FROM {table} WHERE account_id = {budget} AND name = '{name}'")) for table, name in (('categories', 'Repairs'), ('categories', 'Groceries'), ('accounts', 'Oak checking'), ('credit_cards', 'Oak card'), ('tags', 'oak')))
         market = int(db.sql(f"SELECT id FROM transactions WHERE budget_account_id = {budget} AND description = 'Market'"))
 
         def decided(state, **patch):
             return {'state': state, 'merchant': 'Shop', 'forceImport': True, 'actor': OWNER, 'savedAt': '2026-03-05', 'suggestion': None, 'patch': {
                 'total_amount': 30, 'account_id': bank, 'credit_card_id': None, 'tag_ids': [tag], 'splits': [{'category_id': repairs, 'amount': 10, 'tag_ids': [tag]}, {'category_id': groceries, 'amount': 20}], **patch}}
-        # Purchases that aren't restored are still here, so what somebody said about those stays too.
-        wanted = {name: dict(nothing) for name in rows} | {'reviewed': {**nothing, 'category_review': decided('reviewed'), 'tag_ids': [tag], 'duplicate_review_exclusions': [6, 999999] if kinds else [market]}}
+        wanted = {name: dict(nothing) for name in rows} | {'reviewed': {**nothing, 'category_review': decided('reviewed'), 'tag_ids': [tag], 'duplicate_review_exclusions': [market]}}
         wanted['skipped']['category_review'], wanted['paid by card']['category_review'] = decided('skipped', splits=[]), decided('reviewed', account_id=None, credit_card_id=card)
         wanted['skipped, without an envelope']['category_review'] = decided('skipped', splits=[{'category_id': repairs, 'amount': 10}])
         for name in ('not reviewed', 'odd', 'sure'):
@@ -543,13 +623,30 @@ def refusals(db, saved):
         first = db.rows()
         fails('can edit this budget', 'Somebody who can only look, or was removed, is refused', who=PARTNER)
         db.sql(back.format(PARTNER))
-    assert 'missing' in db.refused(f"SET ROLE service_role; SELECT restore_backup('{uuid.uuid4()}', 1, '{OWNER}', ARRAY['transactions'], 5, '{{\"id\": 1}}', '{{}}')")
-    for source in (f"SELECT restore_backup('{uuid.uuid4()}', 1, '{OWNER}', ARRAY['transactions'], 0, '{{\"id\": 1}}', '{{}}')", 'SELECT * FROM backup_tables()', 'SELECT * FROM restore_parts'):
+    assert 'missing' in db.refused(f"SET ROLE service_role; SELECT restore_backup('{uuid.uuid4()}', 1, '{OWNER}', ARRAY['transactions'], 'whole', 5, '{{\"id\": 1}}', '{{}}')")
+    for source in (f"SELECT restore_backup('{uuid.uuid4()}', 1, '{OWNER}', ARRAY['transactions'], 'whole', 0, '{{\"id\": 1}}', '{{}}')", 'SELECT * FROM backup_tables()', 'SELECT * FROM restore_parts'):
         assert 'permission denied' in db.refused(f'SET ROLE authenticated; {source}')
     # The files hold everything in a budget, so only its owner can open them.
     db.sql(f"INSERT INTO storage.objects(bucket_id, name) SELECT 'backups', budget || '/made up.json' FROM unnest(ARRAY[{PERSONAL}, {RENTALS}, {THEIRS}]) budget; GRANT ALL ON storage.objects TO authenticated")
     for person, theirs in ((OWNER, '1/made up.json,2/made up.json'), (PARTNER, '3/made up.json')):
         assert db.sql(f"SET request.jwt.claim.sub = '{person}'; SET ROLE authenticated; SELECT string_agg(name, ',' ORDER BY name) FROM storage.objects").splitlines()[-1] == theirs
+
+
+def made_up_files(db, saved):
+    """Anybody can edit a file. What it says can't take over an address for emailed statements, or put words in the owner's mouth."""
+    address, history = saved['automatic_import_setups'][1], saved['account_balance_audit'][0]
+    assert address['source_type'] == 'email', address
+    file = {**saved, 'automatic_import_setups': [{**address, 'id': 77, 'source_identifier': 'setup-77@example.invalid'}, *saved['automatic_import_setups']],
+        'account_balance_audit': [{**history, 'id': 77, 'user_id': OWNER}, {**history, 'new_balance': 5}, *saved['account_balance_audit'][1:]],
+        'transactions': [{**saved['transactions'][0], 'id': 77, 'user_id': OWNER}, *saved['transactions']]}
+    db.restore(file, who=PARTNER)
+    taken = db.sql(f"SELECT max(id) FROM automatic_import_setups WHERE account_id = {PERSONAL}")
+    assert int(taken) > 1000 and db.sql(f"SELECT source_identifier || ' ' || (SELECT count(*) FROM automatic_import_setups WHERE id = 77) FROM automatic_import_setups WHERE id = {taken}") == f'setup-{taken}@example.invalid 0', 'an address that nobody has could be the next one'
+    assert json.loads(db.sql(f"SELECT json_object_agg(id, json_build_array(user_id, new_balance)) FROM account_balance_audit WHERE id IN (77, {history['id']})")) == {
+        '77': [PARTNER, history['new_balance']], str(history['id']): [OWNER, history['new_balance']]}
+    assert db.sql('SELECT user_id FROM transactions WHERE id = 77') == PARTNER
+    db.restore(saved)
+    db.same_backup(saved, 'And back again')
 
 
 def two_of_the_same(db):
@@ -574,13 +671,15 @@ def two_of_the_same(db):
 
     # Leaving out what moved keeps the net worth history from the day of the move, and without Premium the paid tools stay off.
     db.sql(f"INSERT INTO net_worth_snapshots(budget_account_id, snapshot_date, net_worth) VALUES (1, '2026-03-01', 111); UPDATE net_worth_snapshots SET net_worth = 222 WHERE budget_account_id = 1 AND snapshot_date = '2026-01-04'; {FREE_PLAN}")
-    db.restore(saved, keep_from='2026-03-01')
+    # Whatever way a file says that a tool is on.
+    flags = [{**row, 'enabled': 'yes' if row['feature_name'] == 'goals' else row['enabled']} for row in saved['user_feature_flags']]
+    db.restore({**saved, 'user_feature_flags': flags}, keep_from='2026-03-01')
     assert db.sql("SELECT string_agg(net_worth::float::text, ',' ORDER BY snapshot_date) FROM net_worth_snapshots WHERE budget_account_id = 1 AND snapshot_date < '2026-04-01'") == '51425,111'
     assert db.sql("SELECT string_agg(feature_name, ',' ORDER BY feature_name) FROM user_feature_flags WHERE account_id = 1 AND enabled") == 'ai_chat,tags'
 
     # An older or odd file: a record twice, one without an id, empty values that need one now, and a column that's gone.
     db.restore({'categories': [{'id': 5, 'name': 'Twice', 'is_archived': None, 'sort_order': None, 'no_such_thing': 1}, {'id': 5, 'name': 'Twice again'}, {'name': 'No id'}], 'transactions': [{'id': 7, 'description': 'Lunch', 'date': '2026-01-01', 'total_amount': 5, 'merchant_group_id': 999999}],
-        'tags': [{'id': 8, 'name': 'food'}], 'transaction_tags': [{'id': n, 'transaction_id': 7, 'tag_id': 8} for n in (1, 2)]}, into=RENTALS)
+        'tags': [{'id': 8, 'name': 'food'}], 'transaction_tags': [{'id': n, 'transaction_id': 7, 'tag_id': 8} for n in (1, 2)]}, into=RENTALS, mode='most')
     assert db.sql("SELECT string_agg(name, ',' ORDER BY name) FROM categories WHERE account_id = 2") == 'No id,Twice' and db.sql('SELECT count(*) || (max(merchant_group_id) IS NULL)::text FROM transactions WHERE budget_account_id = 2') == '1true'
     assert db.sql("SELECT count(*) FROM transaction_tags x JOIN tags g ON g.id = x.tag_id WHERE g.account_id = 2 AND x.split_id IS NULL") == '1', 'the same tag twice is one tag'
 

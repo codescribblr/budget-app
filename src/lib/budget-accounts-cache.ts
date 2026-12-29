@@ -18,6 +18,7 @@ export interface BudgetEntry {
 /** One this person deleted and can still bring back. */
 export interface DeletedEntry { id: number; name: string; color: BudgetColor; deletedAt: string }
 export interface BudgetAccountsData {
+  userId: string;
   accounts: BudgetEntry[];
   activeAccountId: number | null;
   /** Opens after signing in, and on a new device. */
@@ -86,6 +87,7 @@ export async function fetchBudgetAccounts(): Promise<BudgetAccountsData> {
       }
       const data = await response.json();
       const result: BudgetAccountsData = {
+        userId: data.userId,
         accounts: data.accounts || [],
         activeAccountId: data.activeAccountId,
         defaultAccountId: data.defaultAccountId ?? null,

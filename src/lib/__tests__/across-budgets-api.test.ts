@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), budgets: vi.fn(), open: vi.fn(), access: vi.fn(), guard: vi.fn(), banks: vi.fn(), moves: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), budgets: vi.fn(), open: vi.fn(), access: vi.fn(), guard: vi.fn(), banks: vi.fn(), moves: vi.fn(), server: vi.fn() }));
 vi.mock("@/lib/supabase-queries", () => ({ getAuthenticatedUser: mocks.auth, parseIncomeStreamFromRow: (row: unknown) => row }));
 vi.mock("@/lib/account-context", () => ({ getActiveAccountId: mocks.open, getUserAccounts: mocks.budgets, userHasAccountAccess: mocks.access }));
 vi.mock("@/lib/net-worth-api-guard", () => ({ requireRetirementPlanningNetWorthAccess: mocks.guard }));
 vi.mock("@/lib/known-records", () => ({ withBanks: mocks.banks }));
 vi.mock("@/lib/move-accounts", () => ({ pastMoves: mocks.moves }));
+vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: mocks.server }));
 import { GET as allWorth } from "@/app/api/net-worth/all/route";
 import { POST as different } from "@/app/api/net-worth/different/route";
 import { PUT as count } from "@/app/api/budget-accounts/counting/route";
@@ -29,6 +30,10 @@ function database(tables: Record<string, Row[]>, fail?: { table: string; budget?
       select: () => query,
       overrideTypes: () => query,
       order: () => query,
+      is: (column: string, value: unknown) => {
+        rows = rows.filter((row) => (row[column] ?? null) === value);
+        return query;
+      },
       eq: (column: string, value: unknown) => {
         if (column.endsWith("account_id")) budget = value;
         rows = rows.filter((row) => row[column] === value);
@@ -55,6 +60,7 @@ function database(tables: Record<string, Row[]>, fail?: { table: string; budget?
     return query;
   };
   mocks.auth.mockResolvedValue({ supabase: { from }, user: { id: "me" } });
+  mocks.server.mockReturnValue({ from });
   return { saved, read };
 }
 const budget = (accountId: number, accountName: string, isOwner = true) => ({ accountId, accountName, isOwner, color: "green" });
@@ -186,15 +192,27 @@ describe("accounts that may be in two budgets", () => {
 
   it("gives a form the names in their other budgets, without balances", async () => {
     database(money);
-    expect(await (await otherRecords()).json()).toEqual([
-      { kind: "cash", id: 2, name: "Oak Street", budget: { id: 2, name: "Rentals" } },
-      { kind: "cash", id: 3, name: "Club money", budget: { id: 3, name: "Club" } },
-      { kind: "loans", id: 1, name: "Mortgage", budget: { id: 2, name: "Rentals" } },
-    ]);
-    mocks.budgets.mockResolvedValue([budget(1, "Personal")]);
-    const { read } = database(money);
-    expect(await (await otherRecords()).json()).toEqual([]);
-    expect(read).toEqual([]);
+    expect(await (await otherRecords()).json()).toEqual({
+      records: [
+        { kind: "cash", id: 2, name: "Oak Street", budget: { id: 2, name: "Rentals" } },
+        { kind: "cash", id: 3, name: "Club money", budget: { id: 3, name: "Club" } },
+        { kind: "loans", id: 1, name: "Mortgage", budget: { id: 2, name: "Rentals" } },
+      ],
+      away: [],
+    });
+  });
+
+  it("says that one moved out of their sight, but not where it is or what it's called", async () => {
+    mocks.budgets.mockResolvedValue([budget(1, "Personal", false)]);
+    const went = (accounts: number[], cards: number[] = [], over: Row = {}) => ({ from_budget: 1, result: { moved: { accounts: accounts.map((id) => ({ id, name: "Oak Street" })), cards: cards.map((id) => ({ id, name: "Oak card" })) } }, ...over });
+    const now = { ...money, accounts: money.accounts.map((account) => ({ ...account, type: "checking" })), credit_cards: [{ id: 7, account_id: 2, name: "Oak card" }] };
+    const away = async (...account_moves: Row[]) => { database({ ...now, account_moves }); return (await otherRecords()).json(); };
+    expect(await away(went([2], [7]))).toEqual({ records: [], away: [{ kind: "cash", type: "checking" }, { kind: "cards" }] });
+    // It came back, by an undo or another move, or it was never in this budget.
+    expect(await away(went([2], [], { undone_at: "2026-12-02" }), went([1]), went([3], [], { from_budget: 2 }))).toEqual({ records: [], away: [] });
+    // They can open that budget, so they hear what's in it instead.
+    mocks.budgets.mockResolvedValue([budget(1, "Personal"), budget(2, "Rentals")]);
+    expect((await away(went([2], [7]))).away).toEqual([]);
   });
 });
 

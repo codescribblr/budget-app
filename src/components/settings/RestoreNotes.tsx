@@ -5,19 +5,16 @@ import Link from 'next/link';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useBudgets } from '@/hooks/use-budgets';
 import { namesOf } from '@/lib/account-moves';
-import { typesToReplace, type BackupDataType } from '@/lib/backup-data-types';
+import type { RestorePlan } from '@/lib/backup-data-types';
 import { checkFor, checkKey, needsAnswer, recordNames, type BackupRecord, type RestoreAnswer, type RestoreCheck } from '@/lib/restore-check';
 
-const inNetWorth = ({ type }: BackupRecord) => ['accounts', 'credit_cards', 'loans', 'non_cash_assets'].includes(type);
+const inNetWorth = ({ type }: { type: string }) => ['accounts', 'credit_cards', 'loans', 'non_cash_assets'].includes(type);
 const NO_ANSWER = { moved: 'leave' as NonNullable<RestoreAnswer['moved']>, agreed: '' };
 
-/**
- * What restoring would bring back twice or lose, and the person's answer to it. It isn't `ready` until they agree to losing what's nowhere else.
- * `present` is what the backup has, and `covered` is that and what it says there was none of.
- */
-export function useRestoreNotes(check: RestoreCheck | null, selected: BackupDataType[], present: BackupDataType[], covered: BackupDataType[]) {
+/** What restoring would bring back twice or lose, and the person's answer to it. It isn't `ready` until they agree to losing what's nowhere else. */
+export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | null) {
   const { current } = useBudgets();
-  const now = useMemo(() => check && checkFor(check, typesToReplace(selected, present, covered)), [check, selected, present, covered]);
+  const now = useMemo(() => check && plan && checkFor(check, plan), [check, plan]);
   const [given, setGiven] = useState({ ...NO_ANSWER, about: check });
   // An answer is only for the backup it was given for. What they agreed to is kept too, so picking other data asks again.
   const { moved, agreed } = given.about === check ? given : NO_ANSWER;
@@ -25,9 +22,10 @@ export function useRestoreNotes(check: RestoreCheck | null, selected: BackupData
   const key = now ? checkKey(now) : '';
   const mustAgree = !!now && !!(now.other || now.lost.length);
   const answer: RestoreAnswer = { seen: key, moved };
-  if (!now || !(needsAnswer(now) || now.envelopes.length)) return { ready: !!now, answer, notes: null };
+  if (!now || !plan || !needsAnswer(now)) return { ready: !!now, answer, notes: null };
 
-  const here = current?.accountName ?? 'this budget', isOwner = current?.isOwner ?? false, { elsewhere, lost, envelopes, other } = now;
+  const here = current?.accountName ?? 'this budget', isOwner = current?.isOwner ?? false, { elsewhere, lost, other } = now;
+  const adds = plan.mode === 'some', addsMoney = !adds || plan.types.some((type) => inNetWorth({ type }));
   const where = [...new Set(elsewhere.map(({ budget }) => budget ?? 'another budget'))];
   const one = elsewhere.length === 1, counts = elsewhere.some(inNetWorth);
   // Only in the new look, and the page opens there from classic too.
@@ -36,7 +34,8 @@ export function useRestoreNotes(check: RestoreCheck | null, selected: BackupData
     <div className="mb-4 space-y-3 text-sm text-foreground">
       {other && (
         <Note title={`This backup is from ${other.name}`}>
-          You’re in {here}. Restoring replaces what’s here with what was in {other.name}.{other.stays && ` ${other.name} is still one of your budgets, so everything would count twice in your net worth.`}
+          You’re in {here}. {adds ? `What you pick from ${other.name} is added to what’s here.` : `Restoring replaces what’s here with what was in ${other.name}.`}
+          {other.stays && addsMoney && ` ${other.name} is still one of your budgets, so ${adds ? 'it' : 'everything'} would count twice in your net worth.`}
         </Note>
       )}
       {elsewhere.length > 0 && (
@@ -61,15 +60,10 @@ export function useRestoreNotes(check: RestoreCheck | null, selected: BackupData
           {lost.length === 1 ? 'It moved' : 'They moved'} into {here} after this backup was made, so the backup doesn’t have {lost.length === 1 ? 'it' : 'them'}, and neither does any other budget. To keep {lost.length === 1 ? 'it' : 'them'}, {isOwner ? <>undo the move or move {lost.length === 1 ? 'it' : 'them'} back under {manage} first</> : 'ask the owner to undo the move first'}.
         </Note>
       )}
-      {envelopes.length > 0 && (
-        <Note title="Some transactions would lose their envelope">
-          This replaces the envelopes in {here} but not its transactions. The ones in {namesOf(envelopes)} would be left without an envelope.
-        </Note>
-      )}
       {mustAgree && (
         <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
           <Checkbox checked={agreed === key} onCheckedChange={(on) => give({ agreed: on === true ? key : '' })} />
-          {other ? `Replace ${here} with ${other.name} anyway` : 'Restore anyway, and delete what isn’t in the backup'}
+          {other ? adds ? `Add it to ${here} anyway` : `Replace ${here} with ${other.name} anyway` : 'Restore anyway, and delete what isn’t in the backup'}
         </label>
       )}
     </div>

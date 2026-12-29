@@ -117,8 +117,8 @@ function Next({ move: { from, to }, next: { banks, unused, already, sameNames, v
   );
 }
 
-/** What the server says about undoing. `twice` is what the old budget has again, such as from a restored backup. */
-interface CanUndo { reasons: string[]; later: boolean; twice: string[] }
+/** What the server says about undoing. `twice` is what the old budget has again, such as from a restored backup, and `undone` is there when it went back already. */
+interface CanUndo { reasons: string[]; later: boolean; twice: string[]; undone?: MoveDetails }
 /** Whether it went back, when the answer got lost. It can still be on its way, so this asks a few times. */
 async function wentBack(id: string): Promise<MoveDetails | null> {
   for (let left = 8; left > 0; left--) {
@@ -143,7 +143,9 @@ function Undo({ move, version, onUndone }: { move: MoveDetails; version: number;
     line.current = line.current.then(async () => {
       if (!active) return;
       const next = await budgetRequest<CanUndo>(`/api/budget-accounts/moves/${move.id}/undo`).catch(() => "failed" as const);
-      if (active) setAnswer((last) => next === "failed" && last ? last : next);
+      if (!active) return;
+      if (next !== "failed" && next.undone) onUndone(next.undone);
+      else setAnswer((last) => next === "failed" && last ? last : next);
     });
     return () => { active = false; };
   }, [move.id, version, attempt]);

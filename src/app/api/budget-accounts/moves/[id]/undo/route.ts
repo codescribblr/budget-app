@@ -10,7 +10,12 @@ const undo = ({ params }: Params, onlyAsk: boolean) => movesRoute(onlyAsk ? "che
   if (!move) return NextResponse.json({ error: "This move isn’t here.", code: "gone" }, { status: 404 });
   const problem = move.undoneAt ? null : await undoMove(person, id, onlyAsk);
   const reasons = problem ? whyNoUndo(problem, move.result.to.name) : [], later = !!problem && ["busy", "later", "failed"].includes(problem.problem);
-  if (onlyAsk) return NextResponse.json({ reasons, later, twice: problem || move.undoneAt ? [] : await backAlready(move) });
+  if (onlyAsk) {
+    const twice = problem || move.undoneAt ? [] : await backAlready(move);
+    // It can go back while this looks. What the old budget has again is the real thing then, and not a second one that somebody could delete.
+    const now = await pastMove(person, id);
+    return NextResponse.json(now?.undoneAt ? { reasons: [], later: false, twice: [], undone: { ...now, next: null } } : { reasons, later, twice });
+  }
   if (problem) return NextResponse.json({ error: `This move can’t be undone${later ? " right now" : ""}. ${reasons.join(" ")}`, code: problem.problem }, { status: 409 });
   return NextResponse.json({ ...await pastMove(person, id), next: null });
 });

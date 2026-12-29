@@ -1,46 +1,26 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { isBackupDataType, validateImportSelection, type BackupDataType } from '@/lib/backup-data-types';
 import type { UserBackupData } from '@/lib/backup-utils';
 import { validateBackupJsonString, validateBackupPayload } from '@/lib/backup-validation';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import { getActiveAccountId } from '@/lib/account-context';
 import { askFirst, readyToRestore } from '@/lib/moved-elsewhere';
-import { restoreBackup, RestoreError } from '@/lib/restore-backup';
+import { pickedTypes, restoreBackup, RestoreError } from '@/lib/restore-backup';
 import type { RestoreAnswer } from '@/lib/restore-check';
 
-function parseSelectedTypes(raw: FormDataEntryValue | null): BackupDataType[] | undefined {
-  if (raw === null || raw === undefined || raw === '') {
-    return undefined;
-  }
-
-  let parsed: unknown;
+/** What a form sends along with the file. */
+function fromField(form: FormData, name: string) {
+  const value = form.get(name);
   try {
-    parsed = JSON.parse(String(raw));
+    return value ? JSON.parse(String(value)) : undefined;
   } catch {
-    throw new Error('selectedTypes must be a JSON array');
+    throw new RestoreError(`“${name}” has to be JSON.`, 400);
   }
-
-  if (!Array.isArray(parsed)) {
-    throw new Error('selectedTypes must be an array');
-  }
-
-  const invalid = parsed.filter((type: unknown) => typeof type !== 'string' || !isBackupDataType(type));
-  if (invalid.length > 0) {
-    throw new Error(`Invalid data types: ${invalid.join(', ')}`);
-  }
-
-  const selectedTypes = parsed as BackupDataType[];
-  if (selectedTypes.length === 0) {
-    throw new Error('Select at least one data type to import');
-  }
-
-  return selectedTypes;
 }
 
 async function parseImportRequest(request: Request): Promise<{
   backupData: UserBackupData;
-  selectedTypes?: BackupDataType[];
+  selectedTypes?: unknown;
   answer?: Partial<RestoreAnswer>;
 }> {
   const contentType = request.headers.get('content-type') || '';
@@ -60,8 +40,8 @@ async function parseImportRequest(request: Request): Promise<{
 
     return {
       backupData: validation.backup as UserBackupData,
-      selectedTypes: parseSelectedTypes(formData.get('selectedTypes')),
-      answer: JSON.parse(String(formData.get('answer') ?? '{}')),
+      selectedTypes: fromField(formData, 'selectedTypes'),
+      answer: fromField(formData, 'answer'),
     };
   }
 
@@ -70,7 +50,7 @@ async function parseImportRequest(request: Request): Promise<{
     throw new Error('Request body is empty');
   }
 
-  let body: { backupData?: UserBackupData; selectedTypes?: BackupDataType[]; answer?: Partial<RestoreAnswer> };
+  let body: { backupData?: UserBackupData; selectedTypes?: unknown; answer?: Partial<RestoreAnswer> };
   try {
     body = JSON.parse(bodyText);
   } catch {
@@ -110,20 +90,7 @@ export async function POST(request: Request) {
 
     const { backupData, selectedTypes, answer } = await parseImportRequest(request);
 
-    if (selectedTypes) {
-      const validation = validateImportSelection(backupData, selectedTypes);
-      if (!validation.valid) {
-        return NextResponse.json(
-          {
-            error: 'Backup file is missing required related data for the selected types',
-            missingDependencies: validation.missingDependencies,
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-    const ready = await readyToRestore(accountId, user.id, backupData, answer ?? {}, selectedTypes);
+    const ready = await readyToRestore(accountId, user.id, backupData, answer ?? {}, pickedTypes(selectedTypes, backupData));
     if ('ask' in ready) return askFirst(ready.ask);
 
     await restoreBackup(accountId, user.id, backupData, ready);
@@ -137,7 +104,6 @@ export async function POST(request: Request) {
       error.message?.includes('Invalid backup') ||
       error.message?.includes('Backup file') ||
       error.message?.includes('Missing backup') ||
-      error.message?.includes('selectedTypes') ||
       error.message?.includes('Request body is empty')
     ) {
       return NextResponse.json({ error: error.message }, { status: 400 });

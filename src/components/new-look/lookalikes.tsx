@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { budgetRequest } from "@/lib/budget-request";
 import type { WorthGroup } from "@/lib/net-worth-report";
-import { sameName, type KnownRecord, type Lookalike } from "@/lib/same-account";
+import { sameName, type KnownRecord, type Lookalike, type OtherRecords } from "@/lib/same-account";
 
 /** Accounts in two budgets that may be one real account, so it's counted twice. */
 export function Lookalikes({ found }: { found: Lookalike[] }) {
@@ -42,7 +42,7 @@ export function AlreadyInAnotherBudget({ kind, name }: { kind: WorthGroup; name:
   useEffect(() => {
     let active = true;
     // It's only a hint. If this can't load, the form works without it.
-    budgetRequest<KnownRecord[]>("/api/budget-accounts/other-records").then((found) => { if (active) setOthers(found); }, () => {});
+    budgetRequest<OtherRecords>("/api/budget-accounts/other-records").then(({ records }) => { if (active) setOthers(records); }, () => {});
     return () => { active = false; };
   }, []);
   const same = others.find((other) => other.kind === kind && sameName(other.name, name));

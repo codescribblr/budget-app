@@ -89,7 +89,7 @@ describe("leaving out what moved", () => {
 
 describe("what a person is asked", () => {
   const facts = backupFacts(backup);
-  const check: RestoreCheck = { elsewhere: facts.records.filter(({ id, type }) => type === "accounts" && id === 1).map((record) => ({ ...record, budget: "Rentals" })), lost: [{ type: "accounts", id: 9, name: "Elm savings" }], envelopes: ["Gifts"], other: null };
+  const check: RestoreCheck = { elsewhere: facts.records.filter(({ id, type }) => type === "accounts" && id === 1).map((record) => ({ ...record, budget: "Rentals" })), lost: [{ type: "accounts", id: 9, name: "Elm savings" }], other: null };
   it("reads what it needs from a backup, and nothing else from a request", () => {
     expect([facts.budget, facts.made]).toEqual([{ id: 3, name: "Personal" }, "2026-10-01"]);
     expect(facts.records).toContainEqual({ type: "pending_checks", id: 3, name: "Roofer" });
@@ -97,12 +97,11 @@ describe("what a person is asked", () => {
     expect(backupFacts({ accounts: [{ id: 1, name: "A" }], created_at: "a while ago" })).toMatchObject({ budget: null, made: null });
     for (const bad of [null, {}, { records: [{ type: "user_profiles", id: 1, name: "" }] }, { records: [{ type: "accounts", id: "1", name: "" }] }, { records: [], budget: { id: 1 } }]) expect(readFacts(bad)).toBeNull();
   });
-  it("only counts the kinds being restored, and an account's history as part of it", () => {
-    expect(needsAnswer(checkFor(check, ["categories"]))).toBe(false);
-    expect(checkFor(check, ["transactions"])).toMatchObject({ elsewhere: [], lost: [{ id: 9 }] });
-    expect(checkFor(check, ["accounts"])).toEqual({ ...check, envelopes: [] });
-    // With the transactions replaced too, none are left to lose theirs.
-    expect([checkFor(check, ["categories"]).envelopes, checkFor(check, ["categories", "transactions"]).envelopes]).toEqual([["Gifts"], []]);
+  it("only counts the kinds being restored, and nothing as lost when the rest of the budget stays", () => {
+    expect(needsAnswer(checkFor(check, { mode: "some", types: ["categories"] }))).toBe(false);
+    expect(checkFor(check, { mode: "some", types: ["accounts"] })).toEqual({ ...check, lost: [] });
+    expect(checkFor(check, { mode: "whole", types: ["accounts", "categories"] })).toEqual(check);
+    expect(checkFor(check, { mode: "most", types: ["categories"] })).toEqual({ ...check, elsewhere: [], lost: [] });
   });
   it("takes an answer only for what was shown", () => {
     expect(checkKey(check)).toBe(checkKey({ ...check, elsewhere: [...check.elsewhere].reverse() }));

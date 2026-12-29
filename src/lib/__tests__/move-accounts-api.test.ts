@@ -270,6 +270,17 @@ describe("after a move", () => {
     expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.twice).toEqual([]);
   });
 
+  it("doesn't call what came back a second one when the undo finishes while it looks", async () => {
+    mocks.rows.account_moves = [saved()];
+    answers({ undo_account_move: () => {
+      mocks.rows.account_moves = [saved({ undone_at: "2026-12-02T00:00:00Z" })];
+      mocks.rows.accounts = [{ account_id: 1, name: "Rental checking" }];
+      return { undone: true };
+    } });
+    const { body } = await read(await canUndo(new NextRequest("http://localhost/api"), at()));
+    expect(body).toMatchObject({ reasons: [], twice: [], undone: { id, undoneAt: "2026-12-02T00:00:00Z", next: null } });
+  });
+
   it("undoes it, or says why not", async () => {
     mocks.rows.account_moves = [saved()];
     answers({ undo_account_move: { problem: "edited", edited: { transactions: { deleted: { count: 1, names: [] } } } } });

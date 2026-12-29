@@ -24,6 +24,8 @@ interface BackupTypeSelectorProps {
   selectedTypes: BackupDataType[];
   onChange: (types: BackupDataType[]) => void;
   recordCounts?: Partial<Record<BackupDataType, number>>;
+  /** What has to be selected along with each type. */
+  needs?: Partial<Record<BackupDataType, BackupDataType[]>>;
   disabledTypes?: BackupDataType[];
   className?: string;
 }
@@ -33,14 +35,15 @@ export default function BackupTypeSelector({
   selectedTypes,
   onChange,
   recordCounts,
+  needs,
   disabledTypes = [],
   className,
 }: BackupTypeSelectorProps) {
   const availableSet = useMemo(() => new Set(availableTypes), [availableTypes]);
   const disabledSet = useMemo(() => new Set(disabledTypes), [disabledTypes]);
   const autoIncluded = useMemo(
-    () => getAutoIncludedTypes(selectedTypes, resolveBackupTypeSelection(selectedTypes, { limitTo: availableTypes })),
-    [selectedTypes, availableTypes]
+    () => getAutoIncludedTypes(selectedTypes, resolveBackupTypeSelection(selectedTypes, { limitTo: availableTypes, needs })),
+    [selectedTypes, availableTypes, needs]
   );
   const autoIncludedSet = useMemo(() => new Set(autoIncluded), [autoIncluded]);
 
@@ -57,11 +60,11 @@ export default function BackupTypeSelector({
   }, [availableSet]);
 
   const handleToggle = (type: BackupDataType, checked: boolean) => {
-    onChange(toggleBackupTypeSelection(selectedTypes, type, checked, { limitTo: availableTypes }));
+    onChange(toggleBackupTypeSelection(selectedTypes, type, checked, { limitTo: availableTypes, needs }));
   };
 
   const handleGroupToggle = (groupTypes: BackupDataType[], checked: boolean) => {
-    onChange(toggleBackupGroupSelection(selectedTypes, groupTypes, checked, { limitTo: availableTypes }));
+    onChange(toggleBackupGroupSelection(selectedTypes, groupTypes, checked, { limitTo: availableTypes, needs }));
   };
 
   const allAvailableTypes = useMemo(

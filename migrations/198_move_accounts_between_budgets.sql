@@ -906,31 +906,59 @@ BEGIN
     WHERE r.id = x.charge_id AND t.id = x.transaction_id AND r.budget_account_id IN (v_one, v_other) AND t.budget_account_id <> r.budget_account_id;
   DELETE FROM public.recurring_transaction_matches x USING public.recurring_transactions r, public.transactions t
     WHERE r.id = x.recurring_transaction_id AND t.id = x.transaction_id AND r.budget_account_id IN (v_one, v_other) AND t.budget_account_id <> r.budget_account_id;
-  FOR v_row IN SELECT table_name, before FROM public.account_move_rows WHERE move_id = p_move.id AND how = 'dropped' ORDER BY table_name, row_id LOOP
+  -- An import that's finished goes along with where it came from, and otherwise only says where it went, so that link goes. So does an envelope that was
+  -- only suggested. One that still waits needs its account.
+  DELETE FROM public.queued_imports q USING public.automatic_import_setups f, public.queued_imports here
+    WHERE f.id = q.import_setup_id AND q.account_id = v_other AND f.account_id = v_one AND q.status IN ('imported', 'rejected') AND here.account_id = v_one AND here.hash = q.hash;
+  UPDATE public.queued_imports q SET account_id = v_one FROM public.automatic_import_setups f
+    WHERE f.id = q.import_setup_id AND q.account_id = v_other AND f.account_id = v_one AND q.status IN ('imported', 'rejected');
+  FOR v_row IN SELECT * FROM (VALUES ('target_account_id', 'accounts', 'account_id'), ('target_credit_card_id', 'credit_cards', 'account_id'), ('imported_transaction_id', 'transactions', 'budget_account_id'),
+    ('csv_mapping_template_id', 'csv_import_templates', 'account_id'), ('suggested_category_id', 'categories', 'account_id')) AS x(link, parent, budget) LOOP
+    EXECUTE format('UPDATE public.queued_imports q SET %1$I = NULL FROM public.%2$I p WHERE p.id = q.%1$I AND q.account_id IN ($1, $2) AND p.%3$I <> q.account_id AND (q.status IN (''imported'', ''rejected'') OR %1$L = ''suggested_category_id'')',
+      v_row.link, v_row.parent, v_row.budget) USING v_one, v_other;
+  END LOOP;
+  DELETE FROM public.imported_transaction_links l USING public.imported_transactions i, public.transactions t, public.account_move_rows r
+    WHERE i.id = l.imported_transaction_id AND t.id = l.transaction_id AND i.account_id IN (v_one, v_other) AND t.budget_account_id <> i.account_id
+      AND r.move_id = p_move.id AND r.table_name = 'transactions' AND r.how = 'moved' AND r.row_id = t.id::text;
+  -- A column that was added to the database since gets its usual value.
+  FOR v_row IN SELECT r.table_name, r.before, (SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) FROM pg_catalog.pg_attribute a WHERE a.attrelid = format('public.%I', r.table_name)::regclass
+      AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' AND r.before ? a.attname) AS columns
+    FROM public.account_move_rows r WHERE r.move_id = p_move.id AND r.how = 'dropped' ORDER BY r.table_name, r.row_id LOOP
     BEGIN
-      EXECUTE format('INSERT INTO public.%1$I SELECT * FROM jsonb_populate_record(NULL::public.%1$I, $1) ON CONFLICT DO NOTHING', v_row.table_name) USING v_row.before;
+      EXECUTE format('INSERT INTO public.%1$I (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::public.%1$I, $1) ON CONFLICT DO NOTHING', v_row.table_name, v_row.columns) USING v_row.before;
     EXCEPTION WHEN foreign_key_violation THEN NULL; -- What it belonged to is gone, so it stays gone too.
     END;
   END LOOP;
 
-  -- Restoring a backup here gives the envelope that a move left behind for old purchases a new id. What's in it goes back to the
-  -- real one too. With two of the same name nobody can tell which one that is, so then it stays in the archived one.
-  FOR v_row IN WITH left_behind AS (SELECT min(before->>'category_id')::bigint AS home, after->>'category_id' AS made FROM public.account_move_rows
+  -- Somebody can have changed an old purchase since, and then it's still in the archived envelope that the move left behind for those. What's in that one
+  -- belongs in the real one, with its money and history. When they use it as an envelope of its own by now, it stays. Restoring a backup here gives it
+  -- a new id, and with two of the same name nobody can tell which one it is then.
+  FOR v_row IN WITH left_behind AS (SELECT min(before->>'category_id')::bigint AS home, (after->>'category_id')::bigint AS made FROM public.account_move_rows
       WHERE move_id = p_move.id AND table_name = 'transaction_splits' AND how = 'changed' GROUP BY 2 HAVING count(DISTINCT before->>'category_id') = 1)
-    SELECT home.id AS home, min(copy.id) AS copy FROM left_behind l
-    JOIN public.account_move_rows m ON m.move_id = p_move.id AND m.table_name = 'categories' AND m.how = 'made' AND m.row_id = l.made
+    SELECT home.id AS home, home.current_balance AS money, min(copy.id) AS copy, min(copy.current_balance) AS more FROM left_behind l
+    JOIN public.account_move_rows m ON m.move_id = p_move.id AND m.table_name = 'categories' AND m.how = 'made' AND m.row_id = l.made::text
+    JOIN public.account_move_rows h ON h.move_id = p_move.id AND h.table_name = 'categories' AND h.how = 'moved' AND h.row_id = l.home::text
     JOIN public.categories home ON home.id = l.home AND home.account_id = v_one
-    JOIN public.categories copy ON copy.account_id = v_one AND copy.id <> home.id AND copy.is_archived AND copy.current_balance = 0 AND lower(btrim(copy.name)) = lower(btrim(home.name))
-    WHERE NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = l.made::bigint) GROUP BY home.id HAVING count(*) = 1 LOOP
+    JOIN public.categories copy ON copy.account_id = v_one AND copy.id <> home.id AND copy.is_archived
+      AND (copy.id = l.made OR (lower(btrim(copy.name)) = lower(btrim(home.name)) AND NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = l.made)))
+    GROUP BY home.id HAVING count(*) = 1 LOOP
+    UPDATE public.category_balance_audit SET category_id = v_row.home, old_balance = old_balance + v_row.money, new_balance = new_balance + v_row.money WHERE category_id = v_row.copy;
     UPDATE public.transaction_splits SET category_id = v_row.home WHERE category_id = v_row.copy;
     UPDATE public.recurring_transactions SET category_id = v_row.home WHERE category_id = v_row.copy;
+    UPDATE public.queued_imports SET suggested_category_id = v_row.home WHERE suggested_category_id = v_row.copy;
+    UPDATE public.ai_categorization_history SET suggested_category_id = CASE suggested_category_id WHEN v_row.copy THEN v_row.home ELSE suggested_category_id END,
+      user_chosen_category_id = CASE user_chosen_category_id WHEN v_row.copy THEN v_row.home ELSE user_chosen_category_id END WHERE v_row.copy IN (suggested_category_id, user_chosen_category_id);
+    UPDATE public.categories SET current_balance = current_balance + v_row.more WHERE id = v_row.home AND v_row.more <> 0;
+    UPDATE public.categories SET current_balance = 0 WHERE id = v_row.copy AND v_row.more <> 0;
+    -- What the app learned from those purchases it can learn again.
+    DELETE FROM public.merchant_category_rules WHERE category_id = v_row.copy;
     IF NOT public.is_still_used('categories', v_row.copy) THEN DELETE FROM public.categories WHERE id = v_row.copy; END IF;
   END LOOP;
 
-  -- What the move made goes, unless something uses it by now.
+  -- What the move made goes, unless something uses it by now, or somebody took an envelope out of the archive.
   FOREACH v_table IN ARRAY ARRAY['merchant_mappings', 'merchant_groups', 'tag_rules', 'tags', 'categories', 'imported_transactions', 'automatic_import_setups', 'csv_import_templates'] LOOP
     FOR v_id IN SELECT row_id::bigint FROM public.account_move_rows WHERE move_id = p_move.id AND table_name = v_table AND how = 'made' LOOP
-      CONTINUE WHEN public.is_still_used(v_table, v_id) OR (v_table = 'categories' AND EXISTS (SELECT 1 FROM public.categories WHERE id = v_id AND current_balance <> 0));
+      CONTINUE WHEN public.is_still_used(v_table, v_id) OR (v_table = 'categories' AND EXISTS (SELECT 1 FROM public.categories WHERE id = v_id AND (current_balance <> 0 OR NOT (is_archived OR is_system))));
       EXECUTE format('DELETE FROM public.%I WHERE id = $1', v_table) USING v_id;
     END LOOP;
   END LOOP;

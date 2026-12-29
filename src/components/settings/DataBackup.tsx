@@ -40,15 +40,17 @@ import { Loader2, Trash2, HardDrive, RotateCcw, Download, Upload, FileOutput } f
 import { handleApiError } from '@/lib/api-error-handler';
 import BackupTypeSelector, { ALL_BACKUP_DATA_TYPES, BACKUP_SELECTION_DIALOG_CLASS } from '@/components/settings/BackupTypeSelector';
 import {
+  type BackupContents,
   type BackupDataType,
+  contentsOf,
   filterBackupDataByTypes,
   getBackupRecordCount,
   BACKUP_DATA_TYPE_INFO,
-  getTypesCovered,
-  getTypesPresentInBackup,
-  isWholeBudget,
+  planRestore,
+  RESTORED_TOGETHER,
   resolveBackupTypeSelection,
-  typesToReplace,
+  type RestorePlan,
+  typesThatStay,
 } from '@/lib/backup-data-types';
 import { validateBackupJsonString } from '@/lib/backup-validation';
 import { namesOf } from '@/lib/account-moves';
@@ -63,9 +65,7 @@ interface Backup {
 }
 
 interface BackupPreview {
-  typesPresent: BackupDataType[];
-  /** What it has, and what it says there was none of. */
-  typesCovered: BackupDataType[];
+  contents: BackupContents;
   recordCounts: Partial<Record<BackupDataType, number>>;
   check: RestoreCheck;
 }
@@ -74,7 +74,6 @@ const askedAgain = async (response: Response): Promise<RestoreCheck | null> => {
   const body = response.status === 409 ? await response.clone().json().catch(() => null) : null;
   return body?.code === 'check' ? body.check : null;
 };
-const NO_TYPES: BackupDataType[] = [];
 
 export default function DataBackup() {
   const interfacePath = useInterfacePath();
@@ -103,13 +102,14 @@ export default function DataBackup() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importConfirmText, setImportConfirmText] = useState('');
   const [importSelectedTypes, setImportSelectedTypes] = useState<BackupDataType[]>([]);
-  const [importTypesPresent, setImportTypesPresent] = useState<BackupDataType[]>([]);
-  const [importTypesCovered, setImportTypesCovered] = useState<BackupDataType[]>([]);
+  const [importContents, setImportContents] = useState<BackupContents | null>(null);
   const [isCheckingImport, setIsCheckingImport] = useState(false);
   const [importRecordCounts, setImportRecordCounts] = useState<Partial<Record<BackupDataType, number>>>({});
   const [importCheck, setImportCheck] = useState<RestoreCheck | null>(null);
-  const restoreNotes = useRestoreNotes(restorePreview?.check ?? null, restoreSelectedTypes, restorePreview?.typesPresent ?? NO_TYPES, restorePreview?.typesCovered ?? NO_TYPES);
-  const importNotes = useRestoreNotes(importCheck, importSelectedTypes, importTypesPresent, importTypesCovered);
+  const restorePlan = useMemo(() => restorePreview && planRestore(restorePreview.contents, restoreSelectedTypes), [restorePreview, restoreSelectedTypes]);
+  const importPlan = useMemo(() => importContents && planRestore(importContents, importSelectedTypes), [importContents, importSelectedTypes]);
+  const restoreNotes = useRestoreNotes(restorePreview?.check ?? null, restorePlan);
+  const importNotes = useRestoreNotes(importCheck, importPlan);
 
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportSelectedTypes, setExportSelectedTypes] = useState<BackupDataType[]>([...ALL_BACKUP_DATA_TYPES]);
@@ -231,7 +231,7 @@ export default function DataBackup() {
       const preview = await loadBackupPreview(id);
       if (asking.current.restore !== id) return;
       setRestorePreview(preview);
-      setRestoreSelectedTypes(preview.typesPresent);
+      setRestoreSelectedTypes(preview.contents.present);
     } catch (error) {
       if (asking.current.restore !== id) return;
       console.error('Error loading restore preview:', error);
@@ -293,7 +293,7 @@ export default function DataBackup() {
       const preview = await loadBackupPreview(id);
       if (asking.current.download !== id) return;
       setDownloadPreview(preview);
-      setDownloadSelectedTypes(preview.typesPresent);
+      setDownloadSelectedTypes(preview.contents.present);
     } catch (error) {
       if (asking.current.download !== id) return;
       console.error('Error loading download preview:', error);
@@ -314,7 +314,7 @@ export default function DataBackup() {
 
       const backupData = await response.json();
       const resolvedTypes = resolveBackupTypeSelection(downloadSelectedTypes, {
-        limitTo: downloadPreview?.typesPresent,
+        limitTo: downloadPreview?.contents.present,
       });
       const filteredBackup = filterBackupDataByTypes(backupData, resolvedTypes);
 
@@ -393,8 +393,7 @@ export default function DataBackup() {
     asking.current.file = undefined;
     setImportFile(null);
     setImportSelectedTypes([]);
-    setImportTypesPresent([]);
-    setImportTypesCovered([]);
+    setImportContents(null);
     setImportRecordCounts({});
     setImportCheck(null);
     setIsCheckingImport(false);
@@ -438,12 +437,11 @@ export default function DataBackup() {
       const check: RestoreCheck = await response.json();
       if (asking.current.file !== file) return;
 
-      const typesPresent = getTypesPresentInBackup(backupData);
+      const contents = contentsOf(backupData);
       setImportCheck(check);
-      setImportTypesPresent(typesPresent);
-      setImportTypesCovered(getTypesCovered(backupData));
+      setImportContents(contents);
       setImportRecordCounts(Object.fromEntries(ALL_BACKUP_DATA_TYPES.map((type) => [type, getBackupRecordCount(backupData, type)])));
-      setImportSelectedTypes(typesPresent);
+      setImportSelectedTypes(contents.present);
       setIsCheckingImport(false);
     } catch (error) {
       console.error('Error checking a backup file:', error);
@@ -612,7 +610,7 @@ export default function DataBackup() {
             </div></ContentLoading>
           ) : downloadPreview ? (
             <BackupTypeSelector
-              availableTypes={downloadPreview.typesPresent}
+              availableTypes={downloadPreview.contents.present}
               selectedTypes={downloadSelectedTypes}
               onChange={setDownloadSelectedTypes}
               recordCounts={downloadPreview.recordCounts}
@@ -639,7 +637,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Restore Backup?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                {restorePreview && <WhatChanges selected={restoreSelectedTypes} present={restorePreview.typesPresent} covered={restorePreview.typesCovered} />}
+                {restorePreview && restorePlan && <WhatChanges plan={restorePlan} contents={restorePreview.contents} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -652,7 +650,8 @@ export default function DataBackup() {
                   <div className="mb-4">
                     <p className="text-sm font-medium mb-2">Data types to restore:</p>
                     <BackupTypeSelector
-                      availableTypes={restorePreview.typesPresent}
+                      availableTypes={restorePreview.contents.present}
+                      needs={RESTORED_TOGETHER}
                       selectedTypes={restoreSelectedTypes}
                       onChange={setRestoreSelectedTypes}
                       recordCounts={restorePreview.recordCounts}
@@ -699,7 +698,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Import Backup from File?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                {importCheck && <WhatChanges selected={importSelectedTypes} present={importTypesPresent} covered={importTypesCovered} />}
+                {importContents && importPlan && <WhatChanges plan={importPlan} contents={importContents} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -720,11 +719,12 @@ export default function DataBackup() {
                   )}
                 </div>
 
-                {importTypesPresent.length > 0 && (
+                {importContents && importContents.present.length > 0 && (
                   <div className="mb-4">
                     <p className="text-sm font-medium mb-2">Data types in this file:</p>
                     <BackupTypeSelector
-                      availableTypes={importTypesPresent}
+                      availableTypes={importContents.present}
+                      needs={RESTORED_TOGETHER}
                       selectedTypes={importSelectedTypes}
                       onChange={setImportSelectedTypes}
                       recordCounts={importRecordCounts}
@@ -782,15 +782,21 @@ export default function DataBackup() {
   );
 }
 
+const labels = (types: BackupDataType[]) => namesOf(types.map((type) => BACKUP_DATA_TYPE_INFO[type].label), 4);
+
 /** What a restore does to what's in the budget now. */
-function WhatChanges({ selected, present, covered }: { selected: BackupDataType[]; present: BackupDataType[]; covered: BackupDataType[] }) {
-  const replaced = typesToReplace(selected, present, covered);
-  const emptied = replaced.filter((type) => !present.includes(type)).map((type) => BACKUP_DATA_TYPE_INFO[type].label);
-  if (isWholeBudget(replaced)) return <p className="mb-4">This will <strong>permanently delete all your current data</strong> and replace it with what’s in the backup.</p>;
+function WhatChanges({ plan, contents }: { plan: RestorePlan; contents: BackupContents }) {
+  const stays = typesThatStay(plan, contents), emptied = plan.types.filter((type) => !contents.present.includes(type));
+  if (plan.mode === 'some') return (
+    <p className="mb-4">
+      This puts back what you pick, the way it was in this backup. <strong>Anything you’ve added since stays</strong>, and so does the rest of your budget. If you’ve deleted something, it only comes back if you pick it.
+    </p>
+  );
   return (
     <p className="mb-4">
-      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged
-      {emptied.length > 0 && <>, except that the backup has none of these, so <strong>yours will be deleted</strong>: {namesOf(emptied, 4)}</>}.
+      This puts your budget back to how it was in this backup, and <strong>permanently deletes anything you’ve added since</strong>.
+      {stays.length > 0 && ` These stay as they are, unless they’re about something that’s deleted: ${labels(stays)}.`}
+      {plan.mode === 'most' && emptied.length > 0 && <> The backup has none of these, so <strong>yours will be deleted</strong>: {labels(emptied)}.</>}
     </p>
   );
 }

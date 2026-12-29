@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { MoveResult } from "./account-moves";
-import { getTypesCovered, getTypesPresentInBackup, typesToReplace, type BackupDataType } from "./backup-data-types";
+import { contentsOf, planRestore, type BackupDataType } from "./backup-data-types";
 import type { UserBackupData } from "./backup-utils";
 import type { RestoreOptions } from "./restore-backup";
 import { backupFacts, checkFor, checkKey, movableTypes, needsAnswer, type BackupFacts, type BackupRecord, type MovableType, type RestoreAnswer, type RestoreCheck } from "./restore-check";
@@ -8,9 +8,9 @@ import { chunkValues, fetchAllPages } from "./supabase/fetch-all-pages";
 import { createServiceRoleClient } from "./supabase/server";
 
 type Move = { from_budget: number; to_budget: number | null; moved_at: string; undone_at: string | null; picks: { transactions?: number[] }; result: MoveResult };
-/** Something in one of the owner's budgets now. `used` is whether an envelope has transactions in it. */
-interface Held extends BackupRecord { budget: number; archived: boolean; used: boolean }
-type HeldRow = { id: number; account_id: number; name?: string; description?: string; is_archived?: boolean; transaction_splits?: { count: number }[] };
+/** Something in one of the owner's budgets now. */
+interface Held extends BackupRecord { budget: number; archived: boolean }
+type HeldRow = { id: number; account_id: number; name?: string; description?: string; is_archived?: boolean };
 
 /** The app and the database each have a clock. A backup made just before a move still has to come before it. */
 const CLOCKS = 10 * 60_000;
@@ -37,14 +37,13 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
 
   const now = new Map<string, Held>();
   await Promise.all(types.map(async (type) => {
-    const label = type === "pending_checks" ? "description" : type === "categories" ? "name, is_archived, transaction_splits(count)" : "name";
+    const label = type === "pending_checks" ? "description" : type === "categories" ? "name, is_archived" : "name";
     const rows = await fetchAllPages(async (from, to) => {
       const { data, error } = await db.from(type).select(`id, account_id, ${label}`).in("account_id", budgets.map(({ id }) => id)).order("id").range(from, to);
       if (error) throw error;
       return data as unknown as HeldRow[];
     });
-    for (const { id, account_id, name, description, is_archived, transaction_splits } of rows)
-      now.set(`${type}:${id}`, { type, id, name: name ?? description ?? "", budget: Number(account_id), archived: !!is_archived, used: !!transaction_splits?.[0]?.count });
+    for (const { id, account_id, name, description, is_archived } of rows) now.set(`${type}:${id}`, { type, id, name: name ?? description ?? "", budget: Number(account_id), archived: !!is_archived });
   }));
   // A restore can give things new ids, and after that only the name says which is which. An archived envelope may just be what a move left behind for old purchases.
   const has = (where: number, { type, name }: Pick<BackupRecord, "type" | "name">) => [...now.values()].some((held) => held.budget === where && held.type === type && held.name === name && !held.archived);
@@ -81,7 +80,6 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
       elsewhere: away.map(({ record, where }) => ({ ...record, budget: names.get(where) ?? null })),
       // With another budget's backup, nothing that's here is in it, and the person is told that instead.
       lost: other ? [] : [...new Map(lost.map((record) => [keyOf(record), record])).values()],
-      envelopes: [...now.values()].filter((held) => held.type === "categories" && held.budget === budgetId && held.used && (other || !saved.has(keyOf(held)))).map(({ name }) => name),
       other,
     },
     transactions: gone.flat(),
@@ -93,13 +91,15 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
 
 export const checkRestore = async (budgetId: number, userId: string, facts: BackupFacts) => (await lookAround(budgetId, userId, facts)).check;
 
-/** What to leave out of a restore, going by the person's answer. Or the question they still have to answer. */
+/** What to restore and what to leave out, going by the person's answer. Or the question they still have to answer. */
 export async function readyToRestore(budgetId: number, userId: string, backup: UserBackupData, answer: Partial<RestoreAnswer>, selected?: BackupDataType[]): Promise<RestoreOptions | { ask: RestoreCheck }> {
   const { check: all, transactions, sources, keepFrom } = await lookAround(budgetId, userId, backupFacts(backup));
-  const check = checkFor(all, typesToReplace(selected, getTypesPresentInBackup(backup), getTypesCovered(backup)));
-  if (!needsAnswer(check)) return { selected };
-  if (answer.seen !== checkKey(check) || (check.elsewhere.length && answer.moved !== "leave" && answer.moved !== "bring")) return { ask: check };
-  return answer.moved === "leave" ? { selected, leaveOut: { records: check.elsewhere, transactions, sources }, keepFrom } : { selected };
+  const plan = planRestore(contentsOf(backup), selected), check = checkFor(all, plan), moved = check.elsewhere.length > 0;
+  if (needsAnswer(check) && (answer.seen !== checkKey(check) || (moved && answer.moved !== "leave" && answer.moved !== "bring"))) return { ask: check };
+  // What moved and isn't picked stays where it is without asking, and so do its transactions.
+  const bring = moved && answer.moved === "bring", records = bring ? all.elsewhere.filter(({ type }) => !plan.types.includes(type)) : all.elsewhere;
+  if (!records.length && (bring || !transactions.length)) return { plan };
+  return { plan, leaveOut: { records, transactions: bring ? [] : transactions, sources: bring ? [] : sources }, keepFrom: bring ? undefined : keepFrom };
 }
 
 /** Nothing was restored. The page shows what's in "check" and sends the person's answer. */

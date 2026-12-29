@@ -277,7 +277,7 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 | One receipt with personal and rental items | Record the whole purchase in the budget whose card paid. Pay back the difference |
 | A refund arrives after the account moved | It lands in the budget that has the account now |
 | A transfer in progress between budgets | The combined total can be off for a day or so. That happens inside one budget today |
-| The same file imported into both budgets | Each budget only knows its own imports. The upload screen warns when the file's account belongs to your other budget |
+| The same file imported into both budgets | Each budget only knows its own imports. The upload screen warns when the file's account belongs to your other budget, or moved to one you can't open |
 | Restoring a Personal backup from before a move | It would bring the rental accounts back and count them twice. The restore screen says so and offers to leave them out |
 | Restoring a Rentals backup while in Personal | The file's budget is compared with the current one. A mismatch needs a clear confirmation |
 | Moving while an import or bank update is running | The move waits for it, or asks you to try again. Both budgets are locked while it runs |
@@ -286,6 +286,7 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 | Undo after something that moved was edited, or got a new transaction | Not possible. The screen says why, and the same accounts can be moved back the usual way |
 | Undo after one of the two budgets was deleted | Not possible until it's brought back |
 | Undo after the old budget was restored from a backup in between | Works. Old purchases go back to their envelope, unless two share its name. Then they stay in the archived one. A goal that the move unlinked stays unlinked |
+| Undo after someone changed or deleted an old purchase that stayed behind | Works. It goes back to its envelope, with any money it gave back. If someone took the archived envelope out of the archive, that one stays |
 | The connection drops during a move | It either finished or never happened. Pressing the button again can't run it twice |
 | Moving to a budget you don't own | Not allowed. You have to own both |
 | Handing a whole budget to someone else | Not possible today, and not part of this plan |

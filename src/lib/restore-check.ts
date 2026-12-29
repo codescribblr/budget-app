@@ -1,5 +1,6 @@
 import { namesOf, type MoveKind } from "./account-moves";
 import { archiveImportSource } from "./automatic-imports/archive";
+import type { RestorePlan } from "./backup-data-types";
 import type { AccountBackupData, UserBackupData } from "./backup-utils";
 import type { Category } from "./types";
 
@@ -21,8 +22,6 @@ export interface RestoreCheck {
   elsewhere: (BackupRecord & { budget: string | null })[];
   /** Moved in here, and not in the backup. Restoring would delete them, and nothing else has them. */
   lost: BackupRecord[];
-  /** Envelopes here with transactions in them, and not in the backup. Those lose their envelope if they aren't replaced too. */
-  envelopes: string[];
   /** The backup is from this budget instead. When `stays`, that one is still there, so everything would count twice. */
   other: { name: string; stays: boolean } | null;
 }
@@ -50,15 +49,10 @@ export function readFacts(value: unknown): BackupFacts | null {
   return { budget: budget ?? null, made: time(made), records };
 }
 
-/** Only what matters for the kinds of data being restored. Replacing the transactions takes an account's history, even if the account stays. */
-export function checkFor(check: RestoreCheck, selected: readonly string[]): RestoreCheck {
-  const history = selected.includes("transactions") ? ["accounts", "credit_cards"] : [];
-  return {
-    ...check,
-    elsewhere: check.elsewhere.filter(({ type }) => selected.includes(type)),
-    lost: check.lost.filter(({ type }) => selected.includes(type) || history.includes(type)),
-    envelopes: selected.includes("categories") && !selected.includes("transactions") ? check.envelopes : [],
-  };
+/** Only what matters for what's being restored. Nothing is lost unless the budget goes back to how it was, and then what's left out of that stays. */
+export function checkFor(check: RestoreCheck, { mode, types }: RestorePlan): RestoreCheck {
+  const picked = <R extends BackupRecord>(records: R[]) => records.filter(({ type }) => types.includes(type));
+  return { ...check, elsewhere: picked(check.elsewhere), lost: mode === "some" ? [] : picked(check.lost) };
 }
 
 export const needsAnswer = ({ elsewhere, lost, other }: RestoreCheck) => !!(elsewhere.length || lost.length || other);

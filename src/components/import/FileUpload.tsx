@@ -30,7 +30,7 @@ import type { Direction } from '@/lib/import/direction';
 import type { CSVImportTemplate } from '@/lib/mapping-templates';
 import type { ParsedTransaction } from '@/lib/import-types';
 import { openBudget } from '@/lib/open-budget';
-import type { KnownRecord } from '@/lib/same-account';
+import type { KnownRecord, OtherRecords } from '@/lib/same-account';
 import type { Account, CreditCard } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -88,13 +88,13 @@ export default function FileUpload({
   const dragCounterRef = useRef(0);
   const busyRef = useRef(false);
   const early = useRef<File[] | null>(null);
-  const choices = useRef<Promise<[Account[], CreditCard[], KnownRecord[]]> | null>(null);
+  const choices = useRef<Promise<[Account[], CreditCard[], OtherRecords | null]> | null>(null);
 
   const readings = useMemo(() => items.map(readItem), [items]);
 
   const loadChoices = useCallback(() => {
     choices.current ??= Promise.all([
-      fetch('/api/accounts').then(list).catch(() => []), fetch('/api/credit-cards').then(list).catch(() => []), fetch('/api/budget-accounts/other-records').then(list).catch(() => []),
+      fetch('/api/accounts').then(list).catch(() => []), fetch('/api/credit-cards').then(list).catch(() => []), fetch('/api/budget-accounts/other-records').then((response): Promise<OtherRecords> | null => response.ok ? response.json() : null).catch(() => null),
     ]).then(([bank, cards, others]) => { setAccounts(bank); setCreditCards(cards); return [bank, cards, others]; });
     return choices.current;
   }, []);
@@ -476,21 +476,23 @@ function ItemReview({ item, reading, count, several, disabled, accounts, creditC
 }
 
 /** Says that a file is, or could be, for another budget, so its transactions don't end up in this one. */
-function OtherBudgets({ sure, records, onOpen }: Elsewhere & { onOpen: (budget: KnownRecord['budget']) => void }) {
+function OtherBudgets({ sure, records, hidden, onOpen }: Elsewhere & { onOpen: (budget: KnownRecord['budget']) => void }) {
   const budgets = [...new Map(records.map(({ budget }) => [budget.id, budget])).values()];
   const could = budgets.map(({ id, name }) => {
     const [first, ...more] = records.filter(({ budget }) => budget.id === id);
     return `${more.length ? 'an account' : first.name} in ${name}`;
   });
+  if (hidden === 'moved') could.push('an account that moved to another budget');
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
       <p className="min-w-0 flex-1 basis-56 break-words">
-        {sure ? `This looks like ${records[0].name}, which is in ${records[0].budget.name}. Import the file there, so it isn’t counted in both budgets.`
+        {hidden === 'unknown' ? 'We couldn’t check whether this account is in another budget, so pick it yourself.'
+          : sure ? `This looks like ${records[0].name}, which is in ${records[0].budget.name}. Import the file there, so it isn’t counted in both budgets.`
           : `This could be for ${could.join(' or ')}. If it is, import it there. If not, pick its account here.`}
       </p>
-      <div className="flex flex-wrap gap-2">
+      {budgets.length > 0 && <div className="flex flex-wrap gap-2">
         {budgets.map((budget) => <Button key={budget.id} type="button" size="sm" variant="outline" className="h-auto min-h-8 shrink whitespace-normal py-1.5" onClick={() => onOpen(budget)}>Open {budget.name}</Button>)}
-      </div>
+      </div>}
     </div>
   );
 }

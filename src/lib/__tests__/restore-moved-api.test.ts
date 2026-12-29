@@ -31,6 +31,7 @@ import { POST as fromFile } from "@/app/api/backups/import/route";
 import { GET as preview } from "@/app/api/backups/[id]/preview/route";
 import { POST as restore } from "@/app/api/backups/[id]/restore/route";
 import { POST as throughApi } from "@/app/api/v1/backups/[id]/restore/route";
+import { contentsOf, planRestore, type BackupDataType } from "../backup-data-types";
 import { backupFacts } from "../restore-check";
 import { RestoreError } from "../restore-backup";
 import type { UserBackupData } from "../backup-utils";
@@ -41,6 +42,7 @@ const backup = {
   accounts: [{ id: 5, name: "Rental checking" }, { id: 6, name: "Everyday checking" }], categories: [{ id: 7, name: "Repairs" }, { id: 8, name: "Groceries" }], credit_cards: [], merchant_groups: [],
   transactions: [{ id: 100, account_id: 5, credit_card_id: null }], transaction_splits: [],
 } as unknown as UserBackupData;
+const planFor = (...picked: BackupDataType[]) => planRestore(contentsOf(backup as never), picked.length ? picked : undefined);
 const moved = (over: object = {}) => ({ accounts: [{ id: 5, name: "Rental checking" }], cards: [], loans: [], assets: [], envelopes: [{ id: 7, name: "Repairs" }], income: [], checks: [], ...over });
 const at = { params: Promise.resolve({ id: "9" }) };
 const send = (body?: unknown) => new Request("http://localhost/api", { method: "POST", body: body ? JSON.stringify(body) : undefined });
@@ -69,19 +71,19 @@ beforeEach(() => {
 describe("restoring a backup from before accounts moved", () => {
   it("asks first, and leaves out what moved when that's the answer", async () => {
     const asked = await read(await restore(send(), at));
-    expect([asked.status, asked.body.code, asked.body.check]).toEqual([409, "check", { elsewhere: gone, lost: [], envelopes: [], other: null }]);
+    expect([asked.status, asked.body.code, asked.body.check]).toEqual([409, "check", { elsewhere: gone, lost: [], other: null }]);
     expect((await read(await preview(send(), at))).body.check).toEqual(asked.body.check);
     expect(mocks.restore).not.toHaveBeenCalled();
     const answer = { seen: asked.body.seen, moved: "leave" };
     expect((await read(await restore(send({ answer }), at))).status).toBe(200);
     // The purchase with no account that moved by itself is left out as well, so is an address for statements, and net worth since the move stays.
-    expect(mocks.restore).toHaveBeenCalledWith(1, "me", backup, { selected: undefined, leaveOut: { records: gone, transactions: [41], sources: [51, 53] }, keepFrom: "2026-10-05" });
+    expect(mocks.restore).toHaveBeenCalledWith(1, "me", backup, { plan: planFor(), leaveOut: { records: gone, transactions: [41], sources: [51, 53] }, keepFrom: "2026-10-05" });
   });
 
   it("brings everything back only when they say so", async () => {
     const { seen } = (await read(await restore(send(), at))).body;
     expect((await read(await restore(send({ answer: { seen, moved: "bring" } }), at))).status).toBe(200);
-    expect(mocks.restore).toHaveBeenCalledWith(1, "me", backup, { selected: undefined });
+    expect(mocks.restore).toHaveBeenCalledWith(1, "me", backup, { plan: planFor() });
   });
 
   it("takes no half answer, and none to an older question", async () => {
@@ -96,7 +98,28 @@ describe("restoring a backup from before accounts moved", () => {
   it("only asks about the kinds that are being restored", async () => {
     const asked = await read(await restore(send({ selectedTypes: ["categories"] }), at));
     expect(asked.body.check.elsewhere).toEqual([gone[1]]);
-    expect((await read(await restore(send({ selectedTypes: ["merchant_groups"] }), at))).status).not.toBe(409);
+    // What moved and isn't picked stays where it is, whatever they say about the rest.
+    const answer = (moved: string) => restore(send({ selectedTypes: ["categories"], answer: { seen: asked.body.seen, moved } }), at);
+    expect([(await answer("bring")).status, (await answer("leave")).status]).toEqual([200, 200]);
+    expect(mocks.restore.mock.calls.map(([, , , options]) => options)).toEqual([
+      { plan: planFor("categories"), leaveOut: { records: [gone[0]], transactions: [], sources: [] }, keepFrom: undefined },
+      { plan: planFor("categories"), leaveOut: { records: gone, transactions: [41], sources: [51, 53] }, keepFrom: "2026-10-05" },
+    ]);
+    // With only the transactions picked there's nothing to ask, and the ones of an account that moved stay out.
+    expect((await restore(send({ selectedTypes: ["transactions"] }), at)).status).toBe(200);
+    expect(mocks.restore.mock.calls[2][3]).toMatchObject({ plan: { mode: "some", types: ["transactions"] }, leaveOut: { records: gone, transactions: [41] } });
+  });
+
+  it("refuses to restore nothing, or what a backup doesn't have, the same way everywhere", async () => {
+    for (const selectedTypes of [[], ["passwords"], "accounts"]) {
+      const form = new FormData();
+      form.append("file", new File([JSON.stringify(backup)], "backup.json"));
+      form.append("selectedTypes", JSON.stringify(selectedTypes));
+      const answers = await Promise.all([restore(send({ selectedTypes }), at), fromFile(send({ backupData: backup, selectedTypes })), fromFile(new Request("http://localhost/api", { method: "POST", body: form }))].map(async (one) => read(await one)));
+      expect(answers.map(({ status }) => status)).toEqual([400, 400, 400]);
+      expect(new Set(answers.map(({ body }) => body.error)).size).toBe(1);
+    }
+    expect(mocks.restore).not.toHaveBeenCalled();
   });
 
   it("asks nothing when nothing moved, or once it was undone", async () => {
@@ -139,7 +162,7 @@ describe("restoring a backup from before accounts moved", () => {
     mocks.rows.accounts = [{ id: 5, account_id: 1, name: "Rental checking" }, { id: 6, account_id: 1, name: "Everyday checking" }, { id: 60, account_id: 1, name: "Elm savings" }];
     mocks.rows.categories[0].account_id = 1;
     const asked = await read(await restore(send(), at));
-    expect([asked.status, asked.body.check]).toEqual([409, { elsewhere: [], lost: [{ type: "accounts", id: 60, name: "Elm savings" }], envelopes: [], other: null }]);
+    expect([asked.status, asked.body.check]).toEqual([409, { elsewhere: [], lost: [{ type: "accounts", id: 60, name: "Elm savings" }], other: null }]);
     expect((await read(await restore(send({ answer: { seen: asked.body.seen } }), at))).status).toBe(200);
     // Having the same name as something in the backup doesn't make it that one.
     mocks.rows.account_moves[0].result = { moved: moved({ accounts: [{ id: 60, name: "Everyday checking" }], envelopes: [] }) };
@@ -148,13 +171,6 @@ describe("restoring a backup from before accounts moved", () => {
     // Unless the one in the backup has an id nothing has now. Then a restore since gave it this one.
     mocks.rows.accounts.splice(1, 1);
     expect((await read(await restore(send(), at))).status).toBe(200);
-  });
-
-  it("names the envelopes whose transactions would be left without one", async () => {
-    mocks.rows.account_moves = [];
-    mocks.rows.accounts[0].account_id = 1;
-    mocks.rows.categories = [{ id: 8, account_id: 1, name: "Groceries", transaction_splits: [{ count: 9 }] }, { id: 11, account_id: 1, name: "Gifts", transaction_splits: [{ count: 2 }] }, { id: 12, account_id: 1, name: "Trips", transaction_splits: [{ count: 0 }] }];
-    expect((await read(await preview(send(), at))).body.check.envelopes).toEqual(["Gifts"]);
   });
 
   it("doesn't name a budget the person can't open", async () => {
@@ -205,7 +221,7 @@ describe("importing a backup file", () => {
   it("says when the file is from another budget, and whether that one is still there", async () => {
     mocks.budget.mockResolvedValue(2);
     const asked = await read(await fromFile(file()));
-    expect([asked.status, asked.body.check]).toEqual([409, { elsewhere: [], lost: [], envelopes: [], other: { name: "Personal", stays: true } }]);
+    expect([asked.status, asked.body.check]).toEqual([409, { elsewhere: [], lost: [], other: { name: "Personal", stays: true } }]);
     expect((await read(await fromFile(file({ seen: asked.body.seen })))).status).toBe(200);
     // Bringing a budget back from its file after it's gone counts nothing twice.
     mocks.rows.budget_accounts[0].deleted_at = "2026-10-09";
@@ -220,9 +236,9 @@ describe("importing a backup file", () => {
     mocks.rows.accounts.pop();
     mocks.rows.categories.pop();
     const asked = await read(await fromFile(file()));
-    expect(asked.body.check).toEqual({ elsewhere: gone, lost: [], envelopes: [], other: { name: "Personal", stays: false } });
+    expect(asked.body.check).toEqual({ elsewhere: gone, lost: [], other: { name: "Personal", stays: false } });
     expect((await read(await fromFile(file({ seen: asked.body.seen, moved: "leave" })))).status).toBe(200);
-    expect(mocks.restore.mock.calls[0]).toEqual([4, "me", backup, { selected: undefined, leaveOut: { records: gone, transactions: [], sources: [51, 53] }, keepFrom: undefined }]);
+    expect(mocks.restore.mock.calls[0]).toEqual([4, "me", backup, { plan: planFor(), leaveOut: { records: gone, transactions: [], sources: [51, 53] }, keepFrom: undefined }]);
   });
 
   it("checks only what a backup looks like", async () => {

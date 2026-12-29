@@ -375,23 +375,71 @@ export function getTypesCovered(backupData: BackupPayload): BackupDataType[] {
   });
 }
 
-/**
- * What a restore replaces. With everything in the backup picked, the budget goes back to how it was,
- * so a type the backup has none of is emptied too. Otherwise it's what was picked, and what that needs.
- */
-export function typesToReplace(selected: BackupDataType[] | undefined, present: BackupDataType[], covered: BackupDataType[]): BackupDataType[] {
-  return !selected || present.every((type) => selected.includes(type)) ? covered : resolveBackupTypeSelection(selected, { limitTo: present });
+/** What a budget is made of. A restore with all of these puts the budget back, and one without them only puts back what's picked. */
+const MAIN_TYPES: BackupDataType[] = ['accounts', 'credit_cards', 'loans', 'non_cash_assets', 'categories', 'transactions', 'transaction_splits', 'transaction_tags', 'imported_transactions', 'imported_transaction_links'];
+
+/** A purchase goes back together with its envelopes and tags. Everything else can go back by itself, and links to what's in the budget now. */
+export const RESTORED_TOGETHER: Partial<Record<BackupDataType, BackupDataType[]>> = {
+  transactions: ['transaction_splits', 'transaction_tags'],
+  transaction_splits: ['transactions', 'transaction_tags'],
+};
+
+/** Links that a restore needs besides BACKUP_TYPE_DEPENDENCIES. A file without them is still fine. */
+const ALSO_LINKS_TO: Partial<Record<BackupDataType, BackupDataType[]>> = { accounts: ['goals'], tag_rules: ['categories'], queued_imports: ['tags', 'transactions'] };
+
+/** All that has to be known about a backup to plan a restore. */
+export interface BackupContents {
+  /** The types it has records of. */
+  present: BackupDataType[];
+  /** Those, and the ones it says there were none of. */
+  covered: BackupDataType[];
+  /** Somebody left some of MAIN_TYPES out of it. A backup from an older version of the app may not know about all of them, but that's not the same. */
+  partial: boolean;
 }
 
-/** Whether replacing these is replacing the whole budget. */
-export const isWholeBudget = (types: BackupDataType[]) => BACKUP_DATA_TYPES.every((type) => types.includes(type) || KEPT_WHEN_EMPTY.includes(type));
+export const contentsOf = (backupData: BackupPayload): BackupContents => ({
+  present: getTypesPresentInBackup(backupData),
+  covered: getTypesCovered(backupData),
+  partial: MAIN_TYPES.some((type) => !(backupData.included_types?.includes(type) ?? true)),
+});
+
+export interface RestorePlan {
+  /** With "whole", the budget goes back to how it was. With "most" it does too, except for the types that stay. With "some", only what's picked is put back, and what was added since stays. */
+  mode: 'whole' | 'most' | 'some';
+  /** What's put back. A type the backup has none of is emptied too, unless it's "some". */
+  types: BackupDataType[];
+}
+
+export function planRestore({ present, covered, partial }: BackupContents, selected: BackupDataType[] = present): RestorePlan {
+  const picked = resolveBackupTypeSelection(selected, { limitTo: present, needs: RESTORED_TOGETHER });
+  if (partial || MAIN_TYPES.some((type) => present.includes(type) && !picked.includes(type))) return { mode: 'some', types: picked };
+  const types = covered.filter((type) => picked.includes(type) || !present.includes(type));
+  return { mode: BACKUP_DATA_TYPES.every((type) => types.includes(type) || KEPT_WHEN_EMPTY.includes(type)) ? 'whole' : 'most', types };
+}
+
+/** The types a person has now that a restore doesn't touch. */
+export const typesThatStay = ({ types }: RestorePlan, { present }: BackupContents) =>
+  BACKUP_DATA_TYPES.filter((type) => !types.includes(type) && (present.includes(type) || !KEPT_WHEN_EMPTY.includes(type)));
+
+/** Types that aren't put back, but that the ones in the plan link to. A restore uses these to find the same records in the budget now. */
+export function typesToFind({ mode, types }: RestorePlan, present: BackupDataType[]): BackupDataType[] {
+  if (mode === 'whole') return [];
+  const needs = Object.fromEntries(BACKUP_DATA_TYPES.map((type) => [type, [...BACKUP_TYPE_DEPENDENCIES[type], ...(ALSO_LINKS_TO[type] ?? [])]]));
+  return resolveBackupTypeSelection(types, { limitTo: present, needs }).filter((type) => !types.includes(type));
+}
+
+interface SelectionOptions {
+  limitTo?: BackupDataType[];
+  /** What has to be selected along with each type. */
+  needs?: Partial<Record<BackupDataType, BackupDataType[]>>;
+}
 
 /** Expand selected types to include all transitive dependencies, optionally limited to available types. */
 export function resolveBackupTypeSelection(
   selected: BackupDataType[],
-  options?: { limitTo?: BackupDataType[] }
+  { needs = BACKUP_TYPE_DEPENDENCIES, ...options }: SelectionOptions = {}
 ): BackupDataType[] {
-  const limitSet = options?.limitTo ? new Set(options.limitTo) : null;
+  const limitSet = options.limitTo ? new Set(options.limitTo) : null;
   const resolved = new Set<BackupDataType>();
 
   const addWithDependencies = (type: BackupDataType) => {
@@ -402,7 +450,7 @@ export function resolveBackupTypeSelection(
       return;
     }
     resolved.add(type);
-    for (const dependency of BACKUP_TYPE_DEPENDENCIES[type]) {
+    for (const dependency of needs[type] ?? []) {
       addWithDependencies(dependency);
     }
   };
@@ -428,17 +476,16 @@ export function toggleBackupTypeSelection(
   current: BackupDataType[],
   type: BackupDataType,
   checked: boolean,
-  options?: { limitTo?: BackupDataType[] }
+  { limitTo = [...BACKUP_DATA_TYPES], needs = BACKUP_TYPE_DEPENDENCIES }: SelectionOptions = {}
 ): BackupDataType[] {
-  const limitTo = options?.limitTo ?? [...BACKUP_DATA_TYPES];
   const limitSet = new Set(limitTo);
   const currentSet = new Set(current.filter((t) => limitSet.has(t)));
 
   if (checked) {
-    return resolveBackupTypeSelection([...currentSet, type], { limitTo });
+    return resolveBackupTypeSelection([...currentSet, type], { limitTo, needs });
   }
 
-  const dependents = getDependents(type).filter((t) => limitSet.has(t));
+  const dependents = getDependents(type, needs).filter((t) => limitSet.has(t));
   for (const dependent of dependents) {
     currentSet.delete(dependent);
   }
@@ -452,9 +499,8 @@ export function toggleBackupGroupSelection(
   current: BackupDataType[],
   groupTypes: BackupDataType[],
   checked: boolean,
-  options?: { limitTo?: BackupDataType[] }
+  { limitTo = [...BACKUP_DATA_TYPES], needs = BACKUP_TYPE_DEPENDENCIES }: SelectionOptions = {}
 ): BackupDataType[] {
-  const limitTo = options?.limitTo ?? [...BACKUP_DATA_TYPES];
   const limitSet = new Set(limitTo);
   const groupSet = new Set(groupTypes.filter((t) => limitSet.has(t)));
   const typesInGroup = BACKUP_DATA_TYPES.filter((t) => groupSet.has(t));
@@ -468,16 +514,16 @@ export function toggleBackupGroupSelection(
       ...current.filter((t) => limitSet.has(t)),
       ...typesInGroup,
     ]);
-    return resolveBackupTypeSelection([...merged], { limitTo });
+    return resolveBackupTypeSelection([...merged], { limitTo, needs });
   }
 
   const outsideGroup = current.filter((t) => limitSet.has(t) && !groupSet.has(t));
-  const requiredByOutside = new Set(resolveBackupTypeSelection(outsideGroup, { limitTo }));
+  const requiredByOutside = new Set(resolveBackupTypeSelection(outsideGroup, { limitTo, needs }));
 
   let result = current.filter((t) => limitSet.has(t));
   for (const type of typesInGroup) {
     if (!requiredByOutside.has(type)) {
-      result = toggleBackupTypeSelection(result, type, false, { limitTo });
+      result = toggleBackupTypeSelection(result, type, false, { limitTo, needs });
     }
   }
 
@@ -506,19 +552,19 @@ export function getBackupGroupCheckState(
   return 'indeterminate';
 }
 
-function getDependents(type: BackupDataType): BackupDataType[] {
+function getDependents(type: BackupDataType, needs: NonNullable<SelectionOptions['needs']>): BackupDataType[] {
   const dependents: BackupDataType[] = [];
   for (const candidate of BACKUP_DATA_TYPES) {
-    if (doesTypeDependOn(candidate, type)) {
+    if (doesTypeDependOn(candidate, type, needs)) {
       dependents.push(candidate);
     }
   }
   return dependents;
 }
 
-function doesTypeDependOn(type: BackupDataType, dependency: BackupDataType): boolean {
+function doesTypeDependOn(type: BackupDataType, dependency: BackupDataType, needs: NonNullable<SelectionOptions['needs']>): boolean {
   const visited = new Set<BackupDataType>();
-  const stack = [...BACKUP_TYPE_DEPENDENCIES[type]];
+  const stack = [...(needs[type] ?? [])];
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -529,7 +575,7 @@ function doesTypeDependOn(type: BackupDataType, dependency: BackupDataType): boo
       continue;
     }
     visited.add(current);
-    stack.push(...BACKUP_TYPE_DEPENDENCIES[current]);
+    stack.push(...(needs[current] ?? []));
   }
 
   return false;
