@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getUserAccountCount } from '@/lib/account-context';
 import { checkOwnerAccess } from '@/lib/api-helpers';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { finishDisconnects } from '@/lib/plaid/service';
 
 /**
  * DELETE /api/user/delete-account
@@ -82,7 +83,10 @@ export async function DELETE() {
     // Since data is now scoped by account_id/budget_account_id, we need to delete by account
     if (ownedAccounts && ownedAccounts.length > 0) {
       const accountIds = ownedAccounts.map(acc => acc.id);
-      
+
+      // Last chance to end bank connections. What's needed to do it is deleted below.
+      await finishDisconnects(accountIds).catch(() => console.error('Could not end every bank connection before deleting a login'));
+
       // First, delete all account-scoped data (this will cascade delete related records)
       // Use service role client to delete account-scoped data (bypasses RLS)
       const accountScopedTables = [

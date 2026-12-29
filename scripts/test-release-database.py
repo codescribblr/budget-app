@@ -754,3 +754,29 @@ sql(f"SET ROLE authenticated; INSERT INTO user_subscriptions(user_id,tier,status
 for name in ('budget_subscription','budget_has_premium'):sql(f'SET ROLE authenticated; SELECT {name}(1)',False)
 print('PASS: one plan covers every budget its owner has, survives deleting any of them, and only the server can change it')
 sql("DROP SCHEMA auth CASCADE; DROP FUNCTION budget_subscription,budget_has_premium,mark_budget_resource,save_guarded_feature,apply_plaid_sync; DROP TABLE user_subscriptions,budget_accounts,plaid_items,user_feature_flags,refreshed CASCADE; DROP FUNCTION track_owner_subscription")
+
+# Deleting a budget stops everything that runs for it, and leaves every other budget alone.
+running="""SELECT string_agg(concat_ws(' ',b.id,(SELECT count(*) FROM api_keys WHERE budget_account_id=b.id AND revoked_at IS NULL),(SELECT lifecycle FROM plaid_items WHERE account_id=b.id),
+(SELECT count(*) FROM plaid_link_sessions WHERE account_id=b.id),(SELECT count(*) FROM automatic_import_setups WHERE account_id=b.id AND is_active),(SELECT count(*) FROM integration_settings WHERE account_id=b.id AND is_enabled),
+(SELECT count(*) FROM account_invitations WHERE account_id=b.id AND expires_at>now()),(SELECT count(*) FROM notifications WHERE budget_account_id=b.id AND sent_at IS NULL)),', ' ORDER BY b.id) FROM budget_accounts b"""
+sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '{one}'::uuid $$;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,name text,deleted_at timestamptz); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text);
+CREATE TABLE api_keys(budget_account_id bigint,revoked_at timestamptz,updated_at timestamptz); CREATE TABLE plaid_link_sessions(account_id bigint);
+CREATE TABLE plaid_items(account_id bigint,lifecycle text,incident uuid,revision uuid,next_check timestamptz); CREATE TABLE automatic_import_setups(account_id bigint,is_active boolean);
+CREATE TABLE integration_settings(account_id bigint,is_enabled boolean); CREATE TABLE account_invitations(account_id bigint,accepted_at timestamptz,expires_at timestamptz);
+CREATE TABLE notifications(budget_account_id bigint,scheduled_for timestamptz,sent_at timestamptz);
+INSERT INTO budget_accounts VALUES(1,'{one}','Kept',NULL),(2,'{one}','Deleted next',NULL),(3,'{one}','Deleted before',now()),(4,'{twice}','Shared',NULL),(5,'{twice}','Shared, only to look',NULL);
+INSERT INTO account_users VALUES(4,'{one}','editor','active'),(5,'{one}','viewer','active');
+INSERT INTO api_keys SELECT id FROM budget_accounts; INSERT INTO plaid_link_sessions SELECT id FROM budget_accounts; INSERT INTO plaid_items SELECT id,'active' FROM budget_accounts;
+INSERT INTO automatic_import_setups SELECT id,true FROM budget_accounts; INSERT INTO integration_settings SELECT id,true FROM budget_accounts;
+INSERT INTO account_invitations SELECT id,NULL,now()+interval '1 day' FROM budget_accounts; INSERT INTO notifications SELECT id,now(),NULL FROM budget_accounts""")
+sql((root/'migrations/192_stop_deleted_budgets.sql').read_text())
+going,stopped='1 active 1 1 1 1 1','0 disconnecting 0 0 0 0 0'
+assert sql(running)==f'1 {going}, 2 {going}, 3 {stopped}, 4 {going}, 5 {going}', 'a budget deleted earlier is caught up'
+sql("UPDATE budget_accounts SET name='Renamed' WHERE id=1; UPDATE budget_accounts SET deleted_at=now() WHERE id=2")
+assert sql(running)==f'1 {going}, 2 {stopped}, 3 {stopped}, 4 {going}, 5 {going}', 'only the deleted budget stops'
+opened=lambda name:sql(f"SELECT string_agg(id::text,',' ORDER BY id) FROM budget_accounts WHERE {name}(id)")
+assert opened('user_has_account_access')=='1,4,5' and opened('user_has_account_write_access')=='1,4', 'nobody opens a deleted budget, not even its owner'
+for name in ('stop_budget(1)','stop_deleted_budget()'):sql(f'SET ROLE authenticated; SELECT {name}',False)
+print('PASS: a deleted budget stops its keys, banks, imports, invitations and alerts, and nobody can open it')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,account_users,api_keys,plaid_link_sessions,plaid_items,automatic_import_setups,integration_settings,account_invitations,notifications CASCADE; DROP FUNCTION stop_budget,stop_deleted_budget,user_has_account_access,user_has_account_write_access")

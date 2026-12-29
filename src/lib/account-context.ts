@@ -129,6 +129,7 @@ export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | 
     .select('id')
     .eq('email', user.email?.toLowerCase() || '')
     .is('accepted_at', null)
+    .gt('expires_at', new Date().toISOString())
     .limit(1);
 
   if (pendingInvitations && pendingInvitations.length > 0) {

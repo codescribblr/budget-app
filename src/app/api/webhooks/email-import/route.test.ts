@@ -30,7 +30,7 @@ describe('signed inbound email imports', () => {
     vi.stubEnv('RESEND_RECEIVING_DOMAIN', 'imports.example.test');
     vi.stubEnv('RESEND_RECEIVING_DOMAIN_ALIASES', '');
     vi.stubEnv('JARBACK_CONTACT_FORWARD_TO', '');
-    query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({ data: { id: 42, account_id: 74, is_historical: true, error_count: 0 }, error: null }) };
+    query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({ data: { id: 42, account_id: 74, is_historical: true, error_count: 0, is_active: true, budget_accounts: { deleted_at: null } }, error: null }) };
     mocks.service.mockReturnValue({ from: vi.fn(() => query) });
     mocks.process.mockResolvedValue({ processed: 1, queued: 2, errors: [] });
     network = vi.fn(async (url: string) => {
@@ -231,9 +231,16 @@ describe('signed inbound email imports', () => {
     const response = await POST(request());
     expect(response.status).toBe(500); expect((await response.json()).success).toBe(false);
   });
-  it('does not download attachments for an inactive setup', async () => {
-    query.single.mockResolvedValue({ data: null, error: null });
+  it.each([null, { id: 42, is_active: false, budget_accounts: { deleted_at: null } }])('does not download attachments for a missing or inactive setup', async (data) => {
+    query.single.mockResolvedValue({ data, error: null });
     expect((await POST(request())).status).toBe(404);
     expect(network).not.toHaveBeenCalled();
+  });
+  it('accepts and drops an email for a deleted budget, so it is not sent again', async () => {
+    query.single.mockResolvedValue({ data: { id: 42, is_active: true, budget_accounts: { deleted_at: '2026-12-01' } }, error: null });
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true, ignored: true });
+    expect(network).not.toHaveBeenCalled(); expect(mocks.process).not.toHaveBeenCalled();
   });
 });

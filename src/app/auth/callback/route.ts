@@ -63,6 +63,7 @@ export async function GET(request: NextRequest) {
             .select('token')
             .eq('email', user.email?.toLowerCase() || '')
             .is('accepted_at', null)
+            .gt('expires_at', new Date().toISOString())
             .order('created_at', { ascending: true })
             .limit(1);
 

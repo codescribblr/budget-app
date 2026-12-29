@@ -24,7 +24,7 @@ describe('authentication callback redirects', () => {
       signOut:mocks.signOut,
     } }));
     mocks.service.mockReturnValue({ from: (table: string) => {
-      const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), gt: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
         limit: vi.fn(async () => ({ data: table === 'account_invitations' ? (invited ? [{ token: 'synthetic-invite' }] : []) : brandNew ? [] : [{ id: 74 }] })),
         insert: vi.fn().mockReturnThis(), single: vi.fn(async () => ({ data: { id: 91 }, error: null })),
       };

@@ -24,7 +24,8 @@ export function checked<T>(r: { data: T; error: unknown }) {
   if (r.error) throw Error("Connection storage is unavailable");
   return r.data;
 }
-export async function pilot(budget: number, user?: string) {
+/** How to reach the bank provider for a budget, even a deleted one. That's enough to end a connection, not to use it. */
+async function bankAccess(budget: number) {
   const storage = db();
   const pilot = checked(
     await storage
@@ -33,7 +34,7 @@ export async function pilot(budget: number, user?: string) {
       .eq("account_id", budget)
       .maybeSingle(),
   );
-  if (!pilot || (user && user !== pilot.owner_id)) return null;
+  if (!pilot) return null;
   const owner = checked(
     await storage
       .from("budget_accounts")
@@ -41,13 +42,18 @@ export async function pilot(budget: number, user?: string) {
       .eq("id", budget)
       .single(),
   );
-  if (!owner || owner.owner_id !== pilot.owner_id || !isPremiumUser(await getUserSubscription(budget)))
-    return null;
+  if (!owner || owner.owner_id !== pilot.owner_id) return null;
   const creds = unseal<Credentials>(
     "plaid-client:" + budget + ":" + owner.owner_id,
     pilot.credentials,
   );
   return { budget, owner: owner.owner_id as string, call: provider(creds) };
+}
+/** Bank connections for a budget that has Premium and hasn't been deleted. */
+export async function pilot(budget: number, user?: string) {
+  const access = await bankAccess(budget);
+  if (!access || (user && user !== access.owner)) return null;
+  return isPremiumUser(await getUserSubscription(budget)) ? access : null;
 }
 export type Pilot = NonNullable<Awaited<ReturnType<typeof pilot>>>;
 export async function listItems(budget: number): Promise<Item[]> {
@@ -372,4 +378,31 @@ export async function disconnect(p: Pilot, item: Item) {
     if (!(e instanceof ProviderError && e.code === "ITEM_NOT_FOUND")) throw e;
   }
   await editItem(p, fresh, "disconnected");
+}
+/**
+ * Finishes connections that are being disconnected, such as those of a deleted budget.
+ * One the bank provider won't end yet is tried again in an hour.
+ */
+export async function finishDisconnects(budgets?: number[]) {
+  const waiting = db().from("plaid_items").select("*").eq("lifecycle", "disconnecting");
+  const items: Item[] =
+    checked(
+      budgets
+        ? await waiting.in("account_id", budgets)
+        : // A minute's grace, so this never races the person who just pressed Disconnect.
+          await waiting.lte("next_check", new Date(Date.now() - 60_000).toISOString()).order("next_check").limit(10),
+    ) ?? [];
+  for (const item of items) {
+    try {
+      const access = await bankAccess(item.account_id);
+      if (!access) throw Error("No access to this bank connection");
+      await disconnect(access, item);
+    } catch {
+      console.error("A bank connection couldn't be ended yet:", item.id);
+      await db()
+        .from("plaid_items")
+        .update({ next_check: new Date(Date.now() + 3_600_000).toISOString() })
+        .eq("id", item.id);
+    }
+  }
 }

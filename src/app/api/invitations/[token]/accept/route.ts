@@ -71,8 +71,12 @@ export async function POST(
       .from('budget_accounts')
       .select('id, name, owner_id')
       .eq('id', invitation.account_id)
-      .single();
+      .is('deleted_at', null)
+      .maybeSingle();
 
+    if (!accountError && !account) {
+      return NextResponse.json({ error: 'This budget was deleted' }, { status: 410 });
+    }
     if (accountError) {
       console.error('Error fetching account:', accountError);
       throw accountError;

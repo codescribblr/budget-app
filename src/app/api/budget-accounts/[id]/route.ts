@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { finishDisconnects } from '@/lib/plaid/service';
 
 /**
  * PUT /api/budget-accounts/[id]
@@ -181,11 +182,9 @@ export async function DELETE(
       throw removeUsersError;
     }
 
-    // Clear the active account cookie if this was the active account
-    const activeAccountId = await getActiveAccountId();
-    if (activeAccountId === accountId) {
-      // The cookie will be cleared by the client after redirect
-    }
+    // The database already stopped everything that ran for this budget. Bank connections also have to be
+    // ended with the bank provider. The bank worker tries again if that fails now.
+    await finishDisconnects([accountId]).catch(() => console.error('Bank connections will be ended later for budget', accountId));
 
     return NextResponse.json({
       success: true,

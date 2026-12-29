@@ -317,7 +317,8 @@ export async function sendAdminNotification(adminNotificationId: number): Promis
       .from('budget_accounts')
       .select('owner_id')
       .eq('id', accountId)
-      .single();
+      .is('deleted_at', null)
+      .maybeSingle();
 
     const userIds = new Set<string>();
     if (account?.owner_id) {
