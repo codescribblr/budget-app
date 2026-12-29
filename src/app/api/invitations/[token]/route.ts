@@ -44,7 +44,7 @@ export async function GET(
     // Check if email matches
     if (invitation.email.toLowerCase() !== user.email?.toLowerCase()) {
       return NextResponse.json(
-        { error: 'Invitation email does not match your account email' },
+        { error: 'This invitation was sent to a different email than your login' },
         { status: 403 }
       );
     }
@@ -75,7 +75,7 @@ export async function GET(
         .eq('id', invitation.account_id)
         .single();
 
-      let accountName = account?.name || 'Unknown Account';
+      let accountName = account?.name || 'Unknown budget';
       let ownerEmail = null;
       if (account?.owner_id) {
         try {
@@ -120,7 +120,7 @@ export async function GET(
       .single();
 
     // Get owner email as fallback for account name and to display owner info
-    let accountName = account?.name || 'Unknown Account';
+    let accountName = account?.name || 'Unknown budget';
     let ownerEmail = null;
     if (account?.owner_id) {
       try {
@@ -212,7 +212,7 @@ export async function DELETE(
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account' },
+        { error: 'No budget is open' },
         { status: 400 }
       );
     }
@@ -222,7 +222,7 @@ export async function DELETE(
     const hasWriteAccess = await userHasAccountWriteAccess(accountId);
     if (!hasWriteAccess) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners can cancel invitations' },
+        { error: 'Unauthorized: Only budget owners can cancel invitations' },
         { status: 403 }
       );
     }

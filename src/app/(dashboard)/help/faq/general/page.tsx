@@ -101,7 +101,7 @@ export default function GeneralFAQPage() {
               </ol>
               <p className="mt-2">
                 This backup includes all your accounts, categories, transactions, goals, and settings.
-                You can use it to restore your data later or transfer it to another account.
+                You can use it to restore your data later or copy it into another budget.
               </p>
             </>
           }
@@ -112,16 +112,12 @@ export default function GeneralFAQPage() {
           answer={
             <>
               <p>
-                Currently, the app is designed for individual use - each account is private and can only
-                be accessed by the account owner.
+                Yes. If you own the budget, go to{' '}
+                <Link href="/settings/collaborators" className="text-primary hover:underline">Settings → Collaborators</Link>{' '}
+                and invite them by email. They sign in with their own login and see the same budget you do.
               </p>
               <p className="mt-2">
-                However, you can export your data and share the backup file with someone else, who can then
-                import it into their own account. Note that this creates a copy of the data, not a shared
-                budget.
-              </p>
-              <p className="mt-2">
-                Multi-user budgets and budget sharing are on our roadmap for future development!
+                You choose whether they can make changes or only look, and you can remove them at any time.
               </p>
             </>
           }

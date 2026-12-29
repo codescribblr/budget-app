@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const accountId = await getActiveAccountId();
     if (!accountId)
       return NextResponse.json(
-        { error: "Select a budget account first." },
+        { error: "Choose a budget first." },
         { status: 400 },
       );
     const input = parsed.data;

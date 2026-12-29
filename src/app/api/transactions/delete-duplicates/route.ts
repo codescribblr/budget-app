@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const { supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account. Please select an account first.' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open. Choose a budget first.' }, { status: 400 });
     }
 
     // Oldest first, so the balance history reads in order.

@@ -110,7 +110,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
             <h2>{budgets.length ? "This needs Premium" : "You don’t own a budget yet"}</h2>
             <p>{budgets.length
               ? "Connecting an AI agent is part of Premium. Upgrade, then start again from the app."
-              : "Only a budget’s owner can connect an AI agent. Ask the owner to do it from their account."}</p>
+              : "Only a budget’s owner can connect an AI agent. Ask the owner to do it from their login."}</p>
           </div>
         )}
         {available.length > 0 && (

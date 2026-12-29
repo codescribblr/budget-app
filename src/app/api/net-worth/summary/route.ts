@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const budgetAccountId = await getActiveAccountId();
     if (!budgetAccountId)
       return NextResponse.json(
-        { error: "No active account." },
+        { error: "No budget is open." },
         { status: 400 },
       );
     const details = request.nextUrl.searchParams.get("details") === "true";

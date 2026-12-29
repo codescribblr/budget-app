@@ -22,7 +22,7 @@ export async function POST(
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { id } = await params;
@@ -114,7 +114,7 @@ export async function POST(
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners and editors can restore backups.' },
+        { error: 'Unauthorized: Only budget owners and editors can restore backups.' },
         { status: 403 }
       );
     }

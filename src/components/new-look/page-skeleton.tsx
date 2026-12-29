@@ -172,7 +172,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   settings: [
     "Your workspace",
     "A budget that fits you",
-    "Manage your budget tools, connections, and account.",
+    "Manage your budget tools, connections, and login.",
   ],
 };
 export function skeletonViewForPath(path: string): SkeletonView {

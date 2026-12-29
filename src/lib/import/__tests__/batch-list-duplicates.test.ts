@@ -93,7 +93,7 @@ describe("batch list duplicate counts", () => {
   });
   it("does not query without an active budget account", async () => {
     mock.account.mockResolvedValue(null);
-    await expect(getQueuedImportBatches()).rejects.toThrow("No active account");
+    await expect(getQueuedImportBatches()).rejects.toThrow("No budget is open");
     expect(mock.select).not.toHaveBeenCalled();
   });
 });

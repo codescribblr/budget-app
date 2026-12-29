@@ -159,7 +159,7 @@ export default function TroubleshootingFAQPage() {
           answer={
             <>
               <p>
-                If you want to start fresh, you can delete your account and create a new one:
+                If you want to start fresh, you can delete your budget and create a new one:
               </p>
               <ol className="list-decimal list-inside mt-2 space-y-1">
                 <li>
@@ -172,16 +172,15 @@ export default function TroubleshootingFAQPage() {
                 <li>
                   Go to{' '}
                   <Link href="/settings/account" className="text-primary hover:underline">
-                    Settings → Account
+                    Settings → Budget
                   </Link>
                 </li>
-                <li>Click "Delete Account"</li>
-                <li>Confirm that you want to delete your account</li>
-                <li>Create a new account if desired</li>
+                <li>Click "Delete this budget"</li>
+                <li>Confirm that you want to delete your budget</li>
+                <li>Create a new budget if you want one</li>
               </ol>
               <p className="mt-2">
-                <strong>Warning:</strong> This will delete your account and all associated data including accounts, categories, transactions,
-                goals, and settings. This action cannot be undone (unless you have a backup).
+                <strong>Warning:</strong> This will delete your budget and everything in it, including accounts, categories, transactions, goals, and settings. If it’s your only budget, your login is deleted too. This can’t be undone (unless you have a backup).
               </p>
             </>
           }

@@ -17,7 +17,7 @@ export async function GET() {
         balance: 0,
         monthsOfRunway: 0,
         monthlyBudget: 0,
-        error: 'No active account',
+        error: 'No budget is open',
       });
     }
 

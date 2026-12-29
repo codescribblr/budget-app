@@ -64,8 +64,7 @@ export function FeedbackDialog({
         <DialogHeader>
           <DialogTitle>Help shape the new look</DialogTitle>
           <DialogDescription>
-            What’s working, and what could be better? We include this page and
-            budget account, without attaching balances or transactions.
+            What’s working, and what could be better? We include this page and which budget you’re in, without attaching balances or transactions.
           </DialogDescription>
         </DialogHeader>
         <form className="nl-form" onSubmit={submit}>

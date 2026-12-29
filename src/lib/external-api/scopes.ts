@@ -21,7 +21,7 @@ export const API_SCOPE_SECTIONS: Array<{
   { section: 'tags', label: 'Tags', description: 'Tags and tag rules' },
   { section: 'reports', label: 'Reports', description: 'Read-only reports and summaries' },
   { section: 'notifications', label: 'Notifications', description: 'Notification preferences and history' },
-  { section: 'settings', label: 'Settings', description: 'Account settings and dashboard layout' },
+  { section: 'settings', label: 'Settings', description: 'Budget settings and dashboard layout' },
   { section: 'collaborators', label: 'Collaborators', description: 'Team members and invitations' },
   { section: 'backup', label: 'Backup', description: 'Create, export, restore, and delete backups' },
 ];

@@ -11,7 +11,7 @@ export default function SettingsLayout({
       <div>
         <h1 className="text-2xl md:text-3xl font-bold">Settings</h1>
         <p className="text-muted-foreground mt-1">
-          Manage your account settings and preferences.
+          Manage your budget, login, and preferences.
         </p>
       </div>
 

@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account' },
+        { error: 'No budget is open' },
         { status: 400 }
       );
     }

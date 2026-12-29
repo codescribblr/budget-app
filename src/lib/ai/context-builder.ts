@@ -12,7 +12,7 @@ export async function buildUserContext(userId: string, dateRange?: { start: stri
   const accountId = await getActiveAccountId();
 
   if (!accountId) {
-    throw new Error('No active account');
+    throw new Error('No budget is open');
   }
 
   const now = new Date();

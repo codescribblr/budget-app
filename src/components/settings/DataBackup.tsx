@@ -649,8 +649,7 @@ export default function DataBackup() {
                 <div className="mb-4">
                   {isPartialRestore ? (
                     <>
-                      This will <strong>replace only the selected data types</strong>. Other data
-                      in your account will be left unchanged.
+                      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged.
                     </>
                   ) : (
                     <>
@@ -719,8 +718,7 @@ export default function DataBackup() {
                 <div className="mb-4">
                   {isPartialImport ? (
                     <>
-                      This will <strong>replace only the selected data types</strong>. Other data
-                      in your account will be left unchanged.
+                      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged.
                     </>
                   ) : (
                     <>

@@ -53,8 +53,8 @@ export function Footer() {
           <a href="/api/v1/docs-reporting">Reporting API</a>
           <a href="/api/v1/openapi-reporting.json">Reporting spec</a>
         </nav>
-        <nav aria-label="Account and legal">
-          <h2>Account &amp; legal</h2>
+        <nav aria-label="Login and legal">
+          <h2>Login &amp; legal</h2>
           <Link href="/login">Log in</Link>
           <Link href="/signup">Sign up</Link>
           <Link href="/privacy">Privacy policy</Link>

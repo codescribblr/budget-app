@@ -28,7 +28,7 @@ export async function getOrCreateManualImportSetup(
 ): Promise<number> {
   const { supabase, user } = await getAuthenticatedUser();
   const activeAccountId = accountId || await getActiveAccountId();
-  if (!activeAccountId) throw new Error('No active account');
+  if (!activeAccountId) throw new Error('No budget is open');
 
   // Use a single shared manual import setup per account (ignore target_account_id/credit_card_id)
   // This prevents creating thousands of setup records for manual uploads
@@ -152,7 +152,7 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   const supabase = options.supabase || (await getAuthenticatedUser()).supabase;
   // Use provided accountId or get from context
   const accountId = options.accountId || await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { 
     importSetupId, 
@@ -429,7 +429,7 @@ export async function getQueuedImports(options?: {
 }) {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (options?.startReview && options.batchId) {
     const { error } = await supabase.rpc('start_automatic_import_review', {
@@ -535,7 +535,7 @@ export async function getQueuedImports(options?: {
 export async function getQueuedImportBatches(mergeWaiting = false) {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (mergeWaiting) {
     const { error } = await supabase.rpc('merge_waiting_automatic_imports', { p_budget_id: accountId });
@@ -701,7 +701,7 @@ export async function updateQueuedImportStatus(
 ): Promise<boolean> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const updateData: any = {
     status,
@@ -792,7 +792,7 @@ export class NothingImportedError extends Error {}
 export async function approveAndImportQueuedTransactions(queuedImportIds: number[], transactionsWithSplits?: any[]) {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // If transactions with splits are provided, use them
   // Otherwise, fetch queued imports and convert (but they need splits!)

@@ -8,7 +8,7 @@ export async function GET() {
     const accountId = await getActiveAccountId();
     
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     // Get a sample of transactions from 2025

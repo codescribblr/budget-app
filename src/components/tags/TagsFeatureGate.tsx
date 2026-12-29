@@ -32,7 +32,7 @@ export function TagsFeatureGate({ children, featureName = 'tags' }: TagsFeatureG
           <CardHeader>
             <CardTitle>Feature Not Enabled</CardTitle>
             <CardDescription>
-              Tags feature is not enabled for your account.
+              Tags aren’t turned on for this budget.
             </CardDescription>
           </CardHeader>
           <CardContent>

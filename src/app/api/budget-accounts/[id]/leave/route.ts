@@ -18,7 +18,7 @@ export async function DELETE(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -32,7 +32,7 @@ export async function DELETE(
 
     if (account?.owner_id === user.id) {
       return NextResponse.json(
-        { error: 'Account owners cannot leave their own account' },
+        { error: 'You can’t leave a budget you own' },
         { status: 400 }
       );
     }
@@ -48,7 +48,7 @@ export async function DELETE(
 
     if (!member) {
       return NextResponse.json(
-        { error: 'You are not a member of this account' },
+        { error: 'You’re not a member of this budget' },
         { status: 400 }
       );
     }
@@ -71,7 +71,7 @@ export async function DELETE(
       // Delete user account (this will be handled by delete-account endpoint)
       return NextResponse.json({
         success: true,
-        message: 'Left account. User account deletion required.',
+        message: 'You left the budget. Your login still needs to be deleted.',
         remainingAccounts: 0,
         requiresAccountDeletion: true,
       });
@@ -112,7 +112,7 @@ export async function DELETE(
 
       return NextResponse.json({
         success: true,
-        message: 'Left account and created your own account',
+        message: 'You left the budget and created your own',
         createdAccount: true,
         newAccountId: newAccount.id,
         remainingAccounts: 1,
@@ -129,7 +129,7 @@ export async function DELETE(
 
       return NextResponse.json({
         success: true,
-        message: 'Left account successfully',
+        message: 'You left the budget',
         remainingAccounts: currentCount - 1,
       });
     }
@@ -137,7 +137,7 @@ export async function DELETE(
     // If this is the only account and no action specified
     return NextResponse.json(
       {
-        error: 'This is your only account. You must either create your own account or delete your user account.',
+        error: 'This is your only budget. Create your own budget or delete your login.',
         requiresAction: true,
         remainingAccounts: 1,
       },
@@ -149,7 +149,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to leave budget account' },
+      { error: 'Couldn’t leave the budget' },
       { status: 500 }
     );
   }

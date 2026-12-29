@@ -35,7 +35,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to fetch budget accounts' },
+      { error: 'Couldn’t load your budgets' },
       { status: 500 }
     );
   }
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
     if (!name || typeof name !== 'string') {
       return NextResponse.json(
-        { error: 'Account name is required' },
+        { error: 'Enter a budget name' },
         { status: 400 }
       );
     }
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to create budget account' },
+      { error: 'Couldn’t create the budget' },
       { status: 500 }
     );
   }

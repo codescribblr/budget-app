@@ -220,13 +220,13 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     supabase = auth.supabase;
     user = auth.user;
     const activeAccountId = await getActiveAccountId();
-    if (!activeAccountId) throw new Error('No active account');
+    if (!activeAccountId) throw new Error('No budget is open');
     accountId = activeAccountId;
 
     // Verify user has write access (owners and editors can create backups)
     const hasWriteAccess = await userHasAccountWriteAccess(accountId);
     if (!hasWriteAccess) {
-      throw new Error('Unauthorized: Only account owners and editors can create backups');
+      throw new Error('Unauthorized: Only budget owners and editors can create backups');
     }
   }
 
@@ -238,7 +238,7 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     .single();
 
   if (accountError || !account) {
-    throw new Error('Account not found');
+    throw new Error('Budget not found');
   }
 
   // Capture cursors before reading queued rows so a concurrent sync can safely replay.
@@ -649,7 +649,7 @@ export async function importUserDataFromFile(
     supabase = auth.supabase;
     user = auth.user;
     const activeAccountId = await getActiveAccountId();
-    if (!activeAccountId) throw new Error('No active account');
+    if (!activeAccountId) throw new Error('No budget is open');
     accountId = activeAccountId;
   }
 

@@ -21,7 +21,7 @@ export async function PUT(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -33,7 +33,7 @@ export async function PUT(
 
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return NextResponse.json(
-        { error: 'Account name is required' },
+        { error: 'Enter a budget name' },
         { status: 400 }
       );
     }
@@ -48,14 +48,14 @@ export async function PUT(
 
     if (accountError || !account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }
 
     if (account.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can rename accounts' },
+        { error: 'Only budget owners can rename a budget' },
         { status: 403 }
       );
     }
@@ -81,7 +81,7 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to update account' },
+      { error: 'Couldn’t update the budget' },
       { status: 500 }
     );
   }
@@ -103,7 +103,7 @@ export async function DELETE(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -118,14 +118,14 @@ export async function DELETE(
 
     if (accountError || !account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }
 
     if (account.owner_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only account owners can delete accounts' },
+        { error: 'Only budget owners can delete a budget' },
         { status: 403 }
       );
     }
@@ -188,7 +188,7 @@ export async function DELETE(
 
     return NextResponse.json({
       success: true,
-      message: 'Account deleted successfully',
+      message: 'Budget deleted',
       isOnlyAccount,
       remainingAccounts: remainingAccounts,
     });
@@ -198,7 +198,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to delete account' },
+      { error: 'Couldn’t delete the budget' },
       { status: 500 }
     );
   }

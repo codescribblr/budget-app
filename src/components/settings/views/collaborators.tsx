@@ -115,7 +115,7 @@ export default function CollaboratorsPage() {
           await Promise.all([loadMembers(activeId), loadInvitations()]);
         }
       } else {
-        toast.error("Failed to load account information");
+        toast.error("Couldn’t load this budget");
       }
     } catch (error) {
       console.error("Error loading data:", error);
@@ -324,9 +324,9 @@ export default function CollaboratorsPage() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>No Active Account</CardTitle>
+          <CardTitle>No budget is open</CardTitle>
           <CardDescription>
-            Please select an account to manage collaborators.
+            Choose a budget to manage its collaborators.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -344,7 +344,7 @@ export default function CollaboratorsPage() {
               <div>
                 <CardTitle>Collaborators</CardTitle>
                 <CardDescription>
-                  Manage who can access and edit this budget account
+                  Manage who can see and edit this budget
                 </CardDescription>
               </div>
               {isOwner && (
@@ -499,7 +499,7 @@ export default function CollaboratorsPage() {
           <DialogHeader>
             <DialogTitle>Invite User</DialogTitle>
             <DialogDescription>
-              Send an invitation to collaborate on this budget account
+              Invite someone to this budget
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -589,8 +589,7 @@ export default function CollaboratorsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke Invitation?</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to revoke this invitation? The user will not
-              be able to access the account using this invitation link. If they
+              Are you sure you want to revoke this invitation? They won’t be able to open the budget with this invitation link. If they
               haven't accepted yet, they will need a new invitation to join.
             </AlertDialogDescription>
           </AlertDialogHeader>

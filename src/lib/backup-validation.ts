@@ -35,7 +35,7 @@ export function validateBackupPayload(data: unknown): BackupValidationResult {
   }
 
   if (backup.version.startsWith('2') && !(backup as Record<string, unknown>).account) {
-    return { valid: false, error: 'Backup is missing account metadata' };
+    return { valid: false, error: 'Backup is missing its budget details' };
   }
 
   try {

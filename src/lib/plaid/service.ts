@@ -314,7 +314,7 @@ export async function mapAccounts(
       (a) => a.id === c?.target && canMatchAccount(sourceKind, a.kind),
     );
     if (!c || (c.target !== null && !destination))
-      throw Error("Choose a matching budget account");
+      throw Error("Choose a matching account in your budget");
     return {
       ...m,
       sourceKind,

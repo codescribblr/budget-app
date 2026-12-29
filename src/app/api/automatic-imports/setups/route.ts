@@ -17,7 +17,7 @@ export async function GET() {
     const { supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { data, error } = await supabase
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const body = await request.json();

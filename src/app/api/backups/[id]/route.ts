@@ -28,7 +28,7 @@ export async function DELETE(
 
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     // Fetch backup to get storage path before deletion
@@ -62,7 +62,7 @@ export async function DELETE(
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners and editors can delete backups.' },
+        { error: 'Unauthorized: Only budget owners and editors can delete backups.' },
         { status: 403 }
       );
     }

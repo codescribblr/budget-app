@@ -55,7 +55,7 @@ export async function createTagRule(data: {
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Verify tag belongs to account
   const { data: tag } = await supabase
@@ -66,7 +66,7 @@ export async function createTagRule(data: {
     .single();
 
   if (!tag) {
-    throw new Error('Tag does not belong to the active account');
+    throw new Error('Tag does not belong to this budget');
   }
 
   const { data: rule, error } = await supabase
@@ -96,7 +96,7 @@ export async function updateTagRule(
 ): Promise<TagRule> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const updateData: any = {};
   if (data.tag_id !== undefined) updateData.tag_id = data.tag_id;
@@ -124,7 +124,7 @@ export async function updateTagRule(
 export async function deleteTagRule(id: number): Promise<boolean> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('tag_rules')

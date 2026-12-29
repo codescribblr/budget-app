@@ -16,7 +16,7 @@ export async function GET() {
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account' },
+        { error: 'No budget is open' },
         { status: 400 }
       );
     }
@@ -25,7 +25,7 @@ export async function GET() {
     const hasWriteAccess = await userHasAccountWriteAccess(accountId);
     if (!hasWriteAccess) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners can view invitations' },
+        { error: 'Unauthorized: Only budget owners can view invitations' },
         { status: 403 }
       );
     }
@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account' },
+        { error: 'No budget is open' },
         { status: 400 }
       );
     }
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
     const hasWriteAccess = await userHasAccountWriteAccess(accountId);
     if (!hasWriteAccess) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners can send invitations' },
+        { error: 'Unauthorized: Only budget owners can send invitations' },
         { status: 403 }
       );
     }
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
 
     if (userAlreadyMember) {
       return NextResponse.json(
-        { error: 'This user is already a member of this account' },
+        { error: 'This person is already a member of this budget' },
         { status: 400 }
       );
     }
@@ -220,7 +220,7 @@ export async function POST(request: NextRequest) {
 
     if (!account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }

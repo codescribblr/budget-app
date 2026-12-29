@@ -16,7 +16,7 @@ export async function GET() {
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     const { data: backups, error } = await supabase
@@ -63,7 +63,7 @@ export async function POST() {
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     // Check subscription for backup limit (free: 3, premium: 10)
@@ -81,7 +81,7 @@ export async function POST() {
 
     if (existingBackups && existingBackups.length >= backupLimit) {
       const limitMessage = isPremium 
-        ? 'Maximum of 10 backups allowed for premium accounts.'
+        ? 'You can keep up to 10 backups with Premium.'
         : 'Maximum of 3 backups allowed. Upgrade to premium for up to 10 backups.';
       return NextResponse.json(
         { error: limitMessage },
@@ -157,7 +157,7 @@ export async function POST() {
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only account owners and editors can create backups.' },
+        { error: 'Unauthorized: Only budget owners and editors can create backups.' },
         { status: 403 }
       );
     }

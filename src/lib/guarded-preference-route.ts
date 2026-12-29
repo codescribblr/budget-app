@@ -10,7 +10,7 @@ export async function guardedPreferenceUpdate(
   const { supabase, user } = await getAuthenticatedUser();
   if (expectedUserId !== user.id)
     return NextResponse.json(
-      { error: "Your signed-in account changed. Reload before saving." },
+      { error: "You’re signed in with a different login now. Reload before saving." },
       { status: 409 },
     );
   if (

@@ -672,7 +672,7 @@ export const OPENAPI_COMPONENT_SCHEMAS: Record<string, Record<string, unknown>> 
   SettingsMap: {
     type: 'object',
     additionalProperties: { type: 'string' },
-    description: 'Key-value map of account settings',
+    description: 'Key-value map of budget settings',
   },
   FeaturesMap: {
     type: 'object',
@@ -787,7 +787,7 @@ export const OPENAPI_COMPONENT_SCHEMAS: Record<string, Record<string, unknown>> 
   AccountExportData: {
     type: 'object',
     description:
-      'Full account export (same structure as backups). AI conversations are excluded from the external API.',
+      'Full budget export (same structure as backups). AI conversations are excluded from the external API.',
     properties: {
       version: { type: 'string', example: '2.0' },
       created_at: { type: 'string', format: 'date-time' },

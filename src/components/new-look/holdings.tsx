@@ -61,7 +61,7 @@ export function GuidedHoldings({
         <PageSkeleton />
       ) : features.error && !features.features.length ? (
         <div className="nl-panel" role="alert">
-          <h2>Your account settings could not load</h2>
+          <h2>Your budget settings couldn’t load</h2>
           <button
             className="nl-secondary"
             onClick={() => void features.refreshFeatures()}

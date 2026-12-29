@@ -119,7 +119,7 @@ export default function FileUpload({
       return;
     }
     if (disabled) {
-      setErrors(['You only have read access to this account. Only account owners and editors can import transactions.']);
+      setErrors(['You can only view this budget. Only budget owners and editors can import transactions.']);
       return;
     }
     busyRef.current = true;

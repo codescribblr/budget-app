@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const aiFeatureEnabled = await isFeatureEnabled('ai_chat');
     if (!aiFeatureEnabled) {
       return NextResponse.json(
-        { error: 'Feature disabled', message: 'AI features are disabled for this account. Enable AI features in Settings to use this feature.' },
+        { error: 'Feature disabled', message: 'AI features are turned off for this budget. Turn them on in Settings to use this.' },
         { status: 403 }
       );
     }

@@ -312,7 +312,7 @@ function SubscriptionPageContent() {
             <div>
               <p className="text-sm text-muted-foreground">Status</p>
               <p className="font-medium capitalize">
-                {subscription?.status || "Active"}
+                {paymentDue ? "Payment late" : subscription?.status || "Active"}
                 {syncResult?.requiresBillingUpdate && (
                   <Badge variant="destructive" className="ml-2">
                     Payment Failed

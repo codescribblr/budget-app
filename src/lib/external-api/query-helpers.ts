@@ -58,7 +58,7 @@ export async function requireOwnIds(budgetId: number, table: string, ids: unknow
       .in('id', chunk.filter(Number.isSafeInteger));
     if (error) throw error;
     if (data.length !== chunk.length) {
-      throw new ExternalApiValidationError(`${name} does not belong to this account`);
+      throw new ExternalApiValidationError(`${name} does not belong to this budget`);
     }
   }
 }

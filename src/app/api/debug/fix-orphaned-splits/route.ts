@@ -14,7 +14,7 @@ export async function POST() {
     const accountId = await getActiveAccountId();
     
     if (!accountId) {
-      return NextResponse.json({ error: 'No active account' }, { status: 400 });
+      return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
     // Find orphaned splits (splits with null transaction_id or category_id)

@@ -23,7 +23,7 @@ export async function POST() {
     
     if (!accountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }
@@ -34,7 +34,7 @@ export async function POST() {
 
     if (!hasPremium) {
       return NextResponse.json(
-        { error: 'Account does not have a premium subscription' },
+        { error: 'This budget doesn’t have Premium' },
         { status: 403 }
       );
     }

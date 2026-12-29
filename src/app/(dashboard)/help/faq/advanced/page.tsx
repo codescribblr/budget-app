@@ -243,11 +243,10 @@ export default function AdvancedFAQPage() {
                 <li>The category balance shows how much you're owed (or owe)</li>
               </ol>
               <p className="mt-2">
-                <strong>Option 3: Use a separate account</strong>
+                <strong>Option 3: Use a separate budget</strong>
               </p>
               <p className="mt-1">
-                Create a separate account in the app for shared expenses. Both you and your roommate
-                contribute to it, and shared expenses come from this account.
+                Keep shared expenses in their own budget. Both you and your roommate add to it, and shared expenses come out of it.
               </p>
             </>
           }

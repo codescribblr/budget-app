@@ -298,7 +298,7 @@ export default function ApiKeysSettings() {
           </CardTitle>
           <CardDescription>
             Create scoped API keys so external apps and AI assistants can read and update your budget data.
-            Keys are premium-only and can only be managed by the account owner.
+            Keys are premium-only and can only be managed by the budget owner.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

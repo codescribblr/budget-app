@@ -233,7 +233,7 @@ export function SetupFlow() {
   else if (!result && (!state.canEdit || !state.empty || state.status === "complete")) content = (
     <div className={styles.step}>
       <header className={styles.head}><h1>{state.canEdit ? <>This budget is <em>already set up</em></> : <>You’re viewing <em>{state.budgetName}</em></>}</h1>
-        <p>{state.canEdit ? "Setup only fills in an empty budget, so nothing here will be changed. To start over with a clean one, choose “Create My Own Account” from the budget menu." : "Only someone who can edit this budget can set it up."}</p></header>
+        <p>{state.canEdit ? "Setup only fills in an empty budget, so nothing here will be changed. To start over with a clean one, choose “New budget” from the budget menu." : "Only someone who can edit this budget can set it up."}</p></header>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}><Link className={styles.primary} href="/new">Go to my budget</Link>{state.canEdit && <Link className={styles.secondary} href="/new?tour=show">Take the tour</Link>}</div>
     </div>
   ); else content = (

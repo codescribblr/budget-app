@@ -262,7 +262,7 @@ export async function setActiveAccountId(accountId: number): Promise<void> {
       .single();
     
     if (!account) {
-      throw new Error('Unauthorized: User does not have access to this account');
+      throw new Error('Unauthorized: You don’t have access to this budget');
     }
   }
   
@@ -364,7 +364,7 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
             accountPublicId: account.public_id,
             role: au.role as 'owner' | 'editor' | 'viewer',
             revision: account.revision,
-        accountName: account.name || 'Unknown Account',
+        accountName: account.name || 'Unknown budget',
             isOwner: account.owner_id === user.id,
           });
         }

@@ -80,7 +80,7 @@ export default function JarbackVsEveryDollarPage() {
             <>
               <ol>
                 <li>With EveryDollar’s paid plan, open a month on their website and download its budget and its transactions as CSV files. Three to six months works best.</li>
-                <li>Create your {APP_NAME} account and choose “I already have a budget.” Add all the files together. Without the paid plan, you can paste a list of your budget lines instead.</li>
+                <li>Sign up for {APP_NAME} and choose “I already have a budget.” Add all the files together. Without the paid plan, you can paste a list of your budget lines instead.</li>
                 <li>Review the envelopes we suggest, and change anything you like before they’re created.</li>
                 <li>Enter today’s account balances, then divide that money between your envelopes.</li>
                 <li>Use both for a couple of weeks before you cancel anything.</li>

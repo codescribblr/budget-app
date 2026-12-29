@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     
     if (!budgetAccountId) {
       return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
+        { error: 'No budget is open. Choose a budget first.' },
         { status: 400 }
       );
     }

@@ -252,7 +252,7 @@ export default function FeaturesSettings() {
                             </Button>
                           )}
                           {!isOwner && !permissionsLoading && (
-                            <p className="text-xs text-muted-foreground text-right sm:text-right hidden sm:block">Only account owners can manage features</p>
+                            <p className="text-xs text-muted-foreground text-right sm:text-right hidden sm:block">Only budget owners can manage features</p>
                           )}
                         </div>
                       </div>

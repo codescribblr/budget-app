@@ -141,8 +141,8 @@ export function AccountSwitcher() {
         }
       } else {
         // Handle error response
-        const errorData = await response.json().catch(() => ({ error: 'Failed to create account' }))
-        setCreateError(errorData.error || 'Failed to create account. Please try again.')
+        const errorData = await response.json().catch(() => ({ error: 'Couldn’t create the budget' }))
+        setCreateError(errorData.error || 'Couldn’t create the budget. Please try again.')
       }
     } catch (error) {
       console.error('Error creating account:', error)
@@ -195,7 +195,7 @@ export function AccountSwitcher() {
                   <span className="text-xs text-muted-foreground leading-none truncate w-full text-left">
                     {pathname?.startsWith('/admin')
                       ? 'Admin'
-                      : activeAccount?.accountName || 'Select Account'}
+                      : activeAccount?.accountName || 'Choose a budget'}
                   </span>
                 </div>
                 <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -204,7 +204,7 @@ export function AccountSwitcher() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-64" align="start" sideOffset={4}>
-          <DropdownMenuLabel>Switch Account</DropdownMenuLabel>
+          <DropdownMenuLabel>Switch budget</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {accounts.map((account) => (
             <DropdownMenuItem
@@ -244,7 +244,7 @@ export function AccountSwitcher() {
           {!hasOwnAccount && (
             <DropdownMenuItem onClick={() => setShowCreateDialog(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              <span>Create My Own Account</span>
+              <span>New budget</span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -253,9 +253,9 @@ export function AccountSwitcher() {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create Your Own Account</DialogTitle>
+            <DialogTitle>Create a budget</DialogTitle>
             <DialogDescription>
-              Create a new budget account that you will own and manage.
+              You’ll own this budget and choose who can see it.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -265,7 +265,7 @@ export function AccountSwitcher() {
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="account-name">Account Name</Label>
+              <Label htmlFor="account-name">Budget name</Label>
               <Input
                 id="account-name"
                 placeholder="My Budget"
@@ -294,7 +294,7 @@ export function AccountSwitcher() {
               Cancel
             </Button>
             <Button onClick={handleCreateAccount} disabled={!newAccountName.trim() || creating}>
-              {creating ? 'Creating...' : 'Create Account'}
+              {creating ? 'Creating...' : 'Create budget'}
             </Button>
           </DialogFooter>
         </DialogContent>

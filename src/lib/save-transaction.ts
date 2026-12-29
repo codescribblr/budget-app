@@ -56,7 +56,7 @@ async function changeAsSignedIn(budgetId: number, id: number, change: Parameters
 
 async function activeBudget(): Promise<number> {
   const budgetId = await getActiveAccountId();
-  if (!budgetId) throw new Error('No active account');
+  if (!budgetId) throw new Error('No budget is open');
   return budgetId;
 }
 

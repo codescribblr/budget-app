@@ -73,7 +73,7 @@ export async function getAllCategories(
   const accountId = await getActiveAccountId();
   if (!accountId) {
     // Return empty array instead of throwing - allows UI to handle gracefully
-    console.warn('No active account found for getAllCategories');
+    console.warn('No budget is open for getAllCategories');
     return [];
   }
   
@@ -123,7 +123,7 @@ export async function getAllCategories(
 export async function getCategoryById(id: number): Promise<Category | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { data, error } = await supabase
     .from('categories')
@@ -185,7 +185,7 @@ export async function createCategory(data: {
   }
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // When sort_order not provided, add new category to end of list
   let sortOrder = data.sort_order;
@@ -243,7 +243,7 @@ export async function updateCategory(
 ): Promise<Category | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get old balance if current_balance is being updated
   let oldBalance: number | null = null;
@@ -336,7 +336,7 @@ export async function updateCategory(
 export async function deleteCategory(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('categories')
@@ -353,7 +353,7 @@ export async function setCategoriesArchived(
 ): Promise<Category[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (!Array.isArray(categoryIds) || categoryIds.length === 0) return [];
 
@@ -373,7 +373,7 @@ export async function updateCategoriesOrder(
 ): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Update each category's sort_order
   // Note: Supabase doesn't support batch updates in a single query,
@@ -406,7 +406,7 @@ export async function updateCategoriesOrder(
 export async function getAllAccounts(): Promise<Account[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { data, error } = await supabase
     .from('accounts')
@@ -448,7 +448,7 @@ export async function createAccount(data: {
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: account, error } = await supabase
     .from('accounts')
@@ -480,7 +480,7 @@ export async function updateAccount(
 ): Promise<Account | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   // Get old balance if balance is being updated
   let oldBalance: number | undefined;
@@ -535,7 +535,7 @@ export async function updateAccount(
 export async function deleteAccount(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { error } = await supabase
     .from('accounts')
@@ -554,7 +554,7 @@ export async function getAllCreditCards(): Promise<CreditCard[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) {
-    console.warn('No active account found for getAllCreditCards');
+    console.warn('No budget is open for getAllCreditCards');
     return [];
   }
   
@@ -599,7 +599,7 @@ export async function createCreditCard(data: {
 }): Promise<CreditCard> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const creditLimit = data.credit_limit ?? 0;
   const availableCredit = data.available_credit ?? 0;
@@ -641,7 +641,7 @@ export async function updateCreditCard(
 ): Promise<CreditCard | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get old available_credit if it's being updated
   let oldAvailableCredit: number | undefined;
@@ -697,7 +697,7 @@ export async function updateCreditCard(
 export async function deleteCreditCard(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { error } = await supabase
     .from('credit_cards')
@@ -716,7 +716,7 @@ export async function getAllNonCashAssets(): Promise<NonCashAsset[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) {
-    console.warn('No active account found for getAllNonCashAssets');
+    console.warn('No budget is open for getAllNonCashAssets');
     return [];
   }
 
@@ -734,7 +734,7 @@ export async function getAllNonCashAssets(): Promise<NonCashAsset[]> {
 export async function getNonCashAssetById(id: number): Promise<NonCashAsset | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: asset, error } = await supabase
     .from('non_cash_assets')
@@ -770,7 +770,7 @@ export async function createNonCashAsset(data: {
   const { supabase, user } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (data.rentcast_enabled) {
     const { validateRentCastAssetReadiness } = await import('./integrations/rentcast/validation');
@@ -832,7 +832,7 @@ export async function updateNonCashAsset(
 ): Promise<NonCashAsset | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   if (data.rentcast_enabled) {
     const { data: existingAsset } = await supabase
@@ -899,7 +899,7 @@ export async function updateNonCashAsset(
 export async function deleteNonCashAsset(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { error } = await supabase
     .from('non_cash_assets')
@@ -917,7 +917,7 @@ export async function deleteNonCashAsset(id: number): Promise<void> {
 export async function getAllLoans(): Promise<Loan[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('loans')
@@ -932,7 +932,7 @@ export async function getAllLoans(): Promise<Loan[]> {
 export async function getLoanById(id: number): Promise<Loan | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('loans')
@@ -963,7 +963,7 @@ export async function createLoan(loan: {
 }): Promise<Loan> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get the max sort_order
   const { data: maxData } = await supabase
@@ -1008,7 +1008,7 @@ export async function updateLoan(
 ): Promise<Loan> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get old balance if balance is being updated
   let oldBalance: number | undefined;
@@ -1053,7 +1053,7 @@ export async function updateLoan(
 export async function deleteLoan(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('loans')
@@ -1072,7 +1072,7 @@ export async function getAllPendingChecks(): Promise<PendingCheck[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) {
-    console.warn('No active account found for getAllPendingChecks');
+    console.warn('No budget is open for getAllPendingChecks');
     return [];
   }
 
@@ -1089,7 +1089,7 @@ export async function getAllPendingChecks(): Promise<PendingCheck[]> {
 export async function getPendingCheckById(id: number): Promise<PendingCheck | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('pending_checks')
@@ -1113,7 +1113,7 @@ export async function createPendingCheck(data: {
 }): Promise<PendingCheck> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: check, error } = await supabase
     .from('pending_checks')
@@ -1141,7 +1141,7 @@ export async function updatePendingCheck(
 ): Promise<PendingCheck | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: check, error } = await supabase
     .from('pending_checks')
@@ -1162,7 +1162,7 @@ export async function updatePendingCheck(
 export async function deletePendingCheck(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('pending_checks')
@@ -1209,7 +1209,7 @@ function parseIncomeStreamFromRow(row: any): IncomeStream {
 export async function getAllIncomeStreams(): Promise<IncomeStream[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('income_streams')
@@ -1231,7 +1231,7 @@ export async function getAllIncomeStreams(): Promise<IncomeStream[]> {
 export async function createIncomeStream(data: CreateIncomeStreamRequest): Promise<IncomeStream> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: maxOrder } = await supabase
     .from('income_streams')
@@ -1265,7 +1265,7 @@ export async function createIncomeStream(data: CreateIncomeStreamRequest): Promi
 export async function updateIncomeStream(id: number, data: UpdateIncomeStreamRequest): Promise<IncomeStream> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const updateData: any = { updated_at: new Date().toISOString() };
   if (data.name !== undefined) updateData.name = data.name;
@@ -1293,7 +1293,7 @@ export async function updateIncomeStream(id: number, data: UpdateIncomeStreamReq
 export async function deleteIncomeStream(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('income_streams')
@@ -1312,7 +1312,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) {
-    throw new Error('No active account');
+    throw new Error('No budget is open');
   }
 
   // Get all categories
@@ -1501,7 +1501,7 @@ export async function getAllTransactions(): Promise<TransactionWithSplits[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) {
-    console.warn('No active account found for getAllTransactions');
+    console.warn('No budget is open for getAllTransactions');
     return [];
   }
 
@@ -1619,7 +1619,7 @@ export async function searchTransactions(
 ): Promise<TransactionWithSplits[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Search transactions by description or merchant name
   // Note: We search description directly, but merchant name requires a workaround
@@ -1784,7 +1784,7 @@ export async function getTransactionsPaginated(
 
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Build base query
   let query = supabase
@@ -2114,7 +2114,7 @@ export async function getTransactionsPaginated(
 export async function getTransactionById(id: number): Promise<TransactionWithSplits | null> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Get transaction with merchant group, merchant override, global merchant, account, credit card, and tags info
   const { data: transaction, error: txError } = await supabase
@@ -2218,7 +2218,7 @@ export async function getTransactionById(id: number): Promise<TransactionWithSpl
 export async function getAllMerchantMappings(): Promise<any[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data, error } = await supabase
     .from('merchant_mappings')
@@ -2246,7 +2246,7 @@ export async function getAllMerchantMappings(): Promise<any[]> {
 export async function deleteMerchantMapping(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { error } = await supabase
     .from('merchant_mappings')
@@ -2292,7 +2292,7 @@ export async function importTransactions(
 
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Filter out transactions without splits
   const validTransactions = transactions.filter(txn => txn.splits && txn.splits.length > 0);
@@ -2407,7 +2407,7 @@ const selectGoals = (supabase: SupabaseClient, accountId: number) =>
 export async function getAllGoals({ readOnly = false } = {}): Promise<GoalWithDetails[]> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   const { data: goals, error } = await selectGoals(supabase, accountId)
     .order('sort_order')
@@ -2494,7 +2494,7 @@ export async function getAllGoals({ readOnly = false } = {}): Promise<GoalWithDe
 export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   const { data: goal, error } = await selectGoals(supabase, accountId)
     .eq('id', id)
@@ -2561,7 +2561,7 @@ export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
 export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetails> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   if (data.purpose) {
     const { data: id, error } = await supabase.rpc('create_guided_goal', {
@@ -2606,7 +2606,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetai
         .single();
 
       if (ccError || !creditCard) {
-        throw new Error('Credit card not found or does not belong to this account');
+        throw new Error('Credit card not found or does not belong to this budget');
       }
 
       // Check if credit card is already linked to another goal
@@ -2644,7 +2644,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetai
         .single();
 
       if (loanError || !loan) {
-        throw new Error('Loan not found or does not belong to this account');
+        throw new Error('Loan not found or does not belong to this budget');
       }
 
       // Check if loan is already linked to another goal
@@ -2730,7 +2730,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetai
         .single();
       
       if (accError || !account) {
-        throw new Error('Account not found or does not belong to this account');
+        throw new Error('Account not found or does not belong to this budget');
       }
       
       // Check if account is already linked to another goal
@@ -2822,7 +2822,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetai
 export async function updateGoal(id: number, data: UpdateGoalRequest): Promise<GoalWithDetails> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   // Verify goal belongs to account
   const { data: existingGoal } = await supabase
@@ -2893,7 +2893,7 @@ export async function updateGoal(id: number, data: UpdateGoalRequest): Promise<G
           .single();
         
         if (accError || !account) {
-          throw new Error('Account not found or does not belong to this account');
+          throw new Error('Account not found or does not belong to this budget');
         }
         
         // Check if account is already linked to another goal (other than this one)
@@ -2950,7 +2950,7 @@ export async function updateGoal(id: number, data: UpdateGoalRequest): Promise<G
 export async function deleteGoal(id: number, deleteCategory: boolean = false): Promise<void> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
   
   // Get goal details
   const goal = await getGoalById(id);
@@ -3045,7 +3045,7 @@ export async function getOrCreateMonthlyFunding(
 ): Promise<{ funded_amount: number; target_amount: number | null }> {
   const { supabase, user } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No active account');
+  if (!accountId) throw new Error('No budget is open');
 
   // Try to get existing record
   const { data: existing, error: fetchError } = await supabase

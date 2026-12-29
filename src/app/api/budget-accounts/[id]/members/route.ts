@@ -18,7 +18,7 @@ export async function GET(
 
     if (isNaN(accountId)) {
       return NextResponse.json(
-        { error: 'Invalid account ID' },
+        { error: 'Invalid budget ID' },
         { status: 400 }
       );
     }
@@ -41,7 +41,7 @@ export async function GET(
 
     if (accountError || !account) {
       return NextResponse.json(
-        { error: 'Account not found' },
+        { error: 'Budget not found' },
         { status: 404 }
       );
     }

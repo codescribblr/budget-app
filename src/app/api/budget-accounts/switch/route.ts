@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
 
     if (!accountId || typeof accountId !== 'number') {
       return NextResponse.json(
-        { error: 'Account ID is required' },
+        { error: 'Budget ID is required' },
         { status: 400 }
       );
     }
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     const hasAccess = await userHasAccountAccess(accountId);
     if (!hasAccess) {
       return NextResponse.json(
-        { error: 'Unauthorized: User does not have access to this account' },
+        { error: 'Unauthorized: You don’t have access to this budget' },
         { status: 403 }
       );
     }
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return NextResponse.json(
-      { error: 'Failed to switch budget account' },
+      { error: 'Couldn’t switch budgets' },
       { status: 500 }
     );
   }

@@ -183,7 +183,7 @@ export function LoginForm() {
               <div>
                 <DialogTitle>Check your email</DialogTitle>
                 <DialogDescription>
-                  If there’s an account for <strong>{resetEmail}</strong>, you’ll get a link to log in and choose a new password.
+                  If there’s a login for <strong>{resetEmail}</strong>, you’ll get a link to log in and choose a new password.
                 </DialogDescription>
               </div>
               <button type="button" className={styles.action} onClick={handleCloseForgotPassword}>Back to login</button>
