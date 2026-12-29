@@ -54,7 +54,9 @@ export function MoveNotice() {
   // They're where it leads.
   useEffect(() => { if (page.startsWith(MOVE_PAGE)) toast.dismiss(OUTCOME); }, [page]);
   useEffect(() => {
-    if (!move || !away) return void toast.dismiss(ONGOING);
+    // Right after a switch between the looks it isn't clear yet whose move it is. The notice that's there already stays then.
+    if (!away || !runningMove.now()) toast.dismiss(ONGOING);
+    if (!move || !away) return;
     const { id, from, to, what, stage, error } = move;
     // A real link, so a form that isn't saved yet still gets to ask.
     const link = (words: string, page: string) => <Link data-button href={page}>{words}</Link>;

@@ -488,7 +488,7 @@ function OtherBudgets({ sure, records, hidden, onOpen }: Elsewhere & { onOpen: (
       <p className="min-w-0 flex-1 basis-56 break-words">
         {hidden === 'unknown' ? 'We couldn’t check whether this account is in another budget, so pick it yourself.'
           : sure ? `This looks like ${records[0].name}, which is in ${records[0].budget.name}. Import the file there, so it isn’t counted in both budgets.`
-          : `This could be for ${could.join(' or ')}. If it is, import it there. If not, pick its account here.`}
+          : `This could be for ${could.join(' or ')}. If it is, ${hidden ? 'don’t import it here' : 'import it there'}. If not, pick its account here.`}
       </p>
       {budgets.length > 0 && <div className="flex flex-wrap gap-2">
         {budgets.map((budget) => <Button key={budget.id} type="button" size="sm" variant="outline" className="h-auto min-h-8 shrink whitespace-normal py-1.5" onClick={() => onOpen(budget)}>Open {budget.name}</Button>)}
