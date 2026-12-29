@@ -1,8 +1,12 @@
 import { subMonths } from "date-fns";
 import type { Account, CreditCard, Loan, NonCashAsset } from "@/lib/types";
-import type { NetWorthBreakdown } from "@/lib/net-worth";
+import { computePercentChange, findBaselineSnapshotNearDaysAgo, type NetWorthBreakdown } from "@/lib/net-worth";
+import type { BudgetColor } from "@/lib/budget-colors";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { localDate } from "@/lib/new-look";
+import type { Lookalike } from "@/lib/same-account";
+
+const round = (n: number) => Math.round(n * 100) / 100 || 0;
 
 export interface WorthSnapshot {
   snapshot_date: string;
@@ -20,6 +24,8 @@ export interface WorthItem {
   value: number;
   included: boolean;
   updatedAt: string;
+  /** Set where several budgets are added up. */
+  budget?: { id: number; name: string };
 }
 export interface WorthSummary {
   current: NetWorthBreakdown;
@@ -90,6 +96,72 @@ export function worthItems(
     })),
   ];
 }
+export interface WorthBudget {
+  id: number;
+  name: string;
+  color: BudgetColor;
+  /** Whether this person counts it in their net worth. */
+  counts: boolean;
+}
+/** What Home needs: the total, and what each counted budget adds to it. */
+export interface AllWorthSummary {
+  all: WorthSummary;
+  budgets: (WorthBudget & { netWorth: number })[];
+  /** Every budget this person can open, counted or not. */
+  budgetCount: number;
+}
+export type BudgetWorth = WorthBudget & WorthReport;
+export interface AllWorthReport {
+  budgets: BudgetWorth[];
+  lookalikes: Lookalike[];
+}
+
+export function summarizeWorth(current: NetWorthBreakdown, snapshots: WorthSnapshot[]): WorthSummary {
+  const baseline = findBaselineSnapshotNearDaysAgo(snapshots, 30);
+  const before = Number(baseline?.net_worth);
+  return {
+    current,
+    change30Days: baseline && {
+      amount: round(current.netWorth - before),
+      percent: computePercentChange(before, current.netWorth),
+      baselineDate: baseline.snapshot_date,
+      baselineNetWorth: before,
+    },
+    snapshotCount: snapshots.length,
+  };
+}
+export const withoutDetails = ({ current, change30Days, snapshotCount }: WorthSummary): WorthSummary => ({ current, change30Days, snapshotCount });
+
+/**
+ * One history for several budgets, with every day any of them has. A budget without a snapshot that
+ * day keeps its last one. Before its first, it adds nothing.
+ */
+export function combineHistory(histories: WorthSnapshot[][]): WorthSnapshot[] {
+  const byDay = new Map<string, Map<number, WorthSnapshot>>();
+  histories.forEach((history, budget) => history.forEach((saved) => {
+    const day = byDay.get(saved.snapshot_date) ?? new Map<number, WorthSnapshot>();
+    byDay.set(saved.snapshot_date, day.set(budget, saved));
+  }));
+  const latest = new Map<number, WorthSnapshot>();
+  return [...byDay.keys()].sort().map((date) => {
+    byDay.get(date)!.forEach((saved, budget) => latest.set(budget, saved));
+    const sum = (field: Exclude<keyof WorthSnapshot, "snapshot_date">) => round([...latest.values()].reduce((total, saved) => total + Number(saved[field]), 0));
+    return { snapshot_date: date, net_worth: sum("net_worth"), total_accounts: sum("total_accounts"), total_assets: sum("total_assets"), total_credit_cards: sum("total_credit_cards"), total_loans: sum("total_loans") };
+  });
+}
+
+/** Several budgets as if they were one. Each record says which budget it's in. */
+export function combineWorth(budgets: (Pick<WorthBudget, "id" | "name"> & WorthReport)[]): WorthReport {
+  const sum = (field: keyof NetWorthBreakdown) => round(budgets.reduce((total, { current }) => total + current[field], 0));
+  const current = { totalAccounts: sum("totalAccounts"), totalCreditCards: sum("totalCreditCards"), totalLoans: sum("totalLoans"), totalAssets: sum("totalAssets"), netWorth: sum("netWorth") };
+  const snapshots = combineHistory(budgets.map((budget) => budget.snapshots));
+  return {
+    ...summarizeWorth(current, snapshots),
+    items: budgets.flatMap(({ id, name, items }) => items.map((item) => ({ ...item, budget: { id, name } }))),
+    snapshots,
+  };
+}
+
 export type WorthRange = "1m" | "6m" | "1y" | "all";
 export const worthGroups = [
   {
@@ -125,7 +197,6 @@ export const worthGroups = [
     href: "/new/loans",
   },
 ] as const;
-const round = (n: number) => Math.round(n * 100) / 100 || 0;
 
 /** Compare with a real recorded date; never invent a balance at a range boundary. */
 export function worthPeriod(

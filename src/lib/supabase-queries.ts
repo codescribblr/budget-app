@@ -1177,7 +1177,7 @@ export async function deletePendingCheck(id: number): Promise<void> {
 // INCOME STREAMS
 // =====================================================
 
-function parseIncomeStreamFromRow(row: any): IncomeStream {
+export function parseIncomeStreamFromRow(row: any): IncomeStream {
   let preTaxDeductionItems: any[] = [];
   if (row.pre_tax_deduction_items) {
     try {

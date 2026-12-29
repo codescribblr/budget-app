@@ -56,3 +56,12 @@
 @media (forced-colors: active) {
   .nl-budget-swatch, .nl-budget-colors label { forced-color-adjust: none; border: 1px solid; }
 }
+
+.nl-what-counts { display: grid; gap: 12px; margin-top: 20px; scroll-margin-top: 90px; }
+.nl-what-counts > .nl-section-title { margin: 0; }
+.nl-budget-list > li > .nl-what-counts-switches { flex: none; display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.nl-what-counts-switches > label { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 13px; cursor: pointer; }
+@media (max-width: 700px) {
+  .nl-what-counts .nl-budget-list > li { flex-wrap: wrap; }
+  .nl-budget-list > li > .nl-what-counts-switches { flex-basis: 100%; }
+}

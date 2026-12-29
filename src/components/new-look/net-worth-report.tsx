@@ -25,15 +25,23 @@ import {
 } from "recharts";
 import { money } from "@/lib/new-look";
 import {
+  combineWorth,
   worthGroups,
   worthPeriod,
+  type AllWorthReport,
+  type BudgetWorth,
   type WorthItem,
   type WorthRange,
   type WorthReport,
 } from "@/lib/net-worth-report";
+import { inBudget } from "@/lib/tab-budget";
 import { PageHeading } from "./common";
 import { DataBoundary, useBudget } from "./budget-context";
 import { useNetWorth } from "./use-net-worth";
+import { BudgetSwatch } from "./budgets/swatch";
+import { WHAT_COUNTS } from "./home-net-worth";
+import { Lookalikes } from "./lookalikes";
+import { NativeSelect } from "./native-select";
 import "./net-worth.css";
 
 const day = (value: string) =>
@@ -127,13 +135,68 @@ function NetWorthContent() {
           </button>
         </div>
       ) : (
-        <WorthDashboard report={data} />
+        <WorthAcrossBudgets data={data} />
       )}
     </div>
   );
 }
 
-function WorthDashboard({ report }: { report: WorthReport }) {
+/** With one budget this is only its report. With more, it opens on all of them. */
+function WorthAcrossBudgets({ data: { budgets, lookalikes } }: { data: AllWorthReport }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  if (budgets.length === 1) return <WorthDashboard report={budgets[0]} />;
+  const counted = budgets.filter(({ counts }) => counts), left = budgets.filter(({ counts }) => !counts);
+  const one = budgets.find(({ id }) => id === picked);
+  const report = one ? combineWorth([one]) : combineWorth(counted);
+  return (
+    <>
+      <div className="nl-worth-filter">
+        <label htmlFor="worth-budget">Show</label>
+        <NativeSelect id="worth-budget" value={one?.id ?? "all"} onChange={(event) => setPicked(event.target.value === "all" ? null : Number(event.target.value))}>
+          <option value="all">All my budgets</option>
+          {budgets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </NativeSelect>
+        <Link href={WHAT_COUNTS}>Choose what counts</Link>
+      </div>
+      {one && !one.counts && <p className="nl-notice">{one.name} doesn’t count in your total.</p>}
+      {!one && <Lookalikes found={lookalikes} />}
+      {!one && !counted.length ? (
+        <section className="nl-panel nl-worth-empty">
+          <ChartNoAxesCombined size={32} aria-hidden="true" />
+          <h2>None of your budgets count yet</h2>
+          <p>Turn on the ones that belong in your net worth, or pick a budget above to see it alone.</p>
+          <Link className="nl-primary" href={WHAT_COUNTS}>Choose what counts <ArrowRight size={16} aria-hidden="true" /></Link>
+        </section>
+      ) : (
+        <WorthDashboard key={one?.id ?? "all"} report={report} summary={one ? null : <WorthPerBudget counted={counted} left={left} onPick={setPicked} />} starts={one ? [] : counted.flatMap(({ name, snapshots }) => snapshots.length ? { name, from: snapshots[0].snapshot_date } : [])} />
+      )}
+    </>
+  );
+}
+
+function WorthPerBudget({ counted, left, onPick }: { counted: BudgetWorth[]; left: BudgetWorth[]; onPick: (id: number) => void }) {
+  return (
+    <section className="nl-panel nl-worth-budgets" aria-labelledby="worth-budgets-title">
+      <h2 id="worth-budgets-title">What each budget adds</h2>
+      <ul>
+        {counted.map(({ id, name, color, current }) => (
+          <li key={id}>
+            <button type="button" onClick={() => onPick(id)}>
+              <BudgetSwatch small name={name} color={color} />
+              <span><strong>{name}</strong><small>Owns {money(current.totalAccounts + current.totalAssets)} · owes {money(current.totalCreditCards + current.totalLoans)}</small></span>
+              <strong>{money(current.netWorth)}</strong>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {left.length > 0 && <p className="nl-footnote">Not counted: {left.map(({ name }) => name).join(", ")}.</p>}
+    </section>
+  );
+}
+
+/** `starts` is the first saved day of each budget that was added up, so a step in the chart has a reason. */
+function WorthDashboard({ report, summary, starts = [] }: { report: WorthReport; summary?: React.ReactNode; starts?: { name: string; from: string }[] }) {
   const { today } = useBudget();
   const [range, setRange] = useState<WorthRange>("1y");
   const gradient = useId().replaceAll(":", "");
@@ -155,6 +218,7 @@ function WorthDashboard({ report }: { report: WorthReport }) {
     .filter((s) => s.snapshot_date <= today)
     .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
   const [historyLimit, setHistoryLimit] = useState(12);
+  const joined = starts.filter(({ from }) => baseline && from > baseline.snapshot_date);
   return (
     <>
       <section className="nl-worth-hero" aria-labelledby="worth-current-title">
@@ -185,6 +249,7 @@ function WorthDashboard({ report }: { report: WorthReport }) {
           </div>
         </div>
       </section>
+      {summary}
 
       <section
         className="nl-panel nl-worth-history"
@@ -328,6 +393,7 @@ function WorthDashboard({ report }: { report: WorthReport }) {
               {day(baseline.snapshot_date)} – {day(today)} · Recorded snapshots,
               ending with today’s current balances. Dates reflect the history
               available for this period.
+              {joined.length > 0 && ` ${joined.map(({ name, from }) => `${name} is included from ${day(from)}`).join(", and ")}, when its history starts.`}
             </p>
           </>
         ) : (
@@ -397,7 +463,7 @@ function WorthDashboard({ report }: { report: WorthReport }) {
                     <div className="nl-worth-records">
                       {records.length ? (
                         records.map((item) => (
-                          <WorthRecord item={item} key={item.id} />
+                          <WorthRecord item={item} key={`${item.budget?.id}-${item.id}`} />
                         ))
                       ) : (
                         <p>No {g.label.toLowerCase()} included yet.</p>
@@ -554,6 +620,8 @@ function WorthDashboard({ report }: { report: WorthReport }) {
 }
 
 function WorthRecord({ item }: { item: WorthItem }) {
+  const { data: open } = useBudget();
+  const elsewhere = item.budget && item.budget.id !== open?.identity.activeAccountId ? item.budget : null;
   const path =
     item.group === "assets"
       ? `/new/investments/${item.id}`
@@ -561,10 +629,11 @@ function WorthRecord({ item }: { item: WorthItem }) {
         ? `/new/loans/${item.id}`
         : "/new/accounts";
   return (
-    <Link className="nl-worth-record" href={path}>
+    <Link className="nl-worth-record" href={elsewhere ? inBudget(path, elsewhere.id) : path}>
       <span>
         <strong>{item.name}</strong>
         <small>
+          {elsewhere ? `${elsewhere.name} · ` : ""}
           {item.updatedAt
             ? `Record updated ${day(item.updatedAt)}`
             : "Update date unavailable"}

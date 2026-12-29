@@ -12,8 +12,9 @@ import { CreateBudgetDialog } from "./create-dialog";
 import { DeleteBudgetDialog, EditBudgetDialog, LeaveBudgetDialog } from "./dialogs";
 import { day, lastDay } from "./dates";
 import { BudgetSwatch } from "./swatch";
+import { WhatCounts, type Counting } from "./what-counts";
 
-interface Extra { limit: number; deleted: DeletedEntry[] }
+interface Extra { limit: number; deleted: DeletedEntry[]; counting: Counting }
 type Task = { kind: "edit" | "delete" | "leave"; budget: BudgetEntry } | { kind: "create" };
 
 export function ManageBudgets() {
@@ -113,7 +114,8 @@ export function ManageBudgets() {
         {extra && (extra.limit > 1 ? `Your plan covers up to ${extra.limit} budgets of your own.` : "Premium covers up to 5 budgets of your own.")}
       </p>
 
-      {extraFailed && !extra && <p className="nl-notice" role="alert">We couldn’t check for deleted budgets. <button type="button" className="nl-secondary" onClick={loadExtra}>Try again</button></p>}
+      {budgets.length > 1 && <WhatCounts budgets={budgets} counting={extra?.counting ?? null} />}
+      {extraFailed && !extra && <p className="nl-notice" role="alert">We couldn’t check for deleted budgets, or what counts in your net worth. <button type="button" className="nl-secondary" onClick={loadExtra}>Try again</button></p>}
       {!!extra?.deleted.length && (
         <>
           <div className="nl-section-title"><h2>Recently deleted</h2></div>

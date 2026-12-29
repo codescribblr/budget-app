@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { budgetsChanged, type BudgetEntry, type DeletedEntry } from "@/lib/budget-accounts-cache";
 import { BudgetRequestError } from "@/lib/budget-request";
 import { deleteLogin } from "@/lib/delete-login";
+import { money } from "@/lib/new-look";
 import { openBudget } from "@/lib/open-budget";
 import { TAB_BUDGET_HEADER, setTabBudget } from "@/lib/tab-budget";
 import { SkeletonLine } from "../home-skeleton";
@@ -53,7 +54,8 @@ async function goodbye<T>(budget: BudgetEntry, isCurrent: boolean, next: number 
   catch (error) { if (isCurrent) setTabBudget(budget.accountId); throw error; }
 }
 
-interface Inside { accounts: number; envelopes: number; transactions: number; people: number }
+/** `netWorth` is what this budget adds to the total, or null when it isn't part of it. */
+interface Inside { accounts: number; envelopes: number; transactions: number; people: number; netWorth: number | null }
 const count = (many: number, one: string, more = `${one}s`) => `${many.toLocaleString()} ${many === 1 ? one : more}`;
 
 /** `deleted` is null until it's known. Somebody's only budget takes their login, and those with it, so it waits for that. */
@@ -115,6 +117,7 @@ export function DeleteBudgetDialog({ budget, budgets, deleted, defaultId, isCurr
         {inside === "failed" ? <p>Everything in this budget goes with it: accounts, envelopes and transactions.</p>
           : inside ? <p>{inside.accounts + inside.envelopes + inside.transactions ? `This budget holds ${count(inside.accounts, "account")}, ${count(inside.envelopes, "envelope")} and ${count(inside.transactions, "transaction")}.` : "Nothing has been added to this budget yet."}{inside.people > 0 && ` ${count(inside.people, "other person", "other people")} will lose access.`}</p>
           : <p role="status" aria-label="Counting what’s in this budget"><SkeletonLine width="80%" height={14} /></p>}
+        {inside && inside !== "failed" && !!inside.netWorth && <p>Your net worth will go {inside.netWorth > 0 ? "down" : "up"} by {money(Math.abs(inside.netWorth))}.</p>}
         <p>Its bank connections, API keys, AI apps, imports and alerts stop right away.{!isOnly && " If you bring it back, you’ll need to set those up again."}</p>
       </div>
       {isOnly && (deleted

@@ -3,6 +3,7 @@ import { BudgetRequestError } from "@/lib/budget-request";
 import type { Account, CreditCard } from "@/lib/types";
 import { AccountNavigation } from "./account-navigation";
 import { NativeSelect } from "./native-select";
+import { AlreadyInAnotherBudget } from "./lookalikes";
 import { useState } from "react";
 import Link from "next/link";
 import { Landmark, CreditCard as CardIcon, Plus, Pencil } from "lucide-react";
@@ -331,6 +332,7 @@ export function AccountSetupEditor({
           placeholder={isCard ? "e.g., Everyday Visa" : "e.g., Main checking"}
         />
       </label>
+      {!selection.item && <AlreadyInAnotherBudget kind={isCard ? "cards" : "cash"} name={draft.name} />}
       {isCard ? (
         <>
           <div className="nl-setup-field-grid">
