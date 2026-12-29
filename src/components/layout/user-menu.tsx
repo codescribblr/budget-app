@@ -5,6 +5,7 @@ import { useInterfacePath } from "@/hooks/use-interface-path";
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { setTabBudget } from '@/lib/tab-budget'
 import { User } from "@supabase/supabase-js"
 import {
   DropdownMenu,
@@ -42,6 +43,7 @@ export function UserMenu() {
   const handleSignOut = async () => {
     const supabase = createClient()
     await supabase.auth.signOut()
+    setTabBudget(null)
     router.push('/login')
     router.refresh()
   }

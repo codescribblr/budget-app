@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { SkeletonLine } from "@/components/new-look/home-skeleton";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { setTabBudget } from '@/lib/tab-budget';
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -259,6 +260,7 @@ export default function AccountPage() {
           // User account deletion succeeded - now log out
           toast.success("Account and user deleted successfully");
           await supabase.auth.signOut();
+          setTabBudget(null);
           router.push("/login");
         } catch (error) {
           console.error("Error deleting user account:", error);
@@ -275,6 +277,7 @@ export default function AccountPage() {
       } else {
         // No remaining accounts - redirect to login
         await supabase.auth.signOut();
+        setTabBudget(null);
         router.push("/login");
       }
     } catch (error: any) {

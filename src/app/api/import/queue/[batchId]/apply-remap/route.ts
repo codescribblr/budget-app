@@ -172,6 +172,7 @@ export async function POST(
             last_used: new Date().toISOString(),
           })
           .eq('id', oldTemplateId)
+          .eq('account_id', accountId)
           .eq('user_id', user.id)
           .select('id, template_name')
           .single();
@@ -215,6 +216,7 @@ export async function POST(
             last_used: new Date().toISOString(),
           })
           .eq('id', overwriteTemplateId)
+          .eq('account_id', accountId)
           .eq('user_id', user.id)
           .select('id, template_name')
           .single();
@@ -330,6 +332,7 @@ export async function POST(
             .from('csv_import_templates')
             .delete()
             .eq('id', oldTemplateId)
+            .eq('account_id', accountId)
             .eq('user_id', user.id);
         }
 

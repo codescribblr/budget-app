@@ -1,8 +1,9 @@
 import { getAuthenticatedUser } from './supabase-queries';
 import { getExternalApiAccountOverride } from './external-api-overrides';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
 import { createServiceRoleClient } from './supabase/server';
+import { TAB_BUDGET_HEADER } from './tab-budget';
 
 export interface AccountMembership {
   accountId: number;
@@ -15,11 +16,46 @@ export interface AccountMembership {
 
 const ACTIVE_ACCOUNT_COOKIE = 'active_account_id';
 
+/** Whether the signed-in person owns this budget or is an active member of it. */
+async function canOpenBudget(accountId: number): Promise<boolean> {
+  const { supabase, user } = await getAuthenticatedUser();
+  const { data: account } = await supabase
+    .from('budget_accounts')
+    .select('id, owner_id')
+    .eq('id', accountId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (!account) return false;
+  if (account.owner_id === user.id) return true;
+
+  const { count } = await supabase
+    .from('account_users')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', accountId)
+    .eq('user_id', user.id)
+    .eq('status', 'active');
+  return !!count;
+}
+
+const readBudgetId = (value: string) => /^[1-9]\d*$/.test(value) ? Number(value) : null;
+
+/** The budget named by the browser tab, or null when the request names none. */
+async function requestedBudget(): Promise<string | null> {
+  try {
+    return (await headers()).get(TAB_BUDGET_HEADER);
+  } catch {
+    return null; // Not in a request.
+  }
+}
+
+/** The tab named a budget this person can't open. It gets no budget, never a different one. */
+export async function tabBudgetUnavailable(): Promise<boolean> {
+  return (await requestedBudget()) !== null && (await getActiveAccountId()) === null;
+}
+
 /**
- * Get the active account ID for the current user
- * Checks cookie first, then falls back to user's primary account
- * Uses React's cache() for request-scoped memoization to avoid repeated database calls
- * within the same request
+ * The budget this request is for: the API key's, else the one the browser tab named, else the
+ * cookie's, else the person's oldest. Uses React's cache() so a request looks it up once.
  */
 export const getActiveAccountId = cache(async (): Promise<number | null> => {
   const accountOverride = getExternalApiAccountOverride();
@@ -28,49 +64,21 @@ export const getActiveAccountId = cache(async (): Promise<number | null> => {
   }
 
   const { supabase, user } = await getAuthenticatedUser();
-  
-  // Try to read from cookie first
+
+  const requested = await requestedBudget();
+  if (requested !== null) {
+    const id = readBudgetId(requested);
+    return id !== null && (await canOpenBudget(id)) ? id : null;
+  }
+
   try {
-    const cookieStore = await cookies();
-    const activeAccountId = cookieStore.get(ACTIVE_ACCOUNT_COOKIE);
-    if (activeAccountId?.value) {
-      const accountId = parseInt(activeAccountId.value);
-      if (!isNaN(accountId)) {
-        // Optimized validation: Use a single query with OR condition to check both owner and member
-        // This reduces from 2 queries to 1 query in the worst case
-        const { data: account } = await supabase
-          .from('budget_accounts')
-          .select('id, owner_id')
-          .eq('id', accountId)
-          .is('deleted_at', null)
-          .single();
-        
-        if (account) {
-          // Check if user is owner (most common case - check first)
-          if (account.owner_id === user.id) {
-            return accountId;
-          }
-          
-          // If not owner, check if user is a member in a single query
-          // Use head() since we only need to know if it exists
-          const { count } = await supabase
-            .from('account_users')
-            .select('id', { count: 'exact', head: true })
-            .eq('account_id', accountId)
-            .eq('user_id', user.id)
-            .eq('status', 'active')
-            .limit(1);
-          
-          if (count && count > 0) {
-            return accountId;
-          }
-        }
-      }
-    }
-  } catch (error) {
+    const saved = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
+    const id = saved ? readBudgetId(saved) : null;
+    if (id !== null && (await canOpenBudget(id))) return id;
+  } catch {
     // Cookie not available, continue to fallback
   }
-  
+
   // Fallback: Get user's primary account
   // Priority: owned accounts first, then shared accounts (collaborator accounts)
   // This ensures collaborators without their own account get their shared account activated
@@ -202,9 +210,12 @@ export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | 
 export async function resolveActiveAccountId(
   accounts: AccountMembership[]
 ): Promise<number | null> {
-  const fromCookie = await getActiveAccountId();
-  if (fromCookie) {
-    return fromCookie;
+  const active = await getActiveAccountId();
+  if (active) {
+    return active;
+  }
+  if ((await requestedBudget()) !== null) {
+    return null;
   }
 
   if (accounts.length === 0) {
@@ -219,92 +230,6 @@ export async function resolveActiveAccountId(
   }
 
   return accounts[0].accountId;
-}
-
-interface CleanupDuplicateAccountsResult {
-  cleaned: boolean;
-  keptAccountId: number | null;
-  deletedAccountIds: number[];
-}
-
-/**
- * Remove duplicate empty owned budget accounts, keeping the one with the most data.
- * Safe to call repeatedly — only deletes owned accounts with zero transactions.
- */
-export async function cleanupDuplicateEmptyAccounts(): Promise<CleanupDuplicateAccountsResult> {
-  const { user } = await getAuthenticatedUser();
-  const admin = createServiceRoleClient();
-
-  const { data: ownedAccounts, error: ownedError } = await admin
-    .from('budget_accounts')
-    .select('id, name, created_at')
-    .eq('owner_id', user.id)
-    .is('deleted_at', null)
-    .order('id', { ascending: true });
-
-  if (ownedError) throw ownedError;
-
-  const accounts = ownedAccounts || [];
-  if (accounts.length <= 1) {
-    return { cleaned: false, keptAccountId: accounts[0]?.id ?? null, deletedAccountIds: [] };
-  }
-
-  const transactionCounts = await Promise.all(
-    accounts.map(async (account) => {
-      const { count } = await admin
-        .from('transactions')
-        .select('id', { count: 'exact', head: true })
-        .eq('budget_account_id', account.id);
-      return { accountId: account.id, count: count || 0 };
-    })
-  );
-
-  const countById = new Map(transactionCounts.map((row) => [row.accountId, row.count]));
-
-  const accountToKeep = accounts.reduce((best, account) => {
-    const bestCount = countById.get(best.id) || 0;
-    const accountCount = countById.get(account.id) || 0;
-    if (accountCount > bestCount) return account;
-    if (accountCount < bestCount) return best;
-    return account.id < best.id ? account : best;
-  });
-
-  const accountsToDelete = accounts.filter((account) => {
-    if (account.id === accountToKeep.id) return false;
-    return (countById.get(account.id) || 0) === 0;
-  });
-
-  if (accountsToDelete.length === 0) {
-    await setActiveAccountIdCookie(accountToKeep.id);
-    return { cleaned: false, keptAccountId: accountToKeep.id, deletedAccountIds: [] };
-  }
-
-  const deletedIds: number[] = [];
-  const now = new Date().toISOString();
-
-  for (const account of accountsToDelete) {
-    const { error: deleteError } = await admin
-      .from('budget_accounts')
-      .update({ deleted_at: now })
-      .eq('id', account.id)
-      .eq('owner_id', user.id);
-
-    if (deleteError) {
-      console.error(`Failed to delete duplicate account ${account.id}:`, deleteError);
-      continue;
-    }
-
-    await admin.from('account_users').delete().eq('account_id', account.id);
-    deletedIds.push(account.id);
-  }
-
-  await setActiveAccountIdCookie(accountToKeep.id);
-
-  return {
-    cleaned: deletedIds.length > 0,
-    keptAccountId: accountToKeep.id,
-    deletedAccountIds: deletedIds,
-  };
 }
 
 /**
