@@ -111,6 +111,14 @@ describe("view freshness metadata", () => {
       failed: false,
     });
   });
+  it("takes \"not there\" as an answer, but not an error", async () => {
+    setup();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(new Response(null, { status: 500 })));
+    await freshFetch("/api/import/templates");
+    expect(viewFreshness.status("/new/budget").failed).toBe(false);
+    await freshFetch("/api/import/templates");
+    expect(viewFreshness.status("/new/budget").failed).toBe(true);
+  });
   it("clears pending after a response races with cancellation", async () => {
     const { pending } = setup();
     const controller = new AbortController();

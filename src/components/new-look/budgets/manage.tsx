@@ -11,6 +11,7 @@ import { SkeletonLine } from "../home-skeleton";
 import { CreateBudgetDialog } from "./create-dialog";
 import { DeleteBudgetDialog, EditBudgetDialog, LeaveBudgetDialog } from "./dialogs";
 import { day, lastDay } from "./dates";
+import { Moves } from "./move/past-moves";
 import { BudgetSwatch } from "./swatch";
 import { WhatCounts, type Counting } from "./what-counts";
 
@@ -114,6 +115,7 @@ export function ManageBudgets() {
         {extra && (extra.limit > 1 ? `Your plan covers up to ${extra.limit} budgets of your own.` : "Premium covers up to 5 budgets of your own.")}
       </p>
 
+      {loaded && <Moves canMove={budgets.filter(({ isOwner }) => isOwner).length > 1} />}
       {budgets.length > 1 && <WhatCounts budgets={budgets} counting={extra?.counting ?? null} />}
       {extraFailed && !extra && <p className="nl-notice" role="alert">We couldn’t check for deleted budgets, or what counts in your net worth. <button type="button" className="nl-secondary" onClick={loadExtra}>Try again</button></p>}
       {!!extra?.deleted.length && (
@@ -131,7 +133,7 @@ export function ManageBudgets() {
         </>
       )}
 
-      {task?.kind === "create" && <CreateBudgetDialog budgets={budgets} limit={extra?.limit ?? null} onClose={close} />}
+      {task?.kind === "create" && <CreateBudgetDialog budgets={budgets} limit={extra?.limit ?? null} current={current} onClose={close} />}
       {task?.kind === "edit" && <EditBudgetDialog budget={latest(task.budget)} onClose={close} />}
       {task?.kind === "delete" && <DeleteBudgetDialog budget={latest(task.budget)} budgets={budgets} deleted={extra?.deleted ?? null} defaultId={defaultId} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}
       {task?.kind === "leave" && <LeaveBudgetDialog budget={latest(task.budget)} budgets={budgets} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}

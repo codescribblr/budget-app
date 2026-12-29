@@ -59,3 +59,23 @@ export async function checkOwnerAccess(): Promise<NextResponse | null> {
   return null;
 }
 
+const linked = { accounts: 'account', credit_cards: 'card', non_cash_assets: 'asset' } as const;
+
+/**
+ * Refuses anything that isn't in the open budget. A page that was already open can still list an account that moved to
+ * another budget since, and a record that's filed under that one would tie the two budgets together.
+ */
+export async function checkInBudget(picked: Partial<Record<keyof typeof linked, unknown[]>>): Promise<NextResponse | null> {
+  const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  for (const table of Object.keys(linked) as (keyof typeof linked)[]) {
+    const ids = [...new Set((picked[table] ?? []).filter(Boolean).map(Number))];
+    if (!ids.length) continue;
+    const { data, error } = await supabase.from(table).select('id').eq('account_id', accountId).in('id', ids.filter(Number.isSafeInteger));
+    if (error) throw error;
+    if (data.length < ids.length) {
+      return NextResponse.json({ error: `That ${linked[table]} isn’t in this budget anymore. Reload the page and pick again.` }, { status: 409 });
+    }
+  }
+  return null;
+}

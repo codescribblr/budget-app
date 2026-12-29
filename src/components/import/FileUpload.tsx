@@ -22,13 +22,15 @@ import { holdOldFiles } from '@/lib/import/budget-apps/history';
 import { acceptedFiles, statementFormats } from '@/lib/import/files/formats';
 import { clearHandoff, handOff } from '@/lib/import/handoff';
 import type { RowFixes } from '@/lib/import/issues';
-import { matchAccount } from '@/lib/import/match-account';
+import { inOtherBudget, matchAccount, type Elsewhere } from '@/lib/import/match-account';
 import { readPdfOnServer } from '@/lib/import/read-pdf';
 import { readableDate } from '@/lib/import/read-rows';
 import { correctStatement, openStatement, readStatement, signExample, type StatementReading, type StatementSource } from '@/lib/import/statement';
 import type { Direction } from '@/lib/import/direction';
 import type { CSVImportTemplate } from '@/lib/mapping-templates';
 import type { ParsedTransaction } from '@/lib/import-types';
+import { openBudget } from '@/lib/open-budget';
+import type { KnownRecord, OtherRecords } from '@/lib/same-account';
 import type { Account, CreditCard } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -51,6 +53,8 @@ interface Item {
   template: CSVImportTemplate | null;
   positive: Direction | null;
   fixes: RowFixes;
+  /** What it could be for in another of their budgets. */
+  other: Elsewhere | null;
 }
 const targetIds = (target: string) => ({
   accountId: target.startsWith('account-') ? Number(target.slice(8)) : null,
@@ -84,14 +88,14 @@ export default function FileUpload({
   const dragCounterRef = useRef(0);
   const busyRef = useRef(false);
   const early = useRef<File[] | null>(null);
-  const choices = useRef<Promise<[Account[], CreditCard[]]> | null>(null);
+  const choices = useRef<Promise<[Account[], CreditCard[], OtherRecords | null]> | null>(null);
 
   const readings = useMemo(() => items.map(readItem), [items]);
 
   const loadChoices = useCallback(() => {
     choices.current ??= Promise.all([
-      fetch('/api/accounts').then(list).catch(() => []), fetch('/api/credit-cards').then(list).catch(() => []),
-    ]).then(([bank, cards]) => { setAccounts(bank); setCreditCards(cards); return [bank, cards]; });
+      fetch('/api/accounts').then(list).catch(() => []), fetch('/api/credit-cards').then(list).catch(() => []), fetch('/api/budget-accounts/other-records').then((response): Promise<OtherRecords> | null => response.ok ? response.json() : null).catch(() => null),
+    ]).then(([bank, cards, others]) => { setAccounts(bank); setCreditCards(cards); return [bank, cards, others]; });
     return choices.current;
   }, []);
   useEffect(() => { void loadChoices(); }, [loadChoices]);
@@ -136,12 +140,13 @@ export default function FileUpload({
       } catch { /* Not a budget export. The regular reader explains any problem. */ }
     }
     const found: Item[] = [], problems: string[] = [];
-    const [bank, cards] = await loadChoices();
+    const [bank, cards, others] = await loadChoices();
     for (const file of files) {
       setWorking(`Reading ${file.name}…`);
       try {
         for (const source of await openStatement(file, readPdfOnServer)) {
-          found.push(await withTemplate({ source, target: matchAccount(source, bank, cards), template: null, positive: null, fixes: {} }));
+          const other = inOtherBudget(source, bank, cards, others);
+          found.push(await withTemplate({ source, target: other ? 'none' : matchAccount(source, bank, cards), template: null, positive: null, fixes: {}, other }));
         }
       } catch (error) {
         console.error('Error reading file:', error);
@@ -301,7 +306,8 @@ export default function FileUpload({
           <div className="-mx-1 min-h-0 space-y-6 overflow-y-auto px-1 py-1">
             {items.map((item, index) => (
               <ItemReview key={item.source.key} item={item} reading={readings[index]} count={counts[index]} several={several} disabled={busy} accounts={accounts} creditCards={creditCards}
-                onTarget={(target) => void chooseTarget(index, target)} onPositive={(positive) => change(index, { positive, fixes: {} })} onFixes={(fixes) => change(index, { fixes })} />
+                onTarget={(target) => void chooseTarget(index, target)} onPositive={(positive) => change(index, { positive, fixes: {} })} onFixes={(fixes) => change(index, { fixes })}
+                onOther={({ id, name }) => void openBudget({ accountId: id, accountName: name }, importPath()).catch((error) => toast.error(error.message))} />
             ))}
             <div className="flex items-start gap-3">
               <Checkbox
@@ -411,9 +417,9 @@ function Warning({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ItemReview({ item, reading, count, several, disabled, accounts, creditCards, onTarget, onPositive, onFixes }: {
+function ItemReview({ item, reading, count, several, disabled, accounts, creditCards, onTarget, onPositive, onFixes, onOther }: {
   item: Item; reading: StatementReading; count: number; several: boolean; disabled: boolean; accounts: Account[]; creditCards: CreditCard[];
-  onTarget: (target: string) => void; onPositive: (positive: Direction) => void; onFixes: (fixes: RowFixes) => void;
+  onTarget: (target: string) => void; onPositive: (positive: Direction) => void; onFixes: (fixes: RowFixes) => void; onOther: (budget: KnownRecord['budget']) => void;
 }) {
   const { source, target } = item, id = `import-account-${source.key.replace(/[^a-z0-9]+/gi, '-')}`;
   const dates = reading.transactions.map((row) => row.date).sort(), example = signExample(reading);
@@ -443,6 +449,7 @@ function ItemReview({ item, reading, count, several, disabled, accounts, creditC
               {creditCards.map((card) => <SelectItem key={`card-${card.id}`} value={`card-${card.id}`}>{card.name}</SelectItem>)}
             </SelectContent>
           </Select>
+          {item.other && target === 'none' && <OtherBudgets {...item.other} onOpen={onOther} />}
           {wrongKind && <p className="text-xs text-muted-foreground">This file looks like it’s from a {source.kind === 'card' ? 'credit card' : 'bank account'}. Check that you picked the right one.</p>}
         </div>
       )}
@@ -465,6 +472,28 @@ function ItemReview({ item, reading, count, several, disabled, accounts, creditC
       {reading.ready && reading.warnings.map((warning) => <Warning key={warning}>{warning}</Warning>)}
       {reading.ready && <RowIssues issues={reading.issues} fixes={item.fixes} onChange={onFixes} disabled={disabled} />}
     </section>
+  );
+}
+
+/** Says that a file is, or could be, for another budget, so its transactions don't end up in this one. */
+function OtherBudgets({ sure, records, hidden, onOpen }: Elsewhere & { onOpen: (budget: KnownRecord['budget']) => void }) {
+  const budgets = [...new Map(records.map(({ budget }) => [budget.id, budget])).values()];
+  const could = budgets.map(({ id, name }) => {
+    const [first, ...more] = records.filter(({ budget }) => budget.id === id);
+    return `${more.length ? 'an account' : first.name} in ${name}`;
+  });
+  if (hidden === 'moved') could.push('an account that moved to another budget');
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
+      <p className="min-w-0 flex-1 basis-56 break-words">
+        {hidden === 'unknown' ? 'We couldn’t check whether this account is in another budget, so pick it yourself.'
+          : sure ? `This looks like ${records[0].name}, which is in ${records[0].budget.name}. Import the file there, so it isn’t counted in both budgets.`
+          : `This could be for ${could.join(' or ')}. If it is, ${hidden ? 'don’t import it here' : 'import it there'}. If not, pick its account here.`}
+      </p>
+      {budgets.length > 0 && <div className="flex flex-wrap gap-2">
+        {budgets.map((budget) => <Button key={budget.id} type="button" size="sm" variant="outline" className="h-auto min-h-8 shrink whitespace-normal py-1.5" onClick={() => onOpen(budget)}>Open {budget.name}</Button>)}
+      </div>}
+    </div>
   );
 }
 

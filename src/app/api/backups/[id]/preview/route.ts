@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import {
+  BACKUP_DATA_TYPES,
+  contentsOf,
   getBackupRecordCount,
-  getTypesPresentInBackup,
   type BackupDataType,
 } from '@/lib/backup-data-types';
-import { BACKUP_DATA_TYPES } from '@/lib/backup-data-types';
-import type { UserBackupData } from '@/lib/backup-utils';
-import { downloadBackupFromStorage, decompressBackup } from '@/lib/backup-storage';
+import { openBackup } from '@/lib/backup-storage';
+import { checkRestore } from '@/lib/moved-elsewhere';
+import { backupFacts } from '@/lib/restore-check';
 
 /**
  * GET /api/backups/[id]/preview
@@ -19,7 +20,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { supabase } = await getAuthenticatedUser();
+    const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
@@ -31,29 +32,11 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid backup ID' }, { status: 400 });
     }
 
-    const { data: backup, error: fetchError } = await supabase
-      .from('user_backups')
-      .select('storage_path, backup_data')
-      .eq('id', backupId)
-      .eq('account_id', accountId)
-      .single();
-
-    if (fetchError) throw fetchError;
-    if (!backup) {
+    const backupData = await openBackup(supabase, accountId, backupId);
+    if (!backupData) {
       return NextResponse.json({ error: 'Backup not found' }, { status: 404 });
     }
 
-    let backupData: UserBackupData;
-    if (backup.storage_path) {
-      const compressedData = await downloadBackupFromStorage(backup.storage_path);
-      backupData = (await decompressBackup(compressedData)) as UserBackupData;
-    } else if (backup.backup_data) {
-      backupData = backup.backup_data as UserBackupData;
-    } else {
-      return NextResponse.json({ error: 'Backup data not found' }, { status: 404 });
-    }
-
-    const typesPresent = getTypesPresentInBackup(backupData);
     const recordCounts = Object.fromEntries(
       BACKUP_DATA_TYPES.map((type) => [type, getBackupRecordCount(backupData, type)])
     ) as Record<BackupDataType, number>;
@@ -61,9 +44,9 @@ export async function GET(
     return NextResponse.json({
       version: backupData.version,
       created_at: backupData.created_at,
-      typesPresent,
+      contents: contentsOf(backupData),
       recordCounts,
-      included_types: backupData.included_types ?? typesPresent,
+      check: await checkRestore(accountId, user.id, backupFacts(backupData)),
     });
   } catch (error: unknown) {
     console.error('Error previewing backup:', error);

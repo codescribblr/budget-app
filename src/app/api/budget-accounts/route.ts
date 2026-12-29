@@ -8,8 +8,9 @@ import { budgetName, budgetProblem, createBudget } from '@/lib/budgets';
 /** Every budget this person can open, which one this request is for, and which opens first. */
 export async function GET() {
   try {
-    const accounts = await getUserAccounts();
+    const { user } = await getAuthenticatedUser(), accounts = await getUserAccounts();
     return NextResponse.json({
+      userId: user.id,
       accounts,
       activeAccountId: await getActiveAccountId(),
       defaultAccountId: await defaultBudgetId(),

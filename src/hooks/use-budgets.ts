@@ -19,6 +19,7 @@ export function useBudgets() {
   const budgets: BudgetEntry[] = data?.accounts ?? [];
   return {
     budgets, failed, load,
+    person: data?.userId,
     loaded: !!data,
     current: budgets.find(({ accountId }) => accountId === data?.activeAccountId) ?? null,
     defaultId: data?.defaultAccountId ?? null,

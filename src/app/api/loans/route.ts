@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
     await requirePremiumSubscription(accountId);
 
-    const { checkWriteAccess } = await import('@/lib/api-helpers');
+    const { checkInBudget, checkWriteAccess } = await import('@/lib/api-helpers');
     const accessCheck = await checkWriteAccess();
     if (accessCheck) return accessCheck;
 
@@ -58,6 +58,9 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const elsewhere = await checkInBudget({ non_cash_assets: [body.linked_non_cash_asset_id] });
+    if (elsewhere) return elsewhere;
 
     const loan = await createLoan({
       name: body.name,

@@ -7,7 +7,7 @@ vi.mock('@/lib/supabase-queries', () => ({
   getAuthenticatedUser: async () => ({ supabase: { from }, user: { id: 'user' } }),
 }));
 vi.mock('@/lib/account-context', () => ({ getActiveAccountId: async () => 7 }));
-vi.mock('@/lib/api-helpers', () => ({ checkWriteAccess: async () => null }));
+vi.mock('@/lib/api-helpers', () => ({ checkWriteAccess: async () => null, checkInBudget: async () => null }));
 
 function createSetup() {
   return POST(new Request('https://jarback.com/api/automatic-imports/setups', {

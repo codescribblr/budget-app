@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 
 /**
  * POST /api/automatic-imports/queue/bulk-update
@@ -38,6 +38,9 @@ export async function POST(request: Request) {
     if (!updates || Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'No updates provided' }, { status: 400 });
     }
+
+    const elsewhere = await checkInBudget({ accounts: [updates.accountId], credit_cards: [updates.creditCardId] });
+    if (elsewhere) return elsewhere;
 
     const updateData: any = {
       updated_at: new Date().toISOString(),

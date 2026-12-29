@@ -137,6 +137,10 @@ describe("guided goal plans", () => {
     );
     expect(interfaceRoute("/goals/12", "new")).toBe("/new/goals?goal=12");
   });
+  it("never sends anyone to a settings page classic doesn't have", () => {
+    for (const page of ["", "/move", "/move/0b0e1c2d-1111-4222-8333-444455556666"]) expect(interfaceRoute(`/new/settings/account${page}`, "classic")).toBe("/settings/account");
+    expect(interfaceRoute("/new/settings/backup", "classic")).toBe("/settings/backup");
+  });
 });
 describe("buffer previews", () => {
   it("reserves only currently available funds", () => {

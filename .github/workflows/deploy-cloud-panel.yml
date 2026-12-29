@@ -65,6 +65,7 @@ jobs:
         run: |
           python3 scripts/test-release-database.py
           python3 scripts/test-write-barrier.py
+          python3 scripts/test-moves-and-restores.py
           createdb -h localhost -U postgres budget_plaid_test
           psql -X -h localhost -U postgres -d budget_plaid_test -v ON_ERROR_STOP=1 -f scripts/test-plaid-sync.sql
           createdb -h localhost -U postgres budget_retire_test

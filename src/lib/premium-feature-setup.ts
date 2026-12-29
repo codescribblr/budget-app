@@ -33,7 +33,7 @@ async function ensureIncomeBufferCategory(
   // Check if Income Buffer category already exists
   const { data: existingBuffer, error: bufferCheckError } = await supabase
     .from('categories')
-    .select('id, is_system, is_buffer')
+    .select('id, is_system, is_buffer, is_archived')
     .eq('account_id', accountId)
     .eq('name', 'Income Buffer')
     .maybeSingle();
@@ -44,13 +44,14 @@ async function ensureIncomeBufferCategory(
   }
 
   if (existingBuffer) {
-    // Category exists but might have been disabled - re-enable it
-    if (!existingBuffer.is_system || !existingBuffer.is_buffer) {
+    // Category exists but might have been disabled, or only kept its name after accounts moved - re-enable it
+    if (!existingBuffer.is_system || !existingBuffer.is_buffer || existingBuffer.is_archived) {
       const { error: updateError } = await supabase
         .from('categories')
         .update({
           is_system: true,
           is_buffer: true,
+          is_archived: false,
           notes: 'Special category for smoothing irregular income. Add large payments here and withdraw monthly.',
           updated_at: new Date().toISOString(),
         })

@@ -63,10 +63,12 @@ The app is about half ready. Budgets and people are already separate in the data
 
 | Ready | Not ready |
 | --- | --- |
-| Nearly every table is stored per budget | Net worth only looks at the current budget |
-| Create, switch, copy settings, pick a default, delete and bring back | Nothing can move between budgets |
-| Each tab keeps its own budget, and a save says which budget it's for | A new budget's bank connections have to be turned on by hand |
-| One Premium plan covers every budget its owner has | An AI app needs its own connection for each budget |
+| Nearly every table is stored per budget | An AI app needs its own connection for each budget |
+| Create, switch, copy settings, pick a default, delete and bring back | Each budget sends its own summary email |
+| Net worth and the retirement forecast add up the budgets you count | |
+| Accounts, envelopes and their history move between budgets | |
+| Each tab keeps its own budget, and a save says which budget it's for | |
+| One Premium plan covers every budget its owner has, and turns bank connections on for all of them | |
 | Deleting a budget stops everything that ran for it | |
 | Links and alerts open the budget they're about, and say which one it is | |
 | Sharing, with owner, editor and viewer | |
@@ -178,10 +180,9 @@ Home and the Net worth page open on **All my budgets**, with a line for each one
 
 Pick what to move, see exactly what changes, then confirm. It's all or nothing: either everything moves or nothing does.
 
-1. **Pick accounts and envelopes.** Choosing an account suggests the envelopes used mostly with it. Loans, properties, goals, income sources and recurring charges tied to them are suggested too.
-2. **Fix loose ends.** The screen lists anything that crosses the line, such as a rental repair bought on a personal card, with a choice for each.
-3. **Preview both budgets.** Before and after, side by side.
-4. **Confirm.** A backup of both budgets is saved first. Undo stays available until something that moved is changed.
+1. **Choose.** Pick accounts, cards, loans, property, envelopes, income and pending checks. Picking an account ticks the envelopes used mostly with it, and picking a property ticks its loan and income. You can change any of it.
+2. **Check.** Both budgets before and after, side by side. Anything that crosses the line, such as rental purchases in an envelope that's staying, is listed with a choice.
+3. **Confirm.** A backup of both budgets is saved first. Undo stays available until something that moved is changed.
 
 | Available to save | Before | After |
 | --- | ---: | ---: |
@@ -196,25 +197,29 @@ The move is refused if the "together" row or combined net worth changes by a cen
 | Thing | Rule |
 | --- | --- |
 | Transactions | Follow their bank account or card |
-| Transactions with no account | Follow the envelope, if every split is moving. Otherwise they're a loose end |
-| Envelope balance | Moves with the envelope |
-| Monthly funding history | Moves with the envelope |
-| Envelope whose past purchases stay behind | A $0 archived copy stays, so old reports still have a name to show |
+| Transactions with no account | Follow the envelope, if every split is moving. If only some are, the person chooses |
+| Envelope balance and monthly funding history | Move with the envelope |
+| Envelope whose past purchases end up in the other budget | Those purchases use an envelope with the same name there, or a new archived one with $0. Old reports still have a name to show |
 | Built-in envelopes, merchants, tags | Matched by name in the new budget, or created there |
-| Import records | Go with the transaction, so importing the same file again doesn't add it twice |
-| Balance history, daily check notes | Go with the account |
+| Goals | Follow the account, card, loan, property or envelope they track. An envelope on the other side that pays into the goal is unlinked, and the screen offers to move it too |
+| A loan or income linked to a property on the other side | Unlinked, and the screen offers to move the other one too |
+| Recurring charges | Move when all their payments move. Otherwise each budget finds its own |
+| Import records and import history | Go with the transaction, so importing the same file again doesn't add it twice |
+| Balance history, property estimates, daily check notes | Go with the account |
 | Pending checks | They have no account. The person picks which ones move |
-| Goals linked to both sides | Must be unlinked first. The screen says which ones |
 | Transfers between a moved and a staying account | One side ends up in each budget |
-| Email import addresses | Keep working, and deliver to the new budget |
+| An email import address | Moves when everything it brought in moved. Then it keeps working, and delivers to the new budget |
+| Transactions waiting for review | Have to be reviewed or deleted first, if they're for an account that's moving |
+| Budget tools | Turned on in the new budget when something that moved needs them, as far as the owner's plan covers them |
 | Bank connections | Can't move. See below |
 
 **A consequence worth knowing:** Personal's past reports will only show what stayed. For this problem that's the point, because last year's Personal spending then shows only personal spending.
 
-**Bank connections have to be made again.** Each one is locked to its budget by its encryption, and bank connections are turned on one budget at a time. So:
+**Bank connections have to be made again.** Each one is locked to its budget by its encryption. So:
 
-- Creating a budget for someone who has bank connections turns them on for the new one too.
-- After a move, the screen lists which accounts need reconnecting. Balances stay put until then.
+- Bank connections turn on by themselves in every budget you own, once one of them has them.
+- After a move, the old connection stops importing the accounts that left, and the screen lists which ones to reconnect. Balances stay put until then.
+- A new connection sends about the last three months again. Those wait for review, and the ones that moved over are marked as possible duplicates.
 - **If personal and rental accounts are at the same bank,** it needs two connections with the same bank login. Plaid says a second one [can break the first at some banks](https://plaid.com/docs/link/duplicate-items/), naming Chase, PNC, Navy Federal and Schwab. Wells Fargo isn't named. A separate Plaid page says [Chase connections made since April 2024 stay healthy](https://support.plaid.com/hc/en-us/articles/25835578989847-How-do-duplicate-Items-work-with-Chase) if both cover the same accounts. Test this with a real bank before promising it. The fallback is one connection that feeds accounts in both budgets, which needs more work. <!-- secret-scan: allow (public help page address) -->
 
 ### Money that moves between budgets
@@ -238,8 +243,8 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 
 ### Creating, renaming and deleting
 
-- **Creating** asks for a name and a color, then offers the guided setup or an empty budget. Two budgets you own can't share a name. Phase 4 adds moving accounts in from another budget.
-- **Deleting** asks you to type the name, and shows what's inside. Deleting the default asks for a new default. Phase 3 adds how net worth changes.
+- **Creating** asks for a name and a color, then offers the guided setup or an empty budget. Two budgets you own can't share a name. If you already own one, it also offers to move accounts in from it.
+- **Deleting** asks you to type the name, and shows what's inside. Deleting the default asks for a new default. It also shows how net worth changes.
 - Deleting your only budget deletes your login too, and the screen says so. That one can't be brought back, and neither can any budget you deleted in the last 30 days, so the screen names each of those too. If your budgets changed since the screen opened, nothing is deleted and it asks again.
 - Deleting stops the budget's API keys, AI connections, imports, bank connections and alerts right away. If the bank provider can't end a connection right then, the app tries again every hour.
 - If you have no budgets left, because the last one was deleted or somebody stopped sharing theirs, you land on a page where you can start a new one or bring one back.
@@ -272,10 +277,16 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 | One receipt with personal and rental items | Record the whole purchase in the budget whose card paid. Pay back the difference |
 | A refund arrives after the account moved | It lands in the budget that has the account now |
 | A transfer in progress between budgets | The combined total can be off for a day or so. That happens inside one budget today |
-| The same file imported into both budgets | Each budget only knows its own imports. The upload screen warns when the file's account belongs to your other budget |
+| The same file imported into both budgets | Each budget only knows its own imports. The upload screen warns when the file's account belongs to your other budget, or moved to one you can't open |
 | Restoring a Personal backup from before a move | It would bring the rental accounts back and count them twice. The restore screen says so and offers to leave them out |
 | Restoring a Rentals backup while in Personal | The file's budget is compared with the current one. A mismatch needs a clear confirmation |
 | Moving while an import or bank update is running | The move waits for it, or asks you to try again. Both budgets are locked while it runs |
+| Something changes between the check and the confirm | Nothing moves, and the new numbers are shown |
+| Someone you share with loses or gains sight of an account because it moved | The check screen names them |
+| Undo after something that moved was edited, or got a new transaction | Not possible. The screen says why, and the same accounts can be moved back the usual way |
+| Undo after one of the two budgets was deleted | Not possible until it's brought back |
+| Undo after the old budget was restored from a backup in between | Works. Old purchases go back to their envelope, unless two share its name. Then they stay in the archived one. A goal that the move unlinked stays unlinked |
+| Undo after someone changed or deleted an old purchase that stayed behind | Works. It goes back to its envelope, with any money it gave back. If someone took the archived envelope out of the archive, that one stays |
 | The connection drops during a move | It either finished or never happened. Pressing the button again can't run it twice |
 | Moving to a budget you don't own | Not allowed. You have to own both |
 | Handing a whole budget to someone else | Not possible today, and not part of this plan |
@@ -327,22 +338,13 @@ Live.
 
 ### Phase 3: Net worth across budgets
 
-Built, and tested with made-up people on a local copy of the app. What's left is putting it live, with migration 195.
+Live.
 
-**Who it's for.** Someone with two or more budgets who opens Home to ask "how am I doing overall?", about weekly, often on a phone. With one budget, nothing changes and none of this shows.
-
-**In 5 seconds they should see:** one total, which budgets are in it, and what each one adds.
-
-| Where | What it shows first | What's left out, and why |
-| --- | --- | --- |
-| Home card | The total for all counted budgets, then one line per budget | History. The report has it |
-| Net worth page | "All my budgets", with a filter for one budget. The total, a line per budget, then the same history, breakdown and records as today. A record in another budget says which one, and opens there | Comparing budgets on one chart. The lines per budget answer that |
-| Manage budgets | "What counts", with a net worth switch and a retirement forecast switch for each budget | It only shows with two or more budgets |
-| Retirement forecast | The combined numbers, and which budgets are in them | A filter. The switches decide |
-| Add an account, card, loan or asset | A note when another budget already has one that looks the same | It never blocks saving |
-| Delete a budget | How much net worth changes, when the budget counts | |
-
-**From other apps.** Monarch and Empower lead with one total and let you open what's behind it. We take that order: total, then parts.
+| Part | Where it is |
+| --- | --- |
+| The total, a line per budget, and the history | [`net-worth-data.ts`](../src/lib/net-worth-data.ts) and [`net-worth.ts`](../src/lib/net-worth.ts) |
+| "What counts" switches | [`what-counts.tsx`](../src/components/new-look/budgets/what-counts.tsx) and `budget_counting` in [migration 195](../migrations/195_what_counts_across_budgets.sql) |
+| The note when two budgets hold what looks like the same account | [`same-account.ts`](../src/lib/same-account.ts) |
 
 **Rules**
 
@@ -357,9 +359,39 @@ Built, and tested with made-up people on a local copy of the app. What's left is
 
 ### Phase 4: Move accounts
 
-- Pick, preview, confirm and undo, with a backup of both first.
-- Restore warnings for backups made before a move.
-- Bank connections in the new budget.
+Built, independently reviewed, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is putting it live with migrations 198 and 199.
+
+**Who it's for.** Someone who just made a second budget and wants the accounts that belong in it, with their history. They do it once, maybe twice, on a laptop, and they're nervous about it because it's years of real records.
+
+**In 5 seconds they should see:** what goes, what stays, and that the two budgets together don't change.
+
+| Where | What it shows first | What's left out, and why |
+| --- | --- | --- |
+| Choose | From and To, then the accounts with their balances. Suggested envelopes are ticked and say why | Transactions. They follow their account, so there's nothing to pick |
+| Check | Available to save and net worth, before and after, for each budget and together. Then choices for anything that crosses the line, what moves, and what to do afterward | A list of every purchase. It shows how many, and the backups hold the rest |
+| Every page, while a move runs | A notice that it's still going, and how it ended | |
+| A finished move | That it worked, what's still to do, such as a bank to reconnect, and Undo | What's done by now |
+| Manage budgets | "Move accounts", and past moves | It only shows with two or more budgets you own |
+| New budget | "Move accounts in" as a way to start | |
+| Net worth, one budget's own line | A note on the day of a move, saying why the line steps | Only the owner of both budgets sees it, because it names the other one |
+| Restore a backup | A warning when the backup has accounts that now live in another budget, with a choice to leave them out | |
+| Upload a file | A note when the file's account is in another budget you own | |
+
+**From other apps.** We found no built-in way to move an account and its history between two plans in YNAB. In QuickBooks, people [export from one company and import into the other](https://quickbooks.intuit.com/learn-support/en-us/other-questions/moving-transactions-from-one-company-to-another/00/1324685), and reconciled records don't come along. So there's no familiar pattern to copy. We borrow the one people know from moving files: pick, see what will happen, then undo if it's wrong.
+
+**Rules**
+
+- A record that moves keeps its own ID. Only its budget changes, so its history, links and attachments stay with it.
+- The preview runs the real move and then throws it away, so the two can't disagree. The confirm only goes through if it would do what the preview showed.
+- Balances are never recalculated. An account, card, loan, property or envelope arrives with the number it had.
+- Every change is written to a log with its old value. Undo reads that log backward.
+- A move goes on when the person leaves the page or loses the connection. The app keeps asking about that one move until it knows how it ended, and asking twice never moves anything twice.
+- What somebody added who can't open the other budget becomes the owner's there, because the app shows and sends some things only to the person who added them.
+- A move that would leave anything in one budget pointing at something in the other is refused.
+- A move only shows to the person who owns both budgets.
+- Backups made for a move don't count toward the backup limit.
+- Restoring a backup is all or nothing too. What's still there is changed back and keeps its ID, so undo and an address for emailed statements still work afterward.
+- Only the owner can save, restore or delete the backups kept in the app, because one can bring back what has moved. Anyone who can edit the budget can export a file and import one.
 
 **Done when:** a move on a copy of real data leaves combined Available to save and net worth the same to the cent, undo puts everything back, and importing an old file again adds nothing.
 
@@ -379,7 +411,7 @@ Nothing in phases 1 to 5 blocks these.
 
 ## Database changes
 
-New numbers start at 195.
+New numbers start at 200.
 
 | Change | Phase |
 | --- | --- |
@@ -389,7 +421,7 @@ New numbers start at 195.
 | Default budget on `user_profiles` | 2 |
 | "Count in my net worth" and "Count in my retirement forecast", per person and budget, and the pairs someone said are different accounts | 3 |
 | A log of moves, with what's needed to undo each one | 4 |
-| One database function that moves everything in a single step | 4 |
+| Functions that preview, make and undo a move, each in a single step | 4 |
 | A list of budgets for each AI connection | 5 |
 
 Every migration needs an encrypted backup first ([backup and rollback](./BACKUP_AND_ROLLBACK.md)) and a clear yes before it touches the live database. The Premium change keeps the old lookup working until the new code is live.

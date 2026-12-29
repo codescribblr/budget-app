@@ -2,7 +2,7 @@ import { rowPrecondition, staleRowResponse, optionalDeleteBody } from "@/lib/row
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 
 /**
  * GET /api/automatic-imports/setups/[id]
@@ -83,6 +83,8 @@ export async function PUT(
     const body = await request.json();
     const guard = rowPrecondition(body, accountId);
     if (guard.response) return guard.response;
+    const elsewhere = await checkInBudget({ accounts: [body.target_account_id], credit_cards: [body.target_credit_card_id] });
+    if (elsewhere) return elsewhere;
     const updateData: any = {
       updated_at: new Date().toISOString(),
     };

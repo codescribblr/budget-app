@@ -101,6 +101,13 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
+.nl-worth-moved {
+  margin-top: 8px;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
 .nl-worth-delta {
   display: inline-flex;
   align-items: center;

@@ -13,13 +13,15 @@ import { ColorField, NameField } from "./fields";
 
 /** The most budgets one person can own, with Premium. */
 const MOST = 5;
+const SETUP = "/new/setup", MOVE = "/new/settings/account/move";
 const starts = [
-  { page: "/new/setup", title: "Set it up with a few questions", note: "We’ll suggest envelopes from your answers." },
+  { page: SETUP, title: "Set it up with a few questions", note: "We’ll suggest envelopes from your answers." },
   { page: "/new", title: "Start empty", note: "Add your own accounts and envelopes." },
 ];
+const moveIn = { page: MOVE, title: "Move accounts in", note: "Pick accounts and envelopes from a budget you have. Their history comes along." };
 
 /** `limit` is null while it loads. The server checks it again either way. */
-export function CreateBudgetDialog({ budgets, limit, onClose }: { budgets: BudgetEntry[]; limit: number | null; onClose: () => void }) {
+export function CreateBudgetDialog({ budgets, limit, current, onClose }: { budgets: BudgetEntry[]; limit: number | null; current: BudgetEntry | null; onClose: () => void }) {
   const own = budgets.filter(({ isOwner }) => isOwner);
   const [name, setName] = useState("");
   const [color, setColor] = useState(() => unusedColor(budgets));
@@ -29,11 +31,12 @@ export function CreateBudgetDialog({ budgets, limit, onClose }: { budgets: Budge
   if (limit !== null && own.length >= limit) return <AtTheLimit limit={limit} onClose={onClose} />;
 
   async function create() {
-    const { account } = await budgetRequest<{ account: { id: number; name: string } }>("/api/budget-accounts", { name, color, skipSetup: page === "/new", ...(copyFrom && { copyFrom: Number(copyFrom) }) });
+    const { account } = await budgetRequest<{ account: { id: number; name: string } }>("/api/budget-accounts", { name, color, skipSetup: page !== SETUP, ...(copyFrom && { copyFrom: Number(copyFrom) }) });
     budgetsChanged();
     const ready = () => toast.success(`${account.name} is ready. Open it from the budget menu.`);
     // It exists now, so a problem opening it must not offer to create it again.
-    await openBudget({ accountId: account.id, accountName: account.name }, page).then(ready, ready);
+    const from = own.find((budget) => budget === current) ?? own[0];
+    await openBudget({ accountId: account.id, accountName: account.name }, page === MOVE ? `${MOVE}?from=${from.accountId}&to=${account.id}` : page).then(ready, ready);
   }
 
   return (
@@ -52,7 +55,7 @@ export function CreateBudgetDialog({ budgets, limit, onClose }: { budgets: Budge
       )}
       <fieldset className="nl-purpose-picker">
         <legend>Then</legend>
-        {starts.map((start) => (
+        {(own.length ? [...starts, moveIn] : starts).map((start) => (
           <label key={start.page} className="nl-purpose-option" data-selected={page === start.page}>
             <input type="radio" name="budget-start" checked={page === start.page} onChange={() => setPage(start.page)} />
             <span><strong>{start.title}</strong><small>{start.note}</small></span>

@@ -118,9 +118,12 @@ class Lab:
     def as_owner(self, source):
         return psql(source, pg.connection_env(self.url))
 
-    def build(self):
+    def migrate(self):
         self.as_owner('CREATE TABLE public._migrations(id SERIAL PRIMARY KEY, migration_name TEXT NOT NULL UNIQUE, executed_at TIMESTAMPTZ NOT NULL DEFAULT now());'
             + ''.join(migration(file) for file in sorted((ROOT / 'migrations').glob('*.sql'))))
+
+    def build(self):
+        self.migrate()
         # The write pause from the hosting move is still installed. It's in a schema of its own.
         self.as_owner((ROOT / 'scripts/cutover/install-write-barrier.sql').read_text().replace("'postgres'", f"'{OWNER}'"))
         self.sql(FILL)
@@ -251,8 +254,8 @@ CREATE FUNCTION newer_answer(b budget_accounts) RETURNS SETOF newer_things LANGU
 DROP FUNCTION create_user_profile() CASCADE; DROP FUNCTION is_current_user_admin() CASCADE; DROP TABLE tags CASCADE;
 ALTER TABLE accounts DROP COLUMN balance CASCADE; ALTER TABLE accounts ADD COLUMN newer_note text; UPDATE categories SET name = 'Changed'; DELETE FROM transaction_splits; SELECT nextval('transactions_id_seq');
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon; REVOKE ALL ON categories FROM authenticated;
-DROP POLICY "Users can upload backups for their accounts" ON storage.objects;
-CREATE POLICY "Newer" ON storage.objects FOR SELECT USING (EXISTS (SELECT 1 FROM newer_things)); CREATE POLICY "Users can upload backups for their accounts" ON storage.objects FOR INSERT WITH CHECK (false);
+DROP POLICY "Owners can use their budgets' backup files" ON storage.objects;
+CREATE POLICY "Newer" ON storage.objects FOR SELECT USING (EXISTS (SELECT 1 FROM newer_things)); CREATE POLICY "Owners can use their budgets' backup files" ON storage.objects FOR INSERT WITH CHECK (false);
 ALTER PUBLICATION supabase_realtime DROP TABLE categories; ALTER PUBLICATION supabase_realtime ADD TABLE newer_things;
 INSERT INTO _migrations(migration_name) VALUES ('999_newer.sql');
 COMMIT;

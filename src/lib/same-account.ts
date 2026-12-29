@@ -5,10 +5,14 @@ export interface KnownRecord {
   kind: WorthGroup;
   id: number;
   name: string;
+  /** "checking" or "savings" for a bank account, where that was asked for. */
+  type?: string;
   budget: { id: number; name: string };
   bank?: { id: string; digits: string };
 }
 export interface Lookalike { key: string; first: KnownRecord; second: KnownRecord }
+/** What's in somebody's other budgets. `away` is what moved out of the open one to a budget they can't open. */
+export interface OtherRecords { records: KnownRecord[]; away: { kind: "cash" | "cards"; type?: string }[] }
 
 /** Words two different accounts often share. A name made only of these says nothing about which account it is. */
 const COMMON = new Set("a an and the my our main new old joint primary personal business account accounts acct checking savings saving cash money bank credit debit card visa mastercard amex discover loan loans mortgage auto car truck vehicle student home house property rental investment investments brokerage retirement ira roth 401k 403b hsa fund emergency on hand 1 2 3".split(" "));

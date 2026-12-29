@@ -4,10 +4,11 @@ const db = vi.hoisted(() => ({
   items: [] as Record<string, unknown>[],
   pilots: [] as Record<string, unknown>[],
   budgets: [] as Record<string, unknown>[],
+  premium: false,
 }));
 vi.mock("@/lib/subscription-utils", () => ({
   getUserSubscription: async () => null,
-  isPremiumUser: () => false,
+  isPremiumUser: () => db.premium,
 }));
 /** Just enough of a database: filters, one update, and the function that moves a connection along. */
 vi.mock("@/lib/supabase/server", () => ({
@@ -23,6 +24,11 @@ vi.mock("@/lib/supabase/server", () => ({
         select: () => query,
         order: () => query,
         update: (values: object) => ((change = values), query),
+        upsert: async (row: { account_id: number }) => {
+          if (!rows.some(({ account_id }) => account_id === row.account_id)) rows.push(row as never);
+          return { data: null };
+        },
+        is: (column: string, value: unknown) => ((rows = rows.filter((row) => (row[column] ?? null) === value)), query),
         eq: (column: string, value: unknown) => ((rows = rows.filter((row) => row[column] === value)), query),
         in: (column: string, values: unknown[]) => ((rows = rows.filter((row) => values.includes(row[column]))), query),
         lte: (column: string, value: string) => ((rows = rows.filter((row) => String(row[column]) <= value)), query),
@@ -39,11 +45,12 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 import { finishDisconnects, pilot, sealedAccess } from "../service";
-import { seal } from "../provider";
+import { seal, unseal } from "../provider";
 
 const bank = vi.fn();
 const state = (id: string) => db.items.find((row) => row.id === id)!.lifecycle;
 beforeEach(() => {
+  db.premium = false;
   vi.stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
   vi.stubGlobal("fetch", bank);
   bank.mockReset().mockImplementation(async () => Response.json({ request_id: "ok" }));
@@ -73,4 +80,23 @@ it("tries again later when the bank provider can't do it now", async () => {
   db.items[0].next_check = "2026-01-01T00:00:00Z";
   await finishDisconnects();
   expect(state("deleted")).toBe("disconnected");
+});
+
+it("lets a new budget connect banks as soon as another of the owner's budgets can", async () => {
+  db.premium = true;
+  db.budgets.push({ id: 3, owner_id: "owner", deleted_at: null }, { id: 4, owner_id: "someone else", deleted_at: null });
+  expect(await pilot(3)).toMatchObject({ budget: 3, owner: "owner" });
+  // It has its own copy, sealed for this budget only.
+  const copy = db.pilots.find((row) => row.account_id === 3)!;
+  expect(unseal("plaid-client:3:owner", copy.credentials as string)).toEqual({ client: "c", secret: "s" });
+  expect(() => unseal("plaid-client:2:owner", copy.credentials as string)).toThrow();
+  expect(await pilot(4)).toBeNull();
+  expect(db.pilots).toHaveLength(3);
+});
+
+it("doesn't take the keys from a deleted budget, or give them to one", async () => {
+  db.premium = true;
+  db.budgets = [{ id: 1, owner_id: "owner", deleted_at: "2026-12-01" }, { id: 3, owner_id: "owner", deleted_at: null }, { id: 5, owner_id: "owner", deleted_at: "2026-12-01" }];
+  expect(await pilot(3)).toBeNull();
+  expect(await pilot(5)).toBeNull();
 });

@@ -12,6 +12,7 @@ import {
   SkeletonTable,
   GoalCardsSkeleton,
 } from "./skeleton-sections";
+import { ChooseSkeleton, MovedSkeleton } from "./budgets/move/skeleton";
 import { settingsSections } from "./settings/catalog";
 import {
   SubscriptionAlertsSkeleton,
@@ -52,6 +53,8 @@ export type SkeletonView =
   | "reports"
   | "plan-report"
   | "net-worth"
+  | "move-accounts"
+  | "account-move"
   | "settings";
 const headings: Record<SkeletonView, [string, string, string]> = {
   assistant: ["Your budget", "Budget assistant", ""],
@@ -169,6 +172,8 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Your net worth",
     "Step back from the monthly budget. See what you’ve built and what you still owe.",
   ],
+  "move-accounts": ["Settings · your login", "Move accounts", "Pick what belongs in another budget. It moves with its whole history, so nothing gets counted twice."],
+  "account-move": ["Settings · your login", "A move", ""],
   settings: [
     "Your workspace",
     "A budget that fits you",
@@ -178,6 +183,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
 export function skeletonViewForPath(path: string): SkeletonView {
   const [, , area, detail, deeper] = path.split("/");
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
+  if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "budget")
     return detail === "organize"
@@ -689,13 +695,17 @@ function ViewContent({
           </div>
         </>
       );
+    case "move-accounts":
+      return <ChooseSkeleton />;
+    case "account-move":
+      return <MovedSkeleton />;
     case "settings":
       return <SettingsContent section={settingsSection} />;
   }
 }
 /** Full route fallback or just the data region beneath a page's real heading. */
 export function PageSkeleton({
-  heading = true,
+  heading: withHeading = true,
   variant,
   view,
   path,
@@ -707,9 +717,11 @@ export function PageSkeleton({
 }) {
   const pathname = usePathname();
   const route = path ?? pathname;
-  if (route === "/new" && !view && heading) return <HomeSkeleton />;
+  if (route === "/new" && !view && withHeading) return <HomeSkeleton />;
   const kind =
     view ?? (variant === "settings" ? "settings" : skeletonViewForPath(route));
+  // The settings frame leaves the heading to these two, and a finished move draws its own.
+  const heading = kind === "move-accounts" || (withHeading && kind !== "account-move");
   const sectionId = kind === "settings" ? route.split("/")[3] : undefined;
   const section = settingsSections.find((item) => item.id === sectionId);
   const [eyebrow, title, description] = headings[kind];
@@ -749,7 +761,7 @@ export function PageSkeleton({
               <p>{section?.detail ?? description}</p>
             )}
           </div>
-          <SkeletonLine width={134} height={40} />
+          {kind !== "move-accounts" && <SkeletonLine width={134} height={40} />}
         </div>
       )}
       {heading && kind === "settings" && section ? (

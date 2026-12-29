@@ -18,53 +18,13 @@ Backups are now stored in Supabase Storage (compressed) instead of the database 
 5. File size limit: Leave default or set to 10MB (compressed backups are typically 100KB-1MB)
 6. Allowed MIME types: `application/gzip` (optional, for security)
 
-### RLS Policies
+### Who can reach the files
 
-The bucket should have RLS enabled. Create these policies:
+Only the budget's owner, the same as the list of backups in `user_backups`. Migration 199 sets the policy on the bucket. The server saves the ones made before accounts move with its own client.
 
-```sql
--- Allow authenticated users to upload backups for their accounts
-CREATE POLICY "Users can upload backups for their accounts"
-ON storage.objects FOR INSERT
-TO authenticated
-WITH CHECK (
-  bucket_id = 'backups' AND
-  (storage.foldername(name))[1]::bigint IN (
-    SELECT id FROM budget_accounts WHERE owner_id = auth.uid()
-    UNION
-    SELECT account_id FROM account_users 
-    WHERE user_id = auth.uid() AND status = 'active'
-  )
-);
+## Restoring
 
--- Allow authenticated users to download backups for their accounts
-CREATE POLICY "Users can download backups for their accounts"
-ON storage.objects FOR SELECT
-TO authenticated
-USING (
-  bucket_id = 'backups' AND
-  (storage.foldername(name))[1]::bigint IN (
-    SELECT id FROM budget_accounts WHERE owner_id = auth.uid()
-    UNION
-    SELECT account_id FROM account_users 
-    WHERE user_id = auth.uid() AND status = 'active'
-  )
-);
-
--- Allow authenticated users to delete backups for their accounts
-CREATE POLICY "Users can delete backups for their accounts"
-ON storage.objects FOR DELETE
-TO authenticated
-USING (
-  bucket_id = 'backups' AND
-  (storage.foldername(name))[1]::bigint IN (
-    SELECT id FROM budget_accounts WHERE owner_id = auth.uid()
-    UNION
-    SELECT account_id FROM account_users 
-    WHERE user_id = auth.uid() AND status = 'active'
-  )
-);
-```
+`src/lib/restore-backup.ts` sends a backup's records to the database in parts, and `restore_backup` (migration 199) puts them back in one step. If anything goes wrong, nothing changes. A record that's still in the budget keeps its id. Adding a table to backups means adding it to `BACKUP_DATA_TYPES`, to the export in `backup-utils.ts` and to `backup_tables()` in a new migration.
 
 ## Migration Notes
 

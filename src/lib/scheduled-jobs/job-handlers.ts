@@ -17,7 +17,6 @@ import { processBudgetAlerts } from '@/lib/budget/budget-alert-check';
 import { NotificationService } from '@/lib/notifications/notification-service';
 import { getUsersNeedingTrialNotifications, createTrialEndingNotification } from '@/lib/notifications/subscription-helpers';
 import { checkAndDisableExpiredSubscriptions } from '@/lib/subscription-access-control';
-import { computeNetWorthBreakdown } from '@/lib/net-worth';
 
 const notificationService = new NotificationService();
 
@@ -173,66 +172,18 @@ export async function handleNetWorthSnapshot(): Promise<JobResult> {
     
     let processed = 0;
     let errors = 0;
-    const today = new Date().toISOString().split('T')[0];
-    
-    // Process each budget account
-    for (const account of budgetAccounts) {
-      try {
-        // Get all accounts (only those included in totals)
-        const { data: accounts } = await supabase
-          .from('accounts')
-          .select('balance, include_in_totals')
-          .eq('account_id', account.id);
-        
-        // Get all credit cards (all credit cards are liabilities for net worth)
-        const { data: creditCards } = await supabase
-          .from('credit_cards')
-          .select('current_balance, credit_limit, available_credit')
-          .eq('account_id', account.id);
-        
-        // Get all loans (only those included in net worth)
-        const { data: loans } = await supabase
-          .from('loans')
-          .select('balance, include_in_net_worth')
-          .eq('account_id', account.id);
-        
-        // Get all assets
-        const { data: assets } = await supabase
-          .from('non_cash_assets')
-          .select('current_value')
-          .eq('account_id', account.id);
-        
-        // The same math as the page, so a card with a credit gives the same number.
-        const { totalAccounts, totalCreditCards, totalLoans, totalAssets, netWorth } =
-          computeNetWorthBreakdown(accounts || [], creditCards || [], loans || [], assets || []);
 
-        // Upsert snapshot for today
-        const { error: snapshotError } = await supabase
-          .from('net_worth_snapshots')
-          .upsert({
-            budget_account_id: account.id,
-            snapshot_date: today,
-            total_accounts: totalAccounts,
-            total_credit_cards: totalCreditCards,
-            total_loans: totalLoans,
-            total_assets: totalAssets,
-            net_worth: netWorth,
-          }, {
-            onConflict: 'budget_account_id,snapshot_date'
-          });
-        
-        if (snapshotError) {
-          console.error(`Error creating snapshot for account ${account.id}:`, snapshotError);
-          errors++;
-        } else {
-          processed++;
-        }
-      } catch (error: any) {
-        console.error(`Error processing account ${account.id}:`, error);
+    for (const account of budgetAccounts) {
+      // The database adds it up in one step, so accounts that are moving between two budgets count once.
+      const { error } = await supabase.rpc('save_net_worth_today', { p_budgets: [account.id] });
+      if (error) {
+        console.error(`Error creating snapshot for account ${account.id}:`, error);
         errors++;
+      } else {
+        processed++;
       }
     }
-    
+
     return {
       success: errors === 0,
       message: `Created net worth snapshots for ${processed} accounts${errors > 0 ? `, ${errors} errors` : ''}`,

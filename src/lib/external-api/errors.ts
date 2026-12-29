@@ -12,6 +12,7 @@ export type ExternalApiErrorCode =
   | 'validation_error'
   | 'not_found'
   | 'rate_limit_exceeded'
+  | 'restore_failed'
   | 'internal_error';
 
 export interface ExternalApiErrorBody {

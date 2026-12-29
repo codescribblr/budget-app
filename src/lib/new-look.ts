@@ -32,6 +32,8 @@ export function interfaceRoute(pathname: string, target: "new" | "classic") {
   if (target === "classic" && /^\/new\/(accounts|credit-cards)\/\d+$/.test(pathname)) return pathname.slice(4);
   if (target === "new" && /^\/pending-checks\/\d+$/.test(pathname)) return "/new/pending-checks";
   if (target === "new" && (pathname === "/settings" || pathname.startsWith("/settings/"))) return `/new${pathname}`;
+  // Accounts only move between budgets in the new look.
+  if (target === "classic" && pathname.startsWith("/new/settings/account/move")) return "/settings/account";
   if (target === "classic" && (pathname === "/new/settings" || pathname.startsWith("/new/settings/"))) return pathname.slice(4);
   if (target === "new" && /^\/(loans|non-cash-assets)\/\d+$/.test(pathname)) return pathname.replace("/loans/", "/new/loans/").replace("/non-cash-assets/", "/new/investments/");
   if (target === "classic" && /^\/new\/(loans|investments)\/\d+$/.test(pathname)) return pathname.replace("/new/loans/", "/loans/").replace("/new/investments/", "/non-cash-assets/");

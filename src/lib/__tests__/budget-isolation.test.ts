@@ -276,12 +276,11 @@ describe("one budget never reaches another's records", () => {
     expect(JSON.stringify(result)).toMatch(/Netflix.*Paycheck/);
     await store.readSubscriptions(server, BUDGET, context.createdBy, today);
     await store.backUpCharges(server, BUDGET, context.createdBy);
-    await store.restoreCharges(server, BUDGET, context.createdBy, [], new Map());
-    expect(db.sent.map(({ table }) => table)).toContain("save_recurring_charges");
     expect(expectOwnBudgetOnly()).toEqual(new Set([...fromTransactions, "recurring_transactions: merchant_groups"]));
 
     db.sent = [];
     await checkBudget(server, BUDGET, today);
+    expect(db.sent.map(({ table }) => table)).toContain("save_recurring_charges");
     expectOwnBudgetOnly();
   });
   it("and a budget that moved refuses changes through the old addresses", async () => {

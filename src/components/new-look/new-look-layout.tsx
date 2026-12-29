@@ -34,6 +34,7 @@ import { InterfaceSwitch } from "./interface-switch";
 import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
 import { UNAVAILABLE } from "@/lib/tab-budget";
+import { MoveNotice } from "./budgets/move/running";
 import { BudgetSwitcher } from "./budgets/switcher";
 import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
@@ -254,6 +255,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
             </div>
             <FeedbackDialog open={feedback} onOpenChange={setFeedback} />
             <Tour />
+            <MoveNotice />
           </div>
         </BudgetProvider>
       </SidebarProvider>

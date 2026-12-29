@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { analyzeCSV } from "../../column-analyzer";
 import { detectMapping } from "../detect-mapping";
-import { matchAccount } from "../match-account";
+import { inOtherBudget, matchAccount } from "../match-account";
 import { applyFixes, readRows } from "../read-rows";
 import { correctStatement, openStatement, readStatement, signExample } from "../statement";
 
@@ -74,5 +74,37 @@ describe("choosing the account for a file", () => {
     expect(matchAccount(file({ kind: "bank", label: "Checking ending in 8888", last4: "8888" }), accounts, cards)).toBe("none");
     expect(matchAccount(file({}), accounts, cards)).toBe("none");
     expect(matchAccount(file({ kind: "card" }), accounts, [...cards, { id: 8, name: "Store card" }])).toBe("none");
+  });
+  describe("with another budget", () => {
+    const budget = { id: 2, name: "Rentals" }, oak = { kind: "cash" as const, id: 1, name: "Oak Checking 8888", type: "checking", budget }, visa = { kind: "cards" as const, id: 1, name: "Rental Visa", budget };
+    const elsewhere = (patch: object, others = [oak, visa, { kind: "loans" as const, id: 1, name: "Mortgage 7777", budget }]) => inOtherBudget(file(patch), accounts, cards, { records: others, away: [] });
+    it("finds the one a file names there, when it names nothing here", () => {
+      expect(elsewhere({ kind: "bank", label: "Checking ending in 8888", last4: "8888" })).toEqual({ sure: true, records: [oak] });
+      expect(elsewhere({ kind: "card", label: "Rental Visa Card" })).toEqual({ sure: true, records: [visa] });
+      expect(elsewhere({ last4: "4321" })).toBeNull();
+      // Files aren't imported for a loan.
+      expect(elsewhere({ last4: "7777" })).toBeNull();
+    });
+    it("doesn't take the only one here for a match when there's one like it there", () => {
+      expect(matchAccount(file({ kind: "bank" }), accounts, cards)).toBe("account-1");
+      expect(elsewhere({ kind: "bank" })).toEqual({ sure: false, records: [oak] });
+      expect(elsewhere({ kind: "card" })).toEqual({ sure: false, records: [visa] });
+      // It shows another number, it's another sort, or there's no telling what the file is.
+      expect(elsewhere({ kind: "bank", last4: "5555" })).toBeNull();
+      expect(elsewhere({ kind: "bank", label: "Savings" })).toBeNull();
+      expect(elsewhere({})).toBeNull();
+    });
+    it("doesn't either when one like it moved out of their sight, or nobody could check", () => {
+      const moved = (patch: object, records = [visa]) => inOtherBudget(file(patch), accounts, cards, { records, away: [{ kind: "cash", type: "checking" }, { kind: "cards" }] });
+      expect(moved({ kind: "bank", label: "Checking ending in 5555", last4: "5555" })).toEqual({ sure: false, records: [], hidden: "moved" });
+      expect(moved({ kind: "card" })).toEqual({ sure: false, records: [visa], hidden: "moved" });
+      // It names one, or it's another sort.
+      expect(moved({ last4: "4321" })).toBeNull();
+      expect(moved({ kind: "card", label: "Rental Visa Card" })).toEqual({ sure: true, records: [visa] });
+      expect(moved({ kind: "bank", label: "Savings" })).toBeNull();
+      const unknown = (patch: object) => inOtherBudget(file(patch), accounts, cards, null);
+      expect(unknown({ kind: "bank" })).toEqual({ sure: false, records: [], hidden: "unknown" });
+      expect([unknown({ last4: "4321" }), unknown({})]).toEqual([null, null]);
+    });
   });
 });

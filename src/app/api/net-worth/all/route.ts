@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { withBanks } from "@/lib/known-records";
 import { requireRetirementPlanningNetWorthAccess } from "@/lib/net-worth-api-guard";
+import { pastMoves } from "@/lib/move-accounts";
 import { loadWorth } from "@/lib/net-worth-data";
-import { combineWorth, withoutDetails, type AllWorthReport, type AllWorthSummary } from "@/lib/net-worth-report";
+import { combineWorth, withoutDetails, worthMoves, type AllWorthReport, type AllWorthSummary } from "@/lib/net-worth-report";
 import { lookalikes } from "@/lib/same-account";
 import { budgetsWithCounting, thatCount, type CountedBudget } from "@/lib/what-counts";
 
@@ -37,8 +38,9 @@ export async function GET(request: NextRequest) {
     const records = combineWorth(loaded.filter(({ counts }) => counts)).items.map(({ group, id, name, budget }) => ({ kind: group, id, name, budget: budget! }));
     const { data: profile, error } = await supabase.from("user_profiles").select("different_accounts").eq("user_id", user.id).maybeSingle();
     if (error) throw error;
+    const moves = await pastMoves(user);
     return NextResponse.json({
-      budgets: loaded,
+      budgets: loaded.map((budget) => ({ ...budget, moves: worthMoves(moves, budget.id) })),
       lookalikes: counted.length > 1 ? lookalikes(await withBanks(records), profile?.different_accounts ?? []) : [],
     } satisfies AllWorthReport);
   } catch (error: unknown) {

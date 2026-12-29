@@ -221,6 +221,11 @@ describe("connection recovery", () => {
       { target: 30, cursor: "original" },
       { target: 40, holdBalance: true },
     ]);
+    // Left out of the restore, such as one that's in another budget now.
+    expect(restoredMappings(item, new Map(), new Map([[4, 40]]))).toMatchObject([
+      { target: null, excluded: true, cursor: null },
+      { target: 40 },
+    ]);
     expect(() => openBackup(2, "owner", [cipher])).toThrow();
     expect(() => openBackup(1, "other", [cipher])).toThrow();
     expect(() => openBackup(1, "owner", [cipher.slice(0, -8)])).toThrow();

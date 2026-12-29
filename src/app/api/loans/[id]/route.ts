@@ -80,7 +80,7 @@ export async function PATCH(
       );
     }
     
-    const { checkWriteAccess } = await import('@/lib/api-helpers');
+    const { checkInBudget, checkWriteAccess } = await import('@/lib/api-helpers');
     const accessCheck = await checkWriteAccess();
     if (accessCheck) return accessCheck;
 
@@ -88,6 +88,8 @@ export async function PATCH(
 
     const guarded = await guardedRecordUpdate("loans", loanId, body);
     if (guarded) return guarded;
+    const elsewhere = await checkInBudget({ non_cash_assets: [body.linked_non_cash_asset_id] });
+    if (elsewhere) return elsewhere;
     const loan = await updateLoan(loanId, body);
     return NextResponse.json(loan);
   } catch (error) {

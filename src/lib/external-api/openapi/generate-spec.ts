@@ -128,7 +128,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
   'POST /api/v1/backups/{id}/restore': {
     summary: 'Restore a backup',
     description:
-      'Destructive operation: replaces all data in the budget with the backup. Requires the X-Confirm-Action: restore-backup header.',
+      'Destructive operation: replaces all data in the budget with the backup, or changes nothing when something goes wrong. Requires the X-Confirm-Action: restore-backup header. Answers 409 with a "check" when accounts have moved between budgets since the backup was made, or it is from another budget. Show the person what it says, then send the same request with their answer.',
     parameters: [
       {
         name: 'X-Confirm-Action',
@@ -137,6 +137,26 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
         schema: { type: 'string', enum: ['restore-backup'] },
       },
     ],
+    requestBody: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              answer: {
+                type: 'object',
+                required: ['seen'],
+                properties: {
+                  seen: { type: 'string', description: 'The "seen" value from the 409, so an answer only covers what the person was shown.' },
+                  moved: { type: 'string', enum: ['leave', 'bring'], description: 'Needed when "check.elsewhere" lists anything. "leave" restores without it. "bring" brings it back here too, so it counts twice.' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   'POST /api/v1/income-buffer/add': {
     summary: 'Add funds to income buffer',

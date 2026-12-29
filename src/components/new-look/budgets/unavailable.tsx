@@ -43,7 +43,7 @@ export function BudgetUnavailable() {
         </ul>
       )}
       <p className="nl-setup-help">Deleted it by mistake? You can bring a budget back for 30 days in <Link href="/new/settings/account">Manage budgets</Link>.</p>
-      {creating && <CreateBudgetDialog budgets={budgets} limit={null} onClose={() => setCreating(false)} />}
+      {creating && <CreateBudgetDialog budgets={budgets} limit={null} current={null} onClose={() => setCreating(false)} />}
     </div>
   );
 }

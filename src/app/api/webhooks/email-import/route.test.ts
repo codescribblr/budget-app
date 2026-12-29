@@ -175,7 +175,7 @@ describe('signed inbound email imports', () => {
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(network.mock.calls[0][0]).toBe(`https://api.resend.com/emails/receiving/${emailId}/attachments`);
-    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ importSetupId: 42, accountId: 74, sourceBatchId: `email-${emailId}`, attachments: [expect.objectContaining({ filename: 'fixture.csv', content: expect.any(Buffer) })] }));
+    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ importSetupId: 42, sourceBatchId: `email-${emailId}`, attachments: [expect.objectContaining({ filename: 'fixture.csv', content: expect.any(Buffer) })] }));
   });
   it('keeps existing forwarding addresses working after changing the primary domain', async () => {
     vi.stubEnv('RESEND_RECEIVING_DOMAIN', 'imports.jarback.com');

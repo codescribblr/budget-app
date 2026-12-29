@@ -1346,6 +1346,7 @@
 .nl-goal-workflow li { padding-left: 5px; margin-bottom: 12px; }
 .nl-goal-workflow li::marker { color: var(--primary); font-weight: 600; }
 .nl-setup-callout { border-left: 3px solid var(--primary); padding: 12px 14px; background: var(--muted); font-size: 13px; line-height: 1.7; border-radius: 0 6px 6px 0; }
+.nl-setup-callout > p + p { margin-top: 6px; }
 .nl-setup-callout a, .nl-goal-explanation a { text-decoration: underline; text-underline-offset: 3px; }
 .nl-setup-details summary { cursor: pointer; font-size: 13px; padding-block: 5px; }
 .nl-setup-details summary > span { color: var(--muted-foreground); }

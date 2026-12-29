@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 
 /**
  * PUT /api/automatic-imports/queue/update-batch
@@ -57,6 +57,9 @@ export async function PUT(request: Request) {
       if(data.status!=="saved") return NextResponse.json({error:"This batch changed elsewhere. Your settings were not saved. Close this dialog and reopen the batch to review the latest settings.",code:"STALE_RECORD"},{status:409});
       return NextResponse.json(data);
     }
+
+    const elsewhere = await checkInBudget({ accounts: [updateData.target_account_id], credit_cards: [updateData.target_credit_card_id] });
+    if (elsewhere) return elsewhere;
 
     // Update all queued imports in this batch
     const { data, error } = await supabase
