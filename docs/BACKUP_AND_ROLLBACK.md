@@ -53,7 +53,7 @@ A database restore is a separate, manual operation: it can discard valid transac
    If a step fails, nothing changes. The log names the step and the database's error code. Saved records and SQL are never shown.
 5. Verify financial totals and integrations, and read any notes in the log, before reopening writes. The workflow never changes the application release automatically.
 
-Existing `scripts/restore-supabase.sh` is a legacy local SQL utility; it does not provide authenticated private-archive recovery. Use the reviewed workflow for production.
+`scripts/restore-supabase.sh` runs the same all-or-nothing restore by hand, from a plain SQL file such as `scripts/backup-supabase.sh` makes ([guide](../BACKUP_GUIDE.md)). It doesn't check where the file came from or ask for the owner's approval, so use the workflow for production.
 
 ## Scope and limitations
 

@@ -10,6 +10,7 @@ on:
       - scripts/backup-with-metadata.sh
       - scripts/restore-private-backup.sh
       - scripts/restore-database.py
+      - scripts/restore-supabase.sh
       - scripts/restore/**
       - scripts/check-pending-migrations.sh
       - scripts/install-pg-client.sh

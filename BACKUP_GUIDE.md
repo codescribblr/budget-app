@@ -68,13 +68,17 @@ This will:
 ./scripts/restore-supabase.sh database/backups/backup_20250114_153045.sql
 ```
 
-**⚠️ WARNING:** This will DROP and recreate all tables, losing current data!
+**⚠️ WARNING:** Everything in the app goes back to what it was when the backup was made. Anything added since is lost!
 
 The script will:
 - Show backup file details
 - Ask for confirmation
-- Restore the database
+- Restore the app's tables, all or nothing: if any step fails, the database stays as it was, and the script says where it stopped
 - Reload the PostgREST schema cache
+
+It needs `python3`, and it restores into the project the backup came from, or a full copy of it. An empty project isn't enough. A local database without SSL needs `?sslmode=disable` at the end of `SUPABASE_DB_URL`.
+
+For production, use the **Rollback Database** workflow in [Backup and rollback](docs/BACKUP_AND_ROLLBACK.md).
 
 ## Common Use Cases
 
@@ -143,12 +147,13 @@ ls -t backup_*.sql | tail -n +6 | xargs rm -f
 - Table structures and constraints
 - Indexes
 - Your custom functions and triggers
+- The access rules (RLS policies) on your tables
 
 ❌ **Excluded:**
 - Supabase system schemas (auth, storage, realtime, etc.)
 - User authentication data (managed by Supabase)
 - File storage data (managed by Supabase)
-- RLS policies (you'll need to reapply these if restoring to a new project)
+- Permissions, and the policies and triggers on Supabase's own tables. A restore keeps the ones the database has at that moment. A table or function that only the backup has is opened to the server alone, and the script names it so you can check who else needs it
 
 ## Troubleshooting
 
@@ -172,9 +177,9 @@ The backup might have failed. Check:
 2. That you have data in your database
 3. The error messages in the terminal
 
-### Restore fails with "permission denied"
+### Restore fails
 
-This usually means you're trying to restore system schemas. The backup script excludes these by default, but if you're using a backup from another source, you may need to edit it.
+Nothing was changed, unless the message says the connection was lost: then check first. The message names the step, the database's error code and, for the common ones, the reason. [Backup and rollback](docs/BACKUP_AND_ROLLBACK.md#scope-and-limitations) explains them, such as a login that was deleted after the backup was made.
 
 ## Best Practices
 
