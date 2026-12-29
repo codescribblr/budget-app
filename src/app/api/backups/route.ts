@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { exportAccountData } from '@/lib/backup-utils';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkOwnerAccess } from '@/lib/api-helpers';
 import { saveBackup } from '@/lib/backup-storage';
 import { moveBackups } from '@/lib/move-accounts';
 import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
@@ -55,13 +55,12 @@ export async function GET() {
 /**
  * POST /api/backups
  * Create a new backup for the authenticated user
- * Account owners and editors can create backups
+ * Only the budget's owner can use the backups saved here. Anyone who can edit it can export to a file and import one.
  */
 export async function POST() {
   try {
-    // Check if user has write access (owner or editor)
-    const writeCheck = await checkWriteAccess();
-    if (writeCheck) return writeCheck;
+    const refused = await checkOwnerAccess();
+    if (refused) return refused;
 
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
@@ -105,7 +104,7 @@ export async function POST() {
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only budget owners and editors can create backups.' },
+        { error: 'Unauthorized: Only budget owners can create backups.' },
         { status: 403 }
       );
     }

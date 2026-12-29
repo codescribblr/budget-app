@@ -66,13 +66,18 @@ it("names a few and counts the rest", () => {
 
 describe("why a move can't be undone", () => {
   it("says what was changed", () => {
-    expect(whyNoUndo({ problem: "edited", edited: { transactions: { count: 1200, names: [] }, goals: { count: 1, names: ["Roof"] }, accounts: { count: 1, names: ["Oak checking"] }, categories: { count: 5, names: ["Repairs", "Taxes", "Cleaning"] } } }, "Rentals")).toEqual([
-      "1,200 transactions that moved were edited or deleted since.",
+    expect(whyNoUndo({ problem: "edited", edited: {
+      transactions: { changed: { count: 1200, names: ["Shop"] }, deleted: { count: 1, names: ["Shop"] } }, goals: { changed: { count: 1, names: ["Roof"] } },
+      accounts: { deleted: { count: 1, names: ["Oak checking"] } }, categories: { changed: { count: 5, names: ["Repairs", "Taxes", "Cleaning"] } },
+    } }, "Rentals")).toEqual([
+      "1,200 transactions that moved were changed since.",
+      "1 transaction that moved was deleted since.",
       "1 goal that moved was changed since.",
-      "Oak checking changed since the move, or was deleted.",
-      "Repairs, Taxes, Cleaning and 2 more changed since the move, or were deleted.",
+      "Oak checking was deleted since.",
+      "Repairs, Taxes, Cleaning and 2 more were changed since.",
     ]);
   });
+  it("says so when some of it moved on", () => expect(whyNoUndo({ problem: "later" }, "Rentals")).toEqual(["A newer move is in the way. Undo that one first, then this one."]));
   it("says what's using it, starting with what the person can fix", () => {
     expect(whyNoUndo({ problem: "used", links: { "transactions.account_id": 2, "transaction_splits.category_id.transaction_id": 2, "plaid_items.mappings": 1 } }, "Rentals")).toEqual([
       "A bank is connected in Rentals to an account that moved. Disconnect it there first.",

@@ -210,7 +210,7 @@ The move is refused if the "together" row or combined net worth changes by a cen
 | Transfers between a moved and a staying account | One side ends up in each budget |
 | An email import address | Moves when everything it brought in moved. Then it keeps working, and delivers to the new budget |
 | Transactions waiting for review | Have to be reviewed or deleted first, if they're for an account that's moving |
-| Budget tools | Turned on in the new budget when something that moved needs them |
+| Budget tools | Turned on in the new budget when something that moved needs them, as far as the owner's plan covers them |
 | Bank connections | Can't move. See below |
 
 **A consequence worth knowing:** Personal's past reports will only show what stayed. For this problem that's the point, because last year's Personal spending then shows only personal spending.
@@ -358,7 +358,7 @@ Live.
 
 ### Phase 4: Move accounts
 
-Built, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is an independent review, then putting it live with migration 196.
+Built, independently reviewed, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is putting it live with migrations 196 and 198.
 
 **Who it's for.** Someone who just made a second budget and wants the accounts that belong in it, with their history. They do it once, maybe twice, on a laptop, and they're nervous about it because it's years of real records.
 
@@ -368,7 +368,8 @@ Built, and tested with made-up data on a local copy of the app. It hasn't run on
 | --- | --- | --- |
 | Choose | From and To, then the accounts with their balances. Suggested envelopes are ticked and say why | Transactions. They follow their account, so there's nothing to pick |
 | Check | Available to save and net worth, before and after, for each budget and together. Then choices for anything that crosses the line, what moves, and what to do afterward | A list of every purchase. It shows how many, and the backups hold the rest |
-| A finished move | That it worked, which banks to reconnect, and Undo | |
+| Every page, while a move runs | A notice that it's still going, and how it ended | |
+| A finished move | That it worked, what's still to do, such as a bank to reconnect, and Undo | What's done by now |
 | Manage budgets | "Move accounts", and past moves | It only shows with two or more budgets you own |
 | New budget | "Move accounts in" as a way to start | |
 | Net worth, one budget's own line | A note on the day of a move, saying why the line steps | Only the owner of both budgets sees it, because it names the other one |
@@ -383,9 +384,13 @@ Built, and tested with made-up data on a local copy of the app. It hasn't run on
 - The preview runs the real move and then throws it away, so the two can't disagree. The confirm only goes through if it would do what the preview showed.
 - Balances are never recalculated. An account, card, loan, property or envelope arrives with the number it had.
 - Every change is written to a log with its old value. Undo reads that log backward.
+- A move goes on when the person leaves the page or loses the connection. The app keeps asking about that one move until it knows how it ended, and asking twice never moves anything twice.
+- What somebody added who can't open the other budget becomes the owner's there, because the app shows and sends some things only to the person who added them.
 - A move that would leave anything in one budget pointing at something in the other is refused.
 - A move only shows to the person who owns both budgets.
 - Backups made for a move don't count toward the backup limit.
+- Restoring a backup is all or nothing too. What's still there is changed back and keeps its ID, so undo and an address for emailed statements still work afterward.
+- Only the owner can save, restore or delete the backups kept in the app, because one can bring back what has moved. Anyone who can edit the budget can export a file and import one.
 
 **Done when:** a move on a copy of real data leaves combined Available to save and net worth the same to the cent, undo puts everything back, and importing an old file again adds nothing.
 

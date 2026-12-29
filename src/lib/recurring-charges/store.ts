@@ -510,17 +510,3 @@ export async function backUpCharges(db: Db, budgetId: number, userId: string): P
   );
   return rows.map(({ recurring_charge_transactions: payments, recurring_charge_preferences: [own], ...row }) => ({ ...row, payments: payments.map((link) => link.transaction_id), own: own ?? null }));
 }
-
-/** Puts a backup's items back in place of what's there. The next look at the page searches again from them. */
-export async function restoreCharges(db: Db, budgetId: number, userId: string, backup: ChargeBackup[], newIds: Map<number, number>) {
-  await rowsOf(db.from("recurring_charges").delete().eq("budget_account_id", budgetId));
-  await rowsOf(db.from("recurring_charge_budgets").upsert({ budget_account_id: budgetId, system: "new" }, { onConflict: "budget_account_id" }));
-  const budget = (await openBudget(db, budgetId))!;
-  const ids = await saveCharges(
-    db, budgetId, budget, { revision: null, day: null },
-    backup.map(({ own: _, ...row }) => ({ ...row, id: null, payments: row.payments.flatMap((id) => newIds.get(id) ?? []) })),
-  );
-  if (!ids) throw new Error("The budget's subscriptions and bills changed during the restore");
-  const own = backup.flatMap((row, i) => (row.own ? [{ ...row.own, charge_id: ids[i], user_id: userId }] : []));
-  if (own.length) await rowsOf(db.from("recurring_charge_preferences").insert(own));
-}

@@ -49,7 +49,7 @@ CREATE TABLE public.account_move_rows (
   before jsonb NOT NULL DEFAULT '{}',
   after jsonb NOT NULL DEFAULT '{}',
   -- What a moved record was like when the move finished. Different now means somebody changed it since.
-  version text,
+  version jsonb,
   PRIMARY KEY (move_id, table_name, row_id)
 );
 
@@ -58,10 +58,17 @@ ALTER TABLE public.account_move_rows ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.account_moves, public.account_move_rows FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.account_moves, public.account_move_rows TO service_role;
 
--- Moving a property isn't news about what it's worth, so its "updated" date stays as it was.
+-- Moving a property isn't news about what it's worth, so its "updated" date stays as it was. Restoring a backup says itself what that was.
 DROP TRIGGER IF EXISTS update_non_cash_assets_updated_at ON public.non_cash_assets;
 CREATE TRIGGER update_non_cash_assets_updated_at BEFORE UPDATE ON public.non_cash_assets
-  FOR EACH ROW WHEN (OLD.account_id = NEW.account_id) EXECUTE FUNCTION public.update_updated_at_column();
+  FOR EACH ROW WHEN (OLD.account_id = NEW.account_id AND OLD.updated_at IS NOT DISTINCT FROM NEW.updated_at) EXECUTE FUNCTION public.update_updated_at_column();
+
+-- Whose record it is in this budget: the person who added it, or the owner when that person can't open this one.
+CREATE FUNCTION public.person_in_budget(p_budget bigint, p_person uuid) RETURNS uuid
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM public.account_users WHERE account_id = p_budget AND user_id = p_person AND status = 'active') THEN p_person ELSE owner_id END
+  FROM public.budget_accounts WHERE id = p_budget
+$$;
 
 -- =====================================================
 -- Adding up and checking
@@ -98,12 +105,14 @@ BEGIN
       FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_catalog.pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
       WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND cardinality(c.conkey) = 1 AND c.confrelid <> 'public.budget_accounts'::regclass)
     SELECT child || '.' || link AS name, format('SELECT count(*) FROM %1$s c JOIN %2$s p ON p.%3$I = c.%4$I WHERE c.%5$I IN ($1, $2) AND p.%6$I <> c.%5$I', child, parent, parent_key, link, child_budget, parent_budget) AS question
-    -- A balance history can still name a purchase that's in the other budget now. That's fine, because it's only looked up in the open one.
-    FROM links WHERE child_budget IS NOT NULL AND parent_budget IS NOT NULL AND NOT (child LIKE '%\_audit' AND parent LIKE '%transactions')
+    -- A balance history can still name a purchase that's in the other budget now, and a bank check the work of the AI app that made it.
+    -- That's fine, because those are only looked up in the open budget.
+    FROM links WHERE child_budget IS NOT NULL AND parent_budget IS NOT NULL AND NOT (child LIKE '%\_audit' AND parent LIKE '%transactions') AND parent NOT LIKE '%agent\_actions'
     -- A record with no budget of its own, such as one split of a purchase, can't tie together two that are in different ones.
+    -- An alert can: the bill it was about may move, and the message that was sent stays where it was read.
     UNION ALL SELECT o.child || '.' || o.link || '.' || x.link, format('SELECT count(*) FROM %1$s p JOIN %2$s c ON c.%3$I = p.%4$I JOIN %5$s q ON q.%6$I = c.%7$I WHERE p.%8$I IN ($1, $2) AND q.%9$I <> p.%8$I',
       o.parent, o.child, o.link, o.parent_key, x.parent, x.parent_key, x.link, o.parent_budget, x.parent_budget)
-    FROM links o JOIN links x ON x.child = o.child AND x.link <> o.link WHERE o.child_budget IS NULL AND o.parent_budget IS NOT NULL AND x.parent_budget IS NOT NULL AND o.child NOT LIKE '%account_moves'
+    FROM links o JOIN links x ON x.child = o.child AND x.link <> o.link WHERE o.child_budget IS NULL AND o.parent_budget IS NOT NULL AND x.parent_budget IS NOT NULL AND o.child NOT LIKE '%account\_moves' AND o.child NOT LIKE '%recurring\_charge\_alerts'
     -- A bank connection keeps its links in a list.
     UNION ALL SELECT 'plaid_items.mappings', 'SELECT count(*) FROM public.plaid_items i CROSS JOIN LATERAL jsonb_array_elements(i.mappings) m
       LEFT JOIN public.credit_cards c ON m->>''kind'' = ''credit_card'' AND c.id = (m->>''target'')::bigint LEFT JOIN public.accounts a ON m->>''kind'' <> ''credit_card'' AND a.id = (m->>''target'')::bigint
@@ -131,12 +140,21 @@ BEGIN
   END IF;
 END $$;
 
--- Tells whether a record was changed. The app itself updates some columns, such as whether a goal is overdue, so those don't count.
--- A purchase's own revision also covers its envelopes and tags.
-CREATE FUNCTION public.record_version(p_table text, p_row jsonb) RETURNS text
+-- What a record is like, to tell whether somebody changed it. The app itself updates some columns, such as whether a goal is overdue,
+-- so those don't count. Neither does who added it. A purchase comes with its envelopes and tags, and there are many, so those are kept short.
+CREATE FUNCTION public.record_version(p_table text, p_row jsonb) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT CASE WHEN p_table = 'transactions' THEN jsonb_build_object('purchase', md5(jsonb_build_array(p_row->'date', p_row->'description', p_row->'total_amount', p_row->'transaction_type', p_row->'is_historical',
+      p_row->'budget_account_id', p_row->'account_id', p_row->'credit_card_id', p_row->'merchant_group_id', p_row->'merchant_override_id',
+      (SELECT jsonb_agg(jsonb_build_array(s.category_id, s.amount) ORDER BY s.category_id, s.amount) FROM public.transaction_splits s WHERE s.transaction_id = (p_row->>'id')::bigint),
+      (SELECT jsonb_agg(x.tag_id ORDER BY x.tag_id) FROM public.transaction_tags x WHERE x.transaction_id = (p_row->>'id')::bigint))::text))
+    ELSE p_row - ARRAY['revision', 'user_id', 'updated_at', 'sort_order', 'status', 'rentcast_last_sync_at', 'rentcast_last_error'] END
+$$;
+
+-- Whether a record is still what it was. A column that was added to the database since says nothing about that.
+CREATE FUNCTION public.same_version(p_was jsonb, p_now jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
-  SELECT CASE WHEN p_table = 'transactions' THEN p_row->>'revision'
-    ELSE md5((p_row - ARRAY['revision', 'updated_at', 'sort_order', 'status', 'rentcast_last_sync_at', 'rentcast_last_error'])::text) END
+  SELECT p_now IS NOT NULL AND NOT EXISTS (SELECT 1 FROM jsonb_each(p_was) w WHERE p_now ? w.key AND p_now->w.key <> w.value)
 $$;
 
 -- Keeps two budgets still until the caller is done, so no bank update, import or other move can change them halfway.
@@ -151,15 +169,18 @@ BEGIN
   RETURN (SELECT count(*) FROM public.budget_accounts WHERE id IN (p_one, p_other) AND owner_id = p_owner AND deleted_at IS NULL) = 2;
 END $$;
 
--- Today's net worth for these budgets, so the line for all of them together has no jump.
+-- Today's net worth for these budgets, so the line for all of them together has no jump. The nightly job uses this too,
+-- and waits for a move to finish instead of saving what a budget was worth halfway.
 CREATE FUNCTION public.save_net_worth_today(p_budgets bigint[]) RETURNS void
-LANGUAGE sql SET search_path = '' AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM public.budget_accounts WHERE id = ANY (p_budgets) ORDER BY id FOR SHARE;
   INSERT INTO public.net_worth_snapshots(budget_account_id, snapshot_date, total_accounts, total_credit_cards, total_loans, total_assets, net_worth)
   SELECT b, (now() AT TIME ZONE 'UTC')::date, (s->>'accounts')::numeric, (s->>'cards')::numeric, (s->>'loans')::numeric, (s->>'assets')::numeric, (s->>'netWorth')::numeric
   FROM unnest(p_budgets) b CROSS JOIN LATERAL public.budget_sums(b) s
   ON CONFLICT (budget_account_id, snapshot_date) DO UPDATE SET total_accounts = excluded.total_accounts, total_credit_cards = excluded.total_credit_cards,
-    total_loans = excluded.total_loans, total_assets = excluded.total_assets, net_worth = excluded.net_worth
-$$;
+    total_loans = excluded.total_loans, total_assets = excluded.total_assets, net_worth = excluded.net_worth;
+END $$;
 
 -- =====================================================
 -- The small steps a move is made of. Each one writes down what it changed.
@@ -170,7 +191,8 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT ARRAY(SELECT DISTINCT value::bigint FROM jsonb_array_elements_text(coalesce(p_picks->p_kind, '[]')) ORDER BY 1)
 $$;
 
--- Puts these records in another budget.
+-- Puts these records in another budget. What somebody added who can't open that one becomes the owner's there: the app shows
+-- some things, such as saved file layouts, only to whoever added them, and sends them the reminders about their bills.
 CREATE FUNCTION public.move_rows(p_move uuid, p_table text, p_budget text, p_to bigint, p_ids bigint[]) RETURNS void
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -180,6 +202,13 @@ BEGIN
       SELECT $2, %1$L, id, 'moved', jsonb_build_object(%2$L, was), jsonb_build_object(%2$L, $3) FROM chosen
       ON CONFLICT (move_id, table_name, row_id) DO UPDATE SET how = 'moved', before = excluded.before || account_move_rows.before, after = account_move_rows.after || excluded.after)
     UPDATE public.%1$I t SET %2$I = $3 FROM chosen WHERE t.id = chosen.id $q$, p_table, p_budget) USING p_ids, p_move, p_to;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid = format('public.%I', p_table)::regclass AND attname = 'user_id' AND NOT attisdropped) THEN RETURN; END IF;
+  EXECUTE format($q$
+    WITH people AS MATERIALIZED (SELECT user_id AS was, public.person_in_budget($3, user_id) AS now_is FROM (SELECT DISTINCT t.user_id FROM unnest($1) m(id) JOIN public.%1$I t ON t.id = m.id) x),
+    chosen AS (SELECT t.id, p.was, p.now_is FROM unnest($1) m(id) JOIN public.%1$I t ON t.id = m.id JOIN people p ON p.was = t.user_id AND p.now_is <> p.was),
+    noted AS (UPDATE public.account_move_rows r SET before = r.before || jsonb_build_object('user_id', c.was), after = r.after || jsonb_build_object('user_id', c.now_is)
+      FROM chosen c WHERE r.move_id = $2 AND r.table_name = %1$L AND r.row_id = c.id::text)
+    UPDATE public.%1$I t SET user_id = chosen.now_is FROM chosen WHERE t.id = chosen.id $q$, p_table) USING p_ids, p_move, p_to;
 END $$;
 
 -- Points one link on these records somewhere else. The map goes from the old id to the new one, or to null to clear it.
@@ -404,7 +433,8 @@ BEGIN
   v_setups := ARRAY(SELECT s.id FROM public.automatic_import_setups s WHERE s.account_id = p_from AND s.source_type NOT IN ('manual', 'plaid')
     AND (s.target_account_id = ANY (v_accounts) OR s.target_credit_card_id = ANY (v_cards) OR (s.target_account_id IS NULL AND s.target_credit_card_id IS NULL
       AND EXISTS (SELECT 1 FROM public.queued_imports q WHERE q.import_setup_id = s.id AND (q.target_account_id = ANY (v_accounts) OR q.target_credit_card_id = ANY (v_cards)))
-      AND NOT EXISTS (SELECT 1 FROM public.queued_imports q WHERE q.import_setup_id = s.id AND (NOT q.target_account_id = ANY (v_accounts) OR NOT q.target_credit_card_id = ANY (v_cards))))));
+      AND NOT EXISTS (SELECT 1 FROM public.queued_imports q WHERE q.import_setup_id = s.id
+        AND ((q.target_account_id IS NOT NULL AND NOT q.target_account_id = ANY (v_accounts)) OR (q.target_credit_card_id IS NOT NULL AND NOT q.target_credit_card_id = ANY (v_cards)))))));
 
   -- What's waiting for review has envelopes and merchants still to be decided, so a person finishes that first.
   SELECT jsonb_agg(jsonb_build_object('name', name, 'count', n) ORDER BY name) INTO v_waiting FROM (
@@ -493,10 +523,11 @@ BEGIN
   INSERT INTO public.account_move_rows(move_id, table_name, row_id, how) SELECT p_move, 'merchant_mappings', id, 'made' FROM copied;
   PERFORM public.move_links(p_move, 'transactions', 'merchant_group_id', v_merchants, v_transactions::text[]);
   PERFORM public.move_links(p_move, 'recurring_transactions', 'merchant_group_id', v_merchants, v_items::text[]);
-  -- Two merchants here can be one over there. The rule that was used more stays.
+  -- Two merchants here can be one over there, and two people's rules one person's. The rule that was used more stays.
   PERFORM public.move_drop(p_move, 'merchant_category_rules', 'id', ARRAY(SELECT id FROM (
-    SELECT r.id, row_number() OVER (PARTITION BY r.user_id, r.category_id, v_merchants->>r.merchant_group_id::text ORDER BY r.usage_count DESC NULLS LAST, r.id) AS place
-    FROM public.merchant_category_rules r WHERE r.id = ANY (v_rules) AND r.merchant_group_id IS NOT NULL) x WHERE place > 1));
+    SELECT r.id, row_number() OVER (PARTITION BY public.person_in_budget(p_to, r.user_id), r.category_id, v_merchants->>r.merchant_group_id::text, CASE WHEN r.merchant_group_id IS NULL THEN r.pattern END
+      ORDER BY r.usage_count DESC NULLS LAST, r.id) AS place
+    FROM public.merchant_category_rules r WHERE r.id = ANY (v_rules)) x WHERE place > 1));
   PERFORM public.move_rows(p_move, 'merchant_category_rules', 'account_id', p_to, v_rules);
   PERFORM public.move_links(p_move, 'merchant_category_rules', 'merchant_group_id', v_merchants, v_rules::text[]);
 
@@ -600,6 +631,7 @@ BEGIN
   WHERE i.id IN (SELECT id FROM entries WHERE leaving);
 
   -- Tools that were on here, and that what moved needs over there. They stay on if the move is undone, in case they're in use by then.
+  -- Most of them can only be turned on with Premium.
   WITH turned_on AS (
     INSERT INTO public.user_feature_flags(account_id, user_id, feature_name, enabled, enabled_at, requires_premium)
     SELECT p_to, p_owner, f.feature_name, true, now(), f.requires_premium FROM public.user_feature_flags f
@@ -614,6 +646,7 @@ BEGIN
         WHEN 'priority_system' THEN cardinality(v_envelopes) > 0
         WHEN 'automatic_imports' THEN cardinality(v_setups) > 0 OR v_banks IS NOT NULL
         ELSE false END
+      AND (f.feature_name IN ('tags', 'non_cash_assets') OR public.budget_has_premium(p_to))
     ON CONFLICT (account_id, feature_name) DO UPDATE SET enabled = true, enabled_at = now(), disabled_at = NULL
     RETURNING feature_name)
   SELECT jsonb_agg(feature_name ORDER BY feature_name) INTO v_tools FROM turned_on;
@@ -744,14 +777,16 @@ BEGIN
 EXCEPTION WHEN lock_not_available OR deadlock_detected THEN RETURN '{"problem": "busy"}';
 END $$;
 
--- Makes the move, if it comes out the way the person saw. Asking again with the same id answers with what already happened.
+-- Makes the move, if it comes out the way the person saw. Asking again with the same id answers with what already happened,
+-- unless that was a different move.
 CREATE FUNCTION public.move_accounts(p_owner uuid, p_id uuid, p_from bigint, p_to bigint, p_picks jsonb, p_check text, p_from_backup integer, p_to_backup integer) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '5s' SET statement_timeout = '60s' AS $$
 DECLARE v_result jsonb;
 BEGIN
   IF NOT public.hold_own_budgets(p_owner, p_from, p_to) THEN RETURN '{"problem": "budget"}'; END IF;
-  SELECT result INTO v_result FROM public.account_moves WHERE id = p_id AND owner_id = p_owner;
-  IF FOUND THEN RETURN v_result || '{"again": true}'; END IF;
+  SELECT CASE WHEN from_budget = p_from AND to_budget = p_to AND picks = p_picks THEN result || '{"again": true}' ELSE '{"problem": "another"}' END INTO v_result
+    FROM public.account_moves WHERE id = p_id AND owner_id = p_owner;
+  IF FOUND THEN RETURN v_result; END IF;
   BEGIN
     INSERT INTO public.account_moves(id, owner_id, from_budget, to_budget, picks, from_backup, to_backup) VALUES (p_id, p_owner, p_from, p_to, p_picks, p_from_backup, p_to_backup);
     v_result := public.run_account_move(p_id, p_owner, p_from, p_to, p_picks);
@@ -796,8 +831,7 @@ DECLARE
   v_crossed jsonb;
   v_fresh bigint[];
   v_changed jsonb := '{}';
-  v_count bigint;
-  v_names text[];
+  v_what jsonb;
   v_id bigint;
   v_id_type text;
   v_table text;
@@ -806,9 +840,11 @@ DECLARE
 BEGIN
   FOR v_row IN SELECT * FROM (VALUES ('accounts', 'name'), ('credit_cards', 'name'), ('loans', 'name'), ('non_cash_assets', 'name'), ('categories', 'name'), ('goals', 'name'),
     ('income_streams', 'name'), ('pending_checks', 'description'), ('transactions', 'description')) AS x(kind, label) LOOP
-    EXECUTE format('SELECT count(*), (array_agg(t.%2$I ORDER BY t.id) FILTER (WHERE t.id IS NOT NULL))[1:3] FROM public.account_move_rows r LEFT JOIN public.%1$I t ON t.id = r.row_id::bigint
-      WHERE r.move_id = $1 AND r.table_name = %1$L AND r.how = ''moved'' AND public.record_version(%1$L, to_jsonb(t)) IS DISTINCT FROM r.version', v_row.kind, v_row.label) INTO v_count, v_names USING p_move.id;
-    IF v_count > 0 THEN v_changed := v_changed || jsonb_build_object(v_row.kind, jsonb_build_object('count', v_count, 'names', coalesce(to_jsonb(v_names), '[]'))); END IF;
+    EXECUTE format('SELECT jsonb_object_agg(x.what, jsonb_build_object(''count'', x.n, ''names'', x.names)) FROM (
+      SELECT CASE WHEN t.id IS NULL THEN ''deleted'' ELSE ''changed'' END AS what, count(*) AS n, (array_agg(coalesce(t.%2$I, r.version->>%2$L) ORDER BY r.row_id::bigint))[1:3] AS names
+      FROM public.account_move_rows r LEFT JOIN public.%1$I t ON t.id = r.row_id::bigint
+      WHERE r.move_id = $1 AND r.table_name = %1$L AND r.how = ''moved'' AND NOT public.same_version(r.version, public.record_version(%1$L, to_jsonb(t))) GROUP BY 1) x', v_row.kind, v_row.label) INTO v_what USING p_move.id;
+    IF v_what IS NOT NULL THEN v_changed := v_changed || jsonb_build_object(v_row.kind, v_what); END IF;
   END LOOP;
   IF v_changed <> '{}' THEN RETURN jsonb_build_object('problem', 'edited', 'edited', v_changed); END IF;
 
@@ -818,12 +854,20 @@ BEGIN
     FROM (SELECT * FROM jsonb_each_text(public.budget_crossings(v_one, v_other)) UNION ALL SELECT * FROM jsonb_each_text(p_move.result->'crossed')) x GROUP BY key) y;
   v_fresh := ARRAY(SELECT e.transaction_id FROM public.transaction_category_evidence e WHERE e.account_id IN (v_one, v_other) AND e.signature = public.transaction_category_signature(e.transaction_id));
 
+  -- What somebody added who isn't in the old budget anymore stays the owner's.
+  UPDATE public.account_move_rows r SET before = r.before || jsonb_build_object('user_id', p_move.owner_id) WHERE r.move_id = p_move.id AND r.before ? 'user_id'
+    AND public.person_in_budget(v_one, (r.before->>'user_id')::uuid) <> (r.before->>'user_id')::uuid;
+
   -- An old file may have been imported here again since. The purchases that come back use its records, and theirs stay behind.
   WITH again AS (SELECT gone.id AS was, here.id AS is_now FROM public.imported_transactions gone JOIN public.imported_transactions here ON here.account_id = v_one AND here.hash = gone.hash
       JOIN public.account_move_rows r ON r.move_id = p_move.id AND r.table_name = 'imported_transactions' AND r.row_id = gone.id::text AND r.how = 'moved' WHERE gone.account_id = v_other),
   left_there AS (DELETE FROM public.account_move_rows r USING again WHERE r.move_id = p_move.id AND r.table_name = 'imported_transactions' AND r.row_id = again.was::text)
   UPDATE public.imported_transaction_links l SET imported_transaction_id = again.is_now FROM again, public.account_move_rows r
     WHERE l.imported_transaction_id = again.was AND r.move_id = p_move.id AND r.table_name = 'transactions' AND r.how = 'moved' AND r.row_id = l.transaction_id::text;
+  -- Something waiting here may be what's coming back, for example after restoring an old backup. What comes back is where that one ended up.
+  DELETE FROM public.queued_imports again USING public.queued_imports q, public.account_move_rows r
+    WHERE r.move_id = p_move.id AND r.table_name = 'queued_imports' AND r.how = 'moved' AND q.id = r.row_id::bigint AND q.account_id = v_other AND again.account_id = v_one AND again.hash = q.hash
+      AND (q.hash ~ '^(bank|plaid):' OR coalesce(again.automatic_import_origin_batch, again.source_batch_id) = coalesce(q.automatic_import_origin_batch, q.source_batch_id));
 
   -- Something a record used before may be gone since, or in a third budget. A merchant, tag, envelope or import record comes
   -- back, because the purchases still need it. Any other link just goes, as when a record is deleted.
@@ -832,7 +876,7 @@ BEGIN
     SELECT f.kind, f.link, p.relname AS parent, format_type(i.atttypid, NULL) AS id_type, a.attnotnull AS needed
     FROM fixed f JOIN pg_catalog.pg_attribute a ON a.attrelid = format('public.%I', f.kind)::regclass AND a.attname = f.link JOIN pg_catalog.pg_attribute i ON i.attrelid = a.attrelid AND i.attname = 'id'
     JOIN pg_catalog.pg_constraint c ON c.conrelid = a.attrelid AND c.contype = 'f' AND c.conkey = ARRAY[a.attnum] JOIN pg_catalog.pg_class p ON p.oid = c.confrelid
-    WHERE p.relname <> 'budget_accounts' ORDER BY 1, 2 LOOP
+    WHERE c.confrelid <> 'public.budget_accounts'::regclass AND f.link <> 'user_id' ORDER BY 1, 2 LOOP
     FOR v_gone IN EXECUTE format('SELECT DISTINCT r.before->>%2$L AS was, (r.after->>%2$L)::bigint AS twin FROM public.account_move_rows r JOIN public.%1$I t ON t.id = r.row_id::%4$s AND to_jsonb(t) @> r.after
       WHERE r.move_id = $1 AND r.table_name = %1$L AND r.how IN (''moved'', ''changed'') AND NOT EXISTS (SELECT 1 FROM public.%3$I p WHERE p.id = (r.before->>%2$L)::bigint AND %5$s) AND r.before->>%2$L IS NOT NULL ORDER BY 1',
       v_row.kind, v_row.link, v_row.parent, v_row.id_type, coalesce('p.' || public.budget_column(format('public.%I', v_row.parent)::regclass) || ' IN ($2, $3)', 'true')) USING p_move.id, v_one, v_other LOOP
@@ -912,10 +956,27 @@ BEGIN
   RETURN '{"undone": true}';
 END $$;
 
+-- Undoes a move and says so. When something is in the way it changes nothing and says what, and with p_try it never changes anything.
+CREATE FUNCTION public.try_account_move_undo(p_move public.account_moves, p_try boolean) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE v_result jsonb; v_links text;
+BEGIN
+  v_result := public.run_account_move_undo(p_move);
+  IF p_try OR v_result ? 'problem' THEN RAISE EXCEPTION 'Only a try' USING ERRCODE = 'MV002'; END IF;
+  UPDATE public.account_moves SET undone_at = now() WHERE id = p_move.id;
+  DELETE FROM public.account_move_rows WHERE move_id = p_move.id;
+  RETURN v_result;
+EXCEPTION
+  WHEN SQLSTATE 'MV002' THEN RETURN v_result;
+  WHEN SQLSTATE 'MV001' OR integrity_constraint_violation THEN
+    GET STACKED DIAGNOSTICS v_links = PG_EXCEPTION_DETAIL;
+    RETURN jsonb_build_object('problem', 'used', 'why', SQLERRM, 'links', CASE WHEN SQLSTATE = 'MV001' AND v_links <> '' THEN v_links::jsonb ELSE '{}' END);
+END $$;
+
 -- Undoes a move, or with p_try only says whether it could.
 CREATE FUNCTION public.undo_account_move(p_owner uuid, p_id uuid, p_try boolean DEFAULT false) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '5s' SET statement_timeout = '60s' AS $$
-DECLARE v_move public.account_moves; v_result jsonb; v_links text;
+DECLARE v_move public.account_moves; v_later public.account_moves; v_result jsonb;
 BEGIN
   SELECT * INTO v_move FROM public.account_moves WHERE id = p_id AND owner_id = p_owner;
   IF NOT FOUND THEN RETURN '{"problem": "gone"}'; END IF;
@@ -923,30 +984,30 @@ BEGIN
   -- Somebody else may have undone it while this waited.
   SELECT * INTO v_move FROM public.account_moves WHERE id = p_id;
   IF v_move.undone_at IS NOT NULL THEN RETURN '{"undone": true}'; END IF;
+  v_result := public.try_account_move_undo(v_move, p_try);
+  IF v_result ? 'undone' THEN RETURN v_result; END IF;
+
+  -- Later moves may be all that's in the way. This finds out by undoing those first, and then takes everything back.
   BEGIN
-    v_result := public.run_account_move_undo(v_move);
-    IF p_try OR v_result ? 'problem' THEN RAISE EXCEPTION 'Only a try' USING ERRCODE = 'MV002'; END IF;
-    UPDATE public.account_moves SET undone_at = now() WHERE id = p_id;
-    DELETE FROM public.account_move_rows WHERE move_id = p_id;
-  EXCEPTION
-    WHEN SQLSTATE 'MV002' THEN NULL;
-    WHEN SQLSTATE 'MV001' OR integrity_constraint_violation THEN
-      GET STACKED DIAGNOSTICS v_links = PG_EXCEPTION_DETAIL;
-      v_result := jsonb_build_object('problem', 'used', 'why', SQLERRM, 'links', CASE WHEN SQLSTATE = 'MV001' AND v_links <> '' THEN v_links::jsonb ELSE '{}' END);
+    FOR v_later IN SELECT * FROM public.account_moves WHERE owner_id = p_owner AND undone_at IS NULL AND moved_at > v_move.moved_at ORDER BY moved_at DESC LOOP
+      IF public.hold_own_budgets(p_owner, v_later.from_budget, v_later.to_budget) THEN PERFORM public.try_account_move_undo(v_later, false); END IF;
+    END LOOP;
+    IF FOUND AND public.try_account_move_undo(v_move, true) ? 'undone' THEN v_result := '{"problem": "later"}'; END IF;
+    RAISE EXCEPTION 'Only a try' USING ERRCODE = 'MV002';
+  EXCEPTION WHEN SQLSTATE 'MV002' THEN RETURN v_result;
   END;
-  RETURN v_result;
 EXCEPTION WHEN lock_not_available OR deadlock_detected THEN RETURN '{"problem": "busy"}';
 END $$;
 
-REVOKE ALL ON FUNCTION public.budget_column(regclass), public.record_version(text, jsonb), public.budget_sums(bigint), public.budget_crossings(bigint, bigint), public.check_moved(bigint, bigint, jsonb, jsonb, jsonb), public.hold_own_budgets(uuid, bigint, bigint),
+REVOKE ALL ON FUNCTION public.person_in_budget(bigint, uuid), public.budget_column(regclass), public.record_version(text, jsonb), public.same_version(jsonb, jsonb), public.budget_sums(bigint), public.budget_crossings(bigint, bigint), public.check_moved(bigint, bigint, jsonb, jsonb, jsonb), public.hold_own_budgets(uuid, bigint, bigint),
   public.save_net_worth_today(bigint[]), public.move_ids(jsonb, text), public.move_rows(uuid, text, text, bigint, bigint[]), public.move_links(uuid, text, text, jsonb, text[]),
   public.move_crossed(uuid, text, text, text, text, bigint, bigint, jsonb, text), public.move_drop(uuid, text, text, bigint[]), public.move_copy(uuid, text, bigint, jsonb),
   public.move_envelope(uuid, bigint, bigint, uuid, boolean), public.move_merchant(uuid, bigint, bigint, uuid), public.move_tag(uuid, bigint, bigint, uuid), public.move_layout(uuid, bigint, bigint, uuid),
   public.move_import_source(uuid, bigint, bigint, uuid), public.move_followers(bigint, bigint), public.run_account_move(uuid, uuid, bigint, bigint, jsonb), public.account_move_loose_ends(bigint, jsonb),
   public.account_move_options(uuid, bigint), public.preview_account_move(uuid, bigint, bigint, jsonb), public.move_accounts(uuid, uuid, bigint, bigint, jsonb, text, integer, integer),
-  public.is_still_used(text, bigint), public.run_account_move_undo(public.account_moves), public.undo_account_move(uuid, uuid, boolean)
+  public.is_still_used(text, bigint), public.run_account_move_undo(public.account_moves), public.try_account_move_undo(public.account_moves, boolean), public.undo_account_move(uuid, uuid, boolean)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.account_move_options(uuid, bigint), public.preview_account_move(uuid, bigint, bigint, jsonb),
+GRANT EXECUTE ON FUNCTION public.save_net_worth_today(bigint[]), public.account_move_options(uuid, bigint), public.preview_account_move(uuid, bigint, bigint, jsonb),
   public.move_accounts(uuid, uuid, bigint, bigint, jsonb, text, integer, integer), public.undo_account_move(uuid, uuid, boolean) TO service_role;
 
 COMMIT;

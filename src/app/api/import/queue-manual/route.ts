@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 import { getOrCreateManualImportSetup, queueTransactions } from '@/lib/automatic-imports/queue-manager';
 import { initializeProcessingTasks } from '@/lib/processing-tasks';
 import type { ParsedTransaction } from '@/lib/import-types';
@@ -40,6 +40,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const elsewhere = await checkInBudget({
+      accounts: [targetAccountId, ...transactions.map(({ account_id }) => account_id)],
+      credit_cards: [targetCreditCardId, ...transactions.map(({ credit_card_id }) => credit_card_id)],
+    });
+    if (elsewhere) return elsewhere;
 
     // Get or create manual import setup
     const importSetupId = await getOrCreateManualImportSetup(

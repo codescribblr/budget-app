@@ -53,9 +53,23 @@ export interface MoveNotes {
   counts: Record<"from" | "to", { netWorth: boolean; retirement: boolean }>;
   /** Whether a key or an AI app can read the budget these are leaving. */
   keys: boolean;
+  /** Properties that get their value from RentCast, when only the old budget has a key for it. */
+  values: string[];
 }
 export interface MovePreview extends MoveResult { looseEnds: LooseEnd[]; notes: MoveNotes }
-export interface PastMove { id: string; movedAt: string; undoneAt: string | null; result: MoveResult }
+export interface PastMove {
+  id: string; movedAt: string; undoneAt: string | null; result: MoveResult;
+  /** Which of the two budgets isn't there for this person anymore. */
+  gone: ("from" | "to")[];
+}
+/** What's still to do after a move. What's done by now isn't in it. */
+export interface MoveNext extends Pick<MoveResult, "already" | "sameNames">, Pick<MoveNotes, "values"> {
+  banks: { name: string; accounts: string[] }[];
+  /** Connections in the old budget that nothing uses anymore. */
+  unused: string[];
+}
+/** One move, for its own page. There's nothing next once it's undone, or when a budget is gone. */
+export interface MoveDetails extends PastMove { next: MoveNext | null }
 
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
@@ -136,30 +150,34 @@ export const movedNames = ({ moved }: Pick<MoveResult, "moved">) => moveKinds.fl
 
 /** Why an undo was turned down, as the database counts it. */
 export type UndoProblem =
-  | { problem: "edited"; edited: Record<string, { count: number; names: string[] }> }
+  | { problem: "edited"; edited: Record<string, Partial<Record<"changed" | "deleted", { count: number; names: string[] }>>> }
   | { problem: "used"; links: Record<string, number> }
-  | { problem: "gone" }
-  | { problem: "budget" }
-  | { problem: "busy" };
+  | { problem: "gone" | "budget" | "busy" | "later" | "failed" };
 
 const things: Record<string, [one: string, more: string]> = {
-  transactions: ["transaction that moved was edited or deleted", "transactions that moved were edited or deleted"],
-  goals: ["goal that moved was changed", "goals that moved were changed"],
-  pending_checks: ["pending check that moved was changed", "pending checks that moved were changed"],
+  transactions: ["transaction that moved", "transactions that moved"],
+  goals: ["goal that moved", "goals that moved"],
+  pending_checks: ["pending check that moved", "pending checks that moved"],
+};
+
+const plainly = {
+  budget: "One of the two budgets was deleted, or isn’t yours anymore. If you deleted it, bring it back first.",
+  gone: "This move isn’t here anymore.",
+  busy: "One of these budgets is being updated right now. Wait a minute, then try again.",
+  later: "A newer move is in the way. Undo that one first, then this one.",
+  failed: "Something went wrong, and nothing changed. Please try again.",
 };
 
 /** Plain reasons, the ones a person can do something about first. */
 export function whyNoUndo(problem: UndoProblem, to: string): string[] {
-  if (problem.problem === "budget") return ["One of the two budgets was deleted, or isn’t yours anymore. If you deleted it, bring it back first."];
-  if (problem.problem === "gone") return ["This move isn’t here anymore."];
-  if (problem.problem === "busy") return ["One of these budgets is being updated right now. Wait a minute, then try again."];
+  if (problem.problem !== "edited" && problem.problem !== "used") return [plainly[problem.problem]];
   if (problem.problem === "edited") {
-    return Object.entries(problem.edited).map(([table, { count, names }]) => {
-      const words = things[table];
-      if (words) return `${count.toLocaleString("en-US")} ${words[count === 1 ? 0 : 1]} since.`;
-      const shown = names.length < count ? `${names.join(", ")} and ${count - names.length} more` : namesOf(names);
-      return names.length ? `${shown} changed since the move, or ${count === 1 ? "was" : "were"} deleted.` : "Something that moved was changed since.";
-    });
+    return Object.entries(problem.edited).flatMap(([table, ways]) => (["changed", "deleted"] as const).flatMap((how) => {
+      if (!ways[how]) return [];
+      const { count, names } = ways[how], one = count === 1;
+      const what = things[table] ? `${count.toLocaleString("en-US")} ${things[table][one ? 0 : 1]}` : names.length < count ? `${names.join(", ")} and ${count - names.length} more` : namesOf(names);
+      return [`${what} ${one ? "was" : "were"} ${how} since.`];
+    }));
   }
   const has = (start: string) => Object.keys(problem.links).some((link) => link.startsWith(start));
   const reasons = [

@@ -1,16 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import {
-  importUserDataFromFile,
-  isBackupDataType,
-  validateImportSelection,
-  type UserBackupData,
-  type BackupDataType,
-} from '@/lib/backup-utils';
+import { isBackupDataType, validateImportSelection, type BackupDataType } from '@/lib/backup-data-types';
+import type { UserBackupData } from '@/lib/backup-utils';
 import { validateBackupJsonString, validateBackupPayload } from '@/lib/backup-validation';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import { getActiveAccountId } from '@/lib/account-context';
 import { askFirst, readyToRestore } from '@/lib/moved-elsewhere';
+import { restoreBackup, RestoreError } from '@/lib/restore-backup';
 import type { RestoreAnswer } from '@/lib/restore-check';
 
 function parseSelectedTypes(raw: FormDataEntryValue | null): BackupDataType[] | undefined {
@@ -130,10 +126,11 @@ export async function POST(request: Request) {
     const ready = await readyToRestore(accountId, user.id, backupData, answer ?? {}, selectedTypes);
     if ('ask' in ready) return askFirst(ready.ask);
 
-    await importUserDataFromFile(backupData, { selectedTypes, leaveOut: ready.leaveOut });
+    await restoreBackup(accountId, user.id, backupData, ready);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    if (error instanceof RestoreError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error importing backup:', error);
 
     if (

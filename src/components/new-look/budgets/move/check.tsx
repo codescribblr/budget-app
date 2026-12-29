@@ -3,46 +3,36 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useFeatures } from "@/contexts/FeatureContext";
-import { pickKey, picksFrom, type LooseEnd, type MoveKind, type MovePreview, type PastMove, type Picks } from "@/lib/account-moves";
-import type { BudgetEntry } from "@/lib/budget-accounts-cache";
+import { movedNames, namesOf, pickKey, picksFrom, type LooseEnd, type MoveKind, type MovePreview, type Picks } from "@/lib/account-moves";
+import { budgetsChanged, type BudgetEntry } from "@/lib/budget-accounts-cache";
 import { budgetRequest, BudgetRequestError } from "@/lib/budget-request";
 import { cents, money } from "@/lib/new-look";
+import { runningMove, type RunningMove } from "@/lib/running-move";
 import { inBudget } from "@/lib/tab-budget";
-import { useUnsavedChanges } from "../../budget-context";
+import { useBudget } from "../../budget-context";
 import { PageHeading } from "../../common";
+import type { Undecided } from "./move-accounts";
 import { CheckSkeleton } from "./skeleton";
-import { amountOf, goesAlong, goodToKnow, kindOrder, kindTitles, looseName, looseReasons, shortWarnings } from "./words";
-
-const wait = (seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000));
-/** With no answer from the app, the move may have gone through anyway. What's saved says which it was. */
-async function wentThrough(id: string, times: number): Promise<boolean> {
-  for (let left = times; left > 0; left--) {
-    if (await budgetRequest<PastMove>(`/api/budget-accounts/moves/${id}`).then(() => true, () => false)) return true;
-    if (left > 1) await wait(4);
-  }
-  return false;
-}
+import { amountOf, goesAlong, goodToKnow, kindOrder, kindTitles, lookOver, looseName, looseReasons, ownWorth, shortWarnings } from "./words";
 
 const endKey = ({ kind, id }: Pick<LooseEnd, "kind" | "id">) => kind === "transactions" ? "transactions" : pickKey(kind, id!);
 
+export const CheckHeading = ({ budgets = "Move accounts" }: { budgets?: string }) => <PageHeading eyebrow={budgets} title="Check before you move" description="Nothing has moved yet. This is what would change." />;
+
 /** Both budgets before and after, what's tied to both, and the button that moves it. */
-export function CheckMove({ id, from, to, picked, onPick, onBack, onMoved }: {
-  id: () => string; from: BudgetEntry; to: BudgetEntry; picked: ReadonlySet<string>; onPick: (kind: MoveKind, item: number, on: boolean) => void; onBack: () => void; onMoved: (id: string) => void;
+export function CheckMove({ from, to, checked, undecided: { ends, split }, setUndecided, stopped, onSeen, onPick, onBack }: {
+  from: BudgetEntry; to: BudgetEntry; checked: string[]; undecided: Undecided; setUndecided: (next: (before: Undecided) => Undecided) => void;
+  /** Why the last one didn't go through, until they've seen it. */
+  stopped: RunningMove | null; onSeen: () => void; onPick: (key: string, on: boolean) => void; onBack: () => void;
 }) {
-  const { features } = useFeatures();
-  /** Transactions with no account that are split between both sides, when they were asked to come along. */
-  const [split, setSplit] = useState<number[]>([]);
+  const { features } = useFeatures(), { data: budget } = useBudget();
+  const picked = useMemo(() => new Set(checked), [checked]);
   const picks = useMemo(() => picksFrom(picked, split), [picked, split]);
-  const [shown, setShown] = useState<{ picks: Picks | null; preview: MovePreview } | null>(null);
+  const [shown, setShown] = useState<{ picks: Picks; preview: MovePreview } | null>(null);
   const [problem, setProblem] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
-  /** Everything that was tied to both at some point, so a row stays put after it's decided. */
-  const [ends, setEnds] = useState<ReadonlyMap<string, LooseEnd>>(new Map());
-  const [moving, setMoving] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const line = useRef<Promise<unknown>>(Promise.resolve());
   const top = useRef<HTMLDivElement>(null);
-  useUnsavedChanges(!!moving);
   useEffect(() => { top.current?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
@@ -54,76 +44,67 @@ export function CheckMove({ id, from, to, picked, onPick, onBack, onMoved }: {
         const preview = await budgetRequest<MovePreview>("/api/budget-accounts/move/preview", { from: from.accountId, to: to.accountId, picks }, "POST", { saves: false });
         if (!active) return;
         setShown({ picks, preview });
-        setEnds((before) => {
+        setUndecided((before) => {
           const now = new Map(preview.looseEnds.map((end) => [endKey(end), end]));
           const came = (key: string) => key === "transactions" ? picks.transactions.length > 0 : picked.has(key);
-          return new Map([...[...before].filter(([key]) => now.has(key) || came(key)).map(([key, end]) => [key, now.get(key) ?? end] as const), ...now]);
+          return { ...before, ends: new Map([...[...before.ends].filter(([key]) => now.has(key) || came(key)).map(([key, end]) => [key, now.get(key) ?? end] as const), ...now]) };
         });
         setProblem(null);
-      } catch (error) { if (active) setProblem(error as Error); }
+      } catch (error) {
+        if (!active) return;
+        setProblem(error as Error);
+        // One of the two is gone. The page looks again at which ones there are.
+        if (error instanceof BudgetRequestError && error.code === "budget") budgetsChanged();
+      }
     });
     return () => { active = false; };
-  }, [picks, picked, from.accountId, to.accountId, attempt]);
+  }, [picks, picked, from.accountId, to.accountId, attempt, setUndecided]);
 
   const preview = shown?.preview, ready = shown?.picks === picks && !problem;
   const stillLoose = new Set(preview?.looseEnds.map(endKey));
   const comes = (key: string) => (key === "transactions" ? split.length > 0 : picked.has(key)) && !(ready && stillLoose.has(key));
   function decide(end: LooseEnd, on: boolean) {
-    setFailed(null);
-    if (end.kind === "transactions") return setSplit(on ? (before) => [...before, ...end.reasons.flatMap((reason) => reason.why === "split" ? reason.ids : [])] : []);
+    onSeen();
+    if (end.kind === "transactions") return setUndecided((before) => ({ ...before, split: on ? [...before.split, ...end.reasons.flatMap((reason) => reason.why === "split" ? reason.ids : [])] : [] }));
     // With one less envelope, some of those may have nothing left to go with. They're asked about again.
-    if (!on && end.kind === "envelopes") setSplit([]);
-    onPick(end.kind, end.id!, on);
+    if (!on && end.kind === "envelopes") setUndecided((before) => ({ ...before, split: [] }));
+    onPick(endKey(end), on);
   }
-
-  async function move() {
-    if (moving || !ready || !preview) return;
-    setFailed(null);
-    setMoving("Backing up both budgets, then moving. This can take a minute, so keep this page open.");
-    const move = id();
-    try {
-      await budgetRequest<PastMove>("/api/budget-accounts/move", { id: move, from: from.accountId, to: to.accountId, picks, check: preview.check });
-      return onMoved(move);
-    } catch (error) {
-      const answered = error instanceof BudgetRequestError && error.status < 500;
-      if (!answered) {
-        const lost = !(error instanceof BudgetRequestError) || error.status > 500;
-        if (lost) setMoving("We lost the connection, so we’re checking whether it went through.");
-        if (await wentThrough(move, lost ? 15 : 1)) return onMoved(move);
-        setFailed(lost ? "We lost the connection, and it doesn’t look like anything moved. Check your connection, then try again. Nothing can move twice." : "Something went wrong, and nothing moved. Please try again.");
-      } else {
-        setFailed((error as Error).message);
-        // What's on the page isn't true anymore, so it can't be agreed to.
-        if ((error as BudgetRequestError).code === "changed") { setShown((old) => old && { ...old, picks: null }); setAttempt((n) => n + 1); }
-      }
-      setMoving(null);
-    }
+  function checkAgain() {
+    onSeen();
+    setProblem(null);
+    setAttempt((n) => n + 1);
+    top.current?.focus({ preventScroll: true });
+  }
+  function move() {
+    if (!ready || !preview) return;
+    runningMove.start({
+      person: budget!.userId, from: { id: from.accountId, name: from.accountName }, to: { id: to.accountId, name: to.accountName },
+      picks, check: preview.check, what: namesOf(movedNames(preview)),
+    });
   }
 
   const heading = (
     <div ref={top} tabIndex={-1} className="nl-move-top">
-      <button type="button" className="nl-settings-back" onClick={onBack} disabled={!!moving}><ArrowLeft size={16} aria-hidden="true" /> Change what moves</button>
-      <PageHeading eyebrow={`${from.accountName} to ${to.accountName}`} title="Check before you move" description="Nothing has moved yet. This is what would change." />
+      <button type="button" className="nl-settings-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Change what moves</button>
+      <CheckHeading budgets={`${from.accountName} to ${to.accountName}`} />
+      {stopped && stopped.error !== problem?.message && <p className="nl-notice nl-move-warning" role="alert">{stopped.error}{stopped.code === "changed" && " Here are the new numbers."}</p>}
+      {problem && <Stopped problem={problem} from={from} onAgain={checkAgain} onBack={onBack} />}
     </div>
   );
-  if (!preview) return (
-    <>
-      {heading}
-      {problem ? <Stopped problem={problem} from={from} onAgain={() => { setProblem(null); setAttempt((n) => n + 1); }} onBack={onBack} /> : <CheckSkeleton />}
-    </>
-  );
+  if (!preview) return <>{heading}{!problem && <CheckSkeleton />}</>;
 
   const toolName = (key: string) => features.find((feature) => feature.key === key)?.name ?? key.replaceAll("_", " ");
-  const notes = goodToKnow(preview, toolName), warnings = shortWarnings(preview), along = goesAlong(preview);
+  const notes = goodToKnow(preview, toolName), warnings = shortWarnings(preview), worth = ownWorth(preview), along = goesAlong(preview), look = lookOver(warnings.length, ends.size);
   return (
     <>
       {heading}
       <div className="nl-move-check" aria-busy={!ready}>
-        {problem && <Stopped problem={problem} from={from} onAgain={() => { setProblem(null); setAttempt((n) => n + 1); }} onBack={onBack} />}
         <section className="nl-move-sums" aria-label="Both budgets, before and after">
           <Sums title="Available to save" from={preview.from} to={preview.to} which="available" />
           <Sums title="Net worth" from={preview.from} to={preview.to} which="netWorth" />
         </section>
+        {worth && <p className="nl-notice">{worth}</p>}
         {warnings.map((warning) => <p key={warning} className="nl-notice nl-move-warning">{warning}</p>)}
 
         {ends.size > 0 && (
@@ -133,7 +114,7 @@ export function CheckMove({ id, from, to, picked, onPick, onBack, onMoved }: {
             <ul className="nl-move-ends">
               {[...ends].map(([key, end]) => (
                 <li key={key}>
-                  <fieldset disabled={!!moving}>
+                  <fieldset>
                     <legend><strong>{looseName(end)}</strong>{end.amount !== null && <span>{amountOf(end.kind as MoveKind, end.amount)}</span>}</legend>
                     {looseReasons(end, from.accountName, to.accountName).map((reason) => <p key={reason}>{reason}</p>)}
                     <div className="nl-move-decide">
@@ -165,16 +146,13 @@ export function CheckMove({ id, from, to, picked, onPick, onBack, onMoved }: {
         )}
 
         <div className="nl-savebar">
-          <div>
-            <div role="status">
-              <strong>{moving ? "Moving…" : ready ? "Ready to move" : problem ? "Not checked yet" : "Updating the numbers…"}</strong>
-              <p>{moving ?? "We back up both budgets first. You can undo it until something that moved is changed."}</p>
-            </div>
-            {failed && <p role="alert" className="nl-error">{failed}</p>}
+          <div role="status">
+            <strong>{ready ? look || "Ready to move" : problem ? "Not checked yet" : "Updating the numbers…"}</strong>
+            <p>We back up both budgets before anything moves. You can undo it until something that moved is changed.</p>
           </div>
           <div>
-            <button type="button" className="nl-secondary" disabled={!!moving} onClick={onBack}>Back</button>
-            <button type="button" className="nl-primary" disabled={!ready || !!moving} aria-busy={!!moving} onClick={() => void move()}>{moving ? "Moving…" : `Move to ${to.accountName}`}</button>
+            <button type="button" className="nl-secondary" onClick={onBack}>Back</button>
+            <button type="button" className="nl-primary" disabled={!ready} onClick={move}>Move to {to.accountName}</button>
           </div>
         </div>
       </div>

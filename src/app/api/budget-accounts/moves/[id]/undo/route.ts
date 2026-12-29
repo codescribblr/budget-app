@@ -9,12 +9,10 @@ const undo = ({ params }: Params, onlyAsk: boolean) => movesRoute(onlyAsk ? "che
   const move = UUID.test(id) ? await pastMove(person, id) : null;
   if (!move) return NextResponse.json({ error: "This move isn’t here.", code: "gone" }, { status: 404 });
   const problem = move.undoneAt ? null : await undoMove(person, id, onlyAsk);
-  if (onlyAsk) return NextResponse.json({
-    reasons: problem ? whyNoUndo(problem, move.result.to.name) : [], later: problem?.problem === "busy",
-    twice: problem || move.undoneAt ? [] : await backAlready(move),
-  });
-  if (problem) return NextResponse.json({ error: `This move can’t be undone. ${whyNoUndo(problem, move.result.to.name).join(" ")}`, code: problem.problem }, { status: 409 });
-  return NextResponse.json(await pastMove(person, id));
+  const reasons = problem ? whyNoUndo(problem, move.result.to.name) : [], later = !!problem && ["busy", "later", "failed"].includes(problem.problem);
+  if (onlyAsk) return NextResponse.json({ reasons, later, twice: problem || move.undoneAt ? [] : await backAlready(move) });
+  if (problem) return NextResponse.json({ error: `This move can’t be undone${later ? " right now" : ""}. ${reasons.join(" ")}`, code: problem.problem }, { status: 409 });
+  return NextResponse.json({ ...await pastMove(person, id), next: null });
 });
 
 /** Whether it could be undone right now, and if not, why. */

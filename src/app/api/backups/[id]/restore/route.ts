@@ -1,24 +1,24 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { importUserDataFromFile, isBackupDataType, validateImportSelection, type BackupDataType } from '@/lib/backup-utils';
+import { isBackupDataType, validateImportSelection, type BackupDataType } from '@/lib/backup-data-types';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkOwnerAccess } from '@/lib/api-helpers';
 import { openBackup } from '@/lib/backup-storage';
 import { askFirst, readyToRestore } from '@/lib/moved-elsewhere';
+import { restoreBackup, RestoreError } from '@/lib/restore-backup';
 
 /**
  * POST /api/backups/[id]/restore
  * Restore account data from a specific backup
- * Account owners and editors can restore backups
+ * Only the budget's owner can. Anyone who can edit it can import a file
  */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Check if user has write access (owner or editor)
-    const writeCheck = await checkWriteAccess();
-    if (writeCheck) return writeCheck;
+    const refused = await checkOwnerAccess();
+    if (refused) return refused;
 
     const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
@@ -81,17 +81,17 @@ export async function POST(
     const ready = await readyToRestore(accountId, user.id, backupData, body?.answer ?? {}, selectedTypes);
     if ('ask' in ready) return askFirst(ready.ask);
 
-    // Restore the data
-    await importUserDataFromFile(backupData, { selectedTypes, leaveOut: ready.leaveOut });
+    await restoreBackup(accountId, user.id, backupData, ready);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    if (error instanceof RestoreError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error restoring backup:', error);
     
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only budget owners and editors can restore backups.' },
+        { error: 'Unauthorized: Only budget owners can restore backups.' },
         { status: 403 }
       );
     }

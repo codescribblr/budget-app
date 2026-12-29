@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllIncomeStreams, createIncomeStream } from '@/lib/supabase-queries';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 import type { CreateIncomeStreamRequest } from '@/lib/types';
 
 export async function GET() {
@@ -25,6 +25,8 @@ export async function POST(request: NextRequest) {
     if (accessCheck) return accessCheck;
 
     const body = (await request.json()) as CreateIncomeStreamRequest;
+    const elsewhere = await checkInBudget({ non_cash_assets: [body.linked_non_cash_asset_id] });
+    if (elsewhere) return elsewhere;
     const stream = await createIncomeStream(body);
     return NextResponse.json(stream, { status: 201 });
   } catch (error: any) {

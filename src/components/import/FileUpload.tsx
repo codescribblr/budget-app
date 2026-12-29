@@ -22,7 +22,7 @@ import { holdOldFiles } from '@/lib/import/budget-apps/history';
 import { acceptedFiles, statementFormats } from '@/lib/import/files/formats';
 import { clearHandoff, handOff } from '@/lib/import/handoff';
 import type { RowFixes } from '@/lib/import/issues';
-import { inOtherBudget, matchAccount } from '@/lib/import/match-account';
+import { inOtherBudget, matchAccount, type Elsewhere } from '@/lib/import/match-account';
 import { readPdfOnServer } from '@/lib/import/read-pdf';
 import { readableDate } from '@/lib/import/read-rows';
 import { correctStatement, openStatement, readStatement, signExample, type StatementReading, type StatementSource } from '@/lib/import/statement';
@@ -53,8 +53,8 @@ interface Item {
   template: CSVImportTemplate | null;
   positive: Direction | null;
   fixes: RowFixes;
-  /** The account in another of their budgets that this file names. */
-  other: KnownRecord | null;
+  /** What it could be for in another of their budgets. */
+  other: Elsewhere | null;
 }
 const targetIds = (target: string) => ({
   accountId: target.startsWith('account-') ? Number(target.slice(8)) : null,
@@ -307,7 +307,7 @@ export default function FileUpload({
             {items.map((item, index) => (
               <ItemReview key={item.source.key} item={item} reading={readings[index]} count={counts[index]} several={several} disabled={busy} accounts={accounts} creditCards={creditCards}
                 onTarget={(target) => void chooseTarget(index, target)} onPositive={(positive) => change(index, { positive, fixes: {} })} onFixes={(fixes) => change(index, { fixes })}
-                onOther={() => void openBudget({ accountId: item.other!.budget.id, accountName: item.other!.budget.name }, importPath()).catch((error) => toast.error(error.message))} />
+                onOther={({ id, name }) => void openBudget({ accountId: id, accountName: name }, importPath()).catch((error) => toast.error(error.message))} />
             ))}
             <div className="flex items-start gap-3">
               <Checkbox
@@ -419,7 +419,7 @@ function Warning({ children }: { children: React.ReactNode }) {
 
 function ItemReview({ item, reading, count, several, disabled, accounts, creditCards, onTarget, onPositive, onFixes, onOther }: {
   item: Item; reading: StatementReading; count: number; several: boolean; disabled: boolean; accounts: Account[]; creditCards: CreditCard[];
-  onTarget: (target: string) => void; onPositive: (positive: Direction) => void; onFixes: (fixes: RowFixes) => void; onOther: () => void;
+  onTarget: (target: string) => void; onPositive: (positive: Direction) => void; onFixes: (fixes: RowFixes) => void; onOther: (budget: KnownRecord['budget']) => void;
 }) {
   const { source, target } = item, id = `import-account-${source.key.replace(/[^a-z0-9]+/gi, '-')}`;
   const dates = reading.transactions.map((row) => row.date).sort(), example = signExample(reading);
@@ -449,12 +449,7 @@ function ItemReview({ item, reading, count, several, disabled, accounts, creditC
               {creditCards.map((card) => <SelectItem key={`card-${card.id}`} value={`card-${card.id}`}>{card.name}</SelectItem>)}
             </SelectContent>
           </Select>
-          {item.other && target === 'none' && (
-            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
-              <p className="min-w-0 flex-1 basis-56">This looks like {item.other.name}, which is in {item.other.budget.name}. Import the file there, so it isn’t counted in both budgets.</p>
-              <Button type="button" size="sm" variant="outline" onClick={onOther}>Open {item.other.budget.name}</Button>
-            </div>
-          )}
+          {item.other && target === 'none' && <OtherBudgets {...item.other} onOpen={onOther} />}
           {wrongKind && <p className="text-xs text-muted-foreground">This file looks like it’s from a {source.kind === 'card' ? 'credit card' : 'bank account'}. Check that you picked the right one.</p>}
         </div>
       )}
@@ -477,6 +472,26 @@ function ItemReview({ item, reading, count, several, disabled, accounts, creditC
       {reading.ready && reading.warnings.map((warning) => <Warning key={warning}>{warning}</Warning>)}
       {reading.ready && <RowIssues issues={reading.issues} fixes={item.fixes} onChange={onFixes} disabled={disabled} />}
     </section>
+  );
+}
+
+/** Says that a file is, or could be, for another budget, so its transactions don't end up in this one. */
+function OtherBudgets({ sure, records, onOpen }: Elsewhere & { onOpen: (budget: KnownRecord['budget']) => void }) {
+  const budgets = [...new Map(records.map(({ budget }) => [budget.id, budget])).values()];
+  const could = budgets.map(({ id, name }) => {
+    const [first, ...more] = records.filter(({ budget }) => budget.id === id);
+    return `${more.length ? 'an account' : first.name} in ${name}`;
+  });
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
+      <p className="min-w-0 flex-1 basis-56 break-words">
+        {sure ? `This looks like ${records[0].name}, which is in ${records[0].budget.name}. Import the file there, so it isn’t counted in both budgets.`
+          : `This could be for ${could.join(' or ')}. If it is, import it there. If not, pick its account here.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {budgets.map((budget) => <Button key={budget.id} type="button" size="sm" variant="outline" className="h-auto min-h-8 shrink whitespace-normal py-1.5" onClick={() => onOpen(budget)}>Open {budget.name}</Button>)}
+      </div>
+    </div>
   );
 }
 

@@ -27,6 +27,7 @@ function database(tables: Record<string, Row[]>, fail?: { table: string; budget?
     };
     const query = {
       select: () => query,
+      overrideTypes: () => query,
       order: () => query,
       eq: (column: string, value: unknown) => {
         if (column.endsWith("account_id")) budget = value;

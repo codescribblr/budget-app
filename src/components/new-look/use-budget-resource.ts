@@ -5,8 +5,8 @@ import type { ResourceFamily } from "@/lib/resource-refresh";
 import { useBudget } from "./budget-context";
 import { useResourceVersion } from "./use-resource-version";
 
-/** Keep the last usable result on refresh, but never expose a different scope. */
-export function useBudgetResource<T>(url: string, families: ResourceFamily[]) {
+/** Keep the last usable result on refresh, but never expose a different scope. Without a url there's nothing to load yet. */
+export function useBudgetResource<T>(url: string | null, families: ResourceFamily[]) {
   const { data: budget } = useBudget();
   const version = useResourceVersion(...families);
   const key = `${budget?.userId}:${budget?.identity.activeAccountId}:${url}`;
@@ -18,7 +18,7 @@ export function useBudgetResource<T>(url: string, families: ResourceFamily[]) {
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    if (!budget) return;
+    if (!budget || !url) return;
     const controller = new AbortController();
     setLoading(true);
     setFailure(null);

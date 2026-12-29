@@ -293,8 +293,11 @@ export function useUnsavedChanges(dirty: boolean) {
       const link = (event.target as HTMLElement).closest(
         "a[href]",
       ) as HTMLAnchorElement | null;
+      // This page stays as it is when a link opens in another tab.
+      const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey || (link?.target && link.target !== "_self");
       if (
         link &&
+        !elsewhere &&
         link.origin === location.origin &&
         link.href !== location.href &&
         !window.confirm("Leave this page and discard your unsaved edits?")

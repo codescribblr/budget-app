@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
+import { externalApiJsonError } from '@/lib/external-api/errors';
 import { externalApiData } from '@/lib/external-api/handler';
 import { externalApiIdRoute } from '@/lib/external-api/resource-routes';
 import { ExternalApiNotFoundError, ExternalApiValidationError, getExternalDb } from '@/lib/external-api/query-helpers';
-import { importAccountDataForAccount } from '@/lib/backup-utils';
 import type { UserBackupData } from '@/lib/backup-utils';
 import { openBackup } from '@/lib/backup-storage';
 import { stripExternalApiExportData } from '@/lib/external-api/sanitize-export';
 import { askFirst, readyToRestore } from '@/lib/moved-elsewhere';
+import { restoreBackup, RestoreError } from '@/lib/restore-backup';
 
 export const POST = externalApiIdRoute('backup', async (request, context, id) => {
   const confirm = request.headers.get('x-confirm-action');
@@ -22,9 +23,15 @@ export const POST = externalApiIdRoute('backup', async (request, context, id) =>
 
   const { answer } = (await request.json().catch(() => null)) ?? {};
   const ready = await readyToRestore(context.budgetAccountId, context.createdBy, backupData, answer ?? {});
-  if ('ask' in ready) return askFirst(ready.ask);
+  // A key only knows its own budget, so it isn't told what the other one is called.
+  if ('ask' in ready) return askFirst({ ...ready.ask, elsewhere: ready.ask.elsewhere.map((record) => ({ ...record, budget: null })) });
 
-  await importAccountDataForAccount(context.budgetAccountId, context.createdBy, backupData, { leaveOut: ready.leaveOut });
+  try {
+    await restoreBackup(context.budgetAccountId, context.createdBy, backupData, ready);
+  } catch (error) {
+    if (error instanceof RestoreError) return externalApiJsonError('restore_failed', error.message, error.status);
+    throw error;
+  }
 
   return NextResponse.json(externalApiData({ success: true }, context));
 });

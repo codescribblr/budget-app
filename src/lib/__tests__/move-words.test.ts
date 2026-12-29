@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LooseEnd, MoveOptions, MovePreview, MoveResult } from "../account-moves";
-import { amountOf, goesAlong, goodToKnow, howMany, looseName, looseReasons, shortWarnings, whySuggested } from "@/components/new-look/budgets/move/words";
+import { amountOf, goesAlong, goodToKnow, howMany, lookOver, looseName, looseReasons, ownWorth, shortWarnings, whySuggested } from "@/components/new-look/budgets/move/words";
 import { movesThatShow, worthMoves } from "../net-worth-report";
 
 const sums = (available: number, netWorth: number) => ({ accounts: 0, assets: 0, cards: 0, loans: 0, envelopes: 0, available, netWorth }) as MoveResult["from"]["before"];
@@ -12,7 +12,7 @@ const result = (over: Partial<MoveResult> = {}): MoveResult => ({
 });
 const both = { netWorth: true, retirement: true };
 const preview = (over: Partial<MoveResult> = {}, notes: Partial<MovePreview["notes"]> = {}): MovePreview =>
-  ({ ...result(over), looseEnds: [], notes: { loseSight: [], gainSight: [], counts: { from: both, to: both }, keys: false, ...notes } });
+  ({ ...result(over), looseEnds: [], notes: { loseSight: [], gainSight: [], counts: { from: both, to: both }, keys: false, values: [], ...notes } });
 const known = (over?: Partial<MoveResult>, notes?: Partial<MovePreview["notes"]>) => goodToKnow(preview(over, notes), (key) => ({ loans: "Loans", goals: "Goals" })[key] ?? key);
 
 describe("what the page says about a move", () => {
@@ -41,9 +41,23 @@ describe("what the page says about a move", () => {
   it("warns only when a budget ends up with less than its envelopes hold", () => {
     expect(shortWarnings(result())).toEqual([]);
     const from = { id: 1, name: "Personal", before: sums(100, 0), after: sums(-250.5, 0) };
-    expect(shortWarnings(result({ from }))).toEqual(["Personal’s envelopes would hold $250.50 more than its accounts have. To fix that, move more of its envelopes too, or leave an account here."]);
+    expect(shortWarnings(result({ from }))).toEqual(["Personal’s envelopes would hold $250.50 more than its accounts have. To fix that, move more of its envelopes too, or keep an account in Personal."]);
     // It was already short, and the move helps.
     expect(shortWarnings(result({ from: { ...from, before: sums(-900, 0) } }))).toEqual([]);
+    const to = { id: 2, name: "Rentals", before: sums(0, 0), after: sums(-80, 0) };
+    expect(shortWarnings(result({ to }))).toEqual(["Rentals’ envelopes would hold $80.00 more than its accounts have. To fix that, keep an envelope in Personal, or move the account its money is in."]);
+  });
+
+  it("says when their own net worth changes, and which budget doesn't count", () => {
+    const off = { netWorth: false, retirement: false };
+    const own = (from: typeof both, to: typeof both) => ownWorth(preview({}, { counts: { from, to } }));
+    expect(own(both, off)).toBe("Your own net worth goes down by $5,000.00, because Rentals doesn’t count in it. You can change that under Manage budgets.");
+    expect(own(off, both)).toBe("Your own net worth goes up by $5,000.00, because Personal doesn’t count in it. You can change that under Manage budgets.");
+    expect([own(both, both), own(off, off)]).toEqual([null, null]);
+  });
+
+  it("counts what's worth a look before moving", () => {
+    expect([lookOver(1, 3), lookOver(2, 0), lookOver(0, 1), lookOver(0, 0)]).toEqual(["Look over 1 warning and 3 choices above", "Look over 2 warnings above", "Look over 1 choice above", ""]);
   });
 
   it("explains each loose end in words that match how many there are", () => {
@@ -75,19 +89,19 @@ describe("good to know", () => {
     ]);
   });
 
+  it("says when a property stops getting its value by itself", () => {
+    expect(known({}, { values: ["Oak Street"] })).toEqual(["Oak Street stops getting values from RentCast, because only Personal has a key for it. You can add your key in Rentals afterward."]);
+  });
+
   it("puts several banks in one note", () => {
     expect(known({ banks: [{ name: "First Example Bank", accounts: ["Rental checking", "Rental savings"], left: 1 }, { name: "Second Example Bank", accounts: ["Rental card"], left: 0 }] })).toEqual([
       "First Example Bank stops updating Rental checking and Rental savings, and Second Example Bank stops updating Rental card. Bank connections can’t move, so you’ll connect them again in Rentals.",
     ]);
   });
 
-  it("says when their own totals change, and which budget doesn't count", () => {
+  it("says when only one of them counts in their forecast", () => {
     const off = { netWorth: false, retirement: false };
-    expect(known({}, { counts: { from: both, to: off } })).toEqual([
-      "Your own net worth goes down by $5,000.00, because Rentals doesn’t count in it. You can change that under Manage budgets.",
-      "Personal counts in your retirement forecast and Rentals doesn’t, so your forecast changes.",
-    ]);
-    expect(known({}, { counts: { from: off, to: both } })[0]).toBe("Your own net worth goes up by $5,000.00, because Personal doesn’t count in it. You can change that under Manage budgets.");
+    expect(known({}, { counts: { from: both, to: off } })).toEqual(["Personal counts in your retirement forecast and Rentals doesn’t, so your forecast changes."]);
     expect(known({}, { counts: { from: off, to: off } })).toEqual([]);
   });
 
@@ -106,7 +120,7 @@ describe("good to know", () => {
 });
 
 describe("a move in the net worth history", () => {
-  const move = (id: string, over: Partial<MoveResult> = {}, undoneAt: string | null = null) => ({ id, movedAt: "2026-12-01T15:00:00Z", undoneAt, result: result(over) });
+  const move = (id: string, over: Partial<MoveResult> = {}, undoneAt: string | null = null) => ({ id, movedAt: "2026-12-01T15:00:00Z", undoneAt, gone: [], result: result(over) });
 
   it("explains the step in each budget's own line", () => {
     const moves = [move("a"), move("b", {}, "2026-12-02T00:00:00Z")];

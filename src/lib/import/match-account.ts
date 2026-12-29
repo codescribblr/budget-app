@@ -20,22 +20,30 @@ export function namedAccount(source: Source, accounts: Named[], cards: Named[]):
   return label.size ? only(choices.filter((choice) => { const name = words(choice.name); return name.size > 0 && [...name].every((word) => label.has(word)); })) : null;
 }
 
+/** The ones it could belong to by what kind of file it is. The number in it rules out an account whose name shows a different one. */
+function similarAccounts(source: Source, accounts: Named[], cards: Named[]) {
+  const type = source.kind === "card" ? "card" : /sav/i.test(source.label ?? "") ? "savings" : "checking";
+  return !source.kind ? [] : choicesFor(source, accounts, cards).filter((choice) => {
+    const shown = choice.name.match(/(\d{4})\D*$/)?.[1];
+    return choice.type === type && (!shown || !source.last4 || shown === source.last4);
+  });
+}
+
 /**
  * The account a file most likely belongs to, as a starting choice. Only clear matches count: a
  * wrong guess that looks right is worse than no guess.
  */
-export function matchAccount(source: Source, accounts: Named[], cards: Named[]): string {
-  const named = namedAccount(source, accounts, cards);
-  if (named) return named;
-  if (!source.kind) return "none";
-  const savings = /sav/i.test(source.label ?? ""), similar = choicesFor(source, accounts, cards).filter((choice) => choice.type === (source.kind === "card" ? "card" : savings ? "savings" : "checking"));
-  // The number in the file rules out an account whose name shows a different one.
-  return only(similar.filter((choice) => { const shown = choice.name.match(/(\d{4})\D*$/)?.[1]; return !shown || !source.last4 || shown === source.last4; })) ?? "none";
-}
+export const matchAccount = (source: Source, accounts: Named[], cards: Named[]): string =>
+  namedAccount(source, accounts, cards) ?? only(similarAccounts(source, accounts, cards)) ?? "none";
 
-/** The account in another budget that a file names, when none here does. */
-export function inOtherBudget(source: Source, accounts: Named[], cards: Named[], others: KnownRecord[]): KnownRecord | null {
+/** `sure` when the file names it. Otherwise these are all it could be, so an account here is no clear match either. */
+export interface Elsewhere { sure: boolean; records: KnownRecord[] }
+/** What a file could be for in somebody's other budgets, unless it names an account here. */
+export function inOtherBudget(source: Source, accounts: Named[], cards: Named[], others: KnownRecord[]): Elsewhere | null {
   if (namedAccount(source, accounts, cards)) return null;
-  const value = namedAccount(source, others.filter(({ kind }) => kind === "cash"), others.filter(({ kind }) => kind === "cards"));
-  return others.find(({ kind, id }) => value === `${kind === "cards" ? "card" : "account"}-${id}` && ["cash", "cards"].includes(kind)) ?? null;
+  const of = (kind: KnownRecord["kind"]) => others.filter((record) => record.kind === kind).map(({ id, name, type }) => ({ id, name, account_type: type }));
+  const named = namedAccount(source, of("cash"), of("cards"));
+  const values = named ? [named] : similarAccounts(source, of("cash"), of("cards")).map(({ value }) => value);
+  const records = others.filter(({ kind, id }) => (kind === "cash" && values.includes(`account-${id}`)) || (kind === "cards" && values.includes(`card-${id}`)));
+  return records.length ? { sure: !!named, records } : null;
 }

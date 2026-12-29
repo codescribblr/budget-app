@@ -15,9 +15,12 @@ vi.mock("@/lib/supabase/server", () => ({
       const query = {
         select: () => query, order: () => query, limit: () => query,
         eq: (column: string, value: unknown) => { rows = rows.filter((row) => row[column] === value); return query; },
+        neq: (column: string, value: unknown) => { rows = rows.filter((row) => row[column] !== value); return query; },
         is: (column: string, value: unknown) => { rows = rows.filter((row) => (row[column] ?? null) === value); return query; },
+        not: (column: string, _is: string, value: unknown) => { rows = rows.filter((row) => (row[column] ?? null) !== value); return query; },
+        overrideTypes: () => query,
         in: (column: string, values: unknown[]) => { rows = rows.filter((row) => values.includes(row[column])); return query; },
-        maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+        maybeSingle: () => { const [row = null] = rows; return { overrideTypes: () => query.maybeSingle(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: row, error: null }).then(resolve) }; },
         then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve),
       };
       return query;
@@ -35,7 +38,11 @@ const send = (body: unknown) => new NextRequest("http://localhost/api", { method
 const at = (which = id) => ({ params: Promise.resolve({ id: which }) });
 const asked = { id, from: 1, to: 2, picks: { accounts: [5] }, check: "seen" };
 const moved = { accounts: [{ id: 5, name: "Rental checking" }], cards: [], loans: [{ id: 6, name: "Mortgage" }], assets: [], envelopes: [{ id: 7, name: "Repairs" }], income: [], checks: [] };
-const saved = (over = {}) => ({ id, owner_id: "me", moved_at: "2026-12-01T15:00:00Z", undone_at: null, result: { from: { id: 1, name: "Personal" }, to: { id: 2, name: "Rentals" }, moved, transactions: 3 }, ...over });
+const mine = (name: string) => ({ name, owner_id: "me", deleted_at: null });
+const saved = (over: Record<string, unknown> = {}) => ({
+  id, owner_id: "me", moved_at: "2026-12-01T15:00:00Z", undone_at: null, from_budget: 1, to_budget: 2, picks: { transactions: [], accounts: [5] }, from: mine("Personal"), to: mine("Rentals"),
+  ...over, result: { from: { id: 1, name: "Personal" }, to: { id: 2, name: "Rentals" }, moved, transactions: 3, already: 0, banks: [], sameNames: [], ...over.result as object },
+});
 const read = async (response: Response) => ({ status: response.status, body: await response.json() });
 /** What the database answers to each command. A function runs first, the way a real move is saved. */
 const answers = (given: Record<string, unknown>) => mocks.rpc.mockImplementation(async (name: string) => {
@@ -78,6 +85,14 @@ describe("moving accounts", () => {
     expect([mocks.save, mocks.rpc].map((mock) => mock.mock.calls.length)).toEqual([0, 0]);
   });
 
+  it.each([{ picks: { accounts: [6] } }, { to: 5 }, { from: 5 }])("never says other picks moved because the id did: %o", async (over) => {
+    mocks.rows.budget_accounts.push({ id: 5, owner_id: "me" });
+    moves();
+    const { status, body } = await read(await move(send({ ...asked, ...over })));
+    expect([status, body.code]).toEqual([409, "another"]);
+    expect([mocks.save, mocks.rpc].map((mock) => mock.mock.calls.length)).toEqual([0, 0]);
+  });
+
   it.each([
     ["a shared budget", { to: 3 }], ["a deleted budget", { to: 4 }], ["the same budget", { to: 1 }], ["a budget that isn't there", { from: 99 }],
   ])("doesn't read a thing for %s", async (_what, over) => {
@@ -97,7 +112,8 @@ describe("moving accounts", () => {
 
   it("moves nothing when a budget can't be backed up, and drops the other backup", async () => {
     mocks.save.mockImplementation(async (_db: unknown, budget: number) => { if (budget === 2) throw new Error("storage is down"); return { id: 10 }; });
-    expect((await read(await move(send(asked)))).status).toBe(500);
+    const { status, body } = await read(await move(send(asked)));
+    expect([status, body.code]).toEqual([500, "backup"]);
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.remove.mock.calls.map(([, budget, backup]) => [budget, backup])).toEqual([[1, 10]]);
   });
@@ -108,9 +124,16 @@ describe("moving accounts", () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
-  it("drops the backups when the answer is lost and nothing moved", async () => {
-    answers({ move_accounts: new Error("connection lost") });
+  it("keeps the backups when nobody can tell yet whether it moved", async () => {
+    answers({ move_accounts: Object.assign(new Error("fetch failed"), { code: "" }) });
     expect(await read(await move(send(asked)))).toEqual({ status: 500, body: { error: "We couldn’t move these. Please try again." } });
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("drops the backups when the database says nothing moved", async () => {
+    answers({ move_accounts: Object.assign(new Error("null value"), { code: "23502" }) });
+    const { status, body } = await read(await move(send(asked)));
+    expect([status, body.code]).toEqual([500, "failed"]);
     expect(mocks.remove).toHaveBeenCalledTimes(2);
   });
 
@@ -142,9 +165,22 @@ describe("before a move", () => {
     mocks.rows.account_users = [["me", 1], ["me", 2], ["pat", 1], ["sam", 2]].map(([user_id, account_id]) => ({ user_id, account_id, status: "active" })).concat({ user_id: "gone", account_id: 1, status: "removed" });
     mocks.rows.api_keys = [{ budget_account_id: 1, revoked_at: null, expires_at: "2020-01-01" }];
     const { body } = await read(await preview(send(asked)));
-    expect(body.notes).toEqual({ loseSight: ["pat@example.test"], gainSight: ["sam@example.test"], counts: { from: { netWorth: true, retirement: true }, to: { netWorth: false, retirement: true } }, keys: false });
+    expect(body.notes).toEqual({ loseSight: ["pat@example.test"], gainSight: ["sam@example.test"], counts: { from: { netWorth: true, retirement: true }, to: { netWorth: false, retirement: true } }, keys: false, values: [] });
     mocks.rows.api_keys.push({ budget_account_id: 1, revoked_at: null, expires_at: null });
     expect((await read(await preview(send(asked)))).body.notes.keys).toBe(true);
+  });
+
+  it("says which properties stop getting their value by themselves", async () => {
+    answers({ preview_account_move: { transactions: 3 } });
+    const values = async () => (await read(await preview(send({ ...asked, picks: { assets: [8, 9] } })))).body.notes.values;
+    const key = (account_id: number, over = {}) => ({ account_id, integration_type: "rentcast", is_enabled: true, encrypted_api_key: "sealed", ...over });
+    mocks.rows.non_cash_assets = [{ id: 8, account_id: 1, name: "Oak Street", rentcast_enabled: true }, { id: 9, account_id: 1, name: "Boat", rentcast_enabled: false }, { id: 10, account_id: 1, name: "Elm Street", rentcast_enabled: true }];
+    mocks.rows.integration_settings = [];
+    expect(await values()).toEqual([]);
+    mocks.rows.integration_settings = [key(1), key(2, { is_enabled: false })];
+    expect(await values()).toEqual(["Oak Street"]);
+    mocks.rows.integration_settings = [key(1), key(2)];
+    expect(await values()).toEqual([]);
   });
 
   it("reads nobody's settings when it can't move", async () => {
@@ -164,23 +200,71 @@ describe("after a move", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  const look = async () => (await read(await one(new NextRequest("http://localhost/api"), at()))).body;
+  it("calls both budgets what they're called now, and says when one is gone", async () => {
+    mocks.rows.account_moves = [saved({ to: mine("Cabins") })];
+    const { result, gone } = await look();
+    expect([result.from.name, result.to.name, gone]).toEqual(["Personal", "Cabins", []]);
+    for (const to of [{ ...mine("Cabins"), deleted_at: "2026-12-02" }, { ...mine("Cabins"), owner_id: "partner" }, null]) {
+      mocks.rows.account_moves = [saved({ to })];
+      expect(await look()).toMatchObject({ gone: ["to"], next: null, result: { to: { name: to ? "Cabins" : "Rentals" } } });
+    }
+  });
+
+  it("says what's left to do, without what's done by now", async () => {
+    const bank = (account_id: number, institution: string, ...targets: [string, number | null][]) => ({ account_id, institution, lifecycle: "active", mappings: targets.map(([kind, target]) => ({ kind, target })) });
+    const result = {
+      moved: { ...moved, accounts: [{ id: 5, name: "Rental checking" }, { id: 6, name: "Rental savings" }], cards: [{ id: 5, name: "Rental card" }] }, already: 2, sameNames: ["Repairs", "Taxes"],
+      banks: [{ name: "First Example Bank", accounts: ["Rental checking", "Rental card"], left: 0 }, { name: "Second Example Bank", accounts: ["Rental savings"], left: 1 }],
+    };
+    mocks.rows.account_moves = [saved({ result })];
+    mocks.rows.accounts = [{ id: 5, account_id: 2, name: "Oak checking" }, { id: 6, account_id: 2, name: "Rental savings" }];
+    mocks.rows.credit_cards = [{ id: 5, account_id: 2, name: "Rental card" }];
+    mocks.rows.categories = ["Repairs", " repairs", "Taxes"].map((name) => ({ account_id: 2, name, is_archived: false })).concat({ account_id: 2, name: "Taxes", is_archived: true });
+    mocks.rows.plaid_items = [bank(1, "First Example Bank", ["checking", null], ["credit_card", null]), bank(1, "Second Example Bank", ["savings", null], ["checking", 1]), bank(1, "Third Example Bank", ["checking", null])];
+    const next = async () => (await look()).next;
+    // By the names they have now.
+    expect(await next()).toEqual({
+      banks: [{ name: "First Example Bank", accounts: ["Oak checking", "Rental card"] }, { name: "Second Example Bank", accounts: ["Rental savings"] }],
+      unused: ["First Example Bank"], already: 2, sameNames: ["Repairs"], values: [],
+    });
+    // A card and an account can have the same number.
+    mocks.rows.plaid_items = [bank(2, "First Example Bank", ["checking", 5]), { ...bank(2, "Second Example Bank", ["savings", 6]), lifecycle: "disconnected" }];
+    expect(await next()).toMatchObject({ banks: [{ name: "First Example Bank", accounts: ["Rental card"] }, { name: "Second Example Bank" }], unused: [] });
+    // One that's deleted or moved on doesn't need its bank here.
+    mocks.rows.accounts = [];
+    mocks.rows.credit_cards = [];
+    mocks.rows.categories = [];
+    expect(await next()).toMatchObject({ banks: [], sameNames: [] });
+    mocks.rows.account_moves = [saved({ result, undone_at: "2026-12-02" })];
+    expect(await next()).toBeNull();
+  });
+
   it("says whether it can be undone, and why not, without touching it", async () => {
     mocks.rows.account_moves = [saved()];
     answers({ undo_account_move: { undone: true } });
     expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: [], later: false, twice: [] });
     expect(mocks.rpc).toHaveBeenCalledWith("undo_account_move", { p_owner: "me", p_id: id, p_try: true });
-    answers({ undo_account_move: { problem: "edited", edited: { transactions: { count: 2, names: [] } } } });
-    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: ["2 transactions that moved were edited or deleted since."], later: false, twice: [] });
-    answers({ undo_account_move: { problem: "busy" } });
-    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.later).toBe(true);
+    answers({ undo_account_move: { problem: "edited", edited: { transactions: { changed: { count: 2, names: [] } } } } });
+    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: ["2 transactions that moved were changed since."], later: false, twice: [] });
+    // These pass, or can be put right.
+    for (const problem of [{ problem: "busy" }, { problem: "later" }, Object.assign(new Error("deadlock"), { code: "40P01" })]) {
+      answers({ undo_account_move: problem });
+      expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.later).toBe(true);
+    }
   });
 
   it("says when the old budget has some of it again", async () => {
     mocks.rows.account_moves = [saved()];
     mocks.rows.accounts = [{ account_id: 1, name: "Rental checking" }, { account_id: 1, name: "Checking" }];
     mocks.rows.loans = [{ account_id: 2, name: "Mortgage" }];
+    // The archived one is what the move left there for old purchases.
+    mocks.rows.categories = [{ account_id: 1, name: "Repairs", is_archived: true }];
     answers({ undo_account_move: { undone: true } });
-    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: [], later: false, twice: ["Rental checking"] });
+    const ask = async () => (await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body;
+    expect(await ask()).toEqual({ reasons: [], later: false, twice: ["Rental checking"] });
+    mocks.rows.categories.push({ account_id: 1, name: "Repairs", is_archived: false });
+    expect((await ask()).twice).toEqual(["Rental checking", "Repairs"]);
     // Once it can't be undone, or already was, there's nothing to warn about.
     answers({ undo_account_move: { problem: "busy" } });
     expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.twice).toEqual([]);
@@ -188,11 +272,17 @@ describe("after a move", () => {
 
   it("undoes it, or says why not", async () => {
     mocks.rows.account_moves = [saved()];
-    answers({ undo_account_move: { problem: "edited", edited: { transactions: { count: 1, names: [] } } } });
+    answers({ undo_account_move: { problem: "edited", edited: { transactions: { deleted: { count: 1, names: [] } } } } });
     const no = await read(await undo(send({}), at()));
-    expect([no.status, no.body.error]).toEqual([409, "This move can’t be undone. 1 transaction that moved was edited or deleted since."]);
+    expect([no.status, no.body.error]).toEqual([409, "This move can’t be undone. 1 transaction that moved was deleted since."]);
+    // The database said no, so nothing went back. Without a code, nobody can tell.
+    answers({ undo_account_move: Object.assign(new Error("null value"), { code: "23502" }) });
+    expect(await read(await undo(send({}), at()))).toMatchObject({ status: 409, body: { code: "failed", error: "This move can’t be undone right now. Something went wrong, and nothing changed. Please try again." } });
+    answers({ undo_account_move: Object.assign(new Error("fetch failed"), { code: "" }) });
+    const lost = await read(await undo(send({}), at()));
+    expect([lost.status, lost.body.code]).toEqual([500, undefined]);
     answers({ undo_account_move: () => { mocks.rows.account_moves = [saved({ undone_at: "2026-12-02T00:00:00Z" })]; return { undone: true }; } });
-    expect((await read(await undo(send({}), at()))).body.undoneAt).toBe("2026-12-02T00:00:00Z");
+    expect((await read(await undo(send({}), at()))).body).toMatchObject({ undoneAt: "2026-12-02T00:00:00Z", next: null });
     // Asking again changes nothing.
     mocks.rpc.mockClear();
     expect((await read(await undo(send({}), at()))).status).toBe(200);

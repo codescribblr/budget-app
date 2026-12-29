@@ -12,12 +12,19 @@ on:
       - scripts/run-migrations.sh
       - scripts/test-release-database.py
       - scripts/test-write-barrier.py
+      - scripts/test-moves-and-restores.py
+      - scripts/test-database-restore.py
       - scripts/cutover/**
       - scripts/cloud-config*.mjs
       - scripts/verify-vercel-runtime*.mjs
       - scripts/verify-pdf-runtime.mjs
       - scripts/fixtures/pdf-import-synthetic.pdf
-      - src/lib/backup-utils.ts
+      - src/lib/backup*.ts
+      - src/lib/restore-*.ts
+      - src/lib/move*.ts
+      - src/lib/account-moves.ts
+      - src/app/api/backups/**
+      - src/app/api/budget-accounts/**
       - src/lib/__tests__/backup-context.test.ts
       - src/lib/pdf-parser.ts
       - src/lib/__tests__/pdf-parser.test.ts
@@ -125,5 +132,6 @@ jobs:
         run: |
           python3 scripts/test-release-database.py
           python3 scripts/test-write-barrier.py
+          python3 scripts/test-moves-and-restores.py
       - run: npm run build
       - run: node scripts/verify-pdf-runtime.mjs

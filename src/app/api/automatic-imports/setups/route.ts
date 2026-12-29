@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 import { receivingDomain } from '@/lib/automatic-imports/email-domain';
 import type { ImportSourceType } from '@/lib/automatic-imports/types';
 
@@ -96,6 +96,9 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const elsewhere = await checkInBudget({ accounts: [target_account_id], credit_cards: [target_credit_card_id] });
+    if (elsewhere) return elsewhere;
 
     // Create import setup
     const { data, error } = await supabase

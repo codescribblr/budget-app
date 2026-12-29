@@ -1,22 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkOwnerAccess } from '@/lib/api-helpers';
 import { deleteBackup } from '@/lib/backup-storage';
 
 /**
  * DELETE /api/backups/[id]
  * Delete a specific backup
- * Account owners and editors can delete backups
+ * Only the budget's owner can
  */
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Check if user has write access (owner or editor)
-    const writeCheck = await checkWriteAccess();
-    if (writeCheck) return writeCheck;
+    const refused = await checkOwnerAccess();
+    if (refused) return refused;
 
     const { supabase } = await getAuthenticatedUser();
     const { id } = await params;
@@ -42,7 +41,7 @@ export async function DELETE(
     // Check if this is a permission error
     if (error.message?.includes('Unauthorized') || error.message?.includes('permission') || error.message?.includes('read-only') || error.message?.includes('Viewers can only view')) {
       return NextResponse.json(
-        { error: 'Unauthorized: Only budget owners and editors can delete backups.' },
+        { error: 'Unauthorized: Only budget owners can delete backups.' },
         { status: 403 }
       );
     }

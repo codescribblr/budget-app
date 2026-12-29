@@ -43,10 +43,15 @@ import {
   type BackupDataType,
   filterBackupDataByTypes,
   getBackupRecordCount,
+  BACKUP_DATA_TYPE_INFO,
+  getTypesCovered,
   getTypesPresentInBackup,
+  isWholeBudget,
   resolveBackupTypeSelection,
+  typesToReplace,
 } from '@/lib/backup-data-types';
 import { validateBackupJsonString } from '@/lib/backup-validation';
+import { namesOf } from '@/lib/account-moves';
 import { backupFacts, type RestoreCheck } from '@/lib/restore-check';
 import { useRestoreNotes } from './RestoreNotes';
 
@@ -59,8 +64,9 @@ interface Backup {
 
 interface BackupPreview {
   typesPresent: BackupDataType[];
+  /** What it has, and what it says there was none of. */
+  typesCovered: BackupDataType[];
   recordCounts: Partial<Record<BackupDataType, number>>;
-  included_types?: BackupDataType[];
   check: RestoreCheck;
 }
 /** The server has something to ask first, because accounts moved while the window was open. */
@@ -72,7 +78,7 @@ const NO_TYPES: BackupDataType[] = [];
 
 export default function DataBackup() {
   const interfacePath = useInterfacePath();
-  const {isEditor, isLoading: permissionsLoading} = useAccountPermissions();
+  const {isEditor, isOwner, isLoading: permissionsLoading} = useAccountPermissions();
   const [backups, setBackups] = useState<Backup[]>([]);
   const [maxBackups, setMaxBackups] = useState(3);
   const [isPremium, setIsPremium] = useState(false);
@@ -80,28 +86,30 @@ export default function DataBackup() {
   const [loadError,setLoadError] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isDeletingId, setIsDeletingId] = useState<number | null>(null);
-  const [isRestoring, setIsRestoring] = useState(false);
+  /** For a backup and for a file. The page opens Home when it's `done`. */
+  const [restoring, setRestoring] = useState<'no' | 'busy' | 'done'>('no');
+  const isRestoring = restoring !== 'no';
 
   const [showRestoreDialog, setShowRestoreDialog] = useState(false);
   const [restoreBackupId, setRestoreBackupId] = useState<number | null>(null);
   const [restoreConfirmText, setRestoreConfirmText] = useState('');
   const [restoreSelectedTypes, setRestoreSelectedTypes] = useState<BackupDataType[]>([]);
   const [restorePreview, setRestorePreview] = useState<BackupPreview | null>(null);
+  /** The backup or file each window is about, so an answer about another one that comes in late is ignored. */
+  const asking = useRef<{ restore?: number; download?: number; file?: File }>({});
   const [isLoadingRestorePreview, setIsLoadingRestorePreview] = useState(false);
 
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importConfirmText, setImportConfirmText] = useState('');
-  const [isImporting, setIsImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState('');
-  const [showProgressDialog, setShowProgressDialog] = useState(false);
-  const [importBackupData, setImportBackupData] = useState<Record<string, unknown> | null>(null);
   const [importSelectedTypes, setImportSelectedTypes] = useState<BackupDataType[]>([]);
   const [importTypesPresent, setImportTypesPresent] = useState<BackupDataType[]>([]);
+  const [importTypesCovered, setImportTypesCovered] = useState<BackupDataType[]>([]);
+  const [isCheckingImport, setIsCheckingImport] = useState(false);
   const [importRecordCounts, setImportRecordCounts] = useState<Partial<Record<BackupDataType, number>>>({});
   const [importCheck, setImportCheck] = useState<RestoreCheck | null>(null);
-  const restoreNotes = useRestoreNotes(restorePreview?.check ?? null, restoreSelectedTypes, restorePreview?.typesPresent ?? NO_TYPES);
-  const importNotes = useRestoreNotes(importCheck, importSelectedTypes, importTypesPresent);
+  const restoreNotes = useRestoreNotes(restorePreview?.check ?? null, restoreSelectedTypes, restorePreview?.typesPresent ?? NO_TYPES, restorePreview?.typesCovered ?? NO_TYPES);
+  const importNotes = useRestoreNotes(importCheck, importSelectedTypes, importTypesPresent, importTypesCovered);
 
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportSelectedTypes, setExportSelectedTypes] = useState<BackupDataType[]>([...ALL_BACKUP_DATA_TYPES]);
@@ -117,16 +125,6 @@ export default function DataBackup() {
   const version=useResourceVersion("settings");
   const loaded=useRef(false), trailing=useRef(false);
   const fetchingRef = useRef(false);
-
-  const isPartialRestore =
-    !restorePreview ||
-    restoreSelectedTypes.length < ALL_BACKUP_DATA_TYPES.length ||
-    restorePreview.typesPresent.length < ALL_BACKUP_DATA_TYPES.length;
-
-  const isPartialImport =
-    importTypesPresent.length === 0 ||
-    importSelectedTypes.length < ALL_BACKUP_DATA_TYPES.length ||
-    importTypesPresent.length < ALL_BACKUP_DATA_TYPES.length;
 
   const fetchBackups = async () => {
     if (fetchingRef.current) {
@@ -221,6 +219,7 @@ export default function DataBackup() {
   };
 
   const openRestoreDialog = async (id: number) => {
+    asking.current.restore = id;
     setRestoreBackupId(id);
     setRestoreConfirmText('');
     setRestorePreview(null);
@@ -230,70 +229,60 @@ export default function DataBackup() {
 
     try {
       const preview = await loadBackupPreview(id);
+      if (asking.current.restore !== id) return;
       setRestorePreview(preview);
       setRestoreSelectedTypes(preview.typesPresent);
     } catch (error) {
+      if (asking.current.restore !== id) return;
       console.error('Error loading restore preview:', error);
       toast.error('Failed to load backup details');
       setShowRestoreDialog(false);
     } finally {
-      setIsLoadingRestorePreview(false);
+      if (asking.current.restore === id) setIsLoadingRestorePreview(false);
     }
   };
 
-  const handleRestoreBackup = async () => {
-    if (restoreConfirmText.toLowerCase() !== 'restore') {
-      toast.error('Please type "restore" to confirm');
-      return;
-    }
-
-    if (!restoreBackupId || restoreSelectedTypes.length === 0) return;
-
-    setIsRestoring(true);
-    setShowRestoreDialog(false);
-    setShowProgressDialog(true);
-    setImportProgress('Preparing to restore backup...');
-
+  /** Sends a restore. `askAgain` gets what changed since the person answered, and nothing was restored then. */
+  const restore = async (send: () => Promise<Response>, askAgain: (check: RestoreCheck) => void) => {
+    setRestoring('busy');
     try {
-      setImportProgress(
-        isPartialRestore
-          ? 'Replacing selected data types...'
-          : 'Deleting existing data...'
-      );
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      const response = await fetch(`/api/backups/${restoreBackupId}/restore`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selectedTypes: restoreSelectedTypes, answer: restoreNotes.answer }),
-      });
-
+      const response = await send();
       const check = await askedAgain(response);
-      if (check) {
-        setRestorePreview((preview) => preview && { ...preview, check });
-        setIsRestoring(false); setShowProgressDialog(false); setShowRestoreDialog(true);
-        toast.info('Accounts moved since you opened this, so nothing was restored. Check it again.');
+      if (response.ok) {
+        setRestoring('done');
+        setTimeout(() => {
+          window.location.href = interfacePath("/dashboard");
+        }, 1500);
         return;
       }
-
-      if (!response.ok) {
-        const errorMessage = await handleApiError(response, 'Failed to restore backup');
-        throw new Error(errorMessage || 'Failed to restore backup');
+      if (check) {
+        askAgain(check);
+        toast.info('Accounts moved since you opened this, so nothing was restored. Check it again.');
+      } else {
+        const { error } = await response.json().catch(() => ({}));
+        toast.error(error ?? 'We couldn’t restore this backup. Please try again.', { duration: 12_000 });
       }
-
-      setImportProgress('Restore complete! Refreshing page...');
-      setTimeout(() => {
-        window.location.href = interfacePath("/dashboard");
-      }, 1500);
     } catch (error) {
       console.error('Error restoring backup:', error);
-      toast.error('Failed to restore backup');
-      setIsRestoring(false);
-      setShowProgressDialog(false);
+      toast.error('We lost the connection, so we can’t tell whether this was restored. Look over your budget before you try again.', { duration: 12_000 });
     }
+    setRestoring('no');
+  };
+
+  const handleRestoreBackup = () => {
+    setShowRestoreDialog(false);
+    void restore(() => fetch(`/api/backups/${restoreBackupId}/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selectedTypes: restoreSelectedTypes, answer: restoreNotes.answer }),
+    }), (check) => {
+      setRestorePreview((preview) => preview && { ...preview, check });
+      setShowRestoreDialog(true);
+    });
   };
 
   const openDownloadDialog = async (id: number) => {
+    asking.current.download = id;
     setDownloadBackupId(id);
     setDownloadPreview(null);
     setDownloadSelectedTypes([]);
@@ -302,14 +291,16 @@ export default function DataBackup() {
 
     try {
       const preview = await loadBackupPreview(id);
+      if (asking.current.download !== id) return;
       setDownloadPreview(preview);
       setDownloadSelectedTypes(preview.typesPresent);
     } catch (error) {
+      if (asking.current.download !== id) return;
       console.error('Error loading download preview:', error);
       toast.error('Failed to load backup details');
       setShowDownloadDialog(false);
     } finally {
-      setIsLoadingDownloadPreview(false);
+      if (asking.current.download === id) setIsLoadingDownloadPreview(false);
     }
   };
 
@@ -398,120 +389,78 @@ export default function DataBackup() {
     }
   };
 
-  const openImportDialog = () => {
+  const forgetImportFile = () => {
+    asking.current.file = undefined;
     setImportFile(null);
-    setImportConfirmText('');
-    setImportBackupData(null);
     setImportSelectedTypes([]);
     setImportTypesPresent([]);
+    setImportTypesCovered([]);
     setImportRecordCounts({});
     setImportCheck(null);
+    setIsCheckingImport(false);
+  };
+
+  const openImportDialog = () => {
+    forgetImportFile();
+    setImportConfirmText('');
     setShowImportDialog(true);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget, file = input.files?.[0];
     if (!file) return;
+    forgetImportFile();
+    asking.current.file = file;
+    /** Lets them pick the same one again. */
+    const refuse = (message: string) => {
+      if (asking.current.file !== file) return;
+      input.value = '';
+      forgetImportFile();
+      toast.error(message);
+    };
 
-    if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
-      toast.error('Please select a JSON file');
-      return;
-    }
+    if (file.type !== 'application/json' && !file.name.endsWith('.json')) return refuse('Please select a JSON file');
+    const validation = await file.text().then(validateBackupJsonString, () => null);
+    if (!validation) return refuse('Failed to read backup file');
+    if (!validation.valid) return refuse(validation.error);
+    if (asking.current.file !== file) return;
 
+    const backupData = validation.backup;
     setImportFile(file);
-    setImportCheck(null);
-
+    setIsCheckingImport(true);
     try {
-      const fileContent = await file.text();
-      const validation = validateBackupJsonString(fileContent);
-      if (!validation.valid) {
-        toast.error(validation.error);
-        setImportFile(null);
-        return;
-      }
-
-      const backupData = validation.backup;
       const response = await fetch('/api/backups/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(backupFacts(backupData)),
       });
       if (!response.ok) throw new Error('The file could not be checked');
-      setImportCheck(await response.json());
+      const check: RestoreCheck = await response.json();
+      if (asking.current.file !== file) return;
 
       const typesPresent = getTypesPresentInBackup(backupData);
-      const recordCounts = Object.fromEntries(
-        ALL_BACKUP_DATA_TYPES.map((type) => [type, getBackupRecordCount(backupData, type)])
-      ) as Partial<Record<BackupDataType, number>>;
-
-      setImportBackupData(backupData);
+      setImportCheck(check);
       setImportTypesPresent(typesPresent);
-      setImportRecordCounts(recordCounts);
+      setImportTypesCovered(getTypesCovered(backupData));
+      setImportRecordCounts(Object.fromEntries(ALL_BACKUP_DATA_TYPES.map((type) => [type, getBackupRecordCount(backupData, type)])));
       setImportSelectedTypes(typesPresent);
+      setIsCheckingImport(false);
     } catch (error) {
-      console.error('Error reading backup file:', error);
-      toast.error('Failed to read backup file');
-      setImportFile(null);
+      console.error('Error checking a backup file:', error);
+      refuse('Your file is fine, but we couldn’t check it against your budgets. Please pick it again.');
     }
   };
 
-  const handleImportFromFile = async () => {
-    if (importConfirmText.toLowerCase() !== 'restore') {
-      toast.error('Please type "restore" to confirm');
-      return;
-    }
-
-    if (!importFile || !importBackupData || importSelectedTypes.length === 0) {
-      toast.error('Please select a file and at least one data type to import');
-      return;
-    }
-
-    setIsImporting(true);
+  const handleImportFromFile = () => {
+    const formData = new FormData();
+    formData.append('file', importFile!);
+    formData.append('selectedTypes', JSON.stringify(importSelectedTypes));
+    formData.append('answer', JSON.stringify(importNotes.answer));
     setShowImportDialog(false);
-    setShowProgressDialog(true);
-    setImportProgress('Reading backup file...');
-
-    try {
-      setImportProgress(
-        isPartialImport
-          ? 'Replacing selected data types...'
-          : 'Deleting existing data...'
-      );
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      const formData = new FormData();
-      formData.append('file', importFile);
-      formData.append('selectedTypes', JSON.stringify(importSelectedTypes));
-      formData.append('answer', JSON.stringify(importNotes.answer));
-
-      const response = await fetch('/api/backups/import', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const check = await askedAgain(response);
-      if (check) {
-        setImportCheck(check);
-        setIsImporting(false); setShowProgressDialog(false); setShowImportDialog(true);
-        toast.info('Accounts moved since you picked this file, so nothing was imported. Check it again.');
-        return;
-      }
-
-      if (!response.ok) {
-        const errorMessage = await handleApiError(response, 'Failed to import backup');
-        throw new Error(errorMessage || 'Failed to import backup');
-      }
-
-      setImportProgress('Import complete! Refreshing page...');
-      setTimeout(() => {
-        window.location.href = interfacePath("/dashboard");
-      }, 1500);
-    } catch (error) {
-      console.error('Error importing backup:', error);
-      toast.error('Failed to import backup. Please check the file format.');
-      setIsImporting(false);
-      setShowProgressDialog(false);
-    }
+    void restore(() => fetch('/api/backups/import', { method: 'POST', body: formData }), (check) => {
+      setImportCheck(check);
+      setShowImportDialog(true);
+    });
   };
 
   const formatDate = (dateString: string) => {
@@ -543,10 +492,12 @@ export default function DataBackup() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleCreateBackup} disabled={isCreating || isLoading || permissionsLoading || !isEditor}>
-              {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Backup
-            </Button>
+            {(isOwner || permissionsLoading) && (
+              <Button onClick={handleCreateBackup} disabled={isCreating || isLoading || permissionsLoading}>
+                {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Create Backup
+              </Button>
+            )}
             <Button variant="outline" onClick={openExportDialog} disabled={isLoading}>
               <FileOutput className="mr-2 h-4 w-4" />
               Export to File
@@ -557,11 +508,13 @@ export default function DataBackup() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            {backups.filter(({ move }) => !move).length}/{maxBackups} backups used{backups.some(({ move }) => move) && ', not counting the ones made when accounts moved'}. Use Export to File to choose which data
-            types to include. Imports let you restore only the types present in your backup file.
+            {isOwner || permissionsLoading
+              ? <>{backups.filter(({ move }) => !move).length}/{maxBackups} backups used{backups.some(({ move }) => move) && ', not counting the ones made when accounts moved'}.</>
+              : 'Only the owner of this budget can save backups here and restore them.'}{' '}
+            Use Export to File to choose which data types to include. Imports let you restore only the types present in your backup file.
           </p>
 
-          {isLoading ? (
+          {!isOwner && !permissionsLoading ? null : isLoading ? (
             <ContentLoading label="Loading saved records"><div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div></ContentLoading>
@@ -686,18 +639,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Restore Backup?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                <div className="mb-4">
-                  {isPartialRestore ? (
-                    <>
-                      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged.
-                    </>
-                  ) : (
-                    <>
-                      This will <strong>permanently delete all your current data</strong> and
-                      replace it with the backup data.
-                    </>
-                  )}
-                </div>
+                {restorePreview && <WhatChanges selected={restoreSelectedTypes} present={restorePreview.typesPresent} covered={restorePreview.typesCovered} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -757,18 +699,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Import Backup from File?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                <div className="mb-4">
-                  {isPartialImport ? (
-                    <>
-                      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged.
-                    </>
-                  ) : (
-                    <>
-                      This will <strong>permanently delete all your current data</strong> and
-                      replace it with the data from the imported file.
-                    </>
-                  )}
-                </div>
+                {importCheck && <WhatChanges selected={importSelectedTypes} present={importTypesPresent} covered={importTypesCovered} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -782,8 +713,9 @@ export default function DataBackup() {
                     className="mt-2"
                   />
                   {importFile && (
-                    <div className="text-sm text-muted-foreground mt-2">
-                      Selected: {importFile.name}
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2" role="status">
+                      {isCheckingImport && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
+                      {isCheckingImport ? 'Checking' : 'Selected:'} {importFile.name}
                     </div>
                   )}
                 </div>
@@ -814,11 +746,11 @@ export default function DataBackup() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isImporting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isRestoring}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleImportFromFile}
               disabled={
-                isImporting ||
+                isRestoring ||
                 !importFile ||
                 importSelectedTypes.length === 0 ||
                 importConfirmText.toLowerCase() !== 'restore' ||
@@ -826,34 +758,39 @@ export default function DataBackup() {
               }
               className="bg-destructive text-white hover:bg-destructive/90"
             >
-              {isImporting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isRestoring && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Import Backup
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={showProgressDialog}>
+      <AlertDialog open={isRestoring}>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Loader2 className="h-5 w-5 animate-spin" />
-              Processing Backup...
+              {restoring === 'done' ? 'Restored. Opening your budget…' : 'Restoring your data…'}
             </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div>
-                <div className="mb-4">
-                  Please wait while we process your data. This may take a few moments.
-                </div>
-                <div className="text-sm font-medium text-foreground">{importProgress}</div>
-                <div className="mt-4 text-sm text-muted-foreground">
-                  Do not close this window or navigate away from this page.
-                </div>
-              </div>
+            <AlertDialogDescription>
+              {restoring === 'done' ? 'Everything you picked is in place.' : 'This can take a minute with a lot of transactions. If anything goes wrong, your budget stays as it is.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+/** What a restore does to what's in the budget now. */
+function WhatChanges({ selected, present, covered }: { selected: BackupDataType[]; present: BackupDataType[]; covered: BackupDataType[] }) {
+  const replaced = typesToReplace(selected, present, covered);
+  const emptied = replaced.filter((type) => !present.includes(type)).map((type) => BACKUP_DATA_TYPE_INFO[type].label);
+  if (isWholeBudget(replaced)) return <p className="mb-4">This will <strong>permanently delete all your current data</strong> and replace it with what’s in the backup.</p>;
+  return (
+    <p className="mb-4">
+      This will <strong>replace only the selected data types</strong>. Other data in your budget will be left unchanged
+      {emptied.length > 0 && <>, except that the backup has none of these, so <strong>yours will be deleted</strong>: {namesOf(emptied, 4)}</>}.
+    </p>
   );
 }

@@ -5,6 +5,8 @@ export interface KnownRecord {
   kind: WorthGroup;
   id: number;
   name: string;
+  /** "checking" or "savings" for a bank account, where that was asked for. */
+  type?: string;
   budget: { id: number; name: string };
   bank?: { id: string; digits: string };
 }

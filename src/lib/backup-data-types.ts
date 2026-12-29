@@ -364,6 +364,28 @@ export function getTypesPresentInBackup(backupData: BackupPayload): BackupDataTy
   return BACKUP_DATA_TYPES.filter((type) => getBackupRecordCount(backupData, type) > 0);
 }
 
+/** With none of these in a backup, what's in the budget stays. The app finds bills by itself, and a bank connection can't be brought back. The other two are in the settings now. */
+const KEPT_WHEN_EMPTY: BackupDataType[] = ['recurring_charges', 'plaid_connections', 'income_settings', 'pre_tax_deductions'];
+
+/** The types a backup says something about, even when that's "there were none". A partial one has the others as empty lists too. */
+export function getTypesCovered(backupData: BackupPayload): BackupDataType[] {
+  return BACKUP_DATA_TYPES.filter((type) => {
+    const records = backupData[type];
+    return Array.isArray(records) && (records.length > 0 || !KEPT_WHEN_EMPTY.includes(type)) && (backupData.included_types?.includes(type) ?? true);
+  });
+}
+
+/**
+ * What a restore replaces. With everything in the backup picked, the budget goes back to how it was,
+ * so a type the backup has none of is emptied too. Otherwise it's what was picked, and what that needs.
+ */
+export function typesToReplace(selected: BackupDataType[] | undefined, present: BackupDataType[], covered: BackupDataType[]): BackupDataType[] {
+  return !selected || present.every((type) => selected.includes(type)) ? covered : resolveBackupTypeSelection(selected, { limitTo: present });
+}
+
+/** Whether replacing these is replacing the whole budget. */
+export const isWholeBudget = (types: BackupDataType[]) => BACKUP_DATA_TYPES.every((type) => types.includes(type) || KEPT_WHEN_EMPTY.includes(type));
+
 /** Expand selected types to include all transitive dependencies, optionally limited to available types. */
 export function resolveBackupTypeSelection(
   selected: BackupDataType[],
@@ -548,31 +570,9 @@ export function listBackupDataTypesForApi(): BackupDataTypeInfo[] {
 export function validateImportSelection(
   backupData: BackupPayload,
   selected: BackupDataType[]
-): { valid: boolean; missingDependencies: BackupDataType[]; resolvedTypes: BackupDataType[] } {
-  const present = getTypesPresentInBackup(backupData);
-  const presentSet = new Set(present);
-  const missingDependencies: BackupDataType[] = [];
+): { valid: boolean; missingDependencies: BackupDataType[] } {
   // A budget with no cards has none to back up. That's different from a file that left them out.
-  const covered = (type: BackupDataType) =>
-    presentSet.has(type) || (backupData.included_types ? backupData.included_types.includes(type) : Array.isArray(backupData[type]));
-
-  for (const type of selected) {
-    for (const dependency of BACKUP_TYPE_DEPENDENCIES[type]) {
-      if (!covered(dependency)) {
-        missingDependencies.push(dependency);
-      }
-    }
-  }
-
-  const uniqueMissing = BACKUP_DATA_TYPES.filter(
-    (type) => missingDependencies.includes(type)
-  );
-
-  const resolvedTypes = resolveBackupTypeSelection(selected, { limitTo: present });
-
-  return {
-    valid: uniqueMissing.length === 0,
-    missingDependencies: uniqueMissing,
-    resolvedTypes,
-  };
+  const covered = new Set(getTypesCovered(backupData));
+  const missing = new Set(selected.flatMap((type) => BACKUP_TYPE_DEPENDENCIES[type].filter((dependency) => !covered.has(dependency))));
+  return { valid: missing.size === 0, missingDependencies: BACKUP_DATA_TYPES.filter((type) => missing.has(type)) };
 }

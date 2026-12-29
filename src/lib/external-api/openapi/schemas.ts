@@ -867,6 +867,7 @@ export const OPENAPI_COMPONENT_SCHEMAS: Record<string, Record<string, unknown>> 
               'validation_error',
               'not_found',
               'rate_limit_exceeded',
+              'restore_failed',
               'internal_error',
             ],
           },

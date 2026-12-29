@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import {
+  BACKUP_DATA_TYPES,
   getBackupRecordCount,
+  getTypesCovered,
   getTypesPresentInBackup,
   type BackupDataType,
 } from '@/lib/backup-data-types';
-import { BACKUP_DATA_TYPES } from '@/lib/backup-data-types';
 import { openBackup } from '@/lib/backup-storage';
 import { checkRestore } from '@/lib/moved-elsewhere';
 import { backupFacts } from '@/lib/restore-check';
@@ -47,7 +48,7 @@ export async function GET(
       created_at: backupData.created_at,
       typesPresent,
       recordCounts,
-      included_types: backupData.included_types ?? typesPresent,
+      typesCovered: getTypesCovered(backupData),
       check: await checkRestore(accountId, user.id, backupFacts(backupData)),
     });
   } catch (error: unknown) {

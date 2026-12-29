@@ -1,14 +1,17 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { pickKey, type MoveKind, type MoveOptions } from "@/lib/account-moves";
 import type { BudgetEntry } from "@/lib/budget-accounts-cache";
 import { amountOf, howMany, kindOrder, kindTitles, whySuggested } from "./words";
 
 interface Item { id: number; name: string; amount: number; archived?: boolean }
 
-/** Everything that can move, with what goes along already ticked. */
-export function ChooseWhatMoves({ options, from, to, chosen, picked, suggested, onChoose, onCheck }: {
-  options: MoveOptions; from: BudgetEntry; to: BudgetEntry | null; chosen: ReadonlyMap<string, boolean>; picked: ReadonlySet<string>; suggested: ReadonlySet<string>; onChoose: (key: string, on: boolean) => void; onCheck: () => void;
+/** Everything that can move, with what goes along already ticked. `returning` is when they came back from checking it. */
+export function ChooseWhatMoves({ options, from, to, chosen, picked, suggested, returning, onChoose, onCheck }: {
+  options: MoveOptions; from: BudgetEntry; to: BudgetEntry | null; chosen: ReadonlyMap<string, boolean>; picked: ReadonlySet<string>; suggested: ReadonlySet<string>; returning: boolean; onChoose: (key: string, on: boolean) => void; onCheck: () => void;
 }) {
+  const check = useRef<HTMLButtonElement>(null), cameBack = useRef(returning);
+  useEffect(() => { if (cameBack.current) check.current?.focus({ preventScroll: true }); }, []);
   const kinds = kindOrder.filter((kind) => options[kind].length);
   if (!kinds.length) return <p className="nl-notice">{from.accountName} is empty, so there’s nothing to move yet.</p>;
   const row = (kind: MoveKind, item: Item) => {
@@ -37,7 +40,7 @@ export function ChooseWhatMoves({ options, from, to, chosen, picked, suggested, 
           <strong>{picked.size ? `Moving ${howMany(counts)}` : "Nothing picked yet"}</strong>
           <p>{!to ? "Choose which budget these go to." : picked.size ? `See what changes in ${from.accountName} and ${to.accountName} before anything moves.` : "Transactions, goals and balance history go with their account."}</p>
         </div>
-        <div><button type="submit" className="nl-primary" disabled={!picked.size || !to}>Check what changes</button></div>
+        <div><button ref={check} type="submit" className="nl-primary" disabled={!picked.size || !to}>Check what changes</button></div>
       </div>
     </form>
   );

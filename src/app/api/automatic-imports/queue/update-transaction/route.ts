@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 
 /**
  * PUT /api/automatic-imports/queue/update-transaction
@@ -36,6 +36,9 @@ export async function PUT(request: Request) {
     if (!queuedImportId) {
       return NextResponse.json({ error: 'queuedImportId is required' }, { status: 400 });
     }
+
+    const elsewhere = await checkInBudget({ accounts: [target_account_id], credit_cards: [target_credit_card_id] });
+    if (elsewhere) return elsewhere;
 
     const updateData: any = {
       updated_at: new Date().toISOString(),

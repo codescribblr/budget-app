@@ -1,7 +1,7 @@
 import { guardedRecordUpdate, guardedDelete } from "@/lib/guarded-record-route";
 import { NextRequest, NextResponse } from 'next/server';
 import { updateIncomeStream, deleteIncomeStream } from '@/lib/supabase-queries';
-import { checkWriteAccess } from '@/lib/api-helpers';
+import { checkInBudget, checkWriteAccess } from '@/lib/api-helpers';
 import type { UpdateIncomeStreamRequest } from '@/lib/types';
 
 export async function PATCH(
@@ -21,6 +21,8 @@ export async function PATCH(
     const body = (await request.json()) as UpdateIncomeStreamRequest;
     const guarded = await guardedRecordUpdate("income_streams", streamId, body);
     if (guarded) return guarded;
+    const elsewhere = await checkInBudget({ non_cash_assets: [body.linked_non_cash_asset_id] });
+    if (elsewhere) return elsewhere;
     const stream = await updateIncomeStream(streamId, body);
     return NextResponse.json(stream);
   } catch (error: any) {

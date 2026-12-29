@@ -3,9 +3,14 @@
 .nl-move-budgets > svg { margin-bottom: 12px; color: var(--muted-foreground); }
 .nl-skeleton-region .nl-move-budgets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 46px; }
 
-/* Room at the end, so the assistant's button never sits on the last one. */
-.nl-move-choose, .nl-move-check { display: grid; gap: 28px; padding-bottom: 64px; }
-.nl-move-choose { max-width: 860px; }
+.nl-move-choose, .nl-move-check { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+/* Room at the end, so the assistant's button never sits on the last one here. While something is being picked or checked, it makes way for the bar. */
+.nl-move-check:not(:has(> .nl-savebar)) { padding-bottom: 64px; }
+:root:has(:is(.nl-move-choose, .nl-move-check) > .nl-savebar) .ba-launch { display: none; }
+.nl-move-choose, .nl-move-budgets + .nl-notice, .nl-notice:has(+ .nl-move-budgets) { max-width: 860px; }
+/* A name can be one long word. An amount stays whole. */
+.nl-move-choose, .nl-move-check, .nl-move-top { overflow-wrap: anywhere; }
+.nl-move-amount, table.nl-panel :is(td, thead th) { white-space: nowrap; }
 .nl-move-check { gap: 20px; transition: opacity .15s; }
 .nl-move-check[aria-busy="true"] .nl-move-sums { opacity: .55; }
 
@@ -20,31 +25,36 @@ label.nl-move-row:hover { background: var(--muted); }
 label.nl-move-row[data-on="true"] { background: var(--accent); }
 .nl-move-row > input { width: 18px; height: 18px; margin: 0; }
 .nl-move-row > span:not(.nl-skeleton) { display: grid; gap: 3px; min-width: 0; }
-.nl-move-row strong { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.nl-move-row strong { font-size: 14px; font-weight: 550; }
 .nl-move-row small { font-size: 12px; line-height: 1.45; color: var(--muted-foreground); }
 .nl-move-row > .nl-move-amount { justify-self: end; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .nl-move-archived > summary { width: fit-content; min-height: 40px; padding: 10px 0; cursor: pointer; font-size: 14px; font-weight: 550; }
 
-.nl-move-top { outline: none; }
+.nl-move-top, .nl-move-undo { outline: none; }
 .nl-move-top > .nl-settings-back { min-height: 32px; cursor: pointer; }
+.nl-move-top > .nl-panel { margin-bottom: 20px; }
+.nl-move-running { max-width: 860px; }
+.nl-move-running[aria-busy="true"] { display: flex; align-items: center; gap: 14px; }
+.nl-move-running > svg { flex: none; color: var(--primary); }
+.nl-move-running > :is(p, div[role="status"]) { max-width: 70ch; font-size: 14px; line-height: 1.55; }
 .nl-move-sums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 table.nl-panel { display: table; width: 100%; padding: 18px 22px; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 table.nl-panel caption { padding: 0 0 10px; text-align: left; font-size: 16px; font-weight: 650; letter-spacing: -.3px; }
 table.nl-panel :is(th, td) { padding: 9px 0 9px 12px; text-align: right; font-weight: 400; }
-table.nl-panel :is(th, td):first-child { padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+table.nl-panel :is(th, td):first-child { padding-left: 0; text-align: left; }
 table.nl-panel thead :is(th, td) { padding-top: 0; font-size: 12px; color: var(--muted-foreground); }
 table.nl-panel tbody tr[data-changed="true"] td:last-child { font-weight: 650; }
 table.nl-panel tfoot :is(th, td) { border-top: 1px solid var(--border); padding-bottom: 0; font-weight: 600; }
 .nl-move-sum-lines { display: grid; gap: 19px; padding: 20px 22px; }
 .nl-move-check > .nl-notice { margin: 0; }
-.nl-move-check > .nl-move-warning { border-color: var(--nl-warning); background: var(--nl-warning-background); }
+.nl-notice.nl-move-warning { border-color: var(--nl-warning); background: var(--nl-warning-background); }
 
 .nl-move-ends { list-style: none; margin: 0; padding: 0; }
 .nl-move-ends > li { padding: 16px 0; border-top: 1px solid var(--border); }
 .nl-move-ends > li:last-child { padding-bottom: 0; }
 .nl-move-ends fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .nl-move-ends legend { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; width: 100%; padding: 0; font-size: 14px; }
-.nl-move-ends legend > strong { font-weight: 600; overflow-wrap: anywhere; }
+.nl-move-ends legend > strong { font-weight: 600; }
 .nl-move-ends legend > span { font-size: 13px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .nl-move-ends p { margin: 5px 0 0; max-width: 70ch; font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
 .nl-move-decide { display: inline-flex; gap: 3px; margin-top: 12px; padding: 4px; border-radius: 8px; background: var(--muted); }
@@ -56,11 +66,12 @@ table.nl-panel tfoot :is(th, td) { border-top: 1px solid var(--border); padding-
 .nl-move-what { display: grid; gap: 12px; margin: 14px 0 0; }
 .nl-move-what > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 20px; font-size: 14px; line-height: 1.55; }
 .nl-move-what dt { color: var(--muted-foreground); }
-.nl-move-what dd { margin: 0; overflow-wrap: anywhere; }
+.nl-move-what dd { margin: 0; }
 .nl-move-check > .nl-panel > .nl-move-what + p { margin: 16px 0 0; }
-.nl-move-open { white-space: nowrap; }
+.nl-move-open { flex: none; max-width: 100%; }
 .nl-move-notes { display: grid; gap: 10px; margin: 12px 0; padding-left: 20px; list-style: disc; font-size: 14px; line-height: 1.55; }
 .nl-panel > .nl-move-notes:last-child { margin-bottom: 0; }
+.nl-move-check > .nl-panel > p:has(+ .nl-move-next) { margin: 0 0 8px; }
 .nl-move-next { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
 .nl-move-next > li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--border); }
 .nl-move-next > li:first-child { border: 0; }
@@ -69,9 +80,11 @@ table.nl-panel tfoot :is(th, td) { border-top: 1px solid var(--border); padding-
 .nl-move-next > li > a { flex: none; }
 .nl-move-check :is(p, .nl-move-notes) a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 .nl-move-check > .nl-savebar, .nl-move-choose > .nl-savebar { margin-top: 0; }
-.nl-move-check > .nl-savebar .nl-error { margin: 10px 0 0; color: var(--destructive); }
 .nl-move-check .nl-savebar strong, .nl-move-choose .nl-savebar strong { font-size: 14px; font-weight: 600; }
-:is(.nl-move-check, .nl-move-choose) > .nl-savebar button { white-space: nowrap; }
+:is(.nl-move-check, .nl-move-choose) > .nl-savebar > div:last-child { flex: none; max-width: 55%; }
+/* Only the budget's name wraps. */
+:is(.nl-move-check, .nl-move-top) .nl-secondary { flex: none; }
+.nl-move-past { display: grid; gap: 9px; padding: 19px; }
 
 @media (max-width: 900px) { .nl-move-sums { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
@@ -83,6 +96,8 @@ table.nl-panel tfoot :is(th, td) { border-top: 1px solid var(--border); padding-
   .nl-move-decide { display: flex; }
   .nl-move-decide > label { flex: 1; min-height: 44px; }
   .nl-move-next > li { align-items: stretch; flex-direction: column; gap: 12px; }
+  :is(.nl-move-check, .nl-move-choose) > .nl-savebar > div:last-child { max-width: none; }
+  :is(.nl-move-check, .nl-move-choose) > .nl-savebar .nl-primary { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .nl-move-check { transition: none; } }
 @media (forced-colors: active) { .nl-move-decide > label[data-on="true"] { outline: 2px solid; outline-offset: -2px; } }

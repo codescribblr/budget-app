@@ -12,9 +12,14 @@ export const count = (many: number, one: string, more = `${one}s`) => `${many.to
 /** "2 accounts, 1 card and 8 envelopes" */
 export const howMany = (counts: Partial<Record<MoveKind, number>>) => namesOf(kindOrder.flatMap((kind) => counts[kind] ? [count(counts[kind], words[kind])] : []), kindOrder.length);
 
+/** "Personal’s" and "Rentals’" */
+const whose = (budget: string) => /s$/i.test(budget) ? `${budget}’` : `${budget}’s`;
 export const amountOf = (kind: MoveKind, amount: number) => `${money(amount)}${kind === "cards" || kind === "loans" ? " owed" : kind === "income" ? " a year" : ""}`;
 /** For a day like 2026-11-03. */
 export const onDay = (day: string) => new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/** For when something was done. With the time, because two moves can be on the same day. */
+export const moment = (time: string) => new Date(time).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 /** "3 of its 40 transactions are", "All 12 of its transactions are" or "Its only transaction is". */
 const share = (some: number, all: number, when = "") => some < all ? `${some.toLocaleString("en-US")} of its ${count(all, "transaction")}${when} ${some === 1 ? "is" : "are"}`
@@ -52,22 +57,33 @@ export const looseReasons = ({ kind, reasons }: LooseEnd, from: string, to: stri
 export function shortWarnings({ from, to }: Pick<MoveResult, "from" | "to">): string[] {
   const short = ({ before, after }: MoveResult["from"]) => after.available < 0 && after.available < before.available;
   return [
-    short(from) && `${from.name}’s envelopes would hold ${money(-from.after.available)} more than its accounts have. To fix that, move more of its envelopes too, or leave an account here.`,
-    short(to) && `${to.name}’s envelopes would hold ${money(-to.after.available)} more than its accounts have. To fix that, leave an envelope here, or move the account its money is in.`,
+    short(from) && `${whose(from.name)} envelopes would hold ${money(-from.after.available)} more than its accounts have. To fix that, move more of its envelopes too, or keep an account in ${from.name}.`,
+    short(to) && `${whose(to.name)} envelopes would hold ${money(-to.after.available)} more than its accounts have. To fix that, keep an envelope in ${from.name}, or move the account its money is in.`,
   ].filter((warning): warning is string => !!warning);
 }
 
+/** What happens to the person's own net worth, when only one of the two budgets counts in it. */
+export function ownWorth({ from, to, notes: { counts } }: Pick<MovePreview, "from" | "to" | "notes">): string | null {
+  const change = from.after.netWorth - from.before.netWorth, total = (counts.from.netWorth ? change : 0) - (counts.to.netWorth ? change : 0);
+  return total ? `Your own net worth goes ${total > 0 ? "up" : "down"} by ${money(Math.abs(total))}, because ${counts.to.netWorth ? from.name : to.name} doesn’t count in it. You can change that under Manage budgets.` : null;
+}
+
+/** "Look over 1 warning and 3 choices above", since on a phone they're off the screen. */
+export const lookOver = (warnings: number, choices: number) => {
+  const words = namesOf([warnings && count(warnings, "warning"), choices && count(choices, "choice")].filter((part): part is string => !!part));
+  return words && `Look over ${words} above`;
+};
+
 /** Things worth knowing before saying yes. The ones that need doing something afterward come first. */
 export function goodToKnow({ from, to, banks, already, sameNames, copies, emails, tools, notes }: MovePreview, toolName: (key: string) => string): string[] {
-  const { loseSight, gainSight, counts, keys } = notes, change = from.after.netWorth - from.before.netWorth;
-  const total = (counts.from.netWorth ? change : 0) - (counts.to.netWorth ? change : 0);
+  const { loseSight, gainSight, counts, keys, values } = notes;
   const moved = emails.filter(({ moved }) => moved), left = emails.filter(({ moved }) => !moved);
   return [
     banks.length > 0 && `${banks.map(({ name, accounts }) => `${name} stops updating ${namesOf(accounts)}`).join(", and ")}. Bank connections can’t move, so you’ll connect ${banks.length === 1 ? "it" : "them"} again in ${to.name}.`,
+    values.length > 0 && `${namesOf(values)} ${values.length === 1 ? "stops" : "stop"} getting values from RentCast, because only ${from.name} has a key for it. You can add your key in ${to.name} afterward.`,
     already > 0 && `${count(already, "transaction looks", "transactions look")} like ${already === 1 ? "one" : "ones"} ${to.name} already has. You can check for duplicates there afterward.`,
     loseSight.length > 0 && `${namesOf(loseSight)} can open ${from.name} but not ${to.name}, so they won’t see what moves anymore.`,
     gainSight.length > 0 && `${namesOf(gainSight)} can open ${to.name}, so they’ll see what moves.`,
-    total !== 0 && `Your own net worth goes ${total > 0 ? "up" : "down"} by ${money(Math.abs(total))}, because ${counts.to.netWorth ? from.name : to.name} doesn’t count in it. You can change that under Manage budgets.`,
     counts.from.retirement !== counts.to.retirement && `${counts.to.retirement ? to.name : from.name} counts in your retirement forecast and ${counts.to.retirement ? from.name : to.name} doesn’t, so your forecast changes.`,
     sameNames.length > 0 && `${to.name} already has ${sameNames.length === 1 ? "an envelope" : "envelopes"} named ${namesOf(sameNames)}, so it’ll have two${sameNames.length === 1 ? "" : " of each"}. You can rename one afterward.`,
     !!copies.to?.length && `${to.name} gets ${copies.to.length === 1 ? "an archived envelope" : "archived envelopes"} named ${namesOf(copies.to)}, with no money in ${copies.to.length === 1 ? "it" : "them"}, so old transactions keep their names.`,
