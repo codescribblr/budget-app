@@ -8,7 +8,16 @@ on:
       - scripts/extract-private-backup*
       - scripts/create-private-backup.sh
       - scripts/backup-with-metadata.sh
+      - scripts/restore-private-backup.sh
+      - scripts/restore-database.py
+      - scripts/restore/**
       - scripts/check-pending-migrations.sh
+      - scripts/install-pg-client.sh
+      - scripts/migration-runner.py
+      - scripts/cutover/install-write-barrier.sql
+      - scripts/test-database-restore.py
+      - migrations/**
+      - .github/workflows/rollback.yml
       - .github/workflows/verify-private-backups.yml
   push:
     branches: [main]
@@ -18,6 +27,9 @@ on:
       - scripts/extract-private-backup*
       - scripts/create-private-backup.sh
       - scripts/backup-with-metadata.sh
+      - scripts/restore-private-backup.sh
+      - scripts/restore-database.py
+      - scripts/restore/**
       - scripts/check-pending-migrations.sh
       - .github/workflows/verify-private-backups.yml
 permissions:
@@ -53,3 +65,26 @@ jobs:
           node scripts/private-backup.mjs upload "$work/source" "$object"
           node scripts/private-backup.mjs download "$object" "$work/restored"
           cmp "$work/source" "$work/restored"
+  # A migration can add something a restore can't replace, so this runs for those too.
+  restore:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-proof-only
+          POSTGRES_DB: budget_release_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:local-proof-only@127.0.0.1:5432/budget_release_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install matching PostgreSQL client
+        env:
+          SUPABASE_DB_URL: ${{ env.TEST_DATABASE_URL }}
+        run: bash scripts/install-pg-client.sh
+      - run: python3 scripts/test-database-restore.py

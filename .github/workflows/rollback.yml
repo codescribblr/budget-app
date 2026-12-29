@@ -45,16 +45,4 @@ jobs:
           CLOUD_BACKUP_APP_ID: ${{ vars.CLOUD_BACKUP_APP_ID }}
           CLOUD_BACKUP_TOKEN: ${{ secrets.CLOUD_BACKUP_TOKEN }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: |
-          set -euo pipefail
-          umask 077
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          node scripts/private-backup.mjs download "$BACKUP_OBJECT" "$work/archive"
-          python3 scripts/extract-private-backup.py "$work/archive" "$work/extracted"
-          if ! python3 scripts/pg-with-url.py psql -X -v ON_ERROR_STOP=1 --single-transaction --file "$work/extracted/backup.sql" > "$work/restore.log" 2>&1; then
-            echo 'Restore failed and transaction was rolled back. SQL output withheld from public logs.' >&2
-            exit 1
-          fi
-          python3 scripts/pg-with-url.py psql -X -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
-          echo 'Private backup authenticated and application database restored. Verify compatible app version.'
+        run: bash scripts/restore-private-backup.sh "$BACKUP_OBJECT"
