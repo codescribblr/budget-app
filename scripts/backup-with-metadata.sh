@@ -15,12 +15,17 @@ trap 'rm -f "$errors"' EXIT
 server=$(python3 "$script_dir/pg-with-url.py" psql -XAt -v ON_ERROR_STOP=1 -c "SELECT current_setting('server_version_num')::integer / 10000;")
 client=$(pg_dump --version | sed -E 's/.* ([0-9]+)\..*/\1/')
 [[ "$server" == "$client" ]] || { echo 'PostgreSQL client must match server major version' >&2; exit 1; }
+# The dump leaves out permissions and Supabase's own tables. What a restore needs of those is added
+# at the end, because what's there by then may belong to a newer release.
 if ! python3 "$script_dir/pg-with-url.py" pg_dump --clean --if-exists --no-owner --no-privileges \
   --exclude-schema=auth --exclude-schema=storage --exclude-schema=realtime \
   --exclude-schema=extensions --exclude-schema=graphql_public \
   --exclude-schema=pgbouncer --exclude-schema=pgsodium --exclude-schema=pgsodium_masks \
   --exclude-schema=supabase_functions --exclude-schema=vault \
-  > "$backup" 2> "$errors"; then
+  > "$backup" 2> "$errors" ||
+  ! printf '%s\n' '-- Budget app: permissions, and policies and triggers outside the app' >> "$backup" ||
+  ! python3 "$script_dir/pg-with-url.py" psql -XqAt -v ON_ERROR_STOP=1 \
+  --file "$script_dir/restore/describe.sql" --file "$script_dir/restore/save.sql" >> "$backup" 2>> "$errors"; then
   rm -f "$backup"
   echo 'Database dump failed; private PostgreSQL output withheld' >&2
   exit 1
@@ -42,7 +47,7 @@ metadata.write_text(json.dumps({
     'sha256_checksum': hashlib.sha256(data).hexdigest(),
     'file_size_bytes': len(data),
     'backup_type': 'pre_migration',
-    'scope': 'Application schemas; excludes managed Supabase schemas, object contents, ownership and grants',
+    'scope': 'Application schemas with their permissions, and the outside policies and triggers that use them; excludes managed Supabase schemas, object contents and ownership',
 }, indent=2))
 METADATA
 printf 'Application database dump and SHA-256 metadata created privately\n'

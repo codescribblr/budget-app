@@ -119,8 +119,8 @@ Run database migrations
 ### Automatic Backups
 
 - **Backups are automatically created** before running migrations (only when there are pending migrations)
-- **Stored as GitHub Actions artifacts** for 90 days
-- **Includes metadata** (commit SHA, timestamp, pending migrations)
+- **Encrypted and stored privately**, never as GitHub Actions artifacts
+- **Includes metadata** (commit SHA, timestamp, checksum)
 - **Can be rolled back** using the Rollback Database workflow
 
 See [docs/BACKUP_AND_ROLLBACK.md](docs/BACKUP_AND_ROLLBACK.md) for detailed backup and rollback instructions.

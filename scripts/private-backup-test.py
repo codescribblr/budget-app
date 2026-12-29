@@ -60,7 +60,8 @@ class RecoveryTest(unittest.TestCase):
                      'SUPABASE_DB_URL':'postgresql://test:synthetic@example.invalid/postgres',
                      'MODE':'success','PACK_TEST_OUTPUT':str(root/'pack-verified')},capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual((root/'pack-verified'/'backup.sql').read_text(),'SELECT 1;\n')
+            # The dump, then what the database said about permissions. test-database-restore.py covers what that is.
+            self.assertEqual((root/'pack-verified'/'backup.sql').read_text(),'SELECT 1;\n-- Budget app: permissions, and policies and triggers outside the app\n17\n')
 
     def test_archives_and_checksum(self):
         sql = b'SELECT 1;\n'
