@@ -135,9 +135,9 @@ class Lab:
         wrong = differences(before, self.everything())
         assert not wrong, f'{what}: {len(wrong)} things differ, such as ' + '; '.join(f'{key}: {str(was)[:300]} is now {str(now)[:300]}' for key, (was, now) in list(wrong.items())[:5])
 
-    def run(self, *command, ok=True, path=''):
+    def run(self, *command, ok=True, path='', typed=''):
         """Run one of our scripts as the app's own login. Nothing it shows may hold a password or a saved record."""
-        result = subprocess.run(command, cwd=ROOT, env={**os.environ, 'PATH': path + os.environ['PATH'], 'SUPABASE_DB_URL': self.url}, capture_output=True, text=True)
+        result = subprocess.run(command, cwd=ROOT, env={**os.environ, 'PATH': path + os.environ['PATH'], 'SUPABASE_DB_URL': self.url}, input=typed, capture_output=True, text=True)
         shown = result.stdout + result.stderr
         assert (result.returncode == 0) == ok, shown[-3000:]
         assert PASSWORD not in shown and 'Made up' not in shown and PERSON not in shown, 'Private details were shown'
@@ -148,6 +148,14 @@ class Lab:
             file.write(backup)
             file.flush()
             return self.run('python3', 'scripts/restore-database.py', file.name, ok=ok)
+
+    def restore_by_hand(self, backup, ok=True, answer='yes'):
+        """The same, with the script a person runs. It asks first, and reads the database's address from a file."""
+        with tempfile.TemporaryDirectory() as directory:
+            file, settings = Path(directory) / 'backup.sql', Path(directory) / '.env.test'
+            file.write_bytes(backup)
+            settings.write_text(f"SUPABASE_DB_URL='{self.url}'\n")
+            return self.run('env', '-u', 'CI', '-u', 'SKIP_CONFIRM', 'bash', 'scripts/restore-supabase.sh', str(file), str(settings), ok=ok, typed=answer + '\n')
 
 
 # One row in every table. Every number is 1, and every id and text is the same, so whatever a row points at exists.
@@ -287,6 +295,9 @@ def failures(lab, workflow, good):
     refuse('deleted their login', good.replace(PERSON.encode(), b'00000000-0000-4000-8000-000000000002'))
     # An outside policy of the newer release can't go back without its table.
     refuse('at "keep-live" with database error 42P01', good[:good.index(MARKER)])
+    shown = lab.restore_by_hand(good + b'SELECT 1/0;\n', ok=False)
+    assert 'nothing was changed' in shown and 'Restore failed' in shown and 'successfully' not in shown, shown
+    assert 'canceled' in lab.restore_by_hand(good, answer='no')
     lab.check_same(before, 'A failed restore')
     lab.as_owner('CREATE SCHEMA elsewhere; CREATE VIEW elsewhere.report AS SELECT id FROM budget_accounts')
     before = lab.everything()
@@ -298,7 +309,8 @@ def failures(lab, workflow, good):
 def older_backups(lab, workflow, good):
     older = good[:good.index(MARKER)]
     before = lab.everything()
-    assert 'Check who may use' not in lab.restore(older)
+    shown = lab.restore_by_hand(older)
+    assert 'Check who may use' not in shown and 'successfully' in shown, shown
     lab.check_same(before, 'Restoring an older backup over the same database')
     lab.as_owner('DROP TABLE tags CASCADE; DROP FUNCTION is_current_user_admin() CASCADE')
     shown = lab.restore(older)
