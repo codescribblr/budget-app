@@ -1,0 +1,23 @@
+import { NextRequest, NextResponse } from "next/server";
+import { whyNoUndo } from "@/lib/account-moves";
+import { backAlready, movesRoute, pastMove, undoMove, UUID } from "@/lib/move-accounts";
+
+type Params = { params: Promise<{ id: string }> };
+
+const undo = ({ params }: Params, onlyAsk: boolean) => movesRoute(onlyAsk ? "check whether this can be undone" : "undo this move", async (person) => {
+  const { id } = await params;
+  const move = UUID.test(id) ? await pastMove(person, id) : null;
+  if (!move) return NextResponse.json({ error: "This move isn’t here.", code: "gone" }, { status: 404 });
+  const problem = move.undoneAt ? null : await undoMove(person, id, onlyAsk);
+  if (onlyAsk) return NextResponse.json({
+    reasons: problem ? whyNoUndo(problem, move.result.to.name) : [], later: problem?.problem === "busy",
+    twice: problem || move.undoneAt ? [] : await backAlready(move),
+  });
+  if (problem) return NextResponse.json({ error: `This move can’t be undone. ${whyNoUndo(problem, move.result.to.name).join(" ")}`, code: problem.problem }, { status: 409 });
+  return NextResponse.json(await pastMove(person, id));
+});
+
+/** Whether it could be undone right now, and if not, why. */
+export const GET = (_request: NextRequest, given: Params) => undo(given, true);
+/** Puts everything back. */
+export const POST = (_request: NextRequest, given: Params) => undo(given, false);

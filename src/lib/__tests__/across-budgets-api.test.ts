@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), budgets: vi.fn(), open: vi.fn(), access: vi.fn(), guard: vi.fn(), banks: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), budgets: vi.fn(), open: vi.fn(), access: vi.fn(), guard: vi.fn(), banks: vi.fn(), moves: vi.fn() }));
 vi.mock("@/lib/supabase-queries", () => ({ getAuthenticatedUser: mocks.auth, parseIncomeStreamFromRow: (row: unknown) => row }));
 vi.mock("@/lib/account-context", () => ({ getActiveAccountId: mocks.open, getUserAccounts: mocks.budgets, userHasAccountAccess: mocks.access }));
 vi.mock("@/lib/net-worth-api-guard", () => ({ requireRetirementPlanningNetWorthAccess: mocks.guard }));
 vi.mock("@/lib/known-records", () => ({ withBanks: mocks.banks }));
+vi.mock("@/lib/move-accounts", () => ({ pastMoves: mocks.moves }));
 import { GET as allWorth } from "@/app/api/net-worth/all/route";
 import { POST as different } from "@/app/api/net-worth/different/route";
 import { PUT as count } from "@/app/api/budget-accounts/counting/route";
@@ -78,6 +79,7 @@ beforeEach(() => {
   mocks.open.mockResolvedValue(1);
   mocks.access.mockResolvedValue(true);
   mocks.banks.mockImplementation(async (records: unknown) => records);
+  mocks.moves.mockResolvedValue([]);
   mocks.budgets.mockResolvedValue([budget(1, "Personal"), budget(2, "Rentals"), budget(3, "Club", false)]);
 });
 
@@ -125,6 +127,19 @@ describe("adding up budgets", () => {
   it("fails the forecast when one budget can't be read", async () => {
     database(money, { table: "income_streams", budget: 2 });
     expect((await forecast()).status).toBe(500);
+  });
+
+  it("says what moved in or out of each budget, and only on the page with details", async () => {
+    database(money);
+    const side = (id: number, name: string, before: number, after: number) => ({ id, name, before: { netWorth: before }, after: { netWorth: after } });
+    const kinds = { cards: [], loans: [], assets: [], envelopes: [], income: [], checks: [], goals: [] };
+    mocks.moves.mockResolvedValue([{ id: "a", movedAt: "2026-12-01T15:00:00Z", undoneAt: null, result: { from: side(1, "Personal", 1500, 1000), to: side(2, "Rentals", -200, 300), moved: { ...kinds, accounts: [{ id: 2, name: "Oak Street", amount: 500 }] } } }]);
+    const { body } = await all(true);
+    expect(body.budgets.map((one: Row & { moves: Row[] }) => one.moves.map(({ amount, other }) => [amount, other]))).toEqual([[[-500, "Rentals"]], [[500, "Personal"]], []]);
+    expect(mocks.moves).toHaveBeenCalledWith({ id: "me" });
+    mocks.moves.mockClear();
+    await all();
+    expect(mocks.moves).not.toHaveBeenCalled();
   });
 
   it("only reads budgets they can open, and nothing at all without access to the report", async () => {

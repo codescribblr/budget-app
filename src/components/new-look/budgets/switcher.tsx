@@ -72,7 +72,7 @@ export function BudgetSwitcher({ compact, onNavigate }: { compact?: "phone" | "a
           {isAdmin && <DropdownMenuItem className="nl-budget-item" onSelect={() => go("/admin")}><Shield size={16} /> Admin</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
-      {creating && <CreateBudgetDialog budgets={budgets} limit={limit} onClose={() => setCreating(false)} />}
+      {creating && <CreateBudgetDialog budgets={budgets} limit={limit} current={current} onClose={() => setCreating(false)} />}
     </>
   );
 }

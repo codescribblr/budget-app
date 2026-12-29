@@ -74,27 +74,3 @@ export function validateBackupJsonString(json: string): BackupValidationResult {
 
   return validateBackupPayload(parsed);
 }
-
-/** Verify backup survives compress/decompress round-trip before persisting. */
-export async function validateBackupForStorage<T extends BackupPayload>(
-  backupData: T,
-  compress: (data: T) => Promise<Buffer>,
-  decompress: (data: Buffer) => Promise<T>
-): Promise<BackupValidationResult> {
-  const initial = validateBackupPayload(backupData);
-  if (!initial.valid) {
-    return initial;
-  }
-
-  try {
-    const compressed = await compress(backupData);
-    const restored = await decompress(compressed);
-    return validateBackupPayload(restored);
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return {
-      valid: false,
-      error: `Backup failed compress/decompress validation: ${truncateErrorMessage(message)}`,
-    };
-  }
-}

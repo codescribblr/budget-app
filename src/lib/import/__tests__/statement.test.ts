@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { analyzeCSV } from "../../column-analyzer";
 import { detectMapping } from "../detect-mapping";
-import { matchAccount } from "../match-account";
+import { inOtherBudget, matchAccount } from "../match-account";
 import { applyFixes, readRows } from "../read-rows";
 import { correctStatement, openStatement, readStatement, signExample } from "../statement";
 
@@ -74,5 +74,15 @@ describe("choosing the account for a file", () => {
     expect(matchAccount(file({ kind: "bank", label: "Checking ending in 8888", last4: "8888" }), accounts, cards)).toBe("none");
     expect(matchAccount(file({}), accounts, cards)).toBe("none");
     expect(matchAccount(file({ kind: "card" }), accounts, [...cards, { id: 8, name: "Store card" }])).toBe("none");
+  });
+  it("finds an account in another budget only when the file names it, and nothing here", () => {
+    const budget = { id: 2, name: "Rentals" }, oak = { kind: "cash" as const, id: 1, name: "Oak Checking 8888", budget };
+    const others = [oak, { kind: "cards" as const, id: 1, name: "Rental Visa", budget }, { kind: "loans" as const, id: 1, name: "Mortgage 7777", budget }];
+    expect(inOtherBudget(file({ kind: "bank", label: "Checking ending in 8888", last4: "8888" }), accounts, cards, others)).toBe(oak);
+    expect(inOtherBudget(file({ kind: "card", label: "Rental Visa Card" }), accounts, cards, others)).toBe(others[1]);
+    // One of ours, one that names nothing, and a loan, which files aren't imported for.
+    expect(inOtherBudget(file({ last4: "4321" }), accounts, cards, others)).toBeNull();
+    expect(inOtherBudget(file({ kind: "bank" }), accounts, cards, others)).toBeNull();
+    expect(inOtherBudget(file({ last4: "7777" }), accounts, cards, others)).toBeNull();
   });
 });

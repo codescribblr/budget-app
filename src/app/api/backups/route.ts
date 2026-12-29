@@ -3,8 +3,8 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { exportAccountData } from '@/lib/backup-utils';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
-import { compressBackup, decompressBackup } from '@/lib/backup-storage';
-import { validateBackupForStorage } from '@/lib/backup-validation';
+import { saveBackup } from '@/lib/backup-storage';
+import { moveBackups } from '@/lib/move-accounts';
 import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 
 /**
@@ -13,7 +13,7 @@ import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
  */
 export async function GET() {
   try {
-    const { supabase, user } = await getAuthenticatedUser();
+    const { supabase } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     if (!accountId) {
       return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
@@ -32,8 +32,11 @@ export async function GET() {
     const isPremium = isPremiumUser(subscription);
     const maxBackups = isPremium ? 10 : 3;
 
+    // Ones made before a move are extra, so they don't use up the person's own.
+    const moves = await moveBackups(accountId);
+
     return NextResponse.json({ 
-      backups: backups || [],
+      backups: (backups || []).map((backup) => ({ ...backup, move: moves.get(backup.id) })),
       maxBackups,
       isPremium,
     });
@@ -79,7 +82,8 @@ export async function POST() {
 
     if (countError) throw countError;
 
-    if (existingBackups && existingBackups.length >= backupLimit) {
+    const moves = await moveBackups(accountId);
+    if (existingBackups && existingBackups.filter(({ id }) => !moves.has(id)).length >= backupLimit) {
       const limitMessage = isPremium 
         ? 'You can keep up to 10 backups with Premium.'
         : 'Maximum of 3 backups allowed. Upgrade to premium for up to 10 backups.';
@@ -92,63 +96,7 @@ export async function POST() {
     // Export all account data
     const backupData = await exportAccountData();
 
-    const validation = await validateBackupForStorage(
-      backupData,
-      compressBackup,
-      decompressBackup
-    );
-    if (!validation.valid) {
-      return NextResponse.json(
-        { error: `Backup validation failed: ${validation.error}` },
-        { status: 500 }
-      );
-    }
-
-    // Compress backup data
-    const compressedData = await compressBackup(backupData);
-
-    // Generate unique filename using timestamp and random string
-    const timestamp = Date.now();
-    const randomStr = Math.random().toString(36).substring(2, 15);
-    const storagePath = `${accountId}/${timestamp}-${randomStr}.json.gz`;
-
-    // Upload compressed backup to Storage first
-    try {
-      const { error: uploadError } = await supabase.storage
-        .from('backups')
-        .upload(storagePath, compressedData, {
-          contentType: 'application/gzip',
-          upsert: false,
-        });
-
-      if (uploadError) throw uploadError;
-    } catch (uploadErr: any) {
-      console.error('Error uploading backup to storage:', uploadErr);
-      throw new Error(`Failed to upload backup: ${uploadErr.message}`);
-    }
-
-    // Create backup record with storage path
-    const { data: backup, error: insertError } = await supabase
-      .from('user_backups')
-      .insert({
-        user_id: user.id, // Required for backward compatibility and RLS
-        account_id: accountId,
-        created_by: user.id,
-        storage_path: storagePath,
-        backup_data: null, // No longer storing in database
-      })
-      .select('id, created_at')
-      .single();
-
-    if (insertError) {
-      // If DB insert failed, try to clean up the uploaded file
-      try {
-        await supabase.storage.from('backups').remove([storagePath]);
-      } catch (cleanupErr) {
-        console.error('Failed to cleanup uploaded backup after DB error:', cleanupErr);
-      }
-      throw insertError;
-    }
+    const backup = await saveBackup(supabase, accountId, user.id, backupData);
 
     return NextResponse.json({ backup });
   } catch (error: any) {
@@ -172,5 +120,3 @@ export async function POST() {
     );
   }
 }
-
-

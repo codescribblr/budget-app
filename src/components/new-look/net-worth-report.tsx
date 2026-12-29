@@ -23,14 +23,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { money } from "@/lib/new-look";
+import { localDate, money } from "@/lib/new-look";
 import {
   combineWorth,
+  movesThatShow,
   worthGroups,
   worthPeriod,
   type AllWorthReport,
   type BudgetWorth,
   type WorthItem,
+  type WorthMove,
   type WorthRange,
   type WorthReport,
 } from "@/lib/net-worth-report";
@@ -144,7 +146,7 @@ function NetWorthContent() {
 /** With one budget this is only its report. With more, it opens on all of them. */
 function WorthAcrossBudgets({ data: { budgets, lookalikes } }: { data: AllWorthReport }) {
   const [picked, setPicked] = useState<number | null>(null);
-  if (budgets.length === 1) return <WorthDashboard report={budgets[0]} />;
+  if (budgets.length === 1) return <WorthDashboard report={budgets[0]} moves={budgets[0].moves} />;
   const counted = budgets.filter(({ counts }) => counts), left = budgets.filter(({ counts }) => !counts);
   const one = budgets.find(({ id }) => id === picked);
   const report = one ? combineWorth([one]) : combineWorth(counted);
@@ -168,7 +170,7 @@ function WorthAcrossBudgets({ data: { budgets, lookalikes } }: { data: AllWorthR
           <Link className="nl-primary" href={WHAT_COUNTS}>Choose what counts <ArrowRight size={16} aria-hidden="true" /></Link>
         </section>
       ) : (
-        <WorthDashboard key={one?.id ?? "all"} report={report} summary={one ? null : <WorthPerBudget counted={counted} left={left} onPick={setPicked} />} starts={one ? [] : counted.flatMap(({ name, snapshots }) => snapshots.length ? { name, from: snapshots[0].snapshot_date } : [])} />
+        <WorthDashboard key={one?.id ?? "all"} report={report} moves={one ? one.moves : movesThatShow(counted)} summary={one ? null : <WorthPerBudget counted={counted} left={left} onPick={setPicked} />} starts={one ? [] : counted.flatMap(({ name, snapshots }) => snapshots.length ? { name, from: snapshots[0].snapshot_date } : [])} />
       )}
     </>
   );
@@ -195,8 +197,8 @@ function WorthPerBudget({ counted, left, onPick }: { counted: BudgetWorth[]; lef
   );
 }
 
-/** `starts` is the first saved day of each budget that was added up, so a step in the chart has a reason. */
-function WorthDashboard({ report, summary, starts = [] }: { report: WorthReport; summary?: React.ReactNode; starts?: { name: string; from: string }[] }) {
+/** `starts` is the first saved day of each budget that was added up, and `moves` what came and went, so a step in the chart has a reason. */
+function WorthDashboard({ report, moves, summary, starts = [] }: { report: WorthReport; moves: WorthMove[]; summary?: React.ReactNode; starts?: { name: string; from: string }[] }) {
   const { today } = useBudget();
   const [range, setRange] = useState<WorthRange>("1y");
   const gradient = useId().replaceAll(":", "");
@@ -282,6 +284,9 @@ function WorthDashboard({ report, summary, starts = [] }: { report: WorthReport;
               <Change amount={change} />
               <span>since {day(baseline.snapshot_date)}</span>
             </div>
+            {moves.filter(({ at }) => localDate(new Date(at)) > baseline.snapshot_date).map(({ id, at, names, into, other, amount }) => (
+              <p key={id} className="nl-worth-moved">Moving {names} {into ? "in from" : "to"} {other} on {day(at)} {amount > 0 ? "added" : "took"} {money(Math.abs(amount))} {amount > 0 ? "to" : "off"} this.</p>
+            ))}
             <div
               className="nl-worth-chart"
               role="img"

@@ -42,17 +42,16 @@ export function openBackup(budget: number, owner: string, data: string[]) {
     throw Error("Invalid Plaid backup");
   return saved;
 }
+/** An account that isn't restored is left out, and starts over if someone picks it again. */
 export function restoredMappings(
   item: Item,
   cash: Map<number, number>,
   cards: Map<number, number>,
 ) {
-  return item.mappings.map((m) => ({
-    ...m,
-    target: m.target
-      ? ((m.kind === "credit_card" ? cards : cash).get(m.target) ?? null)
-      : null,
-  }));
+  return item.mappings.map((m) => {
+    const target = m.target && (m.kind === "credit_card" ? cards : cash).get(m.target);
+    return target || !m.target ? { ...m, target: target || null } : { ...m, target: null, excluded: true, cursor: null };
+  });
 }
 export async function restorePlaid(
   budget: number,

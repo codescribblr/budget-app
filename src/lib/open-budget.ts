@@ -3,9 +3,10 @@ import { importUnderway } from "./import/handoff";
 import { coverPage } from "./page-cover";
 import { UNAVAILABLE } from "./tab-budget";
 
-/** The same section in another budget. A page about one record goes back to its list. */
+/** The same section in another budget. A page about one record goes back to its list, unless it's about all of them. */
 export function sameSection(pathname: string): string {
   if (pathname === UNAVAILABLE || pathname === "/new/setup" || !pathname.startsWith("/new/")) return "/new";
+  if (pathname.startsWith("/new/settings/account/")) return pathname;
   if (pathname.startsWith("/new/credit-cards")) return "/new/accounts";
   if (pathname.startsWith("/new/imports")) return "/new/imports";
   if (pathname.startsWith("/new/assistant")) return "/new/assistant";

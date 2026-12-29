@@ -5,6 +5,7 @@ import type { BudgetColor } from "@/lib/budget-colors";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { localDate } from "@/lib/new-look";
 import type { Lookalike } from "@/lib/same-account";
+import { movedNames, namesOf, type PastMove } from "@/lib/account-moves";
 
 const round = (n: number) => Math.round(n * 100) / 100 || 0;
 
@@ -110,7 +111,21 @@ export interface AllWorthSummary {
   /** Every budget this person can open, counted or not. */
   budgetCount: number;
 }
-export type BudgetWorth = WorthBudget & WorthReport;
+/** Accounts that went into or out of a budget. Its net worth changes that day, though nobody gained or lost anything. */
+export interface WorthMove { id: string; at: string; names: string; into: boolean; other: string; amount: number }
+export function worthMoves(moves: PastMove[], budget: number): WorthMove[] {
+  return moves.flatMap(({ id, movedAt, undoneAt, result }) => {
+    const into = result.to.id === budget, side = into ? result.to : result.from.id === budget ? result.from : null;
+    const amount = side && !undoneAt ? round(side.after.netWorth - side.before.netWorth) : 0;
+    return amount ? [{ id, at: movedAt, names: namesOf(movedNames(result)), into, other: (into ? result.from : result.to).name, amount }] : [];
+  });
+}
+/** Between two budgets that are added up here, a move takes from one what it gives to the other. */
+export const movesThatShow = (budgets: Pick<BudgetWorth, "moves">[]): WorthMove[] => {
+  const all = budgets.flatMap(({ moves }) => moves);
+  return all.filter(({ id }) => all.filter((move) => move.id === id).length === 1);
+};
+export type BudgetWorth = WorthBudget & WorthReport & { moves: WorthMove[] };
 export interface AllWorthReport {
   budgets: BudgetWorth[];
   lookalikes: Lookalike[];

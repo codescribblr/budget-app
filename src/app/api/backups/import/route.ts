@@ -9,6 +9,9 @@ import {
 } from '@/lib/backup-utils';
 import { validateBackupJsonString, validateBackupPayload } from '@/lib/backup-validation';
 import { checkWriteAccess } from '@/lib/api-helpers';
+import { getActiveAccountId } from '@/lib/account-context';
+import { askFirst, readyToRestore } from '@/lib/moved-elsewhere';
+import type { RestoreAnswer } from '@/lib/restore-check';
 
 function parseSelectedTypes(raw: FormDataEntryValue | null): BackupDataType[] | undefined {
   if (raw === null || raw === undefined || raw === '') {
@@ -42,6 +45,7 @@ function parseSelectedTypes(raw: FormDataEntryValue | null): BackupDataType[] | 
 async function parseImportRequest(request: Request): Promise<{
   backupData: UserBackupData;
   selectedTypes?: BackupDataType[];
+  answer?: Partial<RestoreAnswer>;
 }> {
   const contentType = request.headers.get('content-type') || '';
 
@@ -61,6 +65,7 @@ async function parseImportRequest(request: Request): Promise<{
     return {
       backupData: validation.backup as UserBackupData,
       selectedTypes: parseSelectedTypes(formData.get('selectedTypes')),
+      answer: JSON.parse(String(formData.get('answer') ?? '{}')),
     };
   }
 
@@ -69,10 +74,10 @@ async function parseImportRequest(request: Request): Promise<{
     throw new Error('Request body is empty');
   }
 
-  let body: { backupData?: UserBackupData; selectedTypes?: BackupDataType[] };
+  let body: { backupData?: UserBackupData; selectedTypes?: BackupDataType[]; answer?: Partial<RestoreAnswer> };
   try {
-    body = JSON.parse(bodyText) as { backupData?: UserBackupData; selectedTypes?: BackupDataType[] };
-  } catch (error: unknown) {
+    body = JSON.parse(bodyText);
+  } catch {
     const validation = validateBackupJsonString(bodyText);
     if (!validation.valid) {
       throw new Error(validation.error);
@@ -89,6 +94,7 @@ async function parseImportRequest(request: Request): Promise<{
   return {
     backupData: validation.backup as UserBackupData,
     selectedTypes: body.selectedTypes,
+    answer: body.answer,
   };
 }
 
@@ -102,11 +108,12 @@ export async function POST(request: Request) {
     const writeCheck = await checkWriteAccess();
     if (writeCheck) return writeCheck;
 
-    await getAuthenticatedUser();
+    const { user } = await getAuthenticatedUser();
+    const accountId = await getActiveAccountId();
+    if (!accountId) return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
 
-    const { backupData, selectedTypes: rawSelectedTypes } = await parseImportRequest(request);
+    const { backupData, selectedTypes, answer } = await parseImportRequest(request);
 
-    let selectedTypes = rawSelectedTypes;
     if (selectedTypes) {
       const validation = validateImportSelection(backupData, selectedTypes);
       if (!validation.valid) {
@@ -120,7 +127,10 @@ export async function POST(request: Request) {
       }
     }
 
-    await importUserDataFromFile(backupData, selectedTypes ? { selectedTypes } : undefined);
+    const ready = await readyToRestore(accountId, user.id, backupData, answer ?? {}, selectedTypes);
+    if ('ask' in ready) return askFirst(ready.ask);
+
+    await importUserDataFromFile(backupData, { selectedTypes, leaveOut: ready.leaveOut });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

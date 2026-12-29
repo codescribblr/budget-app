@@ -47,17 +47,28 @@ import {
   resolveBackupTypeSelection,
 } from '@/lib/backup-data-types';
 import { validateBackupJsonString } from '@/lib/backup-validation';
+import { backupFacts, type RestoreCheck } from '@/lib/restore-check';
+import { useRestoreNotes } from './RestoreNotes';
 
 interface Backup {
   id: number;
   created_at: string;
+  /** What it was made for, when accounts moved right after it. */
+  move?: string;
 }
 
 interface BackupPreview {
   typesPresent: BackupDataType[];
   recordCounts: Partial<Record<BackupDataType, number>>;
   included_types?: BackupDataType[];
+  check: RestoreCheck;
 }
+/** The server has something to ask first, because accounts moved while the window was open. */
+const askedAgain = async (response: Response): Promise<RestoreCheck | null> => {
+  const body = response.status === 409 ? await response.clone().json().catch(() => null) : null;
+  return body?.code === 'check' ? body.check : null;
+};
+const NO_TYPES: BackupDataType[] = [];
 
 export default function DataBackup() {
   const interfacePath = useInterfacePath();
@@ -88,6 +99,9 @@ export default function DataBackup() {
   const [importSelectedTypes, setImportSelectedTypes] = useState<BackupDataType[]>([]);
   const [importTypesPresent, setImportTypesPresent] = useState<BackupDataType[]>([]);
   const [importRecordCounts, setImportRecordCounts] = useState<Partial<Record<BackupDataType, number>>>({});
+  const [importCheck, setImportCheck] = useState<RestoreCheck | null>(null);
+  const restoreNotes = useRestoreNotes(restorePreview?.check ?? null, restoreSelectedTypes, restorePreview?.typesPresent ?? NO_TYPES);
+  const importNotes = useRestoreNotes(importCheck, importSelectedTypes, importTypesPresent);
 
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportSelectedTypes, setExportSelectedTypes] = useState<BackupDataType[]>([...ALL_BACKUP_DATA_TYPES]);
@@ -251,8 +265,16 @@ export default function DataBackup() {
       const response = await fetch(`/api/backups/${restoreBackupId}/restore`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selectedTypes: restoreSelectedTypes }),
+        body: JSON.stringify({ selectedTypes: restoreSelectedTypes, answer: restoreNotes.answer }),
       });
+
+      const check = await askedAgain(response);
+      if (check) {
+        setRestorePreview((preview) => preview && { ...preview, check });
+        setIsRestoring(false); setShowProgressDialog(false); setShowRestoreDialog(true);
+        toast.info('Accounts moved since you opened this, so nothing was restored. Check it again.');
+        return;
+      }
 
       if (!response.ok) {
         const errorMessage = await handleApiError(response, 'Failed to restore backup');
@@ -383,6 +405,7 @@ export default function DataBackup() {
     setImportSelectedTypes([]);
     setImportTypesPresent([]);
     setImportRecordCounts({});
+    setImportCheck(null);
     setShowImportDialog(true);
   };
 
@@ -396,6 +419,7 @@ export default function DataBackup() {
     }
 
     setImportFile(file);
+    setImportCheck(null);
 
     try {
       const fileContent = await file.text();
@@ -407,6 +431,13 @@ export default function DataBackup() {
       }
 
       const backupData = validation.backup;
+      const response = await fetch('/api/backups/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(backupFacts(backupData)),
+      });
+      if (!response.ok) throw new Error('The file could not be checked');
+      setImportCheck(await response.json());
 
       const typesPresent = getTypesPresentInBackup(backupData);
       const recordCounts = Object.fromEntries(
@@ -451,11 +482,20 @@ export default function DataBackup() {
       const formData = new FormData();
       formData.append('file', importFile);
       formData.append('selectedTypes', JSON.stringify(importSelectedTypes));
+      formData.append('answer', JSON.stringify(importNotes.answer));
 
       const response = await fetch('/api/backups/import', {
         method: 'POST',
         body: formData,
       });
+
+      const check = await askedAgain(response);
+      if (check) {
+        setImportCheck(check);
+        setIsImporting(false); setShowProgressDialog(false); setShowImportDialog(true);
+        toast.info('Accounts moved since you picked this file, so nothing was imported. Check it again.');
+        return;
+      }
 
       if (!response.ok) {
         const errorMessage = await handleApiError(response, 'Failed to import backup');
@@ -517,7 +557,7 @@ export default function DataBackup() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            {backups.length}/{maxBackups} backups used. Use Export to File to choose which data
+            {backups.filter(({ move }) => !move).length}/{maxBackups} backups used{backups.some(({ move }) => move) && ', not counting the ones made when accounts moved'}. Use Export to File to choose which data
             types to include. Imports let you restore only the types present in your backup file.
           </p>
 
@@ -538,7 +578,7 @@ export default function DataBackup() {
                 >
                   <div>
                     <p className="font-medium">{formatDate(backup.created_at)}</p>
-                    <p className="text-sm text-muted-foreground">Backup ID: {backup.id}</p>
+                    <p className="text-sm text-muted-foreground">{backup.move ?? `Backup ID: ${backup.id}`}</p>
                   </div>
                   <div className="flex gap-2">
                     <Button
@@ -677,6 +717,7 @@ export default function DataBackup() {
                     />
                   </div>
                 ) : null}
+                {restoreNotes.notes}
 
                 <div className="mb-2">
                   To confirm, please type <strong>restore</strong> below:
@@ -698,7 +739,8 @@ export default function DataBackup() {
                 isRestoring ||
                 restoreConfirmText.toLowerCase() !== 'restore' ||
                 restoreSelectedTypes.length === 0 ||
-                isLoadingRestorePreview
+                isLoadingRestorePreview ||
+                !restoreNotes.ready
               }
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
@@ -757,6 +799,7 @@ export default function DataBackup() {
                     />
                   </div>
                 )}
+                {importNotes.notes}
 
                 <div className="mb-2">
                   To confirm, please type <strong>restore</strong> below:
@@ -778,7 +821,8 @@ export default function DataBackup() {
                 isImporting ||
                 !importFile ||
                 importSelectedTypes.length === 0 ||
-                importConfirmText.toLowerCase() !== 'restore'
+                importConfirmText.toLowerCase() !== 'restore' ||
+                !importNotes.ready
               }
               className="bg-destructive text-white hover:bg-destructive/90"
             >

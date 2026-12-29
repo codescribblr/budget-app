@@ -85,7 +85,8 @@ export async function freshFetch(
   };
   try {
     const response = await fetch(input, { ...init, cache: "no-store" });
-    finish(response.ok);
+    // "It isn't there" is an answer too, not something that couldn't load.
+    finish(response.ok || response.status === 404);
     return response;
   } catch (error) {
     finish(false);

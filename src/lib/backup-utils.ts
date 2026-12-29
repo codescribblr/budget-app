@@ -16,6 +16,7 @@ import { deleteSelectedBackupDataTypes } from './backup-selective-delete';
 import { backUpCharges, restoreCharges, type ChargeBackup } from './recurring-charges/store';
 import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
 import { restoreImportSource, archivedImportFileName } from './automatic-imports/archive';
+import { withoutMoved, type LeaveOut } from './restore-check';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type { BackupDataType };
@@ -42,6 +43,8 @@ export interface ExportOptions {
 export interface ImportOptions {
   /** When omitted, imports all types present in the backup (full restore). */
   selectedTypes?: BackupDataType[];
+  /** What another budget has now, so it isn't brought back here too. */
+  leaveOut?: LeaveOut;
 }
 
 type BackupOperationContext = {
@@ -68,13 +71,14 @@ export async function exportAccountDataForAccount(
 export async function importAccountDataForAccount(
   accountId: number,
   userId: string,
-  backupData: UserBackupData | AccountBackupData
+  backupData: UserBackupData | AccountBackupData,
+  options?: ImportOptions
 ): Promise<void> {
   return backupOperationContext.run({
     supabase: createServiceRoleClient(),
     userId,
     accountId,
-  }, () => importUserDataFromFile(backupData as UserBackupData));
+  }, () => importUserDataFromFile(backupData as UserBackupData, options));
 }
 
 export interface AccountBackupData {
@@ -271,8 +275,8 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     let hasMore = true;
 
     while (hasMore) {
-      const query = queryBuilder(batchSize, offset);
-      const { data, error } = await query;
+      // Without an order, a row could be on two pages or on none.
+      const { data, error } = await queryBuilder(batchSize, offset).order('id');
       if (error) throw error;
       
       if (data && data.length > 0) {
@@ -663,7 +667,9 @@ export async function importUserDataFromFile(
   let backupData = rawBackupData;
   const validation = isSelectiveImport ? validateImportSelection(rawBackupData, options!.selectedTypes!) : null;
   const selection = validation?.resolvedTypes;
-  const needsPlaid = !selection || selection.includes('plaid_connections');
+  const madeIn = (rawBackupData as Partial<AccountBackupData>).account?.id;
+  // A bank connection only works in the budget it was made in.
+  const needsPlaid = (!madeIn || madeIn === accountId) && (!selection || selection.includes('plaid_connections'));
   const capsule = needsPlaid ? rawBackupData.plaid_connections : undefined;
   let recovery: ReturnType<typeof openBackup> = null;
   if (capsule?.length) {
@@ -684,6 +690,7 @@ export async function importUserDataFromFile(
     }
 
     backupData = filterBackupDataByTypes(rawBackupData, validation.resolvedTypes);
+    if (options?.leaveOut) backupData = withoutMoved(backupData, options.leaveOut);
     console.log('[Import] Selective import for types:', validation.resolvedTypes.join(', '));
 
     backupData.notifications = notificationsToRestore(backupData.notifications, accountId, user.id);
@@ -693,6 +700,7 @@ export async function importUserDataFromFile(
     console.log('[Import] Deleted existing data for selected types');
   } else {
   backupData = { ...rawBackupData, notifications: notificationsToRestore(rawBackupData.notifications, accountId, user.id) };
+  if (options?.leaveOut) backupData = withoutMoved(backupData, options.leaveOut);
   // Step 1: Delete all existing account data (full restore)
   const { data: accountTransactions } = await supabase
     .from('transactions')
@@ -976,7 +984,7 @@ export async function importUserDataFromFile(
 
   // Insert goals (batch with remapped foreign keys)
   if (backupData.goals && backupData.goals.length > 0) {
-    const goalsToInsert = backupData.goals.map(({ id, account_id, user_id, linked_account_id, linked_category_id, linked_credit_card_id, linked_loan_id, ...goal }) => ({
+    const goalsToInsert = backupData.goals.map(({ id, account_id, user_id, linked_account_id, linked_category_id, linked_credit_card_id, linked_loan_id, linked_non_cash_asset_id, funding_category_id, ...goal }) => ({
       ...goal,
       user_id: user.id,
       account_id: accountId,
@@ -984,6 +992,8 @@ export async function importUserDataFromFile(
       linked_category_id: linked_category_id ? (categoryIdMap.get(linked_category_id) || null) : null,
       linked_credit_card_id: linked_credit_card_id ? (creditCardIdMap.get(linked_credit_card_id) || null) : null,
       linked_loan_id: linked_loan_id ? (loanIdMap.get(linked_loan_id) || null) : null,
+      linked_non_cash_asset_id: linked_non_cash_asset_id ? (assetIdMap.get(linked_non_cash_asset_id) || null) : null,
+      funding_category_id: funding_category_id ? (categoryIdMap.get(funding_category_id) || null) : null,
     }));
 
     const { data, error } = await supabase
@@ -1084,13 +1094,14 @@ export async function importUserDataFromFile(
 
   // Insert merchant category rules (batch with remapped IDs)
   if (backupData.merchant_category_rules && backupData.merchant_category_rules.length > 0) {
+    // One whose envelope or merchant isn't restored has nothing to say, and can't be saved.
     const merchantCategoryRulesToInsert = backupData.merchant_category_rules.map(({ id, account_id, user_id, merchant_group_id, category_id, ...rule }) => ({
       ...rule,
       user_id: user.id,
       account_id: accountId,
       merchant_group_id: merchant_group_id ? (merchantGroupIdMap.get(merchant_group_id) || null) : null,
       category_id: category_id ? (categoryIdMap.get(category_id) || null) : null,
-    }));
+    })).filter(({ category_id, merchant_group_id, pattern }) => category_id && (merchant_group_id || pattern));
 
     const { error } = await supabase
       .from('merchant_category_rules')
@@ -1739,7 +1750,7 @@ export async function importUserDataFromFile(
       user_id: user.id,
       account_id: accountId,
       category_id: category_id ? (categoryIdMap.get(category_id) || null) : null,
-    }));
+    })).filter(({ category_id }) => category_id);
 
     const { error } = await supabase
       .from('category_monthly_funding')

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
-import { deleteBackupFromStorage } from '@/lib/backup-storage';
+import { deleteBackup } from '@/lib/backup-storage';
 
 /**
  * DELETE /api/backups/[id]
@@ -18,7 +18,7 @@ export async function DELETE(
     const writeCheck = await checkWriteAccess();
     if (writeCheck) return writeCheck;
 
-    const { supabase, user } = await getAuthenticatedUser();
+    const { supabase } = await getAuthenticatedUser();
     const { id } = await params;
     const backupId = parseInt(id);
 
@@ -31,29 +31,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'No budget is open' }, { status: 400 });
     }
 
-    // Fetch backup to get storage path before deletion
-    const { data: backup, error: fetchError } = await supabase
-      .from('user_backups')
-      .select('storage_path')
-      .eq('id', backupId)
-      .eq('account_id', accountId)
-      .single();
-
-    if (fetchError) throw fetchError;
-
-    // Delete from Storage if it exists
-    if (backup?.storage_path) {
-      await deleteBackupFromStorage(backup.storage_path);
+    if (!(await deleteBackup(supabase, accountId, backupId))) {
+      return NextResponse.json({ error: 'Backup not found' }, { status: 404 });
     }
-
-    // Delete the backup record (RLS policy ensures account owner/editor can delete)
-    const { error } = await supabase
-      .from('user_backups')
-      .delete()
-      .eq('id', backupId)
-      .eq('account_id', accountId);
-
-    if (error) throw error;
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
@@ -77,5 +57,3 @@ export async function DELETE(
     );
   }
 }
-
-

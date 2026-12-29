@@ -552,10 +552,13 @@ export function validateImportSelection(
   const present = getTypesPresentInBackup(backupData);
   const presentSet = new Set(present);
   const missingDependencies: BackupDataType[] = [];
+  // A budget with no cards has none to back up. That's different from a file that left them out.
+  const covered = (type: BackupDataType) =>
+    presentSet.has(type) || (backupData.included_types ? backupData.included_types.includes(type) : Array.isArray(backupData[type]));
 
   for (const type of selected) {
     for (const dependency of BACKUP_TYPE_DEPENDENCIES[type]) {
-      if (!presentSet.has(dependency)) {
+      if (!covered(dependency)) {
         missingDependencies.push(dependency);
       }
     }

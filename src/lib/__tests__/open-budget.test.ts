@@ -11,6 +11,7 @@ describe("the same section in another budget", () => {
     ["/new", "/new"], ["/new/plan", "/new/plan"], ["/new/budget/manage", "/new/budget/manage"], ["/new/settings/features", "/new/settings/features"],
     ["/new/budget/12", "/new/budget"], ["/new/loans/4", "/new/loans"], ["/new/credit-cards/4", "/new/accounts"], ["/new/subscriptions/alerts/7", "/new/subscriptions/alerts"],
     ["/new/subscriptions/0b0e1c2d-1111-4222-8333-444455556666", "/new/subscriptions"], ["/new/imports/preview", "/new/imports"], ["/new/assistant/reports/2", "/new/assistant"],
+    ["/new/settings/account/move", "/new/settings/account/move"], ["/new/settings/account/move/0b0e1c2d-1111-4222-8333-444455556666", "/new/settings/account/move/0b0e1c2d-1111-4222-8333-444455556666"],
     ["/new/unavailable", "/new"], ["/new/setup", "/new"], ["/notifications/3", "/new"],
   ])("%s goes to %s", (from, to) => expect(sameSection(from)).toBe(to));
 });

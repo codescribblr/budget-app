@@ -24,16 +24,40 @@ export function checked<T>(r: { data: T; error: unknown }) {
   if (r.error) throw Error("Connection storage is unavailable");
   return r.data;
 }
+interface Access {
+  account_id: number;
+  owner_id: string;
+  credentials: string;
+}
+/** Bank connections work in all of a person's budgets once they work in one. Each budget keeps its own sealed copy of the keys. */
+async function fromAnotherBudget(budget: number): Promise<Access | null> {
+  const storage = db();
+  const owned = checked(
+    await storage.from("budget_accounts").select("id, owner_id").is("deleted_at", null).eq("id", budget).maybeSingle(),
+  );
+  if (!owned) return null;
+  const others = checked(
+    await storage.from("budget_accounts").select("id").eq("owner_id", owned.owner_id).is("deleted_at", null),
+  );
+  const [found] = checked(
+    await storage.from("plaid_pilots").select("*").eq("owner_id", owned.owner_id).in("account_id", (others ?? []).map(({ id }) => id)).limit(1),
+  ) as Access[];
+  if (!found) return null;
+  const keys = unseal<Credentials>("plaid-client:" + found.account_id + ":" + owned.owner_id, found.credentials);
+  const copy = { account_id: budget, owner_id: owned.owner_id, credentials: seal("plaid-client:" + budget + ":" + owned.owner_id, keys) };
+  checked(await storage.from("plaid_pilots").upsert(copy, { onConflict: "account_id", ignoreDuplicates: true }));
+  return copy;
+}
 /** How to reach the bank provider for a budget, even a deleted one. That's enough to end a connection, not to use it. */
 async function bankAccess(budget: number) {
   const storage = db();
-  const pilot = checked(
+  const pilot: Access | null = checked(
     await storage
       .from("plaid_pilots")
       .select("*")
       .eq("account_id", budget)
       .maybeSingle(),
-  );
+  ) ?? (await fromAnotherBudget(budget));
   if (!pilot) return null;
   const owner = checked(
     await storage
