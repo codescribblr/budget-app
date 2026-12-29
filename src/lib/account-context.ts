@@ -42,7 +42,7 @@ export async function userHasAccountAccess(accountId: number): Promise<boolean> 
   return !!count;
 }
 
-const readBudgetId = (value: string) => /^[1-9]\d*$/.test(value) ? Number(value) : null;
+const readBudgetId = (value: string) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 
 /** The budget named by the browser tab, or null when the request names none. */
 async function requestedBudget(): Promise<string | null> {
@@ -116,9 +116,10 @@ export const defaultBudgetId = cache(async (): Promise<number | null> => {
 
   const { data: shared, error: sharedError } = await supabase
     .from('account_users')
-    .select('account_id, role')
+    .select('account_id, budget_accounts!inner(id)')
     .eq('user_id', user.id)
     .eq('status', 'active')
+    .is('budget_accounts.deleted_at', null)
     .order('account_id', { ascending: true })
     .limit(1);
   if (sharedError) throw sharedError;

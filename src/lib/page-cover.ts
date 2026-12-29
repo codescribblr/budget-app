@@ -11,10 +11,18 @@ export function coverPage(message: string): () => void {
   note.setAttribute("role", "status");
   note.textContent = message;
   cover.append(note);
-  // Escape would close it.
+  // Escape would close it. The page hears the key even when focus has left the cover, and a cover that closes anyway comes back.
+  let covering = true;
+  const noEscape = (event: KeyboardEvent) => { if (event.key === "Escape") event.preventDefault(); };
+  document.addEventListener("keydown", noEscape, true);
   cover.addEventListener("cancel", (event) => event.preventDefault());
-  cover.addEventListener("keydown", (event) => { if (event.key === "Escape") event.preventDefault(); });
+  cover.addEventListener("close", () => { if (covering) cover.showModal(); });
   document.body.append(cover);
   cover.showModal();
-  return () => { cover.close(); cover.remove(); };
+  return () => {
+    covering = false;
+    document.removeEventListener("keydown", noEscape, true);
+    cover.close();
+    cover.remove();
+  };
 }

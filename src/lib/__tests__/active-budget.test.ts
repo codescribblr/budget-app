@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase/server", async () => {
     db.sent.push({ method: init.method ?? "GET", table, params: url.searchParams });
     if (table === db.down) return Response.json({ message: "The database can't answer" }, { status: 500 });
     const all: Record<string, unknown>[] = { budget_accounts: budgets, account_users: members, user_profiles: [profile], accounts }[table] ?? [];
-    let rows = all.filter((row) => [...url.searchParams].every(([key, value]) => !(key in row) || value === `eq.${row[key]}` || value.startsWith("in.") && value.slice(4, -1).split(",").includes(String(row[key])) || (value === "is.null" && row[key] === null)));
+    let rows = all.filter((row) => [...url.searchParams].every(([key, value]) => key === "budget_accounts.deleted_at" ? budgets.find(({ id }) => id === row.account_id)?.deleted_at === null : !(key in row) || value === `eq.${row[key]}` || value.startsWith("in.") && value.slice(4, -1).split(",").includes(String(row[key])) || (value === "is.null" && row[key] === null)));
     const limit = Number(url.searchParams.get("limit"));
     if (limit) rows = rows.slice(0, limit);
     const headers = { "content-range": `0-0/${rows.length}` };
@@ -74,7 +74,7 @@ describe("the budget a request is for", () => {
     expect(await tabBudgetUnavailable()).toBe(false);
   });
 
-  it.each([["someone else's", "4"], ["a deleted one", "5"], ["not a budget", "1 or 2"], ["empty", ""]])("is none, never another one, when the tab names %s", async (_, tab) => {
+  it.each([["someone else's", "4"], ["a deleted one", "5"], ["not a budget", "1 or 2"], ["too big to be one", "99999999999999999999"], ["empty", ""]])("is none, never another one, when the tab names %s", async (_, tab) => {
     open({ tab, cookie: "1" });
     expect(await getActiveAccountId()).toBeNull();
     expect(await tabBudgetUnavailable()).toBe(true);
@@ -87,6 +87,20 @@ describe("the budget a request is for", () => {
     open(from);
     db.down = table;
     await expect(getActiveAccountId()).rejects.toThrow();
+  });
+
+  it("is none, not a deleted one they were never removed from, when that's all they have", async () => {
+    const before = [...members], owners = budgets.map(({ owner_id }) => owner_id);
+    budgets.forEach((budget) => { budget.owner_id = "other"; });
+    members.splice(0, members.length, { ...before[0], account_id: 5 });
+    try {
+      expect(await getActiveAccountId()).toBeNull();
+      members.push({ ...before[0], account_id: 3 });
+      expect(await getActiveAccountId()).toBe(3);
+    } finally {
+      budgets.forEach((budget, n) => { budget.owner_id = owners[n]; });
+      members.splice(0, members.length, ...before);
+    }
   });
 
   it("is always an API key's own, whatever the header says", async () => {
