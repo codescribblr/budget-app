@@ -40,7 +40,7 @@ export function pickedTypes(value: unknown, saved: UserBackupData): BackupDataTy
 const notRecords: BackupDataType[] = ["plaid_connections", "income_settings", "pre_tax_deductions"];
 
 /**
- * Puts a backup's records back in a budget: everything in the plan, or nothing when something goes wrong. The restore is in migration 199,
+ * Puts a backup's records back in a budget: everything in the plan, or nothing when something goes wrong. The restore is in migration 201,
  * which also checks that this person can edit the budget.
  */
 export async function restoreBackup(budgetId: number, personId: string, saved: UserBackupData, { plan, leaveOut, keepFrom }: RestoreOptions = {}): Promise<void> {

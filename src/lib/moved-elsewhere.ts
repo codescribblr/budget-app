@@ -18,7 +18,7 @@ const types = Object.keys(movableTypes) as MovableType[];
 const keyOf = ({ type, id }: Pick<BackupRecord, "type" | "id">) => `${type}:${id}`;
 
 /** What restoring a backup into this budget would bring back twice or lose. Pass a person who may restore it. */
-async function lookAround(budgetId: number, userId: string, { budget, made, records }: BackupFacts): Promise<{ check: RestoreCheck; transactions: number[]; sources: number[]; keepFrom?: string }> {
+async function lookAround(budgetId: number, userId: string, { budget, made, records, addresses }: BackupFacts): Promise<{ check: RestoreCheck; transactions: number[]; sources: number[]; keepFrom?: string }> {
   const db = createServiceRoleClient();
   const { data: here, error } = await db.from("budget_accounts").select("owner_id").eq("id", budgetId).single();
   if (error) throw error;
@@ -72,8 +72,13 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
     return data.map(({ id }) => id as number);
   }));
   const others = budgets.map(({ id }) => Number(id)).filter((id) => id !== budgetId && id !== source);
-  const { data: sources, error: sourcesError } = await db.from("automatic_import_setups").select("id").in("account_id", others);
-  if (sourcesError) throw sourcesError;
+  const [{ data: setups, error: setupsError }, { data: banks, error: banksError }] = await Promise.all([
+    db.from("automatic_import_setups").select("id, account_id").in("account_id", [budgetId, ...others]),
+    db.from("plaid_items").select("lifecycle").eq("account_id", budgetId),
+  ]);
+  if (setupsError || banksError) throw setupsError ?? banksError;
+  // One that's in another budget moved there, and what happens to that is up to the answer.
+  const known = new Set(setups.map(({ id }) => id as number));
   const left = away.flatMap(({ took }) => took ? [Date.parse(took.at)] : []);
   return {
     check: {
@@ -81,9 +86,11 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
       // With another budget's backup, nothing that's here is in it, and the person is told that instead.
       lost: other ? [] : [...new Map(lost.map((record) => [keyOf(record), record])).values()],
       other,
+      banks: banks.some(({ lifecycle }) => !["disconnecting", "disconnected"].includes(lifecycle)) || undefined,
+      newAddress: addresses.some((id) => !known.has(id)) || undefined,
     },
     transactions: gone.flat(),
-    sources: sources.map(({ id }) => id as number),
+    sources: setups.filter(({ account_id }) => Number(account_id) !== budgetId).map(({ id }) => id as number),
     // From the day the first of them left, this budget's own net worth history is the right one.
     keepFrom: !other && left.length ? new Date(Math.min(...left)).toISOString().slice(0, 10) : undefined,
   };

@@ -294,8 +294,6 @@ def failures(lab, workflow, good):
     refuse('did not start', good[:len(good) // 2])
     refuse('did not start', b'SELECT 1;\n-- PostgreSQL database dump complete\n')
     refuse('at "saved" with database error 22012', good + b'SELECT 1/0;\n')
-    # Somebody deleted their login after the backup was made.
-    refuse('deleted their login', good.replace(PERSON.encode(), b'00000000-0000-4000-8000-000000000002'))
     # An outside policy of the newer release can't go back without its table.
     refuse('at "keep-live" with database error 42P01', good[:good.index(MARKER)])
     shown = lab.restore_by_hand(good + b'SELECT 1/0;\n', ok=False)
@@ -307,6 +305,73 @@ def failures(lab, workflow, good):
     refuse('view elsewhere.report', good)
     lab.check_same(before, 'A refused restore')
     print('PASS: a restore that fails at any step changes nothing, says where it stopped and shows no saved records')
+
+
+# Has a budget of its own (2) with everything in it, and added one of everything to the first person's budget (1).
+PARTNER = '00000000-0000-4000-8000-000000000004'
+# Only had a budget of its own, with an asset a goal holds on to.
+ALONE = '00000000-0000-4000-8000-000000000005'
+ADD_TO_SHARED = """
+DO $$ DECLARE l record; made jsonb; BEGIN
+  SET LOCAL session_replication_role = replica;
+  FOR l IN SELECT c.conrelid::regclass AS name, a.attname AS person, format_type(i.atttypid, NULL) AS id FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      LEFT JOIN pg_attribute i ON i.attrelid = c.conrelid AND i.attname = 'id' WHERE c.contype = 'f' AND c.confrelid = 'auth.users'::regclass AND c.conrelid <> 'budget_accounts'::regclass LOOP
+    made := jsonb_build_object(l.person, 'PARTNER') || CASE l.id WHEN 'uuid' THEN jsonb_build_object('id', gen_random_uuid()) WHEN 'text' THEN '{}' ELSE jsonb_build_object('id', 3) END;
+    BEGIN
+      EXECUTE format('INSERT INTO %1$s OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(t, $1)).* FROM %1$s t WHERE t.%2$I = $2 LIMIT 1 ON CONFLICT DO NOTHING', l.name, l.person) USING made, 'PERSON'::uuid;
+    EXCEPTION WHEN check_violation THEN END;
+  END LOOP;
+END $$;
+""".replace('PERSON', PERSON).replace('PARTNER', PARTNER)
+# What's about a person, so it goes with their login.
+ABOUT_A_PERSON = {'account_invitations', 'account_moves', 'account_users', 'admin_api_keys', 'admin_notification_recipients', 'agent_codes', 'ai_categorization_history', 'ai_conversations', 'ai_insights_cache',
+    'ai_usage_tracking', 'api_keys', 'budget_checkins', 'budget_counting', 'envelope_pins', 'forecast_settings', 'interface_feedback', 'notifications', 'push_subscriptions', 'recurring_charge_alerts',
+    'recurring_charge_messages', 'recurring_charge_preferences', 'user_ai_preferences', 'user_notification_preferences', 'user_profiles', 'user_subscriptions'}
+
+# What goes along with their keys, chats and moves.
+GOES_ALONG = {'account_move_rows', 'agent_tokens', 'ai_reports', 'api_key_idempotency'}
+
+
+def deleted_logins(lab, workflow, good):
+    # Somebody deleted their login after the backup was made.
+    lab.sql(FILL.replace(PERSON, PARTNER).replace("THEN '1'", "THEN '2'").replace('Made up', 'Made up too').replace('someone@', 'partner@').replace('ALTER PUBLICATION', '-- ALTER PUBLICATION'))
+    lab.sql(ADD_TO_SHARED)
+    lab.sql(f"""BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO auth.users(id) VALUES ('{ALONE}');
+      INSERT INTO budget_accounts SELECT (jsonb_populate_record(b, '{{"id": 5, "owner_id": "{ALONE}", "public_id": "{ALONE}"}}')).* FROM budget_accounts b WHERE id = 1;
+      INSERT INTO non_cash_assets SELECT (jsonb_populate_record(a, '{{"id": 5, "account_id": 5, "user_id": "{ALONE}"}}')).* FROM non_cash_assets a WHERE id = 1;
+      INSERT INTO goals SELECT (jsonb_populate_record(g, '{{"id": 5, "account_id": 5, "user_id": "{ALONE}", "goal_type": "asset-linked", "purpose": "retirement", "linked_category_id": null, "linked_non_cash_asset_id": 5}}')).* FROM goals g WHERE id = 1; COMMIT;""")
+    rows = lambda: {name.removeprefix('public.'): value for (kind, name), value in lab.everything().items() if kind == 'rows' and name.startswith('public.')}
+    before = rows()
+    shared = {table for table, saved in before.items() if any(PARTNER in row.values() and not {2, 5} & {row.get(key) for key in ('id', 'account_id', 'budget_account_id')} for row in saved)}
+    assert shared >= {'accounts', 'categories', 'transactions', 'loans', 'settings', 'user_backups', 'category_balance_audit', 'account_users', 'api_keys', 'notifications'}, shared
+    about = lambda saved: {table for table in ABOUT_A_PERSON if any(PARTNER in row.values() for row in saved[table])}
+    assert about(before) == ABOUT_A_PERSON, f'Give these a row: {ABOUT_A_PERSON - about(before)}'
+    with tempfile.TemporaryDirectory() as directory:
+        lab.run('bash', 'scripts/backup-with-metadata.sh', directory)
+        saved, = Path(directory).glob('*.sql')
+        backup = saved.read_bytes()
+
+    lab.sql(f"BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM auth.users WHERE id IN ('{PARTNER}', '{ALONE}'); COMMIT")
+    lab.as_owner("SELECT budget_ops.set_write_freeze(true, 'Restore rehearsal')")
+    shown = lab.restore(backup)
+    assert 'deleted after this backup was made: 2.' in shown and 'Of those, 1 added something' in shown, shown
+    now = rows()
+    assert not about(now), about(now)
+    # Nothing is left of their own budgets, and the first person's budget has everything it had, with what the partner added.
+    of_theirs = lambda row: bool({2, 5} & {value for key, value in row.items() if (key == 'id' or key.endswith('_id')) and isinstance(value, int)})
+    left = {table: found for table, saved in now.items() if table not in ('global_merchants',) and (found := [row for row in saved if of_theirs(row)])}
+    assert {row['id'] for row in now['budget_accounts']} == {1} and not [table for table, found in left.items() if any(row.get('account_id') == 2 or row.get('budget_account_id') == 2 for row in found)], left
+    wrong = {}
+    for table, saved in before.items():
+        if table == 'budget_resource_versions':  # An open page looks again.
+            continue
+        wanted = [row for row in saved if not of_theirs(row) and not (table in ABOUT_A_PERSON | GOES_ALONG and PARTNER in row.values())]
+        if [row for row in now[table] if not of_theirs(row)] != wanted:
+            wrong[table] = [row for row in wanted if row not in now[table]] or now[table]
+    assert not wrong, wrong
+    assert lab.sql(f"SELECT id, email IS NULL FROM auth.users WHERE id <> '{PERSON}'") == f'{PARTNER}|t'
+    assert lab.sql("SELECT frozen FROM budget_ops.write_control") == 't'
+    print('PASS: after somebody deletes their login, an older backup still goes back, without their own budgets and with what they added to somebody else\'s')
 
 
 def older_backups(lab, workflow, good):
@@ -351,7 +416,7 @@ def main(folder, labs):
 
     def workflow(lab):
         lab.run('bash', 'scripts/restore-private-backup.sh', f'production/{saved.name}', path=path)
-    parts = [round_trips, failures, older_backups]
+    parts = [round_trips, failures, deleted_logins, older_backups]
     labs += [Lab(part.__name__, first) for part in parts]
     with ThreadPoolExecutor() as pool:
         for done in [pool.submit(part, lab, workflow, good) for part, lab in zip(parts, labs[1:])]:

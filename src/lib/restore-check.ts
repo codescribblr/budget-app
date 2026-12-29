@@ -14,8 +14,8 @@ export type MovableType = keyof typeof movableTypes;
 const types = Object.keys(movableTypes) as MovableType[];
 
 export interface BackupRecord { type: MovableType; id: number; name: string }
-/** Enough of a backup to check it, so a big file isn't sent twice. `budget` is missing in the oldest ones. `made` is when. */
-export interface BackupFacts { budget: { id: number; name: string } | null; made: string | null; records: BackupRecord[] }
+/** Enough of a backup to check it, so a big file isn't sent twice. `budget` is missing in the oldest ones. `made` is when. `addresses` are the ones for emailed statements. */
+export interface BackupFacts { budget: { id: number; name: string } | null; made: string | null; records: BackupRecord[]; addresses: number[] }
 
 export interface RestoreCheck {
   /** In the backup, and in another of the owner's budgets now. Its name is there when this person can open it. */
@@ -24,12 +24,16 @@ export interface RestoreCheck {
   lost: BackupRecord[];
   /** The backup is from this budget instead. When `stays`, that one is still there, so everything would count twice. */
   other: { name: string; stays: boolean } | null;
+  /** Something to know, not to answer. This budget has a bank connection, and it will start over. */
+  banks?: boolean;
+  /** The same for an address for emailed statements that's in the backup and not here anymore. It comes back as a new one. */
+  newAddress?: boolean;
 }
 export interface RestoreAnswer { seen: string; moved?: "leave" | "bring" }
 
 const time = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 
-export function backupFacts(backup: Partial<Record<MovableType, unknown[]>> & { account?: unknown; created_at?: unknown }): BackupFacts {
+export function backupFacts(backup: Partial<Record<MovableType | "automatic_import_setups", unknown[]>> & { account?: unknown; created_at?: unknown }): BackupFacts {
   const from = backup.account as { id?: number; name?: string } | undefined;
   return {
     budget: from?.id ? { id: from.id, name: from.name ?? "another budget" } : null,
@@ -38,21 +42,26 @@ export function backupFacts(backup: Partial<Record<MovableType, unknown[]>> & { 
       const { id, name, description } = row as { id: number; name?: string; description?: string };
       return { type, id, name: name ?? description ?? "" };
     })),
+    addresses: ((backup.automatic_import_setups ?? []) as { id: number; source_type: string }[]).filter(({ source_type }) => source_type === "email").map(({ id }) => id),
   };
 }
 
 /** Facts from a request, or null when they aren't that. */
 export function readFacts(value: unknown): BackupFacts | null {
-  const { budget, made, records } = (value ?? {}) as Partial<BackupFacts>;
+  const { budget, made, records, addresses = [] } = (value ?? {}) as Partial<BackupFacts>;
   if (!Array.isArray(records) || records.length > 20_000 || !records.every((record) => record && types.includes(record.type) && Number.isSafeInteger(record.id) && typeof record.name === "string")) return null;
+  if (!Array.isArray(addresses) || addresses.length > 1000 || !addresses.every(Number.isSafeInteger)) return null;
   if (budget && !(Number.isSafeInteger(budget.id) && typeof budget.name === "string")) return null;
-  return { budget: budget ?? null, made: time(made), records };
+  return { budget: budget ?? null, made: time(made), records, addresses };
 }
 
 /** Only what matters for what's being restored. Nothing is lost unless the budget goes back to how it was, and then what's left out of that stays. */
 export function checkFor(check: RestoreCheck, { mode, types }: RestorePlan): RestoreCheck {
   const picked = <R extends BackupRecord>(records: R[]) => records.filter(({ type }) => types.includes(type));
-  return { ...check, elsewhere: picked(check.elsewhere), lost: mode === "some" ? [] : picked(check.lost) };
+  return {
+    ...check, elsewhere: picked(check.elsewhere), lost: mode === "some" ? [] : picked(check.lost),
+    banks: (check.banks && mode !== "some") || undefined, newAddress: (check.newAddress && types.includes("automatic_import_setups")) || undefined,
+  };
 }
 
 export const needsAnswer = ({ elsewhere, lost, other }: RestoreCheck) => !!(elsewhere.length || lost.length || other);
