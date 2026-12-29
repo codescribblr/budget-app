@@ -151,7 +151,7 @@ Phase 1 repeats this search across all the code and adds a test with one person 
 - One function answers "does this budget have Premium?" for the app, the API, AI connections, bank connections, webhooks and the database functions.
 - If Premium ends, every budget stays open and readable. Premium tools turn off in all of them, and no new budgets can be added. Nothing is locked or deleted.
 - Each person gets one 60-day trial. A second budget doesn't start another.
-- Deleting a budget never touches billing.
+- Deleting a budget never touches billing. Deleting your login cancels your plan in Stripe right away, with no refund. If Stripe can't cancel it, nothing is deleted.
 - Moving existing subscriptions sets aside the extra one for anyone paying twice, for a person to sort out. Nothing is canceled automatically.
 
 ### Net worth

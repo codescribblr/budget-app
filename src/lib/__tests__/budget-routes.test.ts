@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 /** Made-up people. The owner has budgets 1 and 2, shares 1 with the guest, and deleted 3 lately and 4 long ago. The guest owns 5. */
 type Row = Record<string, unknown>;
 const at = vi.hoisted(() => ({ who: "owner", tab: undefined as string | undefined, cookie: undefined as string | undefined, down: "", tables: {} as Record<string, Record<string, unknown>[]>, rpc: [] as [string, Record<string, unknown>][], deletedLogins: [] as string[] }));
+/** Stripe, and everything that was canceled or deleted, in order. */
+const stripe = vi.hoisted(() => ({ get: vi.fn(), list: vi.fn(), cancel: vi.fn(), log: [] as string[] }));
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 const revision = "0b0e1c2d-1111-4222-8333-444455556666";
 function fresh() {
@@ -11,7 +13,7 @@ function fresh() {
     budget_accounts: ([[1, "owner", "Home", null], [2, "owner", "Rentals", null], [3, "owner", "Old", ago(3)], [4, "owner", "Older", ago(40)], [5, "guest", "Theirs", null]] as const)
       .map(([id, owner_id, name, deleted_at]) => ({ id, public_id: `p${id}`, owner_id, name, color: "green", deleted_at, revision })),
     account_users: [[1, "owner"], [2, "owner"], [1, "guest"], [5, "guest"]].map(([account_id, user_id], n) => ({ id: n + 1, account_id, user_id, status: "active", role: user_id === "guest" && account_id === 1 ? "editor" : "owner" })),
-    user_profiles: [], transactions: [{ id: 1, budget_account_id: 1 }, { id: 2, budget_account_id: 3 }],
+    user_profiles: [], user_subscriptions: [{ user_id: "owner", tier: "premium", status: "active", stripe_customer_id: "cus_1" }], transactions: [{ id: 1, budget_account_id: 1 }, { id: 2, budget_account_id: 3 }],
   } });
 }
 const matches = (row: Row, params: URLSearchParams) => [...params].every(([key, test]) => {
@@ -28,6 +30,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => at.cookie ? { value: at.cookie } : undefined, set: (_: string, value: string) => { at.cookie = value; }, delete: () => { at.cookie = undefined; } }),
 }));
 vi.mock("react", async (original) => ({ ...(await original<object>()), cache: (fn: unknown) => fn }));
+vi.mock("@/lib/stripe", () => ({ getStripe: stripe.get }));
 vi.mock("@/lib/plaid/service", () => ({ finishDisconnects: async () => {} }));
 vi.mock("@/lib/premium-feature-setup", () => ({ setupPremiumFeatures: async () => {} }));
 vi.mock("@/lib/subscription-access-control", () => ({ startNewBudget: async () => {} }));
@@ -45,6 +48,7 @@ vi.mock("@/lib/supabase/server", async () => {
     }
     const rows = (at.tables[table] ?? []).filter((row) => matches(row, url.searchParams));
     if (method === "POST") (at.tables[table] ??= []).push(JSON.parse(String(init.body)));
+    if (method === "PATCH" && table === "budget_accounts") stripe.log.push("budget deleted");
     if (method === "PATCH") rows.forEach((row) => Object.assign(row, JSON.parse(String(init.body))));
     if (method === "DELETE") at.tables[table] = (at.tables[table] ?? []).filter((row) => !rows.includes(row));
     const headers = { "content-range": `0-0/${rows.length}` }, joined = url.searchParams.get("select")?.includes("budget_accounts!inner");
@@ -55,7 +59,7 @@ vi.mock("@/lib/supabase/server", async () => {
   const client = () => {
     const made = createClient("https://db.test", "key", { global: { fetch: answer as typeof fetch } });
     made.auth.getUser = (async () => ({ data: { user: { id: at.who } }, error: null })) as unknown as typeof made.auth.getUser;
-    made.auth.admin.deleteUser = (async (id: string) => { at.deletedLogins.push(id); return { data: {}, error: null }; }) as unknown as typeof made.auth.admin.deleteUser;
+    made.auth.admin.deleteUser = (async (id: string) => { at.deletedLogins.push(id); stripe.log.push("login deleted"); return { data: {}, error: null }; }) as unknown as typeof made.auth.admin.deleteUser;
     return made;
   };
   return { createServiceRoleClient: client, createClient: async () => client() };
@@ -78,7 +82,15 @@ async function send(handler: Handler | ((request: NextRequest) => Promise<Respon
 const remove = (id: number, body?: unknown) => send(budget.DELETE, { id, body, method: "DELETE" });
 const row = (id: number) => at.tables.budget_accounts.find((held) => held.id === id)!;
 const memberships = (id: number) => at.tables.account_users.filter((held) => held.account_id === id);
-beforeEach(() => { fresh(); vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => {
+  fresh();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.resetAllMocks();
+  stripe.log.length = 0;
+  stripe.get.mockReturnValue({ subscriptions: { list: stripe.list, cancel: stripe.cancel } });
+  stripe.list.mockResolvedValue({ data: [{ id: "sub_1", status: "active" }] });
+  stripe.cancel.mockImplementation(async (id: string) => { stripe.log.push(`${id} canceled`); });
+});
 
 describe("a budget somebody doesn't own", () => {
   it.each([["a guest", 1, "guest"], ["a stranger", 5, "owner"]])("can't be changed, counted or deleted by %s", async (_, id, who) => {
@@ -171,6 +183,71 @@ describe("deleting a login", () => {
     at.down = `${table === "budget_accounts" ? "HEAD" : "GET"} ${table}`;
     expect((await go([1, 2, 3])).status).toBe(500);
     expect(at.deletedLogins).toEqual([]);
+  });
+});
+
+describe("the plan of somebody whose login goes", () => {
+  const down = Object.assign(new Error("Stripe is down"), { code: "api_error" }), gone = Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+  /** Budget 1 is their only one, and then none is. */
+  const only = () => { row(2).deleted_at = ago(0); }, none = () => { only(); row(1).deleted_at = ago(0); };
+  const removeOnly = (body = {}) => remove(1, { deleteLogin: true, losing: [2, 3], ...body });
+  const removeLogin = () => send(deleteLogin, { body: { losing: [1, 2, 3] }, method: "DELETE" });
+
+  it.each(["active", "trialing", "past_due", "unpaid", "incomplete", "paused"])("is canceled first when it's %s, with no refund", async (status) => {
+    none();
+    stripe.list.mockResolvedValue({ data: [{ id: "sub_old", status: "canceled" }, { id: "sub_1", status }] });
+    expect((await removeLogin()).status).toBe(200);
+    expect(stripe.list).toHaveBeenCalledWith(expect.objectContaining({ customer: "cus_1" }));
+    expect(stripe.cancel).toHaveBeenCalledExactlyOnceWith("sub_1", { prorate: false, invoice_now: false });
+    expect(stripe.log).toEqual(["sub_1 canceled", "login deleted"]);
+  });
+
+  it("is canceled before their only budget, which can be tried again when Stripe fails", async () => {
+    only();
+    stripe.cancel.mockRejectedValueOnce(down);
+    expect(await removeOnly()).toMatchObject({ status: 502, body: { code: "plan", error: expect.stringMatching(/nothing was deleted. Please try again/) } });
+    expect([row(1).deleted_at, stripe.log]).toEqual([null, []]);
+    expect((await removeOnly()).status).toBe(200);
+    expect(stripe.log).toEqual(["sub_1 canceled", "budget deleted"]);
+  });
+
+  it.each([
+    ["can't cancel", () => stripe.cancel.mockRejectedValue(down)],
+    ["can't be reached", () => stripe.list.mockRejectedValue(down)],
+    ["isn't set up", () => stripe.get.mockImplementation(() => { throw new Error("no key"); })],
+  ])("keeps the login when Stripe %s", async (_, given) => {
+    none(); given();
+    expect(await removeLogin()).toMatchObject({ status: 502, body: { error: expect.stringMatching(/your login wasn’t deleted. Please try again/) } });
+    expect([at.deletedLogins, at.tables.transactions.length]).toEqual([[], 2]);
+  });
+
+  it.each([
+    ["has nothing to cancel", () => stripe.list.mockResolvedValue({ data: [] })],
+    ["says it's already gone", () => stripe.cancel.mockRejectedValue(gone)],
+    ["no longer has the customer", () => stripe.list.mockRejectedValue(gone)],
+  ])("doesn't stop them when Stripe %s", async (_, given) => {
+    none(); given();
+    expect((await removeLogin()).status).toBe(200);
+  });
+
+  it.each([["nothing", []], ["Premium they never paid for", [{ user_id: "owner", tier: "premium", status: "active", stripe_customer_id: null }]]])("isn't looked up in Stripe when they have %s", async (_, plans) => {
+    none();
+    at.tables.user_subscriptions = plans;
+    expect((await removeLogin()).status).toBe(200);
+    expect(stripe.get).not.toHaveBeenCalled();
+  });
+
+  it("stays when it can't be read, when they have another budget, or when what they saw isn't true anymore", async () => {
+    expect((await remove(1)).status).toBe(200);
+    fresh(); only();
+    expect((await removeOnly({ losing: [3] })).status).toBe(409);
+    expect((await removeOnly({ expectedBudgetId: 1, expectedRevision: "22222222-2222-4222-8222-222222222222" })).status).toBe(409);
+    expect((await removeLogin()).status).toBe(400);
+    expect(row(1).deleted_at).toBeNull();
+    none();
+    at.down = "user_subscriptions";
+    expect((await removeLogin()).status).toBe(500);
+    expect([stripe.get.mock.calls, at.deletedLogins]).toEqual([[], []]);
   });
 });
 

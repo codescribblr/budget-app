@@ -10,6 +10,8 @@ interface SubscriptionContextType {
   loading: boolean;
   error: string | null;
   isPremium: boolean;
+  /** There's a plan, also when a late payment turned the Premium tools off. */
+  hasPlan: boolean;
   isTrialing: boolean;
   trialDaysRemaining: number | null;
   /** Each person gets one free trial. */
@@ -77,6 +79,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     loading,
     error,
     isPremium,
+    hasPlan: isPremium || ['past_due', 'unpaid'].includes(subscription?.status ?? ''),
     isTrialing: subscription?.status === 'trialing',
     trialDaysRemaining,
     trialUsed: Boolean(subscription?.trial_start),
