@@ -1,5 +1,6 @@
 import { reviewValidation } from "./mobile-review";
 import type { ParsedTransaction, TransactionSplit } from "@/lib/import-types";
+import type { SplitInput } from "@/lib/types";
 
 export const HISTORY_VERSION = "confirmed-history-v2";
 export const AI_PROMPT_VERSION = "budget-context-v2";
@@ -72,7 +73,7 @@ export interface CategoryReview {
     credit_card_id: number | null;
     is_historical: boolean;
     tag_ids: number[];
-    splits: { category_id: number; amount: number }[];
+    splits: SplitInput[];
   };
   merchant: string;
   forceImport: boolean;
@@ -169,6 +170,7 @@ export function reviewPatch(t: ParsedTransaction): CategoryReview["patch"] {
       .map((s) => ({
         category_id: s.categoryId,
         amount: s.amount,
+        ...(s.tag_ids?.length && { tag_ids: s.tag_ids }),
       })),
   };
 }
@@ -207,6 +209,7 @@ export function hydrateCategoryReview(
         categoryId: s.category_id,
         categoryName: names.get(s.category_id) ?? "Unavailable envelope",
         amount: s.amount,
+        ...(s.tag_ids && { tag_ids: s.tag_ids }),
       })),
     };
   return {

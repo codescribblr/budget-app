@@ -78,7 +78,7 @@ export default function MerchantSpendingTrends({ transactions, categories }: Mer
       }, 0);
 
       if (nonSystemTotal > 0) {
-        const date = new Date(transaction.date);
+        const date = new Date(transaction.date + 'T00:00:00');
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
         if (!monthlyData.has(monthKey)) {

@@ -37,7 +37,7 @@ describe("transaction review SQL filters", () => {
     expect(query.eq).toHaveBeenCalledWith("budget_account_id", 42);
     expect(query.select).toHaveBeenCalledWith(
       expect.stringContaining(
-        "category_filter:transaction_splits!inner(category_id,amount)",
+        "category_filter:transaction_splits!inner(category_id)",
       ),
       { count: "exact" },
     );

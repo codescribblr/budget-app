@@ -17,6 +17,7 @@ import type {
   IncomeStream,
   CreateIncomeStreamRequest,
   UpdateIncomeStreamRequest,
+  Tag,
 } from './types';
 import { calculateAggregateMonthlyNetIncome } from './income-calculations';
 import { calculateGoalProgress, calculateGoalStatus } from './goals/calculations';
@@ -29,6 +30,8 @@ import { getCreditCardBalanceOwed } from './credit-card-balance';
 import { calculateBudgetTotals } from './budget-totals';
 import { resolveMerchantDisplayName } from './merchant-grouping';
 import { cents } from './new-look';
+import { placeTags } from './split-tags';
+import { fetchAllPages } from './supabase/fetch-all-pages';
 
 // =====================================================
 // HELPER: Get authenticated user
@@ -1497,120 +1500,97 @@ function getGlobalMerchantInfo(merchantGroups: any): { display_name: string | nu
   };
 }
 
-export async function getAllTransactions(): Promise<TransactionWithSplits[]> {
+/** A transaction with everything a screen shows about it. */
+const TRANSACTION_FIELDS = `
+  *,
+  merchant_groups (
+    display_name,
+    global_merchant_id,
+    global_merchants (
+      display_name,
+      logo_url,
+      icon_name,
+      status
+    )
+  ),
+  merchant_override:global_merchants!merchant_override_id (
+    id,
+    display_name,
+    logo_url,
+    icon_name,
+    status
+  ),
+  accounts (
+    name
+  ),
+  credit_cards (
+    name
+  ),
+  transaction_tags (
+    split_id,
+    tags (*)
+  ),
+  transaction_splits (
+    *,
+    categories (
+      name
+    )
+  )
+`;
+
+/** Turns a row with TRANSACTION_FIELDS into what the screens use. */
+function toTransactionWithSplits(row: any): TransactionWithSplits {
+  const globalMerchant = row.merchant_override || getGlobalMerchantInfo(row.merchant_groups);
+  return {
+    id: row.id,
+    date: row.date,
+    description: row.description,
+    total_amount: row.total_amount,
+    transaction_type: row.transaction_type || 'expense',
+    merchant_group_id: row.merchant_group_id,
+    merchant_override_id: row.merchant_override_id,
+    account_id: row.account_id,
+    credit_card_id: row.credit_card_id,
+    is_historical: row.is_historical || false,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    // Prefer global merchant name over user's merchant group name
+    merchant_name: resolveMerchantDisplayName(
+      row.description,
+      row.merchant_override?.display_name,
+      globalMerchant?.display_name,
+      row.merchant_groups?.display_name
+    ),
+    merchant_logo_url: globalMerchant?.logo_url || null,
+    merchant_icon_name: globalMerchant?.icon_name || null,
+    account_name: row.accounts?.name || null,
+    credit_card_name: row.credit_cards?.name || null,
+    ...placeTags<Tag, any>(
+      row.transaction_tags,
+      (row.transaction_splits || []).map((split: any) => ({ ...split, category_name: split.categories?.name || 'Unknown' }))
+    ),
+  };
+}
+
+/** Every transaction in the open budget, newest first. The dates are optional. */
+export async function getAllTransactions(startDate?: string, endDate?: string): Promise<TransactionWithSplits[]> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) {
-    console.warn('No budget is open for getAllTransactions');
-    return [];
-  }
+  if (!accountId) throw new Error('No budget is open');
 
-  // Get all transactions with merchant group, merchant override, global merchant, account, credit card, and tags info
-  const { data: transactions, error: txError } = await supabase
-    .from('transactions')
-    .select(`
-      *,
-      merchant_groups (
-        display_name,
-        global_merchant_id,
-        global_merchants (
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        )
-      ),
-      merchant_override:global_merchants!merchant_override_id (
-        id,
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      ),
-      accounts (
-        name
-      ),
-      credit_cards (
-        name
-      ),
-      transaction_tags (
-        tags (*)
-      )
-    `)
-    .eq('budget_account_id', accountId)
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false });
-
-  if (txError) throw txError;
-
-  if (!transactions || transactions.length === 0) {
-    return [];
-  }
-
-  // Get all transaction IDs
-  const transactionIds = transactions.map((t: any) => t.id);
-
-  // Get ALL splits for ALL transactions in a single query (fixes N+1 problem)
-  const { data: allSplits, error: splitError } = await supabase
-    .from('transaction_splits')
-    .select(`
-      *,
-      categories (
-        name
-      )
-    `)
-    .in('transaction_id', transactionIds);
-
-  if (splitError) throw splitError;
-
-  // Group splits by transaction_id for fast lookup
-  const splitsByTransaction = new Map<number, any[]>();
-  (allSplits || []).forEach((split: any) => {
-    if (!splitsByTransaction.has(split.transaction_id)) {
-      splitsByTransaction.set(split.transaction_id, []);
-    }
-    splitsByTransaction.get(split.transaction_id)!.push({
-      ...split,
-      category_name: split.categories?.name || 'Unknown',
-    });
+  const rows = await fetchAllPages(async (from, to) => {
+    let query = supabase.from('transactions').select(TRANSACTION_FIELDS).eq('budget_account_id', accountId);
+    if (startDate) query = query.gte('date', startDate);
+    if (endDate) query = query.lte('date', endDate);
+    const { data, error } = await query
+      .order('date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to);
+    if (error) throw error;
+    return data || [];
   });
-
-  // Build the final result
-  const transactionsWithSplits: TransactionWithSplits[] = transactions.map((transaction: any) => {
-    const overrideMerchant = transaction.merchant_override;
-    const merchantGroup = transaction.merchant_groups;
-    const globalMerchant = overrideMerchant || getGlobalMerchantInfo(merchantGroup);
-    // Prefer global merchant name over user's merchant group name
-    const merchantName = resolveMerchantDisplayName(
-      transaction.description,
-      overrideMerchant?.display_name,
-      globalMerchant?.display_name,
-      merchantGroup?.display_name
-    );
-    
-    return {
-      id: transaction.id,
-      date: transaction.date,
-      description: transaction.description,
-      total_amount: transaction.total_amount,
-      transaction_type: transaction.transaction_type || 'expense',
-      merchant_group_id: transaction.merchant_group_id,
-      account_id: transaction.account_id,
-      credit_card_id: transaction.credit_card_id,
-      is_historical: transaction.is_historical || false,
-      created_at: transaction.created_at,
-      updated_at: transaction.updated_at,
-      merchant_name: merchantName,
-      merchant_logo_url: globalMerchant?.logo_url || null,
-      merchant_icon_name: globalMerchant?.icon_name || null,
-      account_name: transaction.accounts?.name || null,
-      credit_card_name: transaction.credit_cards?.name || null,
-      tags: (transaction.transaction_tags || []).map((tt: any) => tt.tags).filter(Boolean),
-      splits: splitsByTransaction.get(transaction.id) || [],
-    };
-  });
-
-  return transactionsWithSplits;
+  return rows.map(toTransactionWithSplits);
 }
 
 export async function searchTransactions(
@@ -1626,117 +1606,21 @@ export async function searchTransactions(
   // since we can't use .or() with nested relations in PostgREST
   const { data: transactions, error: txError } = await supabase
     .from('transactions')
-    .select(`
-      *,
-      merchant_groups (
-        display_name,
-        global_merchant_id,
-        global_merchants (
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        )
-      ),
-      merchant_override:global_merchants!merchant_override_id (
-        id,
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      ),
-      accounts (
-        name
-      ),
-      credit_cards (
-        name
-      ),
-      transaction_tags (
-        tags (*)
-      )
-    `)
+    .select(TRANSACTION_FIELDS)
     .eq('budget_account_id', accountId)
     // The server's client can see every budget, so hold linked records to this one.
     .eq('merchant_groups.account_id', accountId)
     .eq('accounts.account_id', accountId)
     .eq('credit_cards.account_id', accountId)
     .eq('transaction_tags.tags.account_id', accountId)
+    .eq('transaction_splits.categories.account_id', accountId)
     .ilike('description', `%${query}%`)
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(limit);
 
   if (txError) throw txError;
-
-  if (!transactions || transactions.length === 0) {
-    return [];
-  }
-
-  // Get all transaction IDs
-  const transactionIds = transactions.map((t: any) => t.id);
-
-  // Get splits for these transactions
-  const { data: allSplits, error: splitError } = await supabase
-    .from('transaction_splits')
-    .select(`
-      *,
-      categories (
-        name
-      )
-    `)
-    .eq('categories.account_id', accountId)
-    .in('transaction_id', transactionIds);
-
-  if (splitError) throw splitError;
-
-  // Group splits by transaction_id
-  const splitsByTransaction = new Map<number, any[]>();
-  (allSplits || []).forEach((split: any) => {
-    if (!splitsByTransaction.has(split.transaction_id)) {
-      splitsByTransaction.set(split.transaction_id, []);
-    }
-    splitsByTransaction.get(split.transaction_id)!.push({
-      ...split,
-      category_name: split.categories?.name || 'Unknown',
-    });
-  });
-
-  // Build the final result
-  const transactionsWithSplits: TransactionWithSplits[] = transactions.map((transaction: any) => {
-    const overrideMerchant = transaction.merchant_override;
-    const merchantGroup = transaction.merchant_groups;
-    const globalMerchant = overrideMerchant || getGlobalMerchantInfo(merchantGroup);
-    // Prefer global merchant name over user's merchant group name
-    const merchantName = resolveMerchantDisplayName(
-      transaction.description,
-      overrideMerchant?.display_name,
-      globalMerchant?.display_name,
-      merchantGroup?.display_name
-    );
-    
-    return {
-      id: transaction.id,
-      date: transaction.date,
-      description: transaction.description,
-      total_amount: transaction.total_amount,
-      transaction_type: transaction.transaction_type || 'expense',
-      merchant_group_id: transaction.merchant_group_id,
-      account_id: transaction.account_id,
-      credit_card_id: transaction.credit_card_id,
-      is_historical: transaction.is_historical || false,
-      created_at: transaction.created_at,
-      updated_at: transaction.updated_at,
-      merchant_name: merchantName,
-      merchant_logo_url: globalMerchant?.logo_url || null,
-      merchant_icon_name: globalMerchant?.icon_name || null,
-      account_name: transaction.accounts?.name || null,
-      credit_card_name: transaction.credit_cards?.name || null,
-      tags: (transaction.transaction_tags || []).map((tt: any) => tt.tags).filter(Boolean),
-      splits: splitsByTransaction.get(transaction.id) || [],
-    };
-  });
-
-  return transactionsWithSplits;
+  return (transactions || []).map(toTransactionWithSplits);
 }
 
 export interface GetTransactionsPaginatedParams {
@@ -1789,35 +1673,7 @@ export async function getTransactionsPaginated(
   // Build base query
   let query = supabase
     .from('transactions')
-    .select(`
-      *,
-      merchant_groups (
-        display_name,
-        global_merchant_id,
-        global_merchants (
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        )
-      ),
-      merchant_override:global_merchants!merchant_override_id (
-        id,
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      ),
-      accounts (
-        name
-      ),
-      credit_cards (
-        name
-      ),
-      transaction_tags (
-        tags (*)
-      )
-    `, { count: 'exact' })
+    .select(TRANSACTION_FIELDS, { count: 'exact' })
     .eq('budget_account_id', accountId);
 
   // Apply date filters
@@ -1904,7 +1760,7 @@ export async function getTransactionsPaginated(
         ? supabase.from('transaction_splits').select('transaction_id').in('transaction_id', allIds).in('category_id', categoryIds)
         : Promise.resolve({ data: null, error: null }),
       tagIds.length > 0
-        ? supabase.from('transaction_tags').select('transaction_id').in('transaction_id', allIds).in('tag_id', tagIds)
+        ? supabase.from('transaction_tags').select('transaction_id, tag_id').in('transaction_id', allIds).in('tag_id', tagIds)
         : Promise.resolve({ data: null, error: null }),
     ]);
     
@@ -1918,11 +1774,12 @@ export async function getTransactionsPaginated(
     
     if (tagIds.length > 0 && tagsResult.data) {
       // For tags, transaction must have ALL selected tags (AND logic)
-      const tagCountsByTransaction = new Map<number, number>();
+      // A tag can be on several parts of one transaction, so count each tag once.
+      const tagsByTransaction = new Map<number, Set<number>>();
       tagsResult.data.forEach((tt: any) => {
-        tagCountsByTransaction.set(tt.transaction_id, (tagCountsByTransaction.get(tt.transaction_id) || 0) + 1);
+        tagsByTransaction.set(tt.transaction_id, (tagsByTransaction.get(tt.transaction_id) ?? new Set()).add(tt.tag_id));
       });
-      filteredIds = new Set([...filteredIds].filter(id => tagCountsByTransaction.get(id) === tagIds.length));
+      filteredIds = new Set([...filteredIds].filter(id => tagsByTransaction.get(id)?.size === tagIds.length));
     }
     
     transactionIdsToFetch = Array.from(filteredIds);
@@ -1931,34 +1788,7 @@ export async function getTransactionsPaginated(
     // Now rebuild query to fetch only the filtered IDs, with sorting and pagination
     query = supabase
       .from('transactions')
-      .select(`
-        *,
-        merchant_groups (
-          display_name,
-          global_merchant_id,
-          global_merchants (
-            logo_url,
-            icon_name,
-            status
-          )
-        ),
-        merchant_override:global_merchants!merchant_override_id (
-          id,
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        ),
-        accounts (
-          name
-        ),
-        credit_cards (
-          name
-        ),
-        transaction_tags (
-          tags (*)
-        )
-      `)
+      .select(TRANSACTION_FIELDS)
       .eq('budget_account_id', accountId)
       .in('id', transactionIdsToFetch);
     
@@ -2023,70 +1853,7 @@ export async function getTransactionsPaginated(
     };
   }
 
-  // Get all transaction IDs
-  const transactionIds = transactions.map((t: any) => t.id);
-
-  // Get splits for these transactions
-  const { data: allSplits, error: splitError } = await supabase
-    .from('transaction_splits')
-    .select(`
-      *,
-      categories (
-        name
-      )
-    `)
-    .in('transaction_id', transactionIds);
-
-  if (splitError) throw splitError;
-
-  // Group splits by transaction_id
-  const splitsByTransaction = new Map<number, any[]>();
-  (allSplits || []).forEach((split: any) => {
-    if (!splitsByTransaction.has(split.transaction_id)) {
-      splitsByTransaction.set(split.transaction_id, []);
-    }
-    splitsByTransaction.get(split.transaction_id)!.push({
-      ...split,
-      category_name: split.categories?.name || 'Unknown',
-    });
-  });
-
-  // Build the final result
-  let transactionsWithSplits: TransactionWithSplits[] = transactions.map((transaction: any) => {
-    // Prefer merchant override over merchant_group
-    const overrideMerchant = transaction.merchant_override;
-    const merchantGroup = transaction.merchant_groups;
-    const globalMerchant = overrideMerchant || getGlobalMerchantInfo(merchantGroup);
-    // Prefer global merchant name over user's merchant group name
-    const merchantName = resolveMerchantDisplayName(
-      transaction.description,
-      overrideMerchant?.display_name,
-      globalMerchant?.display_name,
-      merchantGroup?.display_name
-    );
-    
-    return {
-      id: transaction.id,
-      date: transaction.date,
-      description: transaction.description,
-      total_amount: transaction.total_amount,
-      transaction_type: transaction.transaction_type || 'expense',
-      merchant_group_id: transaction.merchant_group_id,
-      merchant_override_id: transaction.merchant_override_id,
-      account_id: transaction.account_id,
-      credit_card_id: transaction.credit_card_id,
-      is_historical: transaction.is_historical || false,
-      created_at: transaction.created_at,
-      updated_at: transaction.updated_at,
-      merchant_name: merchantName,
-      merchant_logo_url: globalMerchant?.logo_url || null,
-      merchant_icon_name: globalMerchant?.icon_name || null,
-      account_name: transaction.accounts?.name || null,
-      credit_card_name: transaction.credit_cards?.name || null,
-      tags: (transaction.transaction_tags || []).map((tt: any) => tt.tags).filter(Boolean),
-      splits: splitsByTransaction.get(transaction.id) || [],
-    };
-  });
+  const transactionsWithSplits = transactions.map(toTransactionWithSplits);
 
   // Category and tag filters are already applied before pagination (if they were active)
   // No need to filter again here
@@ -2116,38 +1883,9 @@ export async function getTransactionById(id: number): Promise<TransactionWithSpl
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No budget is open');
 
-  // Get transaction with merchant group, merchant override, global merchant, account, credit card, and tags info
   const { data: transaction, error: txError } = await supabase
     .from('transactions')
-    .select(`
-      *,
-      merchant_groups (
-        display_name,
-        global_merchant_id,
-        global_merchants (
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        )
-      ),
-      merchant_override:global_merchants!merchant_override_id (
-        id,
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      ),
-      accounts (
-        name
-      ),
-      credit_cards (
-        name
-      ),
-      transaction_tags (
-        tags (*)
-      )
-    `)
+    .select(TRANSACTION_FIELDS)
     .eq('id', id)
     .eq('budget_account_id', accountId)
     .single();
@@ -2157,58 +1895,7 @@ export async function getTransactionById(id: number): Promise<TransactionWithSpl
     throw txError;
   }
 
-  // Get splits with category names
-  const { data: splits, error: splitError } = await supabase
-    .from('transaction_splits')
-    .select(`
-      *,
-      categories (
-        name
-      )
-    `)
-    .eq('transaction_id', id);
-
-  if (splitError) throw splitError;
-
-  // Transform the splits to include category_name
-  const formattedSplits = splits.map((split: any) => ({
-    ...split,
-    category_name: split.categories?.name || 'Unknown',
-  }));
-
-  // Prefer merchant override over merchant_group
-  const overrideMerchant = transaction.merchant_override;
-  const merchantGroup = transaction.merchant_groups;
-  const globalMerchant = overrideMerchant || getGlobalMerchantInfo(merchantGroup);
-  // Prefer global merchant name over user's merchant group name
-  const merchantName = resolveMerchantDisplayName(
-    transaction.description,
-    overrideMerchant?.display_name,
-    globalMerchant?.display_name,
-    merchantGroup?.display_name
-  );
-
-  return {
-    id: transaction.id,
-    date: transaction.date,
-    description: transaction.description,
-    total_amount: transaction.total_amount,
-    transaction_type: transaction.transaction_type || 'expense',
-    merchant_group_id: transaction.merchant_group_id,
-    merchant_override_id: transaction.merchant_override_id,
-    account_id: transaction.account_id,
-    credit_card_id: transaction.credit_card_id,
-    is_historical: transaction.is_historical || false,
-    created_at: transaction.created_at,
-    updated_at: transaction.updated_at,
-    merchant_name: merchantName,
-    merchant_logo_url: globalMerchant?.logo_url || null,
-    merchant_icon_name: globalMerchant?.icon_name || null,
-    account_name: (transaction as any).accounts?.name || null,
-    credit_card_name: (transaction as any).credit_cards?.name || null,
-    tags: ((transaction as any).transaction_tags || []).map((tt: any) => tt.tags).filter(Boolean),
-    splits: formattedSplits,
-  } as TransactionWithSplits;
+  return toTransactionWithSplits(transaction);
 }
 
 // =====================================================
@@ -2339,7 +2026,7 @@ export async function importTransactions(
         credit_card_id: txn.credit_card_id || null,
         tag_ids: txn.tag_ids ?? [],
         splits: txn.splits
-          .map((split: any) => ({ category_id: split.categoryId, amount: cents(Math.abs(split.amount || 0)) / 100 }))
+          .map((split: any) => ({ category_id: split.categoryId, amount: cents(Math.abs(split.amount || 0)) / 100, tag_ids: split.tag_ids ?? [] }))
           .filter((split: any) => split.amount > 0),
       },
     };

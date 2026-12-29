@@ -624,6 +624,9 @@ export const HELP_CONTENT = {
               <strong>Assign to Transactions:</strong> When editing or creating transactions, use the tag selector to assign one or more tags
             </li>
             <li>
+              <strong>Tag One Split:</strong> When a transaction has more than one split, choose "Tag this split" under a split to tag only that amount. Two splits can use the same category with different tags
+            </li>
+            <li>
               <strong>Filter by Tags:</strong> Use tags to filter transactions in the Transactions page or search by tag name
             </li>
             <li>
@@ -705,6 +708,13 @@ export const HELP_CONTENT = {
             </ul>
             <p className="mt-2">
               Tag Reports help you understand spending patterns that might not be visible when looking only at categories or merchants.
+            </p>
+            <p className="mt-2">
+              A tag on a split counts only that split. A tag on the whole transaction counts the full amount. For example, a $100
+              purchase split into $60 tagged "Irene" and $40 tagged "Killarney" adds $60 to one tag and $40 to the other.
+            </p>
+            <p className="mt-2">
+              Money with two tags shows up under both of them, but the overall total counts it once.
             </p>
             <p className="text-sm text-muted-foreground mt-2">
               Access Tag Reports from the Reports menu or by clicking on a tag in the Tags page.

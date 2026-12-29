@@ -4,7 +4,6 @@ import { getAllTransactions, getTransactionsPaginated } from '@/lib/supabase-que
 import { createTransaction } from '@/lib/save-transaction';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import type { CreateTransactionRequest } from '@/lib/types';
-import { resolveMerchantDisplayName } from '@/lib/merchant-grouping';
 
 export async function GET(request: NextRequest) {
   try {
@@ -87,13 +86,7 @@ export async function GET(request: NextRequest) {
     }
     
     // Legacy: If no pagination params, return all transactions (for backward compatibility)
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
-    
-    const transactions = startDate || endDate 
-      ? await getAllTransactionsWithDateFilter(startDate || undefined, endDate || undefined)
-      : await getAllTransactions();
-    
+    const transactions = await getAllTransactions(searchParams.get('startDate') || undefined, searchParams.get('endDate') || undefined);
     return NextResponse.json(transactions);
   } catch (error: any) {
     console.error('Error fetching transactions:', error);
@@ -105,174 +98,6 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({ error: error.message || 'Failed to fetch transactions' }, { status: 500 });
   }
-}
-
-// Helper function to fetch transactions with date filtering (server-side)
-// Uses pagination to handle large date ranges that exceed Supabase limits
-async function getAllTransactionsWithDateFilter(startDate?: string, endDate?: string) {
-  const { getAuthenticatedUser } = await import('@/lib/supabase-queries');
-  const { getActiveAccountId } = await import('@/lib/account-context');
-  
-  const { supabase } = await getAuthenticatedUser();
-  const accountId = await getActiveAccountId();
-  if (!accountId) {
-    throw new Error('No budget is open');
-  }
-
-  const PAGE_SIZE = 1000; // Supabase's default limit
-  const allTransactions: any[] = [];
-  let page = 0;
-  let hasMore = true;
-
-  // Fetch transactions in pages until we get all of them
-  while (hasMore) {
-    // Build base query
-    let query = supabase
-      .from('transactions')
-      .select(`
-        *,
-      merchant_groups (
-        display_name,
-        global_merchant_id,
-        global_merchants (
-          display_name,
-          logo_url,
-          icon_name,
-          status
-        )
-      ),
-      merchant_override:global_merchants!merchant_override_id (
-        id,
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      ),
-        accounts (
-          name
-        ),
-        credit_cards (
-          name
-        ),
-        transaction_tags (
-          tags (*)
-        )
-      `, { count: 'exact' })
-      .eq('budget_account_id', accountId);
-
-    // Apply date filters
-    if (startDate) {
-      query = query.gte('date', startDate);
-    }
-    if (endDate) {
-      query = query.lte('date', endDate);
-    }
-
-    // Apply pagination
-    const offset = page * PAGE_SIZE;
-    query = query
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1);
-
-    const { data: transactions, error: txError, count } = await query;
-
-    if (txError) throw txError;
-
-    if (!transactions || transactions.length === 0) {
-      hasMore = false;
-      break;
-    }
-
-    allTransactions.push(...transactions);
-
-    // Check if we've fetched all transactions
-    const totalCount = count || 0;
-    if (allTransactions.length >= totalCount || transactions.length < PAGE_SIZE) {
-      hasMore = false;
-    } else {
-      page++;
-    }
-  }
-
-  if (allTransactions.length === 0) {
-    return [];
-  }
-
-  // Get all transaction IDs
-  const transactionIds = allTransactions.map((t: any) => t.id);
-
-  // Fetch splits in batches (Supabase has a limit on IN clause size)
-  const SPLIT_BATCH_SIZE = 1000;
-  const allSplits: any[] = [];
-  
-  for (let i = 0; i < transactionIds.length; i += SPLIT_BATCH_SIZE) {
-    const batchIds = transactionIds.slice(i, i + SPLIT_BATCH_SIZE);
-    const { data: splits, error: splitError } = await supabase
-      .from('transaction_splits')
-      .select(`
-        *,
-        categories (
-          name
-        )
-      `)
-      .in('transaction_id', batchIds);
-
-    if (splitError) throw splitError;
-    if (splits) {
-      allSplits.push(...splits);
-    }
-  }
-
-  // Group splits by transaction_id
-  const splitsByTransaction = new Map<number, any[]>();
-  (allSplits || []).forEach((split: any) => {
-    if (!splitsByTransaction.has(split.transaction_id)) {
-      splitsByTransaction.set(split.transaction_id, []);
-    }
-    splitsByTransaction.get(split.transaction_id)!.push({
-      ...split,
-      category_name: split.categories?.name || 'Unknown',
-    });
-  });
-
-  // Helper function to extract global merchant info
-  const getGlobalMerchantInfo = (merchantGroups: any) => {
-    if (!merchantGroups?.global_merchants) return null;
-    const globalMerchant = Array.isArray(merchantGroups.global_merchants)
-      ? merchantGroups.global_merchants[0]
-      : merchantGroups.global_merchants;
-    if (!globalMerchant || globalMerchant.status !== 'active') return null;
-    return {
-      display_name: globalMerchant.display_name || null,
-      logo_url: globalMerchant.logo_url || null,
-      icon_name: globalMerchant.icon_name || null,
-    };
-  };
-
-  // Build the final result (same format as getAllTransactions)
-  const transactionsWithSplits = allTransactions.map((txn: any) => {
-    const overrideMerchant = txn.merchant_override;
-    const globalMerchant = overrideMerchant || getGlobalMerchantInfo(txn.merchant_groups);
-    const merchantName = resolveMerchantDisplayName(
-      txn.description,
-      overrideMerchant?.display_name,
-      globalMerchant?.display_name,
-      txn.merchant_groups?.display_name
-    );
-    return {
-      ...txn,
-      splits: splitsByTransaction.get(txn.id) || [],
-      merchant_name: merchantName,
-      merchant_logo_url: globalMerchant?.logo_url || null,
-      merchant_icon_name: globalMerchant?.icon_name || null,
-      account_name: txn.accounts?.name || null,
-      credit_card_name: txn.credit_cards?.name || null,
-      tags: (txn.transaction_tags || []).map((tt: any) => tt.tags).filter(Boolean),
-    };
-  });
-
-  return transactionsWithSplits;
 }
 
 export async function POST(request: NextRequest) {

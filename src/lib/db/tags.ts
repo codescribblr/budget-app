@@ -2,7 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Tag, TagWithStats } from '@/lib/types';
 import { getActiveAccountId } from '@/lib/account-context';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { chunkValues } from '@/lib/supabase/fetch-all-pages';
+import { cents } from '@/lib/new-look';
+import { allTags, linkIds, matchedAmount, placeTags, taggedAmount } from '@/lib/split-tags';
+import { chunkValues, fetchAllPages } from '@/lib/supabase/fetch-all-pages';
+
+/** A transaction has a tag once as a whole, and once on each of its parts. */
+const ONCE = 'transaction_id,tag_id,split_id';
 
 const BUDGET_COLUMN = { tags: 'account_id', transactions: 'budget_account_id' };
 
@@ -33,15 +38,11 @@ async function requireOwn(
 /**
  * Get all tags for the current account
  */
-export async function getTags(includeStats: boolean = false): Promise<Tag[] | TagWithStats[]> {
+export async function getTags(): Promise<Tag[]> {
   const { supabase } = await getAuthenticatedUser();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
-
-  if (includeStats) {
-    return getTagsWithStats();
-  }
 
   const { data, error } = await supabase
     .from('tags')
@@ -54,134 +55,51 @@ export async function getTags(includeStats: boolean = false): Promise<Tag[] | Ta
 }
 
 /**
- * Get tags with statistics (transaction count, total amount, last used)
+ * Every tag with how often and for how much it is used, and the same for all tags
+ * together. A tag on part of a split transaction only counts that part. Income
+ * takes away from the amount.
  */
-export async function getTagsWithStats(): Promise<TagWithStats[]> {
-  const { supabase } = await getAuthenticatedUser();
-
-  const accountId = await getActiveAccountId();
-  if (!accountId) return [];
-
-  // Get all tags
-  const { data: tags, error: tagsError } = await supabase
-    .from('tags')
-    .select('*')
-    .eq('account_id', accountId)
-    .order('name');
-
-  if (tagsError) throw tagsError;
-  if (!tags || tags.length === 0) return [];
-
-  // Get transaction_tags for these tags
-  const { data: transactionTags, error: ttError } = await supabase
-    .from('transaction_tags')
-    .select('tag_id, transactions!inner(id, total_amount, transaction_type, date, budget_account_id)')
-    .eq('transactions.budget_account_id', accountId)
-    .in('tag_id', tags.map(t => t.id));
-
-  if (ttError) throw ttError;
-
-  // Get transactions to calculate stats
-  const { data: transactions, error: transactionsError } = await supabase
-    .from('transactions')
-    .select('id, total_amount, transaction_type, date')
-    .eq('budget_account_id', accountId);
-
-  if (transactionsError) throw transactionsError;
-
-  // Build stats for each tag
-  const tagsWithStats: TagWithStats[] = tags.map(tag => {
-    // Find all transaction_tags for this tag
-    const tagTransactionTags = transactionTags?.filter(tt => tt.tag_id === tag.id) || [];
-    const transactionIds = new Set(tagTransactionTags.map(tt => (tt.transactions as any)?.id).filter(Boolean));
-    
-    // Calculate stats
-    const tagTransactions = (transactions || []).filter(t => transactionIds.has(t.id));
-    const netTotal = tagTransactions.reduce((sum, t) => {
-      const multiplier = (t.transaction_type || 'expense') === 'income' ? -1 : 1;
-      return sum + (Number(t.total_amount) * multiplier);
-    }, 0);
-    
-    const lastUsed = tagTransactions.length > 0
-      ? tagTransactions.reduce((latest, t) => {
-          return !latest || t.date > latest ? t.date : latest;
-        }, '' as string | null)
-      : null;
-
-    return {
-      ...tag,
-      transaction_count: tagTransactions.length,
-      total_amount: netTotal,
-      last_used: lastUsed,
-    };
-  });
-
-  return tagsWithStats;
-}
-
-/**
- * Get total unique transactions and total amount across all tags
- * This is useful for summary statistics to avoid double-counting
- */
-export async function getTotalUniqueTaggedTransactions(): Promise<number> {
+export async function getTagsWithStats(): Promise<{
+  tags: TagWithStats[];
+  total_unique_transactions: number;
+  total_unique_amount: number;
+}> {
   const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) return 0;
+  if (!accountId) return { tags: [], total_unique_transactions: 0, total_unique_amount: 0 };
 
-  // Get all unique transaction IDs that have at least one tag
-  const { data: transactionTags, error } = await supabase
-    .from('transaction_tags')
-    .select('transaction_id, transactions!inner(budget_account_id)')
-    .eq('transactions.budget_account_id', accountId);
-
-  if (error) throw error;
-
-  // Get unique transaction IDs
-  const uniqueTransactionIds = new Set(
-    (transactionTags || []).map(tt => tt.transaction_id).filter(Boolean)
-  );
-
-  return uniqueTransactionIds.size;
-}
-
-/**
- * Get total amount for all unique tagged transactions
- * This avoids double-counting transactions with multiple tags
- */
-export async function getTotalUniqueTaggedAmount(): Promise<number> {
-  const { supabase } = await getAuthenticatedUser();
-  const accountId = await getActiveAccountId();
-  if (!accountId) return 0;
-
-  // Get all unique transactions that have at least one tag
-  const { data: transactionTags, error } = await supabase
-    .from('transaction_tags')
-    .select('transaction_id, transactions!inner(id, total_amount, transaction_type, budget_account_id)')
-    .eq('transactions.budget_account_id', accountId);
-
-  if (error) throw error;
-
-  // Get unique transaction IDs and their amounts
-  const transactionMap = new Map<number, { total_amount: number; transaction_type: string }>();
-  
-  (transactionTags || []).forEach(tt => {
-    const transaction = tt.transactions as any;
-    if (transaction && transaction.id) {
-      transactionMap.set(transaction.id, {
-        total_amount: transaction.total_amount,
-        transaction_type: transaction.transaction_type || 'expense',
-      });
-    }
+  const tags = await getTags();
+  const rows = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('id, date, total_amount, transaction_type, transaction_splits(id, category_id, amount), transaction_tags!inner(split_id, tag_id)')
+      .eq('budget_account_id', accountId)
+      .order('id')
+      .range(from, to);
+    if (error) throw error;
+    return data;
   });
+  const transactions = rows.map((row: any) => ({
+    date: row.date as string,
+    total_amount: Number(row.total_amount),
+    sign: row.transaction_type === 'income' ? -1 : 1,
+    ...placeTags(linkIds(row.transaction_tags), row.transaction_splits as { id: number; category_id: number; amount: number }[]),
+  }));
+  const total = (amounts: number[]) => amounts.reduce((sum, amount) => sum + cents(amount), 0) / 100;
 
-  // Calculate net total (income reduces, expense increases)
-  let netTotal = 0;
-  transactionMap.forEach(t => {
-    const multiplier = t.transaction_type === 'income' ? -1 : 1;
-    netTotal += Number(t.total_amount) * multiplier;
-  });
-
-  return netTotal;
+  return {
+    tags: tags.map((tag) => {
+      const used = transactions.filter((transaction) => allTags(transaction).some(({ id }) => id === tag.id));
+      return {
+        ...tag,
+        transaction_count: used.length,
+        total_amount: total(used.map((transaction) => transaction.sign * matchedAmount(transaction, { tags: [tag.id] }))),
+        last_used: used.reduce<string | null>((latest, { date }) => (!latest || date > latest ? date : latest), null),
+      };
+    }),
+    total_unique_transactions: transactions.length,
+    total_unique_amount: total(transactions.map((transaction) => transaction.sign * taggedAmount(transaction))),
+  };
 }
 
 /**
@@ -272,12 +190,12 @@ export async function deleteTag(
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No budget is open');
 
-  // Get count of affected transactions
+  // Get count of affected transactions. A tag can be on several parts of one.
   const { count } = await supabase
-    .from('transaction_tags')
-    .select('*, tags!inner(account_id)', { count: 'exact', head: true })
-    .eq('tag_id', id)
-    .eq('tags.account_id', accountId);
+    .from('transactions')
+    .select('id, transaction_tags!inner(tag_id)', { count: 'exact', head: true })
+    .eq('transaction_tags.tag_id', id)
+    .eq('budget_account_id', accountId);
 
   if (!force && count && count > 0) {
     throw new Error(`Tag is used by ${count} transactions. Use force=true to delete anyway.`);
@@ -315,52 +233,43 @@ export async function mergeTags(
     throw new Error('One or more tags do not belong to this budget');
   }
 
-  // Move all transaction_tags from source tags to target tag
-  // First, get existing transaction_tags for target tag to avoid duplicates
-  const { data: existingTargetTags } = await supabase
-    .from('transaction_tags')
-    .select('transaction_id')
-    .eq('tag_id', targetTagId);
-
-  const existingTransactionIds = new Set((existingTargetTags || []).map(tt => tt.transaction_id));
-
-  // Get transaction_tags from source tags
-  const { data: sourceTags } = await supabase
-    .from('transaction_tags')
-    .select('transaction_id, tag_id')
-    .in('tag_id', sourceTagIds);
-
-  // Filter out duplicates and insert
-  const tagsToInsert = (sourceTags || [])
-    .filter(tt => !existingTransactionIds.has(tt.transaction_id))
-    .map(tt => ({
-      transaction_id: tt.transaction_id,
-      tag_id: targetTagId,
-    }));
+  // Put the target tag everywhere a source tag is, whole transactions and parts alike
+  const links = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from('transaction_tags')
+      .select('transaction_id, split_id')
+      .in('tag_id', sourceTagIds)
+      .order('id')
+      .range(from, to);
+    if (error) throw error;
+    return data;
+  });
+  const places = [...new Map(links.map((link) => [`${link.transaction_id}:${link.split_id}`, link])).values()];
 
   let mergedCount = 0;
-  if (tagsToInsert.length > 0) {
+  for (const chunk of chunkValues(places, 500)) {
     const { data, error: insertError } = await supabase
       .from('transaction_tags')
-      .upsert(tagsToInsert, { onConflict: 'transaction_id,tag_id', ignoreDuplicates: true })
+      .upsert(chunk.map((place) => ({ ...place, tag_id: targetTagId })), { onConflict: ONCE, ignoreDuplicates: true })
       .select();
 
     if (insertError) throw insertError;
-    mergedCount = data?.length || 0;
+    mergedCount += data?.length || 0;
   }
 
   // Delete source tags (cascade will delete their transaction_tags)
-  await supabase
+  const { error: deleteError } = await supabase
     .from('tags')
     .delete()
     .in('id', sourceTagIds)
     .eq('account_id', accountId);
+  if (deleteError) throw deleteError;
 
   return { success: true, merged_count: mergedCount };
 }
 
 /**
- * Get tags for a transaction
+ * Get the tags on a whole transaction, without those on one of its parts
  */
 export async function getTransactionTags(transactionId: number): Promise<Tag[]> {
   const { supabase } = await getAuthenticatedUser();
@@ -371,6 +280,7 @@ export async function getTransactionTags(transactionId: number): Promise<Tag[]> 
     .from('transaction_tags')
     .select('tags(*)')
     .eq('transaction_id', transactionId)
+    .is('split_id', null)
     .eq('tags.account_id', accountId);
 
   if (error) throw error;
@@ -395,7 +305,7 @@ export async function addTagsToTransaction(transactionId: number, tagIds: number
     .from('transaction_tags')
     .upsert(
       tagIds.map(tagId => ({ transaction_id: transactionId, tag_id: tagId })),
-      { onConflict: 'transaction_id,tag_id', ignoreDuplicates: true }
+      { onConflict: ONCE, ignoreDuplicates: true }
     );
 
   if (insertError) throw insertError;
@@ -424,7 +334,7 @@ export async function removeTagFromTransaction(transactionId: number, tagId: num
 }
 
 /**
- * Replace all tags on a transaction
+ * Replace the tags on a whole transaction. Those on one of its parts stay.
  */
 export async function setTransactionTags(transactionId: number, tagIds: number[]): Promise<Tag[]> {
   const { supabase } = await getAuthenticatedUser();
@@ -438,7 +348,8 @@ export async function setTransactionTags(transactionId: number, tagIds: number[]
   await supabase
     .from('transaction_tags')
     .delete()
-    .eq('transaction_id', transactionId);
+    .eq('transaction_id', transactionId)
+    .is('split_id', null);
 
   // Insert new tags (use upsert to handle duplicates)
   if (tagIds.length > 0) {
@@ -446,7 +357,7 @@ export async function setTransactionTags(transactionId: number, tagIds: number[]
       .from('transaction_tags')
       .upsert(
         tagIds.map(tagId => ({ transaction_id: transactionId, tag_id: tagId })),
-        { onConflict: 'transaction_id,tag_id', ignoreDuplicates: true }
+        { onConflict: ONCE, ignoreDuplicates: true }
       );
 
     if (insertError) throw insertError;
@@ -477,7 +388,7 @@ export async function bulkAssignTags(transactionIds: number[], tagIds: number[])
   const { data, error } = await supabase
     .from('transaction_tags')
     .upsert(inserts, { 
-      onConflict: 'transaction_id,tag_id',
+      onConflict: ONCE,
       ignoreDuplicates: true 
     })
     .select();

@@ -14,6 +14,7 @@ export function previousCalendarDay(isoDate: string): string {
 export interface CategorySplitAmount {
   category_id: number;
   amount: number;
+  tag_ids?: number[]; // Tags on this part only
 }
 
 function splitSignature(splits: CategorySplitAmount[]): string {
@@ -30,22 +31,28 @@ function splitSignature(splits: CategorySplitAmount[]): string {
     .join('|');
 }
 
-function splitRowSignature(splits: CategorySplitAmount[]): string {
+const tagKey = (tagIds: number[] = []) => [...new Set(tagIds)].sort((a, b) => a - b).join(',');
+
+function splitRowSignature(splits: CategorySplitAmount[], withTags: boolean): string {
   return splits
     .map((split) => {
       const cents = Math.round(Number(split.amount) * 100);
-      return `${split.category_id}:${Number.isFinite(cents) ? cents : 0}`;
+      return `${split.category_id}:${Number.isFinite(cents) ? cents : 0}${withTags ? `:${tagKey(split.tag_ids)}` : ''}`;
     })
     .sort()
     .join('|');
 }
 
-/** True when the stored split rows themselves changed, even if category totals did not. */
+/**
+ * True when the stored split rows themselves changed, even if category totals did not.
+ * Their tags only count when `next` says what they should be.
+ */
 export function splitRowsDiffer(
   previous: CategorySplitAmount[],
   next: CategorySplitAmount[],
 ): boolean {
-  return splitRowSignature(previous) !== splitRowSignature(next);
+  const withTags = next.some((split) => split.tag_ids);
+  return splitRowSignature(previous, withTags) !== splitRowSignature(next, withTags);
 }
 
 /**
@@ -75,43 +82,43 @@ function toMoney(value: number): number {
  * A transaction that only belongs to the current category is replaced with one
  * split for the full amount, matching the transactions page. A transaction split
  * across categories keeps the other portions and moves only this category's amount.
+ * Portions with different tags stay separate, so each tag keeps its own amount.
  *
  * Returns null when the selection does not change the splits.
  * The transactions API reverses the old splits and applies these new ones, which
  * moves the envelope balance off the old category and onto the new one.
  */
 export function splitsAfterCategoryMove(input: {
-  splits: CategorySplitAmount[];
+  splits: (Pick<CategorySplitAmount, 'category_id' | 'amount'> & { tags?: { id: number }[] })[];
   totalAmount: number;
   fromCategoryId: number;
   toCategoryId: number;
 }): CategorySplitAmount[] | null {
-  const { splits, totalAmount, fromCategoryId, toCategoryId } = input;
+  const { totalAmount, fromCategoryId, toCategoryId } = input;
 
   if (!Number.isFinite(fromCategoryId) || !Number.isFinite(toCategoryId)) return null;
   if (fromCategoryId === toCategoryId) return null;
 
+  const tagged = input.splits.some((split) => split.tags?.length);
+  const splits = input.splits.map(({ category_id, amount, tags = [] }) => ({
+    category_id,
+    amount,
+    ...(tagged && { tag_ids: tags.map((tag) => tag.id) }),
+  }));
   const moving = splits.filter((split) => split.category_id === fromCategoryId);
   if (moving.length === 0) return null;
 
   const staying = splits.filter((split) => split.category_id !== fromCategoryId);
-  if (staying.length === 0) {
+  if (staying.length === 0 && !tagged) {
     const splitTotal = toMoney(splits.reduce((sum, split) => sum + Number(split.amount), 0));
     const wholeAmount = toMoney(totalAmount) > 0 ? toMoney(totalAmount) : splitTotal;
     return [{ category_id: toCategoryId, amount: wholeAmount }];
   }
 
-  const combined = new Map<number, number>();
-  for (const split of staying) {
-    const amount = toMoney(split.amount);
-    combined.set(split.category_id, toMoney((combined.get(split.category_id) ?? 0) + amount));
+  const combined = new Map<string, CategorySplitAmount>();
+  for (const split of [...staying, ...moving.map((split) => ({ ...split, category_id: toCategoryId }))]) {
+    const key = `${split.category_id}:${tagKey(split.tag_ids)}`;
+    combined.set(key, { ...split, amount: toMoney((combined.get(key)?.amount ?? 0) + toMoney(split.amount)) });
   }
-
-  const movingAmount = toMoney(moving.reduce((sum, split) => sum + Number(split.amount), 0));
-  combined.set(toCategoryId, toMoney((combined.get(toCategoryId) ?? 0) + movingAmount));
-
-  return Array.from(combined.entries()).map(([category_id, amount]) => ({
-    category_id,
-    amount,
-  }));
+  return [...combined.values()];
 }

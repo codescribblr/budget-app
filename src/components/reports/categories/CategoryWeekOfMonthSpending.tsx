@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
+import { matchedAmount } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -17,17 +18,17 @@ export default function CategoryWeekOfMonthSpending({ transactions, category }: 
     const weekData = new Map<number, { total: number; count: number }>();
 
     transactions.forEach(transaction => {
-      const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-      if (!categorySplit) return;
+      const inCategory = matchedAmount(transaction, { categories: [category.id] });
+      if (!inCategory) return;
 
       // Parse date and calculate week of month (1-5)
-      const date = new Date(transaction.date);
+      const date = new Date(transaction.date + 'T00:00:00');
       const dayOfMonth = date.getDate();
       const weekOfMonth = Math.ceil(dayOfMonth / 7);
 
       const amount = transaction.transaction_type === 'expense'
-        ? categorySplit.amount
-        : -categorySplit.amount;
+        ? inCategory
+        : -inCategory;
 
       if (amount > 0) {
         const current = weekData.get(weekOfMonth) || { total: 0, count: 0 };

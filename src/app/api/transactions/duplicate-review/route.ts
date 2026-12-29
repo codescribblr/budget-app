@@ -57,7 +57,13 @@ const decision = z.object({
       merchantEntry: id,
       is_historical: z.boolean(),
       splits: z
-        .array(z.object({ category_id: id, amount: z.number().positive() }))
+        .array(
+          z.object({
+            category_id: id,
+            amount: z.number().positive(),
+            tag_ids: z.array(id).max(1000).optional(),
+          }),
+        )
         .max(1000),
     })
     .strict()

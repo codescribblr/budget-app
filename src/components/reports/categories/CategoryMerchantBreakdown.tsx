@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
+import { matchedAmount } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { OptionToggle } from '@/components/ui/option-toggle';
@@ -28,16 +29,16 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
 
     transactions.forEach(transaction => {
       // Only include transactions that have a split in this category
-      const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-      if (!categorySplit) return;
+      const inCategory = matchedAmount(transaction, { categories: [category.id] });
+      if (!inCategory) return;
 
       const merchantName = resolveMerchantDisplayName(
         transaction.description,
         transaction.merchant_name
       );
       const amount = transaction.transaction_type === 'expense'
-        ? categorySplit.amount
-        : -categorySplit.amount;
+        ? inCategory
+        : -inCategory;
 
       if (amount > 0) {
         const current = merchantTotals.get(merchantName) || 0;
@@ -83,8 +84,8 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
       const dailyData = new Map<string, Map<string, number>>();
 
       transactions.forEach(transaction => {
-        const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-        if (!categorySplit) return;
+        const inCategory = matchedAmount(transaction, { categories: [category.id] });
+        if (!inCategory) return;
 
         const merchantName = resolveMerchantDisplayName(
         transaction.description,
@@ -93,8 +94,8 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
         if (!selectedMerchants.includes(merchantName)) return;
 
         const amount = transaction.transaction_type === 'expense'
-          ? categorySplit.amount
-          : -categorySplit.amount;
+          ? inCategory
+          : -inCategory;
 
         if (amount > 0) {
           const dayKey = transaction.date; // Use full date (YYYY-MM-DD)
@@ -112,7 +113,7 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
       // Convert to array format for recharts
       const data = Array.from(dailyData.entries())
         .map(([day, merchantMap]) => {
-          const date = new Date(day);
+          const date = new Date(day + 'T00:00:00');
           const dayName = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
           const dataPoint: any = {
@@ -134,8 +135,8 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
       const monthlyData = new Map<string, Map<string, number>>();
 
       transactions.forEach(transaction => {
-        const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-        if (!categorySplit) return;
+        const inCategory = matchedAmount(transaction, { categories: [category.id] });
+        if (!inCategory) return;
 
         const merchantName = resolveMerchantDisplayName(
         transaction.description,
@@ -144,8 +145,8 @@ export default function CategoryMerchantBreakdown({ transactions, category, star
         if (!selectedMerchants.includes(merchantName)) return;
 
         const amount = transaction.transaction_type === 'expense'
-          ? categorySplit.amount
-          : -categorySplit.amount;
+          ? inCategory
+          : -inCategory;
 
         if (amount > 0) {
           const monthKey = transaction.date.substring(0, 7); // Gets "YYYY-MM"

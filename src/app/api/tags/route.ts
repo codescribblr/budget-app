@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getTags, createTag } from '@/lib/db/tags';
+import { createTag, getTags, getTagsWithStats, searchTags } from '@/lib/db/tags';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
@@ -20,29 +20,8 @@ export async function GET(request: NextRequest) {
     const includeStats = searchParams.get('includeStats') === 'true';
     const search = searchParams.get('search') || '';
 
-    let tags;
-    if (search) {
-      const { searchTags } = await import('@/lib/db/tags');
-      tags = await searchTags(search);
-      // Search doesn't include stats, so return as array for consistency
-      return NextResponse.json(tags);
-    } else {
-      tags = await getTags(includeStats);
-    }
-
-    // If includeStats is true, also include total unique transactions count and amount
-    if (includeStats) {
-      const { getTotalUniqueTaggedTransactions, getTotalUniqueTaggedAmount } = await import('@/lib/db/tags');
-      const totalUniqueTransactions = await getTotalUniqueTaggedTransactions();
-      const totalUniqueAmount = await getTotalUniqueTaggedAmount();
-      return NextResponse.json({
-        tags,
-        total_unique_transactions: totalUniqueTransactions,
-        total_unique_amount: totalUniqueAmount,
-      });
-    }
-
-    return NextResponse.json(tags);
+    if (search) return NextResponse.json(await searchTags(search));
+    return NextResponse.json(includeStats ? await getTagsWithStats() : await getTags());
   } catch (error: any) {
     console.error('Error fetching tags:', error);
     if (error.message === 'Unauthorized') {

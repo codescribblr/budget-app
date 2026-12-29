@@ -112,6 +112,7 @@ export function QueuedDuplicateReview({
       category_id: s.categoryId,
       amount: s.amount,
       name: s.categoryName,
+      tag_ids: s.tag_ids,
     })),
     tags: [],
     sources: [],

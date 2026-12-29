@@ -99,8 +99,9 @@ CREATE TABLE transaction_tags (
   id BIGSERIAL PRIMARY KEY,
   transaction_id BIGINT REFERENCES transactions(id) ON DELETE CASCADE NOT NULL,
   tag_id BIGINT REFERENCES tags(id) ON DELETE CASCADE NOT NULL,
+  split_id BIGINT, -- NULL: the whole transaction. Set: only that split
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(transaction_id, tag_id) -- Prevent duplicate tag assignments
+  UNIQUE NULLS NOT DISTINCT (transaction_id, tag_id, split_id)
 );
 
 CREATE INDEX idx_transaction_tags_transaction_id ON transaction_tags(transaction_id);
@@ -336,6 +337,25 @@ export interface TransactionWithSplits extends Transaction {
 **Decision**: Implement both approaches
 - Inline creation for quick tag assignment during transaction entry
 - Dedicated page for tag management, bulk operations, and organization
+
+### Tags on One Split
+
+**Who and when**: someone with one receipt for two purposes, such as a repair bill for two rentals, a trip with ordinary groceries in the cart, or materials for two customers. They do it while adding, editing or importing a purchase, often on a phone.
+
+**What the editor shows first**: "Tags for the whole transaction", as before. A purchase with one split shows nothing new. With two or more splits, each one has a quiet "Tag this split" under its envelope and amount. Two splits can use the same envelope.
+
+**What to understand in 5 seconds**: a tag under a split counts that amount; a tag at the top counts everything.
+
+**Rules**:
+- In the editors, a tag is on the whole transaction or on splits, never both. Choosing it in one place takes it off the other.
+- Removing a split never loses its tag. When one split is left, its tags move to the whole transaction.
+- A tag's amount is the sum of the splits it covers. A total across tags counts each split once.
+- A tag rule only fills in tags on a new transaction when nobody chose any, and it tags the whole transaction.
+- The code is in `src/lib/split-tags.ts`. Use `matchedAmount` for any amount shown for a tag or an envelope.
+
+**What others do**: QuickBooks puts a customer or class on each line of a bill, so each report shows that line's amount. Monarch gives each part of a split its own category and tags. We take the line-level amount from both, and keep the whole-transaction tag because most purchases need only that.
+
+**Left out**: splitting by percentage, and choosing splits in a tag rule. Neither is needed to get the amounts right.
 
 ### 3. Tag Display in Transaction List
 

@@ -8,6 +8,7 @@ import {
 } from "@/lib/transaction-review";
 import { reviewQuery } from "@/lib/transaction-review-query";
 import { resolveMerchantDisplayName } from "@/lib/merchant-grouping";
+import { placeTags } from "@/lib/split-tags";
 
 export async function GET(request: NextRequest) {
   let filters;
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
         overrides: overrides.map((g) => g.id),
       };
     }
-    const fields = `*, merchant_groups(display_name,global_merchants(display_name,logo_url,icon_name,status)), merchant_override:global_merchants!merchant_override_id(display_name,logo_url,icon_name,status), accounts(name), credit_cards(name), transaction_tags(tags(*)), splits:transaction_splits(*,categories(name))`;
+    const fields = `*, merchant_groups(display_name,global_merchants(display_name,logo_url,icon_name,status)), merchant_override:global_merchants!merchant_override_id(display_name,logo_url,icon_name,status), accounts(name), credit_cards(name), transaction_tags(split_id,tags(*)), splits:transaction_splits(*,categories(name))`;
     let list = reviewQuery(
       supabase,
       accountId,
@@ -85,6 +86,14 @@ export async function GET(request: NextRequest) {
         { ascending: ["oldest", "smallest", "description"].includes(sort) },
       )
       .order("id", { ascending: false });
+    // Only the parts with these envelopes and tags count, so the totals need the parts too.
+    const totalFields = [
+      "id,total_amount,transaction_type",
+      (filters.categories.length || filters.tags.length) && "splits:transaction_splits(id,category_id,amount)",
+      filters.tags.length && "transaction_tags(split_id,tags(id))",
+    ]
+      .filter(Boolean)
+      .join(",");
     const offset = (filters.page - 1) * filters.pageSize;
     const [result, totals] = await Promise.all([
       list.range(offset, offset + filters.pageSize - 1),
@@ -93,7 +102,7 @@ export async function GET(request: NextRequest) {
           supabase,
           accountId,
           filters,
-          "id,total_amount,transaction_type",
+          totalFields,
           false,
           searchMerchants,
         )
@@ -132,19 +141,19 @@ export async function GET(request: NextRequest) {
         is_historical: !!row.is_historical,
         created_at: row.created_at,
         updated_at: row.updated_at,
-        tags: (row.transaction_tags || [])
-          .map((t: any) => t.tags)
-          .filter(Boolean),
-        splits: (row.splits || []).map((s: any) => ({
-          ...s,
-          amount: Number(s.amount),
-          category_name: s.categories?.name || "Unknown envelope",
-        })),
+        ...placeTags(
+          row.transaction_tags,
+          (row.splits || []).map((s: any) => ({
+            ...s,
+            amount: Number(s.amount),
+            category_name: s.categories?.name || "Unknown envelope",
+          })),
+        ),
       };
     });
     const summary = summarizeReviewRows(
-      totals as any,
-      filters.categories.length > 0,
+      totals.map((row: any) => ({ ...row, ...placeTags(row.transaction_tags, row.splits) })),
+      filters,
     );
     return NextResponse.json({
       transactions,

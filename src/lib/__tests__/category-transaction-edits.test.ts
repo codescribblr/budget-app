@@ -72,6 +72,33 @@ describe('splitsAfterCategoryMove', () => {
     assert.deepEqual(next, [{ category_id: 9, amount: 30.3 }]);
   });
 
+  it('keeps parts with different tags apart', () => {
+    const next = splitsAfterCategoryMove({
+      splits: [
+        { category_id: 4, amount: 60, tags: [{ id: 1 }] },
+        { category_id: 4, amount: 40, tags: [{ id: 2 }] },
+      ],
+      totalAmount: 100,
+      fromCategoryId: 4,
+      toCategoryId: 9,
+    });
+
+    assert.deepEqual(next, [
+      { category_id: 9, amount: 60, tag_ids: [1] },
+      { category_id: 9, amount: 40, tag_ids: [2] },
+    ]);
+  });
+
+  it('sees a tag moved from one part to another', () => {
+    const parts = (first: number[], second: number[]) => [
+      { category_id: 4, amount: 60, tag_ids: first },
+      { category_id: 4, amount: 40, tag_ids: second },
+    ];
+    assert.equal(splitRowsDiffer(parts([1], [2]), parts([2], [1])), true);
+    assert.equal(splitRowsDiffer(parts([1, 3], []), parts([3, 1], [])), false);
+    assert.equal(splitRowsDiffer(parts([1], [2]), [{ category_id: 4, amount: 60 }, { category_id: 4, amount: 40 }]), false);
+  });
+
   it('does nothing when the category does not change', () => {
     const next = splitsAfterCategoryMove({
       splits: [{ category_id: 4, amount: 40 }],

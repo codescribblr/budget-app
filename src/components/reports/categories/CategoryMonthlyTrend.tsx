@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
+import { matchedAmount } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
@@ -44,14 +45,14 @@ export default function CategoryMonthlyTrend({ transactions, category, startDate
       const dailyData = new Map<string, number>();
 
       transactions.forEach(transaction => {
-        const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-        if (!categorySplit) return;
+        const inCategory = matchedAmount(transaction, { categories: [category.id] });
+        if (!inCategory) return;
 
         const dayKey = transaction.date; // Use full date (YYYY-MM-DD)
 
         const amount = transaction.transaction_type === 'expense'
-          ? categorySplit.amount
-          : -categorySplit.amount;
+          ? inCategory
+          : -inCategory;
 
         const current = dailyData.get(dayKey) || 0;
         dailyData.set(dayKey, current + amount);
@@ -60,7 +61,7 @@ export default function CategoryMonthlyTrend({ transactions, category, startDate
       // Convert to array and sort by date
       const data = Array.from(dailyData.entries())
         .map(([day, total]) => {
-          const date = new Date(day);
+          const date = new Date(day + 'T00:00:00');
           const dayName = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
           return {
@@ -77,14 +78,14 @@ export default function CategoryMonthlyTrend({ transactions, category, startDate
       const monthlyData = new Map<string, number>();
 
       transactions.forEach(transaction => {
-        const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-        if (!categorySplit) return;
+        const inCategory = matchedAmount(transaction, { categories: [category.id] });
+        if (!inCategory) return;
 
         const monthKey = transaction.date.substring(0, 7); // Gets "YYYY-MM"
 
         const amount = transaction.transaction_type === 'expense'
-          ? categorySplit.amount
-          : -categorySplit.amount;
+          ? inCategory
+          : -inCategory;
 
         const current = monthlyData.get(monthKey) || 0;
         monthlyData.set(monthKey, current + amount);

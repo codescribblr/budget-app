@@ -3,8 +3,9 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
-import type { UpdateTransactionRequest } from '@/lib/types';
+import type { SplitInput, UpdateTransactionRequest } from '@/lib/types';
 import { updateTransaction } from '@/lib/save-transaction';
+import { splitsToSave } from '@/lib/split-tags';
 
 /**
  * POST /api/transactions/bulk-update
@@ -53,20 +54,28 @@ export async function POST(request: Request) {
           account_id: updates.accountId,
           credit_card_id: updates.creditCardId,
         };
-        const inEnvelope = (total: number): UpdateTransactionRequest => updates.categoryId === undefined
+        // Parts with their own tags stay separate in the new envelope, so each tag keeps its amount.
+        const inEnvelope = (total: number, parts: SplitInput[]): UpdateTransactionRequest => updates.categoryId === undefined
           ? updateData
-          : { ...updateData, splits: updates.categoryId === null ? [] : [{ category_id: updates.categoryId, amount: total }] };
+          : {
+              ...updateData,
+              splits: updates.categoryId === null
+                ? []
+                : parts.some((part) => part.tag_ids?.length)
+                  ? parts.map((part) => ({ ...part, category_id: updates.categoryId! }))
+                  : [{ category_id: updates.categoryId, amount: total }],
+            };
 
         if ("expectedBudgetId" in body || "expectedRevisions" in body) {
           const { supabase } = await getAuthenticatedUser();
           const { data: transaction } = await supabase
             .from('transactions')
-            .select('total_amount')
+            .select('total_amount, transaction_splits(id, category_id, amount), transaction_tags(split_id, tag_id)')
             .eq('id', transactionId)
             .eq('budget_account_id', accountId)
             .single();
           const guarded = await guardedTransactionUpdate(transactionId, {
-            ...(transaction ? inEnvelope(transaction.total_amount) : updateData),
+            ...(transaction ? inEnvelope(transaction.total_amount, splitsToSave(transaction)) : updateData),
             ...(updates.isHistorical !== undefined && { is_historical: updates.isHistorical }),
             expectedBudgetId: body.expectedBudgetId, expectedRevision: body.expectedRevisions?.[transactionId] ?? null,
           });
@@ -76,7 +85,7 @@ export async function POST(request: Request) {
           else updatedTransactions.push(result);
           continue;
         }
-        const updated = await updateTransaction(transactionId, (current) => inEnvelope(current.total_amount));
+        const updated = await updateTransaction(transactionId, (current) => inEnvelope(current.total_amount, current.transaction_splits));
         if (updated) {
           // On the classic screens this only changes the label. The money in the envelopes stays where it is.
           if (updates.isHistorical !== undefined) {

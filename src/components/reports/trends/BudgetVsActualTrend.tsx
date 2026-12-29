@@ -23,7 +23,7 @@ export default function BudgetVsActualTrend({ transactions, categories }: Budget
     const monthlyData = new Map<string, number>();
 
     transactions.forEach(transaction => {
-      const date = new Date(transaction.date);
+      const date = new Date(transaction.date + 'T00:00:00');
       const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
       // Sum only splits that are NOT in system or buffer categories

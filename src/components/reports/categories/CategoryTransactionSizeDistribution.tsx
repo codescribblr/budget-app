@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { formatCurrency } from '@/lib/utils';
 import { chartNumberYAxisDefaults } from '@/lib/chart-formatters';
+import { matchedAmount } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
@@ -29,12 +30,12 @@ export default function CategoryTransactionSizeDistribution({ transactions, cate
     const bucketData = new Map<number, { count: number; total: number }>();
 
     transactions.forEach(transaction => {
-      const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-      if (!categorySplit) return;
+      const inCategory = matchedAmount(transaction, { categories: [category.id] });
+      if (!inCategory) return;
 
       const amount = transaction.transaction_type === 'expense'
-        ? categorySplit.amount
-        : -categorySplit.amount;
+        ? inCategory
+        : -inCategory;
 
       // Only count expenses (positive amounts)
       if (amount > 0) {

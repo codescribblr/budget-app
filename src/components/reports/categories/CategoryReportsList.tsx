@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { formatCurrency } from '@/lib/utils';
 import { parseLocalDate } from '@/lib/date-utils';
+import { matchedAmount } from '@/lib/split-tags';
 import type { Category, TransactionWithSplits } from '@/lib/types';
 import { useFeature } from '@/contexts/FeatureContext';
 
@@ -96,11 +97,11 @@ export default function CategoryReportsList() {
         let lastTransactionDate: string | null = null;
 
         ytdTransactions.forEach(transaction => {
-          const split = transaction.splits.find(s => s.category_id === category.id);
-          if (split) {
+          const inCategory = matchedAmount(transaction, { categories: [category.id] });
+          if (inCategory) {
             const amount = transaction.transaction_type === 'expense'
-              ? split.amount
-              : -split.amount;
+              ? inCategory
+              : -inCategory;
             totalSpent += amount;
 
             // Track last transaction date

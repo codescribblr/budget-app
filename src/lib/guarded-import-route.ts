@@ -70,9 +70,10 @@ export async function guardedImportApproval(body: Record<string, unknown>) {
         account_id: t.account_id ?? null,
         credit_card_id: t.credit_card_id ?? null,
         splits: (t.splits ?? []).map(
-          (s: { categoryId: number; amount: number }) => ({
+          (s: { categoryId: number; amount: number; tag_ids?: number[] }) => ({
             category_id: s.categoryId,
             amount: s.amount,
+            tag_ids: s.tag_ids ?? [],
           }),
         ),
         tag_ids: t.tag_ids ?? [],

@@ -22,6 +22,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { formatCurrency } from '@/lib/utils';
+import { allTags } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category, Account, CreditCard } from '@/lib/types';
 import { transactionMatchesListFilters, type TransactionListFilters } from '@/lib/transaction-list-filters';
 import EditTransactionDialog from './EditTransactionDialog';
@@ -302,16 +303,18 @@ export default function TransactionList({
         if (updates.categoryId !== undefined) {
           const category = updates.categoryId ? categories.find(c => c.id === updates.categoryId) : null;
           if (updates.categoryId) {
-            // Keep existing split structure but update category
             const existingSplit = t.splits[0];
-            updated.splits = [{ 
-              id: existingSplit?.id || 0, 
-              transaction_id: t.id,
-              category_id: updates.categoryId, 
-              amount: t.total_amount,
-              category_name: category?.name || '',
-              created_at: existingSplit?.created_at || new Date().toISOString(),
-            }];
+            // Splits with their own tags stay separate, as the server keeps them.
+            updated.splits = t.splits.some(split => split.tags?.length)
+              ? t.splits.map(split => ({ ...split, category_id: updates.categoryId!, category_name: category?.name || '' }))
+              : [{
+                  id: existingSplit?.id || 0,
+                  transaction_id: t.id,
+                  category_id: updates.categoryId,
+                  amount: t.total_amount,
+                  category_name: category?.name || '',
+                  created_at: existingSplit?.created_at || new Date().toISOString(),
+                }];
           } else {
             updated.splits = [];
           }
@@ -469,9 +472,9 @@ export default function TransactionList({
               ))}
             </div>
 
-            {tagsEnabled && transaction.tags && transaction.tags.length > 0 && (
+            {tagsEnabled && allTags(transaction).length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1">
-                {transaction.tags.slice(0, 3).map((tag) => (
+                {allTags(transaction).slice(0, 3).map((tag) => (
                   <Badge
                     key={tag.id}
                     variant="outline"
@@ -487,9 +490,9 @@ export default function TransactionList({
                     {tag.name}
                   </Badge>
                 ))}
-                {transaction.tags.length > 3 && (
+                {allTags(transaction).length > 3 && (
                   <Badge variant="outline" className="text-xs">
-                    +{transaction.tags.length - 3} more
+                    +{allTags(transaction).length - 3} more
                   </Badge>
                 )}
               </div>
@@ -669,9 +672,9 @@ export default function TransactionList({
                 </TableCell>
                 <TableCell className="font-medium text-sm max-w-[250px]">
                   <TruncatedTextWithTooltip text={transaction.description} />
-                  {tagsEnabled && transaction.tags && transaction.tags.length > 0 && (
+                  {tagsEnabled && allTags(transaction).length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
-                      {transaction.tags.slice(0, 3).map((tag) => (
+                      {allTags(transaction).slice(0, 3).map((tag) => (
                         <Badge
                           key={tag.id}
                           variant="secondary"
@@ -691,9 +694,9 @@ export default function TransactionList({
                           {tag.name}
                         </Badge>
                       ))}
-                      {transaction.tags.length > 3 && (
+                      {allTags(transaction).length > 3 && (
                         <Badge variant="secondary" className="text-xs">
-                          +{transaction.tags.length - 3} more
+                          +{allTags(transaction).length - 3} more
                         </Badge>
                       )}
                     </div>

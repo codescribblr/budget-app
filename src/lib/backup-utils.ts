@@ -16,6 +16,7 @@ import { deleteSelectedBackupDataTypes } from './backup-selective-delete';
 import { backUpCharges, restoreCharges, type ChargeBackup } from './recurring-charges/store';
 import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
 import { restoreImportSource, archivedImportFileName } from './automatic-imports/archive';
+import { chunkValues } from './supabase/fetch-all-pages';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type { BackupDataType };
@@ -834,6 +835,7 @@ export async function importUserDataFromFile(
   const loanIdMap = new Map<number, number>();
   const assetIdMap = new Map<number, number>();
   const transactionIdMap = new Map<number, number>();
+  const transactionSplitIdMap = new Map<number, number>();
   const merchantGroupIdMap = new Map<number, number>();
   const importedTransactionIdMap = new Map<number, number>();
   const tagIdMap = new Map<number, number>();
@@ -1215,7 +1217,7 @@ export async function importUserDataFromFile(
   // Insert transaction splits (batch with remapped IDs)
   if (backupData.transaction_splits && backupData.transaction_splits.length > 0) {
     const transactionSplitsToInsert = backupData.transaction_splits
-      .map(({ id, transaction_id, category_id, transactions, ...split }) => {
+      .map(({ transaction_id, category_id, transactions, ...split }) => {
         const newTransactionId = transaction_id ? (transactionIdMap.get(transaction_id) || null) : null;
         const newCategoryId = category_id ? (categoryIdMap.get(category_id) || null) : null;
         return {
@@ -1236,13 +1238,18 @@ export async function importUserDataFromFile(
     if (transactionSplitsToInsert.length === 0) {
       console.warn('[Import] No valid transaction splits to insert after filtering');
     } else {
-      const { error } = await supabase
-        .from('transaction_splits')
-        .insert(transactionSplitsToInsert);
+      // In chunks, so every new id comes back. Tags on a part need it.
+      for (const chunk of chunkValues(transactionSplitsToInsert, 500)) {
+        const { data, error } = await supabase
+          .from('transaction_splits')
+          .insert(chunk.map(({ id, ...split }) => split))
+          .select('id');
 
-      if (error) {
-        console.error('[Import] Error inserting transaction splits:', error);
-        throw error;
+        if (error) {
+          console.error('[Import] Error inserting transaction splits:', error);
+          throw error;
+        }
+        chunk.forEach((oldSplit, index) => transactionSplitIdMap.set(oldSplit.id, data[index].id));
       }
       console.log('[Import] Inserted', transactionSplitsToInsert.length, 'transaction splits (filtered from', backupData.transaction_splits.length, 'total)');
     }
@@ -1426,8 +1433,11 @@ export async function importUserDataFromFile(
   // Insert transaction_tags (after transactions are inserted)
   if (backupData.transaction_tags && backupData.transaction_tags.length > 0) {
     const transactionTagsToInsert = backupData.transaction_tags
-      .map(({ id, transaction_id, tag_id, transactions, ...tt }) => ({
+      // A tag on a part that couldn't be restored goes with it.
+      .filter(({ split_id }) => split_id == null || transactionSplitIdMap.has(split_id))
+      .map(({ id, transaction_id, tag_id, split_id, transactions, ...tt }) => ({
         ...tt,
+        split_id: split_id == null ? null : transactionSplitIdMap.get(split_id),
         transaction_id: transaction_id ? (transactionIdMap.get(transaction_id) || null) : null,
         tag_id: tag_id ? (tagIdMap.get(tag_id) || null) : null,
       }))

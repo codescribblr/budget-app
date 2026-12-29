@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import type {
-  DuplicatePair,
-  MergeDetails,
-  ReviewEntry,
+import {
+  splitsWithBothTags,
+  type DuplicatePair,
+  type MergeDetails,
+  type ReviewEntry,
 } from "@/lib/duplicate-review";
 import { money } from "@/lib/new-look";
 import { NativeSelect } from "./native-select";
@@ -41,10 +42,10 @@ export function MergeEntryForm({
   const [historical, setHistorical] = useState(base.is_historical);
   const [merchant, setMerchant] = useState(base.id);
   const copySplits = (entry: ReviewEntry) =>
-    (entry.splits ?? []).map((s) => ({
-      category_id: s.category_id,
-      amount: String(s.amount),
-    }));
+    splitsWithBothTags(
+      entry,
+      pair.entries.find((e) => e !== entry) ?? entry,
+    ).map((s) => ({ ...s, amount: String(s.amount) }));
   const [rows, setRows] = useState(() => copySplits(base));
   const categories = new Map<number, string>();
   for (const e of pair.entries)
@@ -233,6 +234,7 @@ export function MergeEntryForm({
               {
                 category_id: 0,
                 amount: Math.max(0, base.total_amount - total / 100).toFixed(2),
+                tag_ids: [],
               },
             ])
           }

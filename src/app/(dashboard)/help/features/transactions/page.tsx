@@ -198,15 +198,17 @@ export default function TransactionsFeaturePage() {
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Sometimes a single transaction needs to be split across multiple categories. For example,
-            a grocery store trip where you bought both food and household items.
+            a grocery store trip where you bought both food and household items. You can also use the same
+            category twice and give each split its own tag, such as one repair bill for two properties.
           </p>
           <StepList
             steps={[
               { title: 'Open transaction', content: 'Click on the transaction to edit it' },
-              { title: 'Click "Split Transaction"', content: 'Find and click the split button' },
+              { title: 'Click "Add Split"', content: 'Add a row for each part of the purchase' },
               { title: 'Enter split details', content: 'Enter the amount and category for each split' },
+              { title: 'Tag a split (optional)', content: 'Choose "Tag this split" to tag only that amount' },
               { title: 'Verify total', content: 'Make sure the splits add up to the total amount' },
-              { title: 'Save', content: 'Click "Save" to apply the split' },
+              { title: 'Save', content: 'Click "Save Changes" to apply the split' },
             ]}
           />
         </CardContent>

@@ -9,6 +9,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import TagSpendingReport from './TagSpendingReport';
 import TagTransactionList from './TagTransactionList';
 import type { TransactionWithSplits, Tag } from '@/lib/types';
+import { allTags } from '@/lib/split-tags';
 import { format } from 'date-fns';
 
 export default function TagReportsPage() {
@@ -70,7 +71,7 @@ export default function TagReportsPage() {
 
     if (selectedTagId) {
       filtered = filtered.filter(t =>
-        t.tags?.some(tag => tag.id === selectedTagId)
+        allTags(t).some(tag => tag.id === selectedTagId)
       );
     }
 
