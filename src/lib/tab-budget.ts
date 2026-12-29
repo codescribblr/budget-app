@@ -41,7 +41,7 @@ function budgetInLink(href: string) {
   const url = new URL(href), budget = url.searchParams.get("budget");
   if (budget === null) return null;
   url.searchParams.delete("budget");
-  return { id: /^[1-9]\d*$/.test(budget) ? Number(budget) : null, rest: url.pathname + url.search + url.hash };
+  return { id: /^[1-9]\d*$/.test(budget) && Number.isSafeInteger(Number(budget)) ? Number(budget) : null, rest: url.pathname + url.search + url.hash };
 }
 
 /** Somebody followed a link inside the app. Another budget means loading everything again. */

@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
           // Somebody signing up gets a budget. Everybody else opens their default, or the one this device had open.
           const [{ data: owned, error: ownedError }, { data: shared, error: sharedError }] = await Promise.all([
             adminSupabase.from('budget_accounts').select('id').eq('owner_id', user.id).is('deleted_at', null).limit(1),
-            adminSupabase.from('account_users').select('account_id').eq('user_id', user.id).eq('status', 'active').limit(1),
+            adminSupabase.from('account_users').select('account_id, budget_accounts!inner(id)').eq('user_id', user.id).eq('status', 'active').is('budget_accounts.deleted_at', null).limit(1),
           ]);
           if (ownedError || sharedError) throw ownedError ?? sharedError;
           if (!owned.length && !shared.length) {

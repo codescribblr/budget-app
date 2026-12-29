@@ -60,7 +60,10 @@ const count = (many: number, one: string, more = `${one}s`) => `${many.toLocaleS
 export function DeleteBudgetDialog({ budget, budgets, deleted, defaultId, isCurrent, onClose }: { budget: BudgetEntry; budgets: BudgetEntry[]; deleted: DeletedEntry[] | null; defaultId: number | null; isCurrent: boolean; onClose: () => void }) {
   const others = budgets.filter(({ accountId }) => accountId !== budget.accountId);
   const isOnly = !others.length, wasDefault = budget.accountId === defaultId;
-  const [typed, setTyped] = useState("");
+  // The name typed for "you can bring it back" never counts for "and your login, for good".
+  const [entry, setEntry] = useState({ isOnly, text: "" });
+  const typed = entry.isOnly === isOnly ? entry.text : "";
+  const setTyped = (text: string) => setEntry({ isOnly, text });
   const [picked, setPicked] = useState<number | null>(null);
   const next = others.find(({ accountId }) => accountId === picked) ?? others.find(({ isOwner }) => isOwner) ?? others[0];
   const [inside, setInside] = useState<Inside | "failed" | null>(null);

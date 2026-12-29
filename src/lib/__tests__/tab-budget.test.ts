@@ -149,7 +149,7 @@ describe("a link that names a budget", () => {
     expect(sent.at(-1)!.budget).toBe("2");
   });
 
-  it.each(["1 or 2", "", "-1", "abc"])("ignores %j", (budget) => {
+  it.each(["1 or 2", "", "-1", "abc", "99999999999999999999"])("ignores %j", (budget) => {
     setTabBudget(1);
     const { sent, location } = tab(undefined, `/new?budget=${encodeURIComponent(budget)}`);
     expect(tabBudget()).toBe("1");

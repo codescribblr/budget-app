@@ -240,9 +240,9 @@ export function useBudget() {
 }
 export function BudgetScope({ children }: { children: React.ReactNode }) {
   const { data } = useBudget();
-  // These load what they show by themselves, and people who lost their last budget need them.
-  if (worksWithoutBudget(usePathname())) return <>{children}</>;
-  if (!data) return <DataBoundary>{null}</DataBoundary>;
+  // The pages for somebody with no budget load what they show by themselves.
+  const needsBudget = !worksWithoutBudget(usePathname());
+  if (!data && needsBudget) return <DataBoundary>{null}</DataBoundary>;
   return (
     <Fragment
       key={data ? `${data.userId}:${data.identity.activeAccountId}` : "loading"}
