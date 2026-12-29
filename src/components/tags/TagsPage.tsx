@@ -17,6 +17,7 @@ import {
 import { Search, Plus, Edit, Trash2, Merge, MoreVertical, Tag, Settings, Download, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/lib/utils';
+import { parseLocalDate } from '@/lib/date-utils';
 import type { TagWithStats } from '@/lib/types';
 import EditTagDialog from './EditTagDialog';
 import MergeTagsDialog from './MergeTagsDialog';
@@ -381,7 +382,7 @@ export default function TagsPage() {
                     </TableCell>
                     <TableCell className="text-right text-muted-foreground">
                       {tag.last_used
-                        ? new Date(tag.last_used).toLocaleDateString()
+                        ? parseLocalDate(tag.last_used)?.toLocaleDateString()
                         : 'Never'}
                     </TableCell>
                     <TableCell className="text-right">

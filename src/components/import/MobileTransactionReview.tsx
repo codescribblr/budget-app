@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/dialog";
 import { OptionToggle } from "@/components/ui/option-toggle";
 import { NativeSelect } from "@/components/new-look/native-select";
-import TagSelector from "@/components/tags/TagSelector";
+import TagSelector, { useTagList } from "@/components/tags/TagSelector";
+import { removePart, tagPart, tagWhole } from "@/lib/split-tags";
 import { useFeature } from "@/contexts/FeatureContext";
 import CategorySuggestionPanel from "./CategorySuggestionPanel";
 import type { CategorySuggestion } from "@/lib/import/categorization";
@@ -80,6 +81,7 @@ export default function MobileTransactionReview({
     }
   }
   const tagsEnabled = useFeature("tags");
+  const tagList = useTagList(tagsEnabled);
   const [edits, setEdits] = useState<ParsedTransaction>(() => ({
     ...transaction,
     splits: transaction.splits.length
@@ -133,6 +135,7 @@ export default function MobileTransactionReview({
     accounts.find((a) => a.id === draft.account_id)?.name ??
     cards.find((c) => c.id === draft.credit_card_id)?.name ??
     "No account assigned";
+  const tagging = { tag_ids: draft.tag_ids ?? [], splits: draft.splits };
   const allocated = draft.splits.reduce((sum, split) => sum + split.amount, 0);
   const remaining = Math.round((draft.amount - allocated) * 100) / 100;
   function splitChange(
@@ -374,10 +377,9 @@ export default function MobileTransactionReview({
                       className="nl-mobile-icon-action"
                       aria-label={`Remove split ${index + 1}`}
                       onClick={() => {
-                        const splits = draft.splits.filter(
-                          (_, i) => index !== i,
-                        );
+                        const { tag_ids, splits } = removePart(tagging, index);
                         change({
+                          tag_ids,
                           splits:
                             splits.length === 1
                               ? [{ ...splits[0], amount: draft.amount }]
@@ -389,6 +391,16 @@ export default function MobileTransactionReview({
                       <Trash2 size={18} />
                     </button>
                   </div>
+                )}
+                {tagsEnabled && draft.splits.length > 1 && (
+                  <TagSelector
+                    compact
+                    list={tagList}
+                    label={`Tags for split ${index + 1}`}
+                    placeholder="Tag this split"
+                    selectedTagIds={split.tag_ids ?? []}
+                    onChange={(ids) => change(tagPart(tagging, index, ids))}
+                  />
                 )}
               </div>
             ))}
@@ -511,7 +523,13 @@ export default function MobileTransactionReview({
               {tagsEnabled && (
                 <TagSelector
                   selectedTagIds={draft.tag_ids ?? []}
-                  onChange={(tag_ids) => change({ tag_ids })}
+                  onChange={(ids) => change(tagWhole(tagging, ids))}
+                  list={tagList}
+                  label={
+                    draft.splits.length > 1
+                      ? "Tags for the whole transaction"
+                      : "Tags"
+                  }
                   transactionDescription={draft.description}
                   categoryIds={draft.splits
                     .map((split) => split.categoryId)

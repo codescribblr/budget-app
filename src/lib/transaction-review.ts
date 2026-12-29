@@ -1,5 +1,6 @@
 import type { TransactionWithSplits } from "./types";
 import { cents, localDate } from "./new-look";
+import { matchedAmount } from "./split-tags";
 
 export const transactionReviewSorts = {
   newest: "Newest transaction first",
@@ -29,7 +30,6 @@ export interface ReviewSummary {
   count: number;
   expenses: number;
   income: number;
-  categoryAmounts: boolean;
 }
 export interface TransactionReviewResult {
   transactions: TransactionWithSplits[];
@@ -114,44 +114,21 @@ export function parseReviewFilters(params: URLSearchParams): ReviewFilters {
     pageSize,
   };
 }
-export function matchedTransactionAmount(
-  transaction: TransactionWithSplits,
-  categories: number[],
-) {
-  return categories.length
-    ? transaction.splits
-        .filter((s) => categories.includes(s.category_id))
-        .reduce((sum, s) => sum + cents(Number(s.amount)), 0) / 100
-    : Number(transaction.total_amount);
-}
+/** Adds up what the filters show: only the parts with the chosen envelopes and tags. */
 export function summarizeReviewRows(
-  rows: Array<{
-    total_amount: number | string;
-    transaction_type: string | null;
-    category_filter?: { amount: number | string }[];
-  }>,
-  categoryAmounts: boolean,
+  rows: Array<Parameters<typeof matchedAmount>[0] & { transaction_type: string | null }>,
+  filters: Pick<ReviewFilters, "categories" | "tags">,
 ): ReviewSummary {
   let expenses = 0,
     income = 0;
   for (const row of rows) {
-    const amount = categoryAmounts
-      ? (row.category_filter || []).reduce(
-          (sum, s) => sum + cents(Number(s.amount)),
-          0,
-        )
-      : cents(Number(row.total_amount));
+    const amount = cents(matchedAmount(row, filters));
     if (!Number.isFinite(amount) || amount < 0)
       throw new Error("Invalid transaction amount");
     if (row.transaction_type === "income") income += amount;
     else expenses += amount;
   }
-  return {
-    count: rows.length,
-    expenses: expenses / 100,
-    income: income / 100,
-    categoryAmounts,
-  };
+  return { count: rows.length, expenses: expenses / 100, income: income / 100 };
 }
 export function reviewDatePreset(
   value: string,

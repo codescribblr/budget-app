@@ -193,10 +193,9 @@ export async function buildUserContext(userId: string, dateRange?: { start: stri
     const tagNameById = Object.fromEntries((tags || []).map((t: any) => [t.id, t.name]));
     txTags?.forEach((tt: any) => {
       const name = tagNameById[tt.tag_id];
-      if (name) {
-        if (!transactionTagsMap.has(tt.transaction_id)) transactionTagsMap.set(tt.transaction_id, []);
-        transactionTagsMap.get(tt.transaction_id)!.push(name);
-      }
+      const names = transactionTagsMap.get(tt.transaction_id) ?? [];
+      // A tag can be on several parts of one transaction.
+      if (name && !names.includes(name)) transactionTagsMap.set(tt.transaction_id, [...names, name]);
     });
   }
 

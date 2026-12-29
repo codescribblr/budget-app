@@ -15,6 +15,7 @@ function editable(t: TransactionWithSplits) {
     splits: t.splits.map((s) => ({
       category_id: s.category_id,
       amount: s.amount,
+      tag_ids: s.tags?.map((tag) => tag.id) ?? [],
     })),
     tag_ids: t.tags?.map((tag) => tag.id) ?? [],
   };

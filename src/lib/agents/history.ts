@@ -168,7 +168,8 @@ export function describeChanges(rows: ChangeRow[], { forAgent = false } = {}): R
       const list = (side: 'before' | 'after') => {
         const items = parts.filter((row) => row.table_name === source && row[side]?.[link] !== undefined).map((row) => row[side]!);
         const text = items.map((item) => `${show(link, item[link], names)}${source === 'transaction_splits' && items.length > 1 ? ` ${dollars(item.amount)}` : ''}`);
-        return text.sort().join(', ') || null;
+        // A tag on two parts is two rows. It is one tag to the reader.
+        return (source === 'transaction_tags' ? [...new Set(text)] : text).sort().join(', ') || null;
       };
       const [was, is] = [list('before'), list('after')];
       if (was !== is) fields.push({ field: title, before: was, after: is });

@@ -23,7 +23,7 @@ export interface ParsedTransaction {
   reviewSkipped?: boolean; // Explicitly left out during this review, including uncategorized rows
   forceImport?: boolean; // User explicitly clicked "Include" on a duplicate
   is_historical?: boolean; // Per-transaction historical flag
-  tag_ids?: number[]; // Tag IDs to assign to transaction
+  tag_ids?: number[]; // Tags on the whole transaction
 }
 
 export interface TransactionSplit {
@@ -31,6 +31,7 @@ export interface TransactionSplit {
   categoryName: string;
   amount: number;
   isAICategorized?: boolean; // Flag to track if this categorization was done by AI
+  tag_ids?: number[]; // Tags on this part only
 }
 
 export interface CSVFormat {

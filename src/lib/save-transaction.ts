@@ -6,6 +6,7 @@ import { splitRowsDiffer, splitsAffectEnvelopesDifferently, type CategorySplitAm
 import { getOrCreateMerchantGroup } from './db/merchant-groups';
 import { saveTransactionCommand, TransactionRefusedError } from './guarded-transaction-route';
 import { cents } from './new-look';
+import { splitsToSave } from './split-tags';
 import { getAuthenticatedUser, getTransactionById } from './supabase-queries';
 import type { CreateTransactionRequest, TransactionWithSplits, UpdateTransactionRequest } from './types';
 
@@ -13,7 +14,7 @@ export interface CurrentTransaction {
   revision: string;
   total_amount: number;
   transaction_type: 'income' | 'expense';
-  transaction_splits: CategorySplitAmount[];
+  transaction_splits: (CategorySplitAmount & { tag_ids: number[] })[];
 }
 
 /**
@@ -30,13 +31,14 @@ export async function changeNewest(
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: current, error } = await db
       .from('transactions')
-      .select('revision, total_amount, transaction_type, transaction_splits(category_id, amount)')
+      .select('revision, total_amount, transaction_type, transaction_splits(id, category_id, amount), transaction_tags(split_id, tag_id)')
       .eq('id', id)
       .eq('budget_account_id', budgetId)
       .maybeSingle();
     if (error) throw error;
     if (!current) return 'missing';
-    const { status } = await change(current as CurrentTransaction);
+    const { revision, total_amount, transaction_type } = current;
+    const { status } = await change({ revision, total_amount, transaction_type, transaction_splits: splitsToSave(current) });
     if (status !== 'conflict') return status;
   }
   return 'busy';
@@ -61,7 +63,7 @@ async function activeBudget(): Promise<number> {
 }
 
 const toCents = (splits: CategorySplitAmount[]) =>
-  splits.map(({ category_id, amount }) => ({ category_id, amount: cents(Math.abs(amount || 0)) / 100 }));
+  splits.map(({ category_id, amount, tag_ids }) => ({ category_id, amount: cents(Math.abs(amount || 0)) / 100, ...(tag_ids && { tag_ids }) }));
 
 export async function createTransaction(data: CreateTransactionRequest): Promise<TransactionWithSplits> {
   const budgetId = await activeBudget();

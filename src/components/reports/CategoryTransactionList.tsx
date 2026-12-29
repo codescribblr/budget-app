@@ -30,6 +30,7 @@ import { TransactionCategorySelectLabel } from '@/components/transactions/Transa
 import EditTransactionDialog from '@/components/transactions/EditTransactionDialog';
 import { handleApiError } from '@/lib/api-error-handler';
 import { previousCalendarDay, splitsAfterCategoryMove } from '@/lib/category-transaction-edits';
+import { matchedAmount } from '@/lib/split-tags';
 import {
   filterCategoriesForTransactionSelect,
   sortCategoriesForTransactionSelect,
@@ -604,10 +605,7 @@ export default function CategoryTransactionList({
         <CardContent>
           <div className="md:hidden space-y-3">
             {displayedTransactions.map((transaction) => {
-              const categorySplit = transaction.splits.find(
-                (split) => split.category_id === selectedCategoryId
-              );
-              const categoryAmount = categorySplit?.amount || 0;
+              const categoryAmount = selectedCategoryId ? matchedAmount(transaction, { categories: [selectedCategoryId] }) : 0;
               const isExpense = transaction.transaction_type === 'expense';
               const isEditingCategory = editingField?.transactionId === transaction.id && editingField.field === 'category';
               const isEditingAccount = editingField?.transactionId === transaction.id && editingField.field === 'account';
@@ -703,10 +701,7 @@ export default function CategoryTransactionList({
               </TableHeader>
               <TableBody>
                 {displayedTransactions.map((transaction) => {
-                  const categorySplit = transaction.splits.find(
-                    (split) => split.category_id === selectedCategoryId
-                  );
-                  const categoryAmount = categorySplit?.amount || 0;
+                  const categoryAmount = selectedCategoryId ? matchedAmount(transaction, { categories: [selectedCategoryId] }) : 0;
                   const isExpense = transaction.transaction_type === 'expense';
                   const isEditingCategory = editingField?.transactionId === transaction.id && editingField.field === 'category';
                   const isEditingAccount = editingField?.transactionId === transaction.id && editingField.field === 'account';

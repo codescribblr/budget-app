@@ -1,3 +1,5 @@
+import type { SplitInput } from "./types";
+
 /** Evidence used only by the finder. Raw bank references never leave the server. */
 export type ImportEvidence = {
   hash: string;
@@ -10,10 +12,10 @@ export type MergeDetails = {
   date: string;
   merchantEntry: number;
   is_historical: boolean;
-  splits: { category_id: number; amount: number }[];
+  splits: SplitInput[];
 };
 export type ReviewEntry = {
-  splits?: { category_id: number; amount: number; name: string }[];
+  splits?: (SplitInput & { name: string })[];
   merchant?: string;
   id: number;
   revision: string;
@@ -46,6 +48,18 @@ export type DuplicateScan = {
   unassigned: number;
   pairs: DuplicatePair[];
 };
+
+/** One entry's envelopes, each with the tags that either entry has on that part. */
+export function splitsWithBothTags(entry: ReviewEntry, other: ReviewEntry) {
+  const left = [...(other.splits ?? [])];
+  return (entry.splits ?? []).map(({ category_id, amount, tag_ids = [] }) => {
+    const at = left.findIndex(
+      (s) => s.category_id === category_id && s.amount === amount,
+    );
+    const same = at < 0 ? [] : (left.splice(at, 1)[0].tag_ids ?? []);
+    return { category_id, amount, tag_ids: [...new Set([...tag_ids, ...same])] };
+  });
+}
 
 const genericWords = new Set(
   "pending processing posted cleared purchase pos debit credit card payment transaction authorization authorised authorized hold ach recurring visa mastercard checkcard withdrawal deposit transfer from to online bank check atm sale".split(

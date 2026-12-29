@@ -35,12 +35,12 @@ import { money } from "@/lib/new-look";
 import { parseLocalDate, formatLocalDate } from "@/lib/date-utils";
 import { envelopeDetailHref } from "@/lib/envelope-navigation";
 import {
-  matchedTransactionAmount,
   parseReviewFilters,
   reviewDatePreset,
   transactionReviewSorts,
   type TransactionReviewResult,
 } from "@/lib/transaction-review";
+import { allTags, matchedAmount } from "@/lib/split-tags";
 import { TRANSACTION_CATEGORIES_API } from "@/lib/transaction-categories";
 import { useFeature } from "@/contexts/FeatureContext";
 import { useImportPaths } from "@/components/import/use-import-paths";
@@ -426,8 +426,15 @@ function TransactionReview() {
   for (const id of selectedSnapshots.current.keys())
     if (!selected.has(id)) selectedSnapshots.current.delete(id);
   const selectedRows = rows.filter((t) => selected.has(t.id));
-  const amountScope = filters.categories.length
-    ? "Amounts in selected envelopes"
+  const partial = !!(filters.categories.length || filters.tags.length);
+  const chosen = [
+    filters.categories.length && "envelopes",
+    filters.tags.length && "tags",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const amountScope = partial
+    ? `Amounts in selected ${chosen}`
     : "All matching transactions";
   return (
     <div className="nl-transactions">
@@ -641,8 +648,8 @@ function TransactionReview() {
           </div>
         </div>
         <div className="nl-tx-overview-note">
-          {filters.categories.length
-            ? "Amounts include only the selected envelopes’ share of split transactions. "
+          {partial
+            ? `For a split transaction, amounts include only the part in the selected ${chosen}. `
             : ""}
           Recorded transactions only. Spending you haven’t imported yet isn’t
           included.
@@ -879,7 +886,7 @@ function TransactionReview() {
                     <th>Envelope</th>
                     <th>Account</th>
                     <th className="nl-tx-right">
-                      {filters.categories.length ? "In envelopes" : "Amount"}
+                      {partial ? "Matching" : "Amount"}
                     </th>
                     <th>
                       <span className="sr-only">Edit</span>
@@ -888,12 +895,13 @@ function TransactionReview() {
                 </thead>
                 <tbody>
                   {rows.map((t) => {
-                    const amount = matchedTransactionAmount(
-                        t,
-                        filters.categories,
-                      ),
+                    const amount = matchedAmount(t, filters),
+                      tags = allTags(t),
                       incoming = t.transaction_type === "income";
                     const merchant = t.merchant_name || t.description;
+                    const names = [
+                      ...new Set(t.splits.map((s) => s.category_name)),
+                    ];
                     return (
                       <tr key={t.id} data-selected={selected.has(t.id)}>
                         {selecting && (
@@ -947,9 +955,9 @@ function TransactionReview() {
                                     : "Expense"}
                                 {t.is_historical && " · Historical"}
                               </small>
-                              {!!t.tags?.length && (
+                              {!!tags.length && (
                                 <span className="nl-tx-row-tags">
-                                  {t.tags.map((tag) => tag.name).join(" · ")}
+                                  {tags.map((tag) => tag.name).join(" · ")}
                                 </span>
                               )}
                             </span>
@@ -980,12 +988,10 @@ function TransactionReview() {
                             })()
                           ) : t.splits.length ? (
                             <button onClick={() => openTransaction(t.id)}>
-                              {t.splits.length} envelopes
-                              <small>
-                                {t.splits
-                                  .map((s) => s.category_name)
-                                  .join(", ")}
-                              </small>
+                              {names.length > 1
+                                ? `${names.length} envelopes`
+                                : `${t.splits.length} splits`}
+                              <small>{names.join(", ")}</small>
                             </button>
                           ) : (
                             <button
@@ -1009,10 +1015,9 @@ function TransactionReview() {
                             {incoming ? "+" : "−"}
                             {money(amount)}
                           </strong>
-                          {filters.categories.length > 0 &&
-                            amount !== t.total_amount && (
-                              <small>of {money(t.total_amount)} total</small>
-                            )}
+                          {amount !== t.total_amount && (
+                            <small>of {money(t.total_amount)} total</small>
+                          )}
                         </td>
                         <td className="nl-tx-edit">
                           <button
@@ -1247,8 +1252,9 @@ function TransactionReview() {
           </label>
           {selectedRows.some((t) => t.splits.length > 1) && (
             <p className="nl-notice">
-              This selection includes split transactions. Edit them individually
-              to keep their splits.
+              This selection includes split transactions. Their splits will be
+              combined, except where a split has its own tags. Edit them one at
+              a time to keep their envelopes.
             </p>
           )}
           <div className="nl-tx-batch-actions">

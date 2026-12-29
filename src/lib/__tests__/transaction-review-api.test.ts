@@ -57,7 +57,11 @@ function database(failSecondPage = false) {
           id: start + i,
           total_amount: 40,
           transaction_type: "expense",
-          category_filter: [{ amount: 10 }],
+          splits: [
+            { id: 1, category_id: 5, amount: 10 },
+            { id: 2, category_id: 6, amount: 30 },
+          ],
+          transaction_tags: [{ split_id: 2, tags: { id: 7 } }],
         })),
         error: null,
       };
@@ -86,7 +90,6 @@ describe("transaction review endpoint", () => {
       count: 1001,
       expenses: 10010,
       income: 0,
-      categoryAmounts: true,
     });
     expect(data.totalPages).toBe(41);
     expect(data.transactions[0]).toMatchObject({
@@ -106,6 +109,17 @@ describe("transaction review endpoint", () => {
       expect(q.eq).toHaveBeenCalledWith("budget_account_id", 42);
       expect(q.in).toHaveBeenCalledWith("category_filter.category_id", [5]);
     }
+  });
+  it("counts only the tagged part of a split transaction", async () => {
+    mock.auth.mockResolvedValue({ supabase: database() });
+    const response = await GET(
+      new NextRequest("http://localhost/api/transactions/review?tags=7"),
+    );
+    expect((await response.json()).summary).toEqual({
+      count: 1001,
+      expenses: 30030,
+      income: 0,
+    });
   });
   it("fails the whole response when a later summary page fails", async () => {
     const db = database(true);

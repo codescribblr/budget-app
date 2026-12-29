@@ -3,6 +3,7 @@ import { getTags } from '@/lib/db/tags';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { createClient } from '@/lib/supabase/server';
+import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
 
 /**
  * GET /api/tags/export
@@ -19,12 +20,17 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const tags = await getTags();
 
-    // Get transaction tags for all tags
-    const { data: transactionTags } = await supabase
-      .from('transaction_tags')
-      .select('tag_id, transaction_id, transactions!inner(date, description, total_amount, budget_account_id)')
-      .eq('transactions.budget_account_id', accountId)
-      .in('tag_id', tags.map(t => t.id));
+    // One row for each tag on a transaction, or on one part of it
+    const links = await fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase
+        .from('transaction_tags')
+        .select('tag_id, transactions!inner(date, description, total_amount, budget_account_id), part:transaction_splits(amount)')
+        .eq('transactions.budget_account_id', accountId)
+        .order('id')
+        .range(from, to);
+      if (error) throw error;
+      return data;
+    });
 
     // Build CSV
     const csvRows: string[] = [];
@@ -34,7 +40,7 @@ export async function GET(request: NextRequest) {
 
     // Data rows
     const tagMap = new Map(tags.map(t => [t.id, t]));
-    (transactionTags || []).forEach((tt: any) => {
+    links.forEach((tt: any) => {
       const tag = tagMap.get(tt.tag_id);
       const transaction = tt.transactions;
       if (tag && transaction) {
@@ -44,7 +50,7 @@ export async function GET(request: NextRequest) {
           `"${(tag.description || '').replace(/"/g, '""')}"`,
           transaction.date,
           `"${transaction.description.replace(/"/g, '""')}"`,
-          transaction.total_amount.toString(),
+          String(tt.part ? tt.part.amount : transaction.total_amount),
         ].join(','));
       }
     });

@@ -21,7 +21,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import TransactionDetailDialog from "@/components/transactions/TransactionDetailDialog";
-import type { Category, TransactionWithSplits } from "@/lib/types";
+import type { Category, Tag, TransactionWithSplits } from "@/lib/types";
 import { money } from "@/lib/new-look";
 import { envelopeDetailHref } from "@/lib/envelope-navigation";
 import { parseLocalDate } from "@/lib/date-utils";
@@ -47,6 +47,17 @@ function OldAppNote({ id }: { id: number }) {
     <div className="nl-tx-detail-section">
       <h3>{found?.app && found.app !== "other" ? `From ${findApp(found.app)?.name ?? "your old app"}` : "From your old app"}</h3>
       <dl className="nl-tx-detail-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+    </div>
+  );
+}
+
+function TagNames({ tags }: { tags?: Tag[] }) {
+  if (!tags?.length) return null;
+  return (
+    <div className="nl-tx-tags">
+      {tags.map((tag) => (
+        <span key={tag.id}>{tag.name}</span>
+      ))}
     </div>
   );
 }
@@ -186,7 +197,10 @@ export function TransactionReviewDetail({
                 <div>
                   <h3>
                     {transaction.splits.length > 1
-                      ? "Split between envelopes"
+                      ? new Set(transaction.splits.map((s) => s.category_id))
+                          .size > 1
+                        ? "Split between envelopes"
+                        : "Split in one envelope"
                       : "Envelope"}
                   </h3>
                   {canEdit && (
@@ -208,24 +222,27 @@ export function TransactionReviewDetail({
                       (c) => c.id === split.category_id,
                     );
                     return (
-                      <div className="nl-tx-detail-split" key={split.id}>
-                        {category &&
-                        !category.is_archived &&
-                        !category.is_buffer &&
-                        !category.is_system ? (
-                          <Link
-                            href={envelopeDetailHref(split.category_id, search)}
-                          >
-                            {split.category_name}
-                            <ArrowUpRight size={13} />
-                          </Link>
-                        ) : (
-                          <span>
-                            {split.category_name}
-                            {category?.is_archived ? " · archived" : ""}
-                          </span>
-                        )}
-                        <strong>{money(split.amount)}</strong>
+                      <div key={split.id}>
+                        <div className="nl-tx-detail-split">
+                          {category &&
+                          !category.is_archived &&
+                          !category.is_buffer &&
+                          !category.is_system ? (
+                            <Link
+                              href={envelopeDetailHref(split.category_id, search)}
+                            >
+                              {split.category_name}
+                              <ArrowUpRight size={13} />
+                            </Link>
+                          ) : (
+                            <span>
+                              {split.category_name}
+                              {category?.is_archived ? " · archived" : ""}
+                            </span>
+                          )}
+                          <strong>{money(split.amount)}</strong>
+                        </div>
+                        <TagNames tags={split.tags} />
                       </div>
                     );
                   })
@@ -234,12 +251,12 @@ export function TransactionReviewDetail({
               {transaction.is_historical && <OldAppNote id={transaction.id} />}
               {!!transaction.tags?.length && (
                 <div className="nl-tx-detail-section">
-                  <h3>Tags</h3>
-                  <div className="nl-tx-tags">
-                    {transaction.tags.map((tag) => (
-                      <span key={tag.id}>{tag.name}</span>
-                    ))}
-                  </div>
+                  <h3>
+                    {transaction.splits.length > 1
+                      ? "Tags on the whole transaction"
+                      : "Tags"}
+                  </h3>
+                  <TagNames tags={transaction.tags} />
                 </div>
               )}
               <button
