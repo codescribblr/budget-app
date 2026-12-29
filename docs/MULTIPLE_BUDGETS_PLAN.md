@@ -312,7 +312,7 @@ What's left:
 
 ### Phase 2: Create and switch
 
-Built, and tested with made-up people on a local copy of the app. What's left is putting it live, with migrations 193 and 194.
+Live.
 
 | Part | Where it is |
 | --- | --- |
@@ -323,15 +323,35 @@ Built, and tested with made-up people on a local copy of the app. What's left is
 | `?budget=` links | [`tab-budget.ts`](../src/lib/tab-budget.ts) |
 | Alerts that name their budget | [`notifications/budget.ts`](../src/lib/notifications/budget.ts) |
 
-Two budgets that already share a name and an owner get told apart when 193 runs: the newer one becomes "Rentals 2".
-
 **Done when:** someone can create Rentals, work in both budgets side by side, and always tell which one they're in, on a phone and a laptop.
 
 ### Phase 3: Net worth across budgets
 
-- "All my budgets" on Home and the Net worth page, with the filter and the history.
-- "Count in my net worth" and "Count in my retirement forecast", and the duplicate warning.
-- The retirement forecast adds up the budgets that count in it.
+Built, and tested with made-up people on a local copy of the app. What's left is putting it live, with migration 195.
+
+**Who it's for.** Someone with two or more budgets who opens Home to ask "how am I doing overall?", about weekly, often on a phone. With one budget, nothing changes and none of this shows.
+
+**In 5 seconds they should see:** one total, which budgets are in it, and what each one adds.
+
+| Where | What it shows first | What's left out, and why |
+| --- | --- | --- |
+| Home card | The total for all counted budgets, then one line per budget | History. The report has it |
+| Net worth page | "All my budgets", with a filter for one budget. The total, a line per budget, then the same history, breakdown and records as today. A record in another budget says which one, and opens there | Comparing budgets on one chart. The lines per budget answer that |
+| Manage budgets | "What counts", with a net worth switch and a retirement forecast switch for each budget | It only shows with two or more budgets |
+| Retirement forecast | The combined numbers, and which budgets are in them | A filter. The switches decide |
+| Add an account, card, loan or asset | A note when another budget already has one that looks the same | It never blocks saving |
+| Delete a budget | How much net worth changes, when the budget counts | |
+
+**From other apps.** Monarch and Empower lead with one total and let you open what's behind it. We take that order: total, then parts.
+
+**Rules**
+
+- No saved choice means the default: owned budgets count and shared ones don't. That way a new budget counts from its first day, and nobody's shared budget slips into someone else's total.
+- If the open budget has the Retirement Planning tool, the total covers every counted budget, whichever tools those have on.
+- A budget that can't be read is an error. A total that's quietly missing a budget would look like lost money.
+- Two records look the same when they're the same kind and either came from the same bank with the same last digits, or have the same name and that name says more than "Checking" or "Savings". Two at the same bank with different digits are never the same. "These are different" hides the note for that person.
+- AI apps and API keys still see the one budget they were given.
+- Classic's own net worth pages stay on the open budget.
 
 **Done when:** the combined total equals the sum of the budgets for every day in the history.
 
@@ -367,7 +387,7 @@ New numbers start at 195.
 | Deleted budgets fail every access check, including for their owner | 1 |
 | Color on `budget_accounts`, and a unique name per owner among budgets that aren't deleted | 2 |
 | Default budget on `user_profiles` | 2 |
-| "Count in my net worth" and "Count in my retirement forecast", per person and budget | 3 |
+| "Count in my net worth" and "Count in my retirement forecast", per person and budget, and the pairs someone said are different accounts | 3 |
 | A log of moves, with what's needed to undo each one | 4 |
 | One database function that moves everything in a single step | 4 |
 | A list of budgets for each AI connection | 5 |

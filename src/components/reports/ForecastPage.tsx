@@ -15,22 +15,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { HelpPanel, HelpSection } from '@/components/ui/help-panel';
 import { toast } from 'sonner';
-import type { Account, NonCashAsset, Loan, CreditCard, Category, IncomeStream } from '@/lib/types';
+import type { IncomeStream, Loan, NonCashAsset } from '@/lib/types';
 import { calculateAggregateMonthlyNetIncome } from '@/lib/income-calculations';
+import { addUpBudgets, type ForecastBudget } from '@/lib/forecast-budgets';
+import Link from 'next/link';
 import RetirementMarker from './RetirementMarker';
-
-interface NetWorthSnapshot {
-  id: number;
-  budget_account_id: number;
-  snapshot_date: string;
-  total_accounts: number;
-  total_credit_cards: number;
-  total_loans: number;
-  total_assets: number;
-  net_worth: number;
-  metadata?: any;
-  created_at: string;
-}
 
 interface ForecastDataPoint {
   date: string;
@@ -77,14 +66,11 @@ function getProjectedAssetValueAtYear(
 }
 
 export default function ForecastPage() {
-  const [snapshots, setSnapshots] = useState<NetWorthSnapshot[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [assets, setAssets] = useState<NonCashAsset[]>([]);
-  const [loans, setLoans] = useState<Loan[]>([]);
-  const [creditCards, setCreditCards] = useState<CreditCard[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [incomeStreams, setIncomeStreams] = useState<any[]>([]);
+  const [budgets, setBudgets] = useState<ForecastBudget[]>([]);
+  /** How many this person can open. With one, there's nothing to choose. */
+  const [budgetCount, setBudgetCount] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const { accounts, assets, loans, creditCards, incomeStreams, monthlyBudget, monthlyNetIncome, annualIncome: aggregateAnnualIncome } = useMemo(() => addUpBudgets(budgets), [budgets]);
   const [loading, setLoading] = useState(true);
   const [birthYear, setBirthYear] = useState<number | null>(null);
   const [showBirthYearDialog, setShowBirthYearDialog] = useState(false);
@@ -179,6 +165,7 @@ export default function ForecastPage() {
   const fetchProfileAndData = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       
       // First, fetch user profile to check for birth year
       const profileRes = await fetch('/api/user/profile');
@@ -194,57 +181,15 @@ export default function ForecastPage() {
         }
       }
       
-      // Fetch all data in parallel
-      const [snapshotsRes, accountsRes, assetsRes, loansRes, creditCardsRes, categoriesRes, settingsRes, incomeStreamsRes] = await Promise.all([
-        fetch('/api/net-worth-snapshots'),
-        fetch('/api/accounts'),
-        fetch('/api/non-cash-assets'),
-        fetch('/api/loans'),
-        fetch('/api/credit-cards'),
-        fetch('/api/categories'),
-        fetch('/api/settings'),
-        fetch('/api/income-streams'),
-      ]);
-
-      if (snapshotsRes.ok) {
-        const snapshotsData = await snapshotsRes.json();
-        setSnapshots(snapshotsData);
+      const budgetsRes = await fetch('/api/forecast/budgets');
+      if (!budgetsRes.ok) {
+        // Part of the money missing would look like a real forecast.
+        setFailed(true);
+        return;
       }
-
-      if (accountsRes.ok) {
-        const accountsData = await accountsRes.json();
-        setAccounts(accountsData);
-      }
-
-      if (assetsRes.ok) {
-        const assetsData = await assetsRes.json();
-        setAssets(assetsData);
-      }
-
-      if (loansRes.ok) {
-        const loansData = await loansRes.ok ? await loansRes.json() : [];
-        setLoans(loansData);
-      }
-
-      if (creditCardsRes.ok) {
-        const creditCardsData = await creditCardsRes.json();
-        setCreditCards(creditCardsData);
-      }
-
-      if (categoriesRes.ok) {
-        const categoriesData = await categoriesRes.json();
-        setCategories(categoriesData);
-      }
-
-      if (settingsRes.ok) {
-        const settingsData = await settingsRes.json();
-        setSettings(settingsData);
-      }
-
-      if (incomeStreamsRes.ok) {
-        const streamsData = await incomeStreamsRes.json();
-        setIncomeStreams(Array.isArray(streamsData) ? streamsData : []);
-      }
+      const found = await budgetsRes.json();
+      setBudgets(found.budgets);
+      setBudgetCount(found.budgetCount);
 
       // Fetch forecast settings
       const forecastSettingsRes = await fetch('/api/forecast/settings');
@@ -376,16 +321,6 @@ export default function ForecastPage() {
     return totalAccounts + totalAssets - totalCreditCards - totalLoans;
   }, [accounts, assets, creditCards, loans]);
 
-  // Aggregate annual income from income streams (for Social Security calc)
-  const aggregateAnnualIncome = useMemo(() => {
-    if (incomeStreams?.length > 0) {
-      return incomeStreams
-        .filter((s: IncomeStream) => s.include_in_budget)
-        .reduce((sum: number, s: IncomeStream) => sum + (s.annual_income || 0), 0);
-    }
-    return parseFloat(settings.annual_income || settings.annual_salary || '0') || 0;
-  }, [incomeStreams, settings.annual_income, settings.annual_salary]);
-
   // Calculate social security benefit amount
   // Calculate base Social Security benefit (at full retirement age of 67)
   const calculateBaseSocialSecurityBenefit = useMemo(() => {
@@ -453,50 +388,6 @@ export default function ForecastPage() {
       return baseBenefit;
     }
   }, [calculateBaseSocialSecurityBenefit, socialSecurityStartAge]);
-
-  // Calculate current monthly budget total from categories
-  const monthlyBudget = useMemo(() => {
-    // Sum monthly_amount from all non-system, non-buffer categories
-    return categories
-      .filter(cat => !cat.is_system && !cat.is_buffer)
-      .reduce((sum, cat) => sum + Number(cat.monthly_amount || 0), 0);
-  }, [categories]);
-
-  // Calculate monthly net income from income streams or legacy settings
-  const monthlyNetIncome = useMemo(() => {
-    if (incomeStreams?.length > 0) {
-      return calculateAggregateMonthlyNetIncome(incomeStreams);
-    }
-    // Legacy: from settings
-    const annualIncome = parseFloat(settings.annual_income || settings.annual_salary || '0');
-    const taxRate = parseFloat(settings.tax_rate || '0');
-    if (!annualIncome) return 0;
-    const monthlyGross = annualIncome / 12;
-    const monthlyTaxes = (annualIncome * taxRate) / 12;
-    let preTaxDeductions = 0;
-    if (settings.pre_tax_deduction_items) {
-      try {
-        const items = JSON.parse(settings.pre_tax_deduction_items);
-        const payFrequency = settings.pay_frequency || 'monthly';
-        const includeExtra = settings.include_extra_paychecks === 'true';
-        let paychecksPerMonth = 1;
-        switch (payFrequency) {
-          case 'weekly': paychecksPerMonth = 52 / 12; break;
-          case 'bi-weekly': paychecksPerMonth = includeExtra ? 26 / 12 : 24 / 12; break;
-          case 'semi-monthly': paychecksPerMonth = 2; break;
-          case 'monthly': paychecksPerMonth = 1; break;
-        }
-        items.forEach((item: any) => {
-          if (item.type === 'percentage') {
-            preTaxDeductions += (annualIncome * item.value / 100) / 12;
-          } else {
-            preTaxDeductions += item.value * paychecksPerMonth;
-          }
-        });
-      } catch (e) { /* ignore */ }
-    }
-    return monthlyGross - preTaxDeductions - monthlyTaxes;
-  }, [incomeStreams, settings]);
 
   // Calculate loan payment schedule
   const calculateLoanPaydown = (loan: Loan, years: number): number[] => {
@@ -729,16 +620,10 @@ export default function ForecastPage() {
         .reduce((sum, e) => sum + (e.amount || 0), 0);
       annualExpenses += totalOneTimeExpenseThisYear;
       
-      // Compute income from streams: include all include_in_budget streams not linked to liquidated assets
-      const activeStreams = incomeStreams?.length
-        ? incomeStreams.filter(
-            (s: IncomeStream) =>
-              s.include_in_budget &&
-              (s.linked_non_cash_asset_id == null || !liquidatedAssetIds.has(s.linked_non_cash_asset_id))
-          )
-        : [];
-      const effectiveMonthlyNet =
-        activeStreams.length > 0 ? calculateAggregateMonthlyNetIncome(activeStreams) : monthlyNetIncome;
+      // Income tied to an asset stops once that asset is sold. The rest, from any budget, goes on.
+      const isSold = (stream: IncomeStream) => stream.linked_non_cash_asset_id != null && liquidatedAssetIds.has(stream.linked_non_cash_asset_id);
+      const activeStreams = incomeStreams.filter((stream) => stream.include_in_budget && !isSold(stream));
+      const effectiveMonthlyNet = monthlyNetIncome - calculateAggregateMonthlyNetIncome(incomeStreams.filter(isSold));
       let workIncomeForYear = effectiveMonthlyNet * 12;
       
       // Asset-linked streams continue in retirement until the asset is liquidated
@@ -1062,7 +947,7 @@ export default function ForecastPage() {
     }
 
     return data;
-  }, [snapshots, accounts, assets, loans, creditCards, incomeStreams, forecastYears, incomeGrowthRate, savingsRate, retirementSavingsRate, monthlyNetIncome, monthlyBudget, inflationRate, birthYear, retirementAge, socialSecurityStartAge, calculateSocialSecurityBenefit, otherRetirementIncome, rmdAge, calculateRMD, timelineEvents]);
+  }, [accounts, assets, loans, creditCards, incomeStreams, forecastYears, incomeGrowthRate, savingsRate, retirementSavingsRate, monthlyNetIncome, monthlyBudget, inflationRate, birthYear, retirementAge, socialSecurityStartAge, calculateSocialSecurityBenefit, otherRetirementIncome, rmdAge, calculateRMD, timelineEvents]);
 
   // Calculate minimum distribution needed to keep cash above 0
   const minimumDistributionNeeded = useMemo(() => {
@@ -1610,6 +1495,27 @@ export default function ForecastPage() {
     );
   }
 
+  if (failed) {
+    return (
+      <Alert role="alert">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+          Your forecast couldn’t load. Nothing changed.
+          <Button variant="outline" onClick={() => void fetchProfileAndData()}>Try again</Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const chooseBudgets = <Link href="/new/settings/account#what-counts" className="underline underline-offset-4">Choose what counts</Link>;
+  if (!budgets.length) {
+    return (
+      <Alert>
+        <Palmtree className="h-4 w-4" />
+        <AlertDescription>None of your budgets count in your retirement forecast. {chooseBudgets}</AlertDescription>
+      </Alert>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -1620,6 +1526,11 @@ export default function ForecastPage() {
         <p className="text-muted-foreground mt-1">
           Project your financial future and plan for retirement based on your assets, loans, and income growth
         </p>
+        {budgetCount > 1 && (
+          <p className="text-sm text-muted-foreground mt-2">
+            {budgets.length > 1 ? 'Adds up' : 'Based on'} {new Intl.ListFormat('en-US').format(budgets.map(({ name }) => name))}. {chooseBudgets}
+          </p>
+        )}
       </div>
 
       {/* Affordability Summary */}

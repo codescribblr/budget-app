@@ -14,6 +14,7 @@ import type { NonCashAsset } from "@/lib/types";
 import { money, parseMoney } from "@/lib/new-look";
 import { SetupDialog } from "./setup-dialog";
 import { NativeSelect } from "./native-select";
+import { AlreadyInAnotherBudget } from "./lookalikes";
 export function HoldingEditor({
   kind,
   item,
@@ -106,6 +107,7 @@ export function HoldingEditor({
           loan ? "Loan name" : "Investment or asset name",
           loan ? "e.g. Car loan" : "e.g. Retirement account",
         )}
+      {!item && <AlreadyInAnotherBudget kind={loan ? "loans" : "assets"} name={draft.name} />}
       {!balanceOnly && !loan && (
         <label>
           What are you tracking?

@@ -477,3 +477,18 @@
     min-height: 50px;
   }
 }
+.nl-worth-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; font-size: 13px; }
+.nl-worth-filter .nl-native-select { flex: 0 1 280px; }
+.nl-worth-budgets { margin-bottom: 24px; }
+.nl-worth-budgets > ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.nl-worth-budgets li + li { border-top: 1px solid var(--border); }
+.nl-worth-budgets li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; text-align: left; }
+.nl-worth-budgets li > button:hover { color: var(--primary); }
+.nl-worth-budgets li > button > span:not(.nl-budget-swatch) { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.nl-worth-budgets li strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.nl-worth-budgets li small { color: var(--muted-foreground); font-size: 12px; }
+.nl-worth-budgets li svg { flex: none; }
+.nl-lookalikes { margin-bottom: 18px; }
+.nl-lookalikes > ul { list-style: none; display: grid; gap: 14px; margin: 12px 0 0; padding: 0; }
+.nl-lookalikes li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.nl-lookalikes li > p { flex: 1 1 260px; margin: 0; overflow-wrap: anywhere; }

@@ -6,6 +6,9 @@ import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
 import { isBudgetColor } from '@/lib/budget-colors';
 import { budgetName, budgetProblem, sawEverythingGo } from '@/lib/budgets';
+import { requireRetirementPlanningNetWorthAccess } from '@/lib/net-worth-api-guard';
+import { loadWorth } from '@/lib/net-worth-data';
+import { budgetsWithCounting, thatCount } from '@/lib/what-counts';
 
 /**
  * GET /api/budget-accounts/[id]
@@ -29,8 +32,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       count('accounts'), count('credit_cards'), count('loans'), count('non_cash_assets'),
       count('categories'), count('transactions', 'budget_account_id'), count('account_users'),
     ]);
+    const budgets = await budgetsWithCounting();
+    // Only for somebody with other budgets, who sees net worth, and counts this one in it.
+    const counts = budgets.length > 1 && thatCount(budgets, 'netWorth').some((counted) => counted.accountId === accountId) && !(await requireRetirementPlanningNetWorthAccess());
     // The owner is a member too.
-    return NextResponse.json({ accounts: cash + cards + loans + assets, envelopes, transactions, people: Math.max(0, members - 1) });
+    return NextResponse.json({
+      accounts: cash + cards + loans + assets, envelopes, transactions, people: Math.max(0, members - 1),
+      netWorth: counts ? (await loadWorth(supabase, accountId)).current.netWorth : null,
+    });
   } catch (error: any) {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

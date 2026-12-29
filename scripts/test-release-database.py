@@ -835,3 +835,22 @@ assert mine("name='Named again' WHERE id=3")=='3' and mine('deleted_at=now() WHE
 for call in (f"create_budget('{one}','x')",f"restore_budget('{one}',3)",f"budget_limit('{one}')",f"copy_budget_settings(1,3,'{one}')"):sql(f'SET ROLE authenticated; SELECT {call}',False)
 sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,user_profiles,account_users,user_subscriptions,user_feature_flags,merchant_groups,merchant_mappings,tags,tag_rules,csv_import_templates CASCADE; DROP FUNCTION budget_limit,copy_budget_settings,count_owned_budgets,create_budget,free_budget_name,restore_budget")
 print('PASS: one login makes several budgets with their own names, copies settings but nothing that points at an envelope, brings a deleted one back, and never passes its limit')
+
+# What counts in somebody's totals is their own choice, for budgets they can open, and nobody else sees it.
+sql(f"""CREATE SCHEMA IF NOT EXISTS auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); INSERT INTO auth.users VALUES('{one}'),('{twice}');
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT current_setting('test.who')::uuid $$; GRANT USAGE ON SCHEMA auth TO authenticated;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY); CREATE TABLE user_profiles(user_id uuid PRIMARY KEY); INSERT INTO budget_accounts VALUES(1),(2); INSERT INTO user_profiles VALUES('{one}');
+CREATE FUNCTION user_has_account_access(account_id_param bigint) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT account_id_param=1 OR auth.uid()='{twice}' $$""")
+sql((root/'migrations/195_what_counts_across_budgets.sql').read_text())
+def person(user,statement,works=True):return sql(f"SET test.who='{user}'; SET ROLE authenticated; {statement}",works)
+choose=lambda user,budget,column,value:f"INSERT INTO budget_counting(user_id,account_id,{column}) VALUES('{user}',{budget},{value}) ON CONFLICT(user_id,account_id) DO UPDATE SET {column}=excluded.{column}"
+person(one,choose(one,1,'net_worth','false'));person(one,choose(one,1,'retirement','true'));person(one,choose(one,1,'retirement','false'))
+assert person(one,"SELECT account_id||' '||net_worth||' '||retirement FROM budget_counting")=='1 false false', 'one switch leaves the other alone'
+person(one,choose(one,2,'net_worth','true'),False);person(one,choose(twice,1,'net_worth','true'),False)
+person(twice,choose(twice,1,'net_worth','true'))
+assert person(twice,"SELECT string_agg(account_id||' '||net_worth||' '||coalesce(retirement::text,'none'),',') FROM budget_counting")=='1 true none', 'only their own choices'
+person(one,'DELETE FROM budget_counting',False);person(twice,f"UPDATE budget_counting SET net_worth=NULL WHERE user_id='{one}'")
+assert sql(f"SELECT net_worth FROM budget_counting WHERE user_id='{one}'")=='f' and sql('SELECT different_accounts FROM user_profiles')=='{}'
+sql('DELETE FROM budget_accounts WHERE id=1');assert sql('SELECT count(*) FROM budget_counting')=='0'
+sql('DROP TABLE budget_counting,budget_accounts,user_profiles; DROP SCHEMA auth CASCADE; DROP FUNCTION user_has_account_access')
+print('PASS: each person chooses what counts for them, for budgets they can open')
