@@ -83,6 +83,9 @@ When restoring older backups:
 - ✅ `target_account_id` → `accounts.id` (remapped via accountIdMap)
 - ✅ `target_credit_card_id` → `credit_cards.id` (remapped via creditCardIdMap)
 - ✅ `imported_transaction_id` → `transactions.id` (remapped via transactionIdMap)
+- ✅ `tag_ids` and `duplicate_review_exclusions` → `tags.id` and `transactions.id` (remapped, and any that weren't restored are left out)
+- ✅ `category_review` → the envelopes, account and tags inside it are remapped by `restoreCategoryReview`. A review comes back as not reviewed when the backup doesn't have an envelope or account it used. The server saves these rows, because the database refuses a review written with a person's own sign-in.
+- `category_suggestion` isn't restored. The envelope it suggested is kept as `suggested_category_id`, for the person to confirm.
 
 ## Testing Recommendations
 

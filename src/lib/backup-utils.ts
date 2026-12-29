@@ -17,6 +17,7 @@ import { backUpCharges, restoreCharges, type ChargeBackup } from './recurring-ch
 import { exportPlaid, openBackup, restorePlaid } from './plaid/backup';
 import { restoreImportSource, archivedImportFileName } from './automatic-imports/archive';
 import { chunkValues } from './supabase/fetch-all-pages';
+import { restoreCategoryReview, restoredIds } from './import/restore-review';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type { BackupDataType };
@@ -1935,6 +1936,14 @@ export async function importUserDataFromFile(
   // Insert queued_imports (after automatic_import_setups, categories, accounts, credit_cards, transactions are inserted)
   // Note: queued_imports requires import_setup_id (NOT NULL), so we can only restore if automatic_import_setups exist
   if (backupData.queued_imports && backupData.queued_imports.length > 0) {
+    // Tags and transactions left out of this restore are still here, with the IDs they had.
+    const kept = (type: BackupDataType) => Boolean(selection && !selection.includes(type));
+    if (kept('tags')) {
+      const { data, error } = await supabase.from('tags').select('id').eq('account_id', accountId);
+      if (error) throw error;
+      data.forEach(({ id }) => tagIdMap.set(id, id));
+    }
+
     // Filter out queued_imports that don't have a valid import_setup_id mapping
     // This handles cases where:
     // 1. Older backups don't have automatic_import_setups
@@ -1950,6 +1959,10 @@ export async function importUserDataFromFile(
         imported_transaction_id,
         csv_mapping_template_id,
         reviewed_by,
+        tag_ids,
+        duplicate_review_exclusions,
+        category_review,
+        category_suggestion,
         ...queuedImport 
       }) => {
         // Map import_setup_id - if it doesn't exist in the map, return null to filter out
@@ -1960,12 +1973,18 @@ export async function importUserDataFromFile(
           return null;
         }
 
+        // The review shows the latest suggestion over the first one, so that's the one to keep.
+        const suggestedCategoryId = category_suggestion ? category_suggestion.categoryId : suggested_category_id;
+
         return {
           ...queuedImport,
           csv_file_name: archivedSetupIds.has(import_setup_id) ? archivedImportFileName(queuedImport.csv_file_name) : queuedImport.csv_file_name,
           account_id: accountId,
           import_setup_id: mappedImportSetupId,
-          suggested_category_id: suggested_category_id ? (categoryIdMap.get(suggested_category_id) || null) : null,
+          suggested_category_id: suggestedCategoryId ? (categoryIdMap.get(suggestedCategoryId) || null) : null,
+          category_review: restoreCategoryReview(category_review, { categories: categoryIdMap, accounts: accountIdMap, creditCards: creditCardIdMap, tags: tagIdMap }, user.id),
+          tag_ids: restoredIds(tag_ids, tagIdMap),
+          duplicate_review_exclusions: kept('transactions') ? duplicate_review_exclusions ?? [] : restoredIds(duplicate_review_exclusions, transactionIdMap),
           target_account_id: target_account_id ? (accountIdMap.get(target_account_id) || null) : null,
           target_credit_card_id: target_credit_card_id ? (creditCardIdMap.get(target_credit_card_id) || null) : null,
           imported_transaction_id: imported_transaction_id ? (transactionIdMap.get(imported_transaction_id) || null) : null,
@@ -1977,7 +1996,9 @@ export async function importUserDataFromFile(
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
     if (queuedImportsToInsert.length > 0) {
-      const { error } = await supabase
+      // The database only takes a review from its own command or from the server. The server can
+      // save these because each one was rebuilt above from this budget's own records.
+      const { error } = await createServiceRoleClient()
         .from('queued_imports')
         .insert(queuedImportsToInsert);
 

@@ -92,7 +92,11 @@ Everything! Including:
 - All account balances and credit card limits
 - All budget envelope balances
 - All automatic import setups (including email integrations)
-- All queued imports (transactions pending review)
+- All queued imports (transactions pending review), with the choices already made for them
+
+### ⚠️ **If a Restore Fails Partway**
+
+A restore clears the budget first, then adds the backup one table at a time. If it stops with an error, the budget is left with only what was added before the error. The backup itself isn't touched, and restoring again starts over from the beginning.
 
 ### ⚠️ **Backward Compatibility**
 
