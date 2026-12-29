@@ -165,7 +165,7 @@ Home and the Net worth page open on **All my budgets**, with a line for each one
 - **Privacy.** The total only includes budgets that person can open. Someone who shares Personal but not Rentals sees Personal's net worth, and nothing hints at a second budget.
 - **History.** The combined line adds each budget's daily snapshots. If a budget has no snapshot for a day, its last known value carries forward. Before a budget existed, it counts as zero.
 - **After a move.** Both budgets' snapshots for that day are rewritten together, so the combined line has no jump. Personal's own line steps down, with a note saying why. Older history isn't rewritten.
-- **Duplicate warning.** If two budgets seem to hold the same account (same bank connection, or same name and last digits), the Net worth page and the add-account form say so.
+- **Duplicate warning.** If two budgets seem to hold the same account (same bank, name and last digits), the Net worth page and the add-account form say so. Plaid gives the same bank account a different ID in each connection, so its IDs can't be used for this.
 - **Per-account switches stay as they are.** "Include in totals" still decides whether a cash account counts in both places.
 - **Retirement forecast.** It reads the current budget only, so moving the rentals would quietly drop them from the forecast. It lives in classic but the new reports page links to it, so it adds up the budgets that person chose to count. Its switch is separate from the net worth one, and starts on for budgets you own and off for budgets shared with you.
 
@@ -301,7 +301,7 @@ Nobody sees much change. Everything here is worth doing even with one budget.
 
 What's left:
 
-- Test two connections to the same bank with one sign-in. The answer decides how phase 4 handles bank connections. Plaid's test mode shows whether the app keeps them apart. Only a real bank shows whether the bank does.
+- Connect a real bank twice with one sign-in, once per budget. In Plaid's test mode this works: each budget gets only its own account's balance and transactions, and deleting one budget leaves the other connected. Test mode doesn't show whether a real bank ends the first connection, and the answer decides how phase 4 handles bank connections.
 - Check the live database: one subscription per person, no one with extra budgets, and the limits the migrations describe.
 
 **Done when:** one person with two budgets passes the isolation tests on every address, and a tab showing Personal can't change Rentals.
