@@ -1,4 +1,4 @@
-/** What the pages and the server share about moving accounts to another budget. The move itself is in migration 196. */
+/** What the pages and the server share about moving accounts to another budget. The move itself is in migration 198. */
 
 export const moveKinds = ["accounts", "cards", "loans", "assets", "envelopes", "income", "checks"] as const;
 export type MoveKind = (typeof moveKinds)[number];

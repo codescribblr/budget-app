@@ -77,7 +77,7 @@ export interface LeaveOut { records: Pick<BackupRecord, "type" | "id">[]; transa
 
 const sameName = (one: Category, other: Category) => one.name.trim().toLowerCase() === other.name.trim().toLowerCase() && (!!one.is_system === !!other.is_system || !!one.is_buffer);
 
-/** The backup without what another budget has now, as if it had already moved when this was made. What goes along with what is up to the move itself, in migration 196. */
+/** The backup without what another budget has now, as if it had already moved when this was made. What goes along with what is up to the move itself, in migration 198. */
 export function withoutMoved<T extends UserBackupData | AccountBackupData>(backup: T, { records, transactions, sources }: LeaveOut): T {
   const gone = Object.fromEntries(types.map((type) => [type, new Set(records.filter((record) => record.type === type).map(({ id }) => id))])) as Record<MovableType, Set<number>>;
   const alone = new Set(transactions), someStay = new Set<number>(), split = new Set<number>();
@@ -109,6 +109,8 @@ export function withoutMoved<T extends UserBackupData | AccountBackupData>(backu
   const imports = backup.queued_imports?.filter(({ target_account_id, target_credit_card_id, import_setup_id }) =>
     !onMoved(target_account_id, target_credit_card_id) && (target_account_id || target_credit_card_id || !leaving.has(import_setup_id)));
   const stillFrom = new Set(imports?.map(({ import_setup_id }) => import_setup_id));
+  const pickedGone = ({ category_review, category_suggestion }: { category_review?: { patch?: { splits?: { category_id: number }[] } } | null; category_suggestion?: { categoryId: number | null } | null }) =>
+    gone.categories.has(category_suggestion?.categoryId as number) || !!category_review?.patch?.splits?.some(({ category_id }) => gone.categories.has(category_id));
   const linked = new Set((backup.imported_transaction_links ?? []).map(({ imported_transaction_id }) => imported_transaction_id));
   const links = backup.imported_transaction_links?.filter(stays);
   const stillLinked = new Set(links?.map(({ imported_transaction_id }) => imported_transaction_id));
@@ -136,7 +138,8 @@ export function withoutMoved<T extends UserBackupData | AccountBackupData>(backu
       .map((item) => ({ ...item, category_id: standIns.get(item.category_id) ?? unlessGone(item.category_id) })),
     automatic_import_setups: backup.automatic_import_setups?.flatMap((setup) => !leaving.has(setup.id) ? [setup] : stillFrom.has(setup.id) ? [archiveImportSource(setup)] : []),
     csv_import_templates: backup.csv_import_templates?.filter((layout) => !onMoved(layout.target_account_id, layout.target_credit_card_id)),
-    queued_imports: imports?.map((item) => ({ ...item, suggested_category_id: unlessGone(item.suggested_category_id) })),
+    // Somebody may have picked an envelope that left for something that's still waiting. They pick again, as after a move.
+    queued_imports: imports?.map((item) => ({ ...item, suggested_category_id: unlessGone(item.suggested_category_id), ...(pickedGone(item) && { category_review: null, category_suggestion: null }) })),
     goals: backup.goals?.filter((goal) => !(onMoved(goal.linked_account_id, goal.linked_credit_card_id) || gone.loans.has(goal.linked_loan_id)
       || gone.non_cash_assets.has(goal.linked_non_cash_asset_id) || gone.categories.has(goal.linked_category_id))).map((goal) => ({ ...goal, funding_category_id: unlessGone(goal.funding_category_id) })),
   };

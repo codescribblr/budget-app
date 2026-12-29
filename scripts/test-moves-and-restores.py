@@ -161,10 +161,12 @@ def made_up(db):
     mine('merchant_category_rules', merchant_group_id=1, category_id=3, usage_count=4)
     mine('merchant_category_rules', merchant_group_id=4, category_id=3, usage_count=9)
     mine('pending_checks', id=1, type='expense', description='Fence', amount=25)
-    mine('tags', id=1, name='Oak')
+    mine('tags', id=1, name='oak')
+    mine('tags', id=2, name='water')
     mine('tag_rules', tag_id=1, rule_type='category', rule_value='3')
-    for purchase in (1, 6):
-        db.add('transaction_tags', transaction_id=purchase, tag_id=1)
+    # One of these is on one part of the second purchase, and the other on both.
+    for purchase, part, tag in ((1, None, 1), (6, None, 1), (2, 2, 1), (2, 2, 2), (2, 3, 2)):
+        db.add('transaction_tags', transaction_id=purchase, split_id=part, tag_id=tag)
     db.add('ai_categorization_history', user_id=OWNER, transaction_id=2, suggested_category_id=2)
     db.add('ai_categorization_history', user_id=OWNER, transaction_id=3, suggested_category_id=3)
     mine('goals', id=1, name='New roof', goal_type='account-linked', linked_account_id=2)
@@ -219,6 +221,19 @@ def made_up(db):
     db.save()
 
 
+def tagged(db, purchases='1, 2, 6'):
+    """Which tags these purchases have, and on which part of them."""
+    return db.sql(f"""SELECT string_agg(says, ', ' ORDER BY says) FROM (SELECT concat_ws(' ', x.transaction_id, coalesce(btrim(c.name), 'all'), g.name) || ':' || g.account_id AS says FROM transaction_tags x JOIN tags g ON g.id = x.tag_id
+      LEFT JOIN transaction_splits s ON s.id = x.split_id LEFT JOIN categories c ON c.id = s.category_id WHERE x.transaction_id IN ({purchases})) t""")
+
+
+def save_again(budget, purchase, person=OWNER):
+    """Saving a purchase in the app, with the same envelopes and amounts."""
+    return f"""SELECT set_config('request.jwt.claim.sub', '{person}', true), set_config('request.jwt.claims', '{{"sub": "{person}", "role": "authenticated"}}', true);
+      SELECT save_transaction_command({budget}, {purchase}, (SELECT revision FROM transactions WHERE id = {purchase}), (SELECT jsonb_build_object('splits', jsonb_agg(jsonb_build_object('category_id', category_id, 'amount', amount) ORDER BY id))
+        FROM transaction_splits WHERE transaction_id = {purchase}), false, gen_random_uuid())"""
+
+
 def moves(db):
     first, seen = db.rows(), db.preview()
     db.same(first, 'A preview changes nothing')
@@ -260,6 +275,7 @@ def moves(db):
     assert db.sql("SELECT string_agg(t.id || ' ' || g.account_id || ' ' || g.display_name, ',' ORDER BY t.id) FROM transactions t JOIN merchant_groups g ON g.id = t.merchant_group_id") == '1 2 Hardware Barn,2 2 Water Co,3 1 Hardware Barn', "a merchant it has already isn't made again"
     assert db.sql("SELECT string_agg(r.account_id || ' ' || g.account_id || ' ' || r.usage_count, ',') FROM merchant_category_rules r JOIN merchant_groups g ON g.id = r.merchant_group_id") == '2 2 9', 'two merchants that become one keep the rule that was used most'
     assert db.sql("SELECT string_agg(t.id || ' ' || i.account_id || ' ' || i.hash, ',' ORDER BY t.id) FROM imported_transaction_links l JOIN transactions t ON t.id = l.transaction_id JOIN imported_transactions i ON i.id = l.imported_transaction_id") == '1 2 a,2 2 b,6 1 c', 'the same file still adds nothing twice'
+    assert tagged(db) == '1 all oak:2, 2 Groceries water:2, 2 Repairs oak:2, 2 Repairs water:2, 6 all oak:1', 'a tag stays on the part it was on'
     assert db.sql('SELECT bool_and(signature = transaction_category_signature(transaction_id)) FROM transaction_category_evidence') == 't'
     assert json.loads(db.sql('SELECT mappings FROM plaid_items')) == [{'remote': 'r1', 'kind': 'account', 'target': 1, 'cursor': 'c1'}, {'remote': 'r2', 'kind': 'account', 'target': None, 'cursor': None, 'excluded': True}]
     assert db.sql('SELECT updated_at::date FROM non_cash_assets') == '2026-01-02', "a move isn't news about what a house is worth"
@@ -288,6 +304,8 @@ def undoing(db):
     db.same(after, 'Only trying an undo changes nothing')
     assert db.undo(1, after="UPDATE accounts SET balance = 501 WHERE id = 2; UPDATE transactions SET description = 'Edited' WHERE id = 4; DELETE FROM credit_cards WHERE id = 2") == {'problem': 'edited', 'edited': {
         'accounts': {'changed': {'count': 1, 'names': ['Oak checking']}}, 'transactions': {'changed': {'count': 1, 'names': ['Edited']}}, 'credit_cards': {'deleted': {'count': 1, 'names': ['Overpaid card']}}}}
+    for change in (save_again(RENTALS, 2), 'UPDATE transaction_tags SET split_id = NULL WHERE split_id = 3'):
+        assert db.undo(1, after=change) == {'problem': 'edited', 'edited': {'transactions': {'changed': {'count': 1, 'names': ['WATER']}}}}, 'the parts and their tags count too'
     assert db.undo(1, after=f"INSERT INTO transactions(user_id, budget_account_id, date, description, total_amount, account_id) VALUES ('{OWNER}', {RENTALS}, '2026-04-01', 'New there', 1, 2)")['problem'] == 'used', "a new purchase can't be left without its account"
     again = f"INSERT INTO queued_imports SELECT (jsonb_populate_record(q, jsonb_build_object('id', 99999, 'account_id', {PERSONAL}, 'import_setup_id', 1, 'target_account_id', 1, 'status', 'pending', 'imported_transaction_id', NULL))).* FROM queued_imports q WHERE hash = 'a'"
     assert db.undo(1, after=again) == {'undone': True}, 'an import that waits here again is no reason to say no'
@@ -363,20 +381,19 @@ def one_of_everything(db, person):
     db.add('ai_conversations', user_id=person, account_id=PERSONAL)
     address = mine('automatic_import_setups', source_type='email', source_identifier=f'setup-{n}@example.invalid', source_config={'email_address': f'setup-{n}@example.invalid'}, created_by=person, csv_mapping_template_id=layout, target_account_id=bank)
     bought, bought2 = ours('transactions', description=f'Purchase {n}', merchant_group_id=store, account_id=bank, date='2026-05-05', total_amount=12.34), ours('transactions', description=f'Purchase {n}', credit_card_id=card, date='2026-05-06', total_amount=12.34)
-    for purchase, category in itertools.product((bought, bought2), (envelope, other)):
-        db.add('transaction_splits', transaction_id=purchase, category_id=category, amount=6.17)
+    parts = [db.add('transaction_splits', transaction_id=purchase, category_id=category, amount=6.17) for purchase, category in itertools.product((bought, bought2), (envelope, other))]
     mine('goals', goal_type='envelope', linked_category_id=envelope)
     goal = mine('goals', goal_type='account-linked', linked_account_id=bank)
     db.waiting.append(f'UPDATE accounts SET linked_goal_id = {goal} WHERE id = {bank};')
     mine('goals', goal_type='asset-linked', purpose='retirement', linked_non_cash_asset_id=house)
     mine('goals', goal_type='debt-paydown', purpose='debt', linked_loan_id=loan, funding_category_id=other)
     bill = ours('recurring_transactions', merchant_group_id=store, frequency='monthly', transaction_type='expense', category_id=envelope, account_id=bank)
-    for label in (tag, tag2):
-        db.add('transaction_tags', transaction_id=bought, tag_id=label)
+    # The first tag is on the whole purchase, and the second one on both of its parts.
+    for label, part in ((tag, None), (tag2, parts[0]), (tag2, parts[1])):
+        db.add('transaction_tags', transaction_id=bought, split_id=part, tag_id=label)
     db.add('imported_transaction_links', imported_transaction_id=mine('imported_transactions', hash=f'hash {n}'), transaction_id=bought)
     db.add('recurring_transaction_matches', recurring_transaction_id=bill, transaction_id=bought)
-    db.add('queued_imports', account_id=PERSONAL, import_setup_id=address, transaction_type='expense', reviewed_by=person, suggested_category_id=envelope, target_account_id=bank, tag_ids=[tag, tag2], duplicate_review_exclusions=[bought],
-        category_review={'patch': {'splits': [{'category_id': envelope, 'amount': 1}]}}, category_suggestion={'categoryId': other})
+    db.add('queued_imports', account_id=PERSONAL, import_setup_id=address, transaction_type='expense', reviewed_by=person, suggested_category_id=envelope, target_account_id=bank, tag_ids=[tag, tag2], duplicate_review_exclusions=[bought])
     db.add('queued_imports', account_id=PERSONAL, import_setup_id=address, transaction_type='expense', imported_transaction_id=bought, csv_mapping_template_id=layout)
     db.add('duplicate_group_reviews', budget_account_id=PERSONAL, reviewed_by=person, transaction_ids=[bought, bought2])
     mine('category_balance_audit', category_id=envelope, change_type='allocation_manual', transaction_id=bought)
@@ -426,9 +443,18 @@ def restores(db):
     db.sql("UPDATE accounts SET balance = 1234 WHERE id = 1; UPDATE categories SET current_balance = 4321 WHERE id = 2")
     db.restore(saved, kinds=['categories'])
     assert db.sql('SELECT (SELECT balance::float FROM accounts WHERE id = 1) || (SELECT current_balance::float FROM categories WHERE id = 2)::text') == '1234300'
+    # The purchases without their tags. The tags stay, and one on a part that's gone by then is on the whole purchase.
+    db.sql(f'BEGIN; {save_again(PERSONAL, 2)}; DELETE FROM transaction_tags WHERE transaction_id = 1; COMMIT')
+    db.restore(saved, kinds=['accounts', 'credit_cards', 'merchant_groups', 'categories', 'transactions', 'transaction_splits'])
+    assert tagged(db) == '2 all oak:1, 2 all water:1, 6 all oak:1', tagged(db)
+    # When only the part's envelope is missing from a file, its tags don't end up on the whole purchase.
+    db.restore({**saved, 'transaction_splits': [part for part in saved['transaction_splits'] if part['id'] != 2]})
+    assert tagged(db) == '1 all oak:1, 2 Groceries water:1, 6 all oak:1', tagged(db)
     db.restore(saved)
+    db.same_backup(saved, 'And back again')
 
     elsewhere(db, saved)
+    imports(db, saved)
     refusals(db, saved)
     two_of_the_same(db)
     print('PASS: a restore makes a budget exactly what it was in one step or changes nothing, also when two people had the same store, and only somebody who can edit it can do that')
@@ -455,13 +481,45 @@ def elsewhere(db, saved):
                     row[column] = [places[parent].get(id, 'missing') for id in row[column]]
             if row.get('rule_type') == 'category':
                 row['rule_value'] = places['categories'].get(int(row['rule_value']), 'missing')
-            # The envelope somebody picked for something that isn't imported yet can't come along.
-            return {name: value for name, value in row.items() if name not in ('category_review', 'category_suggestion', *(('source_identifier', 'source_config') if kind == 'automatic_import_setups' else ()))}
+            return {name: value for name, value in row.items() if kind != 'automatic_import_setups' or name not in ('source_identifier', 'source_config')}
         return {kind: [placed(kind, row) for row in rows if kind != 'net_worth_snapshots' or row['snapshot_date'] < '2026-02'] for kind, rows in file.items()}
     was, now = shape(saved), shape(db.backup(RENTALS))
     # An alert that was sent is old news, and it's still in the budget it was about.
     wrong = [(kind, was[kind], now[kind]) for kind in was if was[kind] != now[kind]]
     assert not wrong, f'{[kind for kind, _, _ in wrong]} differ: ' + json.dumps(wrong[0])[:3000]
+
+
+def imports(db, saved):
+    """What somebody decided about an import comes back with the envelopes, account and tags they chose. Here, Rentals has a copy of each."""
+    def review(state, **patch):
+        return {'state': state, 'merchant': 'Shop', 'forceImport': True, 'actor': 'somebody else', 'savedAt': '2026-03-05', 'suggestion': {'outcome': 'auto', 'categoryId': 2}, 'patch': {
+            'total_amount': 30, 'account_id': 2, 'credit_card_id': None, 'tag_ids': [1, 999999], 'splits': [{'category_id': 3, 'amount': 10, 'tag_ids': [1, 999999]}, {'category_id': 2, 'amount': 20}], **patch}}
+    lost, nothing = [{'category_id': 3, 'amount': 10}, {'category_id': 999999, 'amount': 20}], {'category_review': None, 'category_suggestion': None, 'suggested_category_id': None, 'tag_ids': None, 'duplicate_review_exclusions': []}
+    rows = {'reviewed': {'category_review': review('reviewed'), 'tag_ids': [1, 999999], 'duplicate_review_exclusions': [6, 999999]}, 'skipped': {'category_review': review('skipped', splits=[])},
+        'paid by card': {'category_review': review('reviewed', account_id=None, credit_card_id=1)}, 'skipped, without an envelope': {'category_review': review('skipped', splits=lost)},
+        'no envelope': {'category_review': review('reviewed', splits=lost)}, 'no account': {'category_review': review('reviewed', account_id=999999)}, 'no card': {'category_review': review('reviewed', credit_card_id=999999)},
+        'not a review': {'category_review': {'state': 'reviewed'}}, 'not reviewed': {'suggested_category_id': 3}, 'odd': {'category_review': 'odd', 'category_suggestion': 'odd', 'suggested_category_id': 3},
+        'sure': {'suggested_category_id': 2, 'category_suggestion': {'outcome': 'auto', 'automaticBasis': 'ai', 'categoryId': 3, 'ai': {'confidence': 1}}}}
+    like = {**saved['queued_imports'][0], **nothing, 'import_setup_id': 1, 'imported_transaction_id': None, 'status': 'pending'}
+    file = {**saved, 'queued_imports': [{**like, **row, 'id': 900_000 + n, 'hash': name} for n, (name, row) in enumerate(rows.items())]}
+    for budget, kinds in ((PERSONAL, None), (RENTALS, None), (PERSONAL, ['accounts', 'credit_cards', 'categories', 'csv_import_templates', 'automatic_import_setups', 'queued_imports'])):
+        db.restore(file, into=budget, kinds=kinds)
+        repairs, groceries, bank, card, tag = (int(db.sql(f"SELECT min(id) FROM {table} WHERE account_id = {budget} AND name = '{name}'")) for table, name in (('categories', 'Repairs'), ('categories', 'Groceries'), ('accounts', 'Oak checking'), ('credit_cards', 'Oak card'), ('tags', 'oak')))
+        market = int(db.sql(f"SELECT id FROM transactions WHERE budget_account_id = {budget} AND description = 'Market'"))
+
+        def decided(state, **patch):
+            return {'state': state, 'merchant': 'Shop', 'forceImport': True, 'actor': OWNER, 'savedAt': '2026-03-05', 'suggestion': None, 'patch': {
+                'total_amount': 30, 'account_id': bank, 'credit_card_id': None, 'tag_ids': [tag], 'splits': [{'category_id': repairs, 'amount': 10, 'tag_ids': [tag]}, {'category_id': groceries, 'amount': 20}], **patch}}
+        # Purchases that aren't restored are still here, so what somebody said about those stays too.
+        wanted = {name: dict(nothing) for name in rows} | {'reviewed': {**nothing, 'category_review': decided('reviewed'), 'tag_ids': [tag], 'duplicate_review_exclusions': [6, 999999] if kinds else [market]}}
+        wanted['skipped']['category_review'], wanted['paid by card']['category_review'] = decided('skipped', splits=[]), decided('reviewed', account_id=None, credit_card_id=card)
+        wanted['skipped, without an envelope']['category_review'] = decided('skipped', splits=[{'category_id': repairs, 'amount': 10}])
+        for name in ('not reviewed', 'odd', 'sure'):
+            wanted[name]['suggested_category_id'] = repairs
+        found = {row['hash']: {column: row[column] for column in nothing} for row in db.backup(budget)['queued_imports']}
+        assert found == wanted, f'budget {budget}: ' + '\n'.join(f'{name} is {found.get(name)}, not {wanted[name]}' for name in wanted if found.get(name) != wanted[name])
+    db.restore(saved)
+    db.restore(saved, into=RENTALS)
 
 
 def refusals(db, saved):
@@ -521,8 +579,10 @@ def two_of_the_same(db):
     assert db.sql("SELECT string_agg(feature_name, ',' ORDER BY feature_name) FROM user_feature_flags WHERE account_id = 1 AND enabled") == 'ai_chat,tags'
 
     # An older or odd file: a record twice, one without an id, empty values that need one now, and a column that's gone.
-    db.restore({'categories': [{'id': 5, 'name': 'Twice', 'is_archived': None, 'sort_order': None, 'no_such_thing': 1}, {'id': 5, 'name': 'Twice again'}, {'name': 'No id'}], 'transactions': [{'id': 7, 'description': 'Lunch', 'date': '2026-01-01', 'total_amount': 5, 'merchant_group_id': 999999}]}, into=RENTALS)
+    db.restore({'categories': [{'id': 5, 'name': 'Twice', 'is_archived': None, 'sort_order': None, 'no_such_thing': 1}, {'id': 5, 'name': 'Twice again'}, {'name': 'No id'}], 'transactions': [{'id': 7, 'description': 'Lunch', 'date': '2026-01-01', 'total_amount': 5, 'merchant_group_id': 999999}],
+        'tags': [{'id': 8, 'name': 'food'}], 'transaction_tags': [{'id': n, 'transaction_id': 7, 'tag_id': 8} for n in (1, 2)]}, into=RENTALS)
     assert db.sql("SELECT string_agg(name, ',' ORDER BY name) FROM categories WHERE account_id = 2") == 'No id,Twice' and db.sql('SELECT count(*) || (max(merchant_group_id) IS NULL)::text FROM transactions WHERE budget_account_id = 2') == '1true'
+    assert db.sql("SELECT count(*) FROM transaction_tags x JOIN tags g ON g.id = x.tag_id WHERE g.account_id = 2 AND x.split_id IS NULL") == '1', 'the same tag twice is one tag'
 
 
 def main(labs):

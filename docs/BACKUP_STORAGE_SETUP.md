@@ -20,11 +20,11 @@ Backups are now stored in Supabase Storage (compressed) instead of the database 
 
 ### Who can reach the files
 
-Only the budget's owner, the same as the list of backups in `user_backups`. Migration 198 sets the policy on the bucket. The server saves the ones made before accounts move with its own client.
+Only the budget's owner, the same as the list of backups in `user_backups`. Migration 199 sets the policy on the bucket. The server saves the ones made before accounts move with its own client.
 
 ## Restoring
 
-`src/lib/restore-backup.ts` sends a backup's records to the database in parts, and `restore_backup` (migration 198) puts them back in one step. If anything goes wrong, nothing changes. A record that's still in the budget keeps its id. Adding a table to backups means adding it to `BACKUP_DATA_TYPES`, to the export in `backup-utils.ts` and to `backup_tables()` in a new migration.
+`src/lib/restore-backup.ts` sends a backup's records to the database in parts, and `restore_backup` (migration 199) puts them back in one step. If anything goes wrong, nothing changes. A record that's still in the budget keeps its id. Adding a table to backups means adding it to `BACKUP_DATA_TYPES`, to the export in `backup-utils.ts` and to `backup_tables()` in a new migration.
 
 ## Migration Notes
 

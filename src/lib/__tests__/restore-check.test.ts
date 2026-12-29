@@ -71,6 +71,13 @@ describe("leaving out what moved", () => {
     const both = named([{ id: 10, name: "Groceries" }, { id: 12, name: "Repairs" }, { id: 13, name: "repairs" }]);
     expect([both.categories.map(({ id }) => id), both.transaction_splits.map(({ category_id }) => category_id)]).toEqual([[10, 12], [12, 12, 10]]);
   });
+  it("asks people to pick again for an import that was going in an envelope that left", () => {
+    const waiting = (id: number, picked: object) => ({ id, import_setup_id: 2, target_account_id: 2, category_review: null, category_suggestion: null, ...picked });
+    const review = (...envelopes: number[]) => ({ state: "reviewed", patch: { splits: envelopes.map((category_id) => ({ category_id, amount: 1 })) } });
+    const { queued_imports: queued } = withoutMoved<UserBackupData>({ ...backup, queued_imports: [waiting(1, { category_review: review(10, 12) }), waiting(2, { category_suggestion: { categoryId: 12 } }), waiting(3, { category_review: review(10), category_suggestion: { categoryId: 10 } }), waiting(4, { category_suggestion: { categoryId: null } })] },
+      { records: elsewhere, transactions: [], sources: [] });
+    expect(queued!.map(({ category_review, category_suggestion }) => [category_review, category_suggestion])).toEqual([[null, null], [null, null], [review(10), { categoryId: 10 }], [null, { categoryId: null }]]);
+  });
   it("closes a source that went along when something here still came from it", () => {
     const { automatic_import_setups: sources, queued_imports: queued } = withoutMoved<UserBackupData>({ ...backup, queued_imports: [{ id: 3, import_setup_id: 3 }, { id: 4, import_setup_id: 3, target_account_id: 2 }] }, { records: elsewhere, transactions: [], sources: [3] });
     expect(queued!.map(({ id }) => id)).toEqual([4]);

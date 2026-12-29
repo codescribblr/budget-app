@@ -418,6 +418,12 @@ export interface UpdateCreditCardRequest {
   sort_order?: number;
 }
 
+export interface SplitInput {
+  category_id: number;
+  amount: number; // Always positive
+  tag_ids?: number[]; // Tags on this part only. Left out, the part keeps the tags it has.
+}
+
 export interface CreateTransactionRequest {
   date: string;
   description: string;
@@ -425,11 +431,8 @@ export interface CreateTransactionRequest {
   is_historical?: boolean;
   account_id?: number | null;
   credit_card_id?: number | null;
-  tag_ids?: number[]; // Optional tag IDs to assign to transaction
-  splits: {
-    category_id: number;
-    amount: number; // Always positive
-  }[];
+  tag_ids?: number[]; // Tags on the whole transaction
+  splits: SplitInput[];
 }
 
 export interface UpdateTransactionRequest {
@@ -440,11 +443,8 @@ export interface UpdateTransactionRequest {
   merchant_override_id?: number | null; // User override for merchant assignment
   account_id?: number | null;
   credit_card_id?: number | null;
-  tag_ids?: number[]; // Optional tag IDs to assign to transaction
-  splits?: {
-    category_id: number;
-    amount: number; // Always positive
-  }[];
+  tag_ids?: number[]; // Tags on the whole transaction
+  splits?: SplitInput[];
 }
 
 export interface CreatePendingCheckRequest {
@@ -489,8 +489,8 @@ export interface UpdateLoanRequest {
 
 // View models with joined data
 export interface TransactionWithSplits extends Transaction {
-  splits: (TransactionSplit & { category_name: string })[];
-  tags?: Tag[]; // Tags associated with this transaction
+  splits: (TransactionSplit & { category_name: string; tags?: Tag[] })[]; // Each with the tags on that part only
+  tags?: Tag[]; // Tags on the whole transaction
   merchant_name?: string | null;
   merchant_override_id?: number | null; // User override for merchant assignment
   merchant_logo_url?: string | null; // From global merchant if linked
@@ -534,10 +534,7 @@ export interface MergeTransactionRequest {
     merchant_group_id: number | null;
     is_historical: boolean;
     transaction_type: 'income' | 'expense';
-    splits: Array<{
-      category_id: number;
-      amount: number;
-    }>;
+    splits: SplitInput[];
   };
 }
 

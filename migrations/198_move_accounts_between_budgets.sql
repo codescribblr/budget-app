@@ -1,5 +1,5 @@
 -- =====================================================
--- Migration 196: Move accounts between budgets
+-- Migration 198: Move accounts between budgets
 -- =====================================================
 -- Description: Moves bank accounts, cards, loans, property, envelopes and their
 --              history from one budget to another budget the same person owns.
@@ -141,13 +141,14 @@ BEGIN
 END $$;
 
 -- What a record is like, to tell whether somebody changed it. The app itself updates some columns, such as whether a goal is overdue,
--- so those don't count. Neither does who added it. A purchase comes with its envelopes and tags, and there are many, so those are kept short.
+-- so those don't count. Neither does who added it. A purchase comes with its parts and tags, and there are many, so those are kept short.
+-- Saving a purchase makes its parts and tags again, so their ids say whether somebody did.
 CREATE FUNCTION public.record_version(p_table text, p_row jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT CASE WHEN p_table = 'transactions' THEN jsonb_build_object('purchase', md5(jsonb_build_array(p_row->'date', p_row->'description', p_row->'total_amount', p_row->'transaction_type', p_row->'is_historical',
       p_row->'budget_account_id', p_row->'account_id', p_row->'credit_card_id', p_row->'merchant_group_id', p_row->'merchant_override_id',
-      (SELECT jsonb_agg(jsonb_build_array(s.category_id, s.amount) ORDER BY s.category_id, s.amount) FROM public.transaction_splits s WHERE s.transaction_id = (p_row->>'id')::bigint),
-      (SELECT jsonb_agg(x.tag_id ORDER BY x.tag_id) FROM public.transaction_tags x WHERE x.transaction_id = (p_row->>'id')::bigint))::text))
+      (SELECT jsonb_agg(jsonb_build_array(s.id, s.category_id, s.amount) ORDER BY s.id) FROM public.transaction_splits s WHERE s.transaction_id = (p_row->>'id')::bigint),
+      (SELECT jsonb_agg(jsonb_build_array(x.id, x.tag_id, x.split_id) ORDER BY x.id) FROM public.transaction_tags x WHERE x.transaction_id = (p_row->>'id')::bigint))::text))
     ELSE p_row - ARRAY['revision', 'user_id', 'updated_at', 'sort_order', 'status', 'rentcast_last_sync_at', 'rentcast_last_error'] END
 $$;
 

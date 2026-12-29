@@ -320,7 +320,7 @@ export const BACKUP_TYPE_DEPENDENCIES: Record<BackupDataType, BackupDataType[]> 
     'csv_import_templates',
   ],
   tags: [],
-  transaction_tags: ['tags', 'transactions', 'accounts', 'credit_cards', 'merchant_groups'],
+  transaction_tags: ['tags', 'transactions', 'transaction_splits', 'accounts', 'credit_cards', 'merchant_groups'],
   tag_rules: ['tags'],
   recurring_transactions: ['accounts', 'credit_cards', 'categories', 'merchant_groups'],
   recurring_transaction_matches: [

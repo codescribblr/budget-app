@@ -12,9 +12,7 @@ export function reviewQuery(
 ) {
   const related: string[] = [];
   if (filters.categories.length)
-    related.push(
-      "category_filter:transaction_splits!inner(category_id,amount)",
-    );
+    related.push("category_filter:transaction_splits!inner(category_id)");
   if (filters.attention === "envelope")
     related.push("empty_envelope:transaction_splits(id)");
   filters.tags.forEach((_, i) =>

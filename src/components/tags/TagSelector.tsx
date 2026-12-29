@@ -15,7 +15,38 @@ import { X, Tag, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Tag as TagType } from '@/lib/types';
 
+/** Every tag in the budget. Pickers on one screen share a list, so a tag made in one shows in the others. */
+export function useTagList(enabled = true) {
+  const [tags, setTags] = useState<TagType[]>([]);
+  const [loading, setLoading] = useState(enabled);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    fetch('/api/tags')
+      .then(async (response) => {
+        const data = response.ok ? await response.json() : [];
+        if (current) setTags(data);
+      })
+      .catch((error) => console.error('Error fetching tags:', error))
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [enabled]);
+
+  const add = (tag: TagType) => setTags((prev) => [...prev, tag].sort((a, b) => a.name.localeCompare(b.name)));
+  return { tags, loading, add };
+}
+
 interface TagSelectorProps {
+  /** From useTagList, when a screen has more than one picker. */
+  list?: ReturnType<typeof useTagList>;
+  label?: string;
+  /** For one part of a split transaction: small, with its label only read aloud. */
+  compact?: boolean;
   selectedTagIds: number[];
   onChange: (tagIds: number[]) => void;
   placeholder?: string;
@@ -33,25 +64,26 @@ export default function TagSelector({
   transactionDescription,
   categoryIds = [],
   merchantGroupId,
+  list,
+  label = 'Tags',
+  compact = false,
 }: TagSelectorProps) {
-  const [tags, setTags] = useState<TagType[]>([]);
+  const ownList = useTagList(!list);
+  const { tags, loading, add } = list ?? ownList;
   const [suggestedTags, setSuggestedTags] = useState<TagType[]>([]);
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [newTagName, setNewTagName] = useState('');
   const [creatingTag, setCreatingTag] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetchTags();
-  }, []);
-
+  const categoryKey = categoryIds.join(',');
   useEffect(() => {
     if (transactionDescription && (categoryIds.length > 0 || merchantGroupId)) {
       fetchSuggestions();
     }
-  }, [transactionDescription, categoryIds, merchantGroupId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactionDescription, categoryKey, merchantGroupId]);
 
   const fetchSuggestions = async () => {
     try {
@@ -75,21 +107,6 @@ export default function TagSelector({
       setTimeout(() => searchInputRef.current?.focus(), 100);
     }
   }, [open]);
-
-  const fetchTags = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/tags');
-      if (response.ok) {
-        const data = await response.json();
-        setTags(data);
-      }
-    } catch (error) {
-      console.error('Error fetching tags:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleCreateTag = async () => {
     if (!newTagName.trim()) {
@@ -116,7 +133,7 @@ export default function TagSelector({
       }
 
       const newTag = await response.json();
-      setTags(prev => [...prev, newTag].sort((a, b) => a.name.localeCompare(b.name)));
+      add(newTag);
       onChange([...selectedTagIds, newTag.id]);
       setNewTagName('');
       toast.success('Tag created');
@@ -151,13 +168,16 @@ export default function TagSelector({
 
   return (
     <div className="space-y-2">
-      <Label>Tags</Label>
+      {!compact && <Label>{label}</Label>}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
-            variant="outline"
-            className="w-full justify-start text-left font-normal min-h-[2.5rem] h-auto py-2"
+            type="button"
+            variant={compact ? 'ghost' : 'outline'}
+            aria-label={compact ? [label, ...selectedTags.map((tag) => tag.name)].join(', ') : undefined}
+            className={`justify-start text-left font-normal h-auto ${compact ? 'min-h-8 max-w-full px-2 py-1' : 'w-full min-h-[2.5rem] py-2'}`}
           >
+            {compact && <Tag className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
             <div className="flex flex-wrap gap-1 flex-1">
               {selectedTags.length === 0 ? (
                 <span className="text-muted-foreground">{placeholder}</span>
@@ -176,12 +196,15 @@ export default function TagSelector({
                         />
                       )}
                       {tag.name}
-                      <button
+                      {/* Not a button, because it is inside one. The list has a checkbox for the keyboard. */}
+                      <span
+                        aria-hidden="true"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => handleRemoveTag(tag.id, e)}
-                        className="ml-1 hover:bg-gray-300 rounded-full p-0.5"
+                        className="ml-1 hover:bg-foreground/15 rounded-full p-0.5"
                       >
                         <X className="h-3 w-3" />
-                      </button>
+                      </span>
                     </Badge>
                   ))}
                   {remainingCount > 0 && (
@@ -207,7 +230,7 @@ export default function TagSelector({
               />
             </div>
           </div>
-          <div className="max-h-[300px] overflow-y-auto p-2">
+          <div className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-7.5rem))] overflow-y-auto p-2">
             {loading ? (
               <div className="text-center py-4 text-muted-foreground">Loading tags...</div>
             ) : (

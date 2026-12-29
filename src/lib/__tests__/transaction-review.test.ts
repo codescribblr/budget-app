@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   parseReviewFilters,
   summarizeReviewRows,
-  matchedTransactionAmount,
   reviewDatePreset,
 } from "../transaction-review";
-import type { TransactionWithSplits } from "../types";
+
+const everything = { categories: [], tags: [] };
 
 describe("transaction review filters", () => {
   it("retains multiple envelopes, mixed account types and all selected tags", () => {
@@ -63,13 +63,13 @@ describe("recorded money totals", () => {
     expect(
       summarizeReviewRows(
         [
-          { total_amount: 0.1, transaction_type: "expense" },
-          { total_amount: 0.2, transaction_type: null },
-          { total_amount: 30, transaction_type: "income" },
+          { total_amount: 0.1, transaction_type: "expense", splits: [] },
+          { total_amount: 0.2, transaction_type: null, splits: [] },
+          { total_amount: 30, transaction_type: "income", splits: [] },
         ],
-        false,
+        everything,
       ),
-    ).toEqual({ count: 3, expenses: 0.3, income: 30, categoryAmounts: false });
+    ).toEqual({ count: 3, expenses: 0.3, income: 30 });
   });
   it("counts only matching envelope splits without double-counting a transaction", () => {
     expect(
@@ -78,39 +78,36 @@ describe("recorded money totals", () => {
           {
             total_amount: 100,
             transaction_type: "expense",
-            category_filter: [{ amount: 15 }, { amount: 20 }],
+            splits: [
+              { category_id: 1, amount: 15 },
+              { category_id: 1, amount: 20 },
+              { category_id: 3, amount: 65 },
+            ],
           },
           {
             total_amount: 10,
             transaction_type: "income",
-            category_filter: [{ amount: 4 }],
+            splits: [
+              { category_id: 2, amount: 4 },
+              { category_id: 3, amount: 6 },
+            ],
           },
         ],
-        true,
+        { categories: [1, 2], tags: [] },
       ),
-    ).toEqual({ count: 2, expenses: 35, income: 4, categoryAmounts: true });
-    const transaction = {
-      total_amount: 100,
-      splits: [
-        { category_id: 1, amount: 15 },
-        { category_id: 2, amount: 20 },
-        { category_id: 3, amount: 65 },
-      ],
-    } as TransactionWithSplits;
-    expect(matchedTransactionAmount(transaction, [1, 2])).toBe(35);
-    expect(matchedTransactionAmount(transaction, [])).toBe(100);
+    ).toEqual({ count: 2, expenses: 35, income: 4 });
   });
   it("fails on invalid amounts rather than showing partial or corrupted totals", () => {
     expect(() =>
       summarizeReviewRows(
-        [{ total_amount: "not a number", transaction_type: "expense" }],
-        false,
+        [{ total_amount: "not a number", transaction_type: "expense", splits: [] }],
+        everything,
       ),
     ).toThrow();
     expect(() =>
       summarizeReviewRows(
-        [{ total_amount: -1, transaction_type: "expense" }],
-        false,
+        [{ total_amount: -1, transaction_type: "expense", splits: [] }],
+        everything,
       ),
     ).toThrow();
   });

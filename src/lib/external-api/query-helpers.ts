@@ -75,7 +75,7 @@ export async function requireOwnImportRows(budgetId: number, rows: any[]) {
     requireOwnIds(budgetId, 'categories', splits.map((split) => split.categoryId), 'categoryId'),
     requireOwnIds(budgetId, 'accounts', rows.map((row) => row.account_id), 'account_id'),
     requireOwnIds(budgetId, 'credit_cards', rows.map((row) => row.credit_card_id), 'credit_card_id'),
-    requireOwnIds(budgetId, 'tags', rows.flatMap((row) => row.tag_ids ?? []), 'tag_ids'),
+    requireOwnIds(budgetId, 'tags', [...rows, ...splits].flatMap((row) => row.tag_ids ?? []), 'tag_ids'),
   ]);
 }
 

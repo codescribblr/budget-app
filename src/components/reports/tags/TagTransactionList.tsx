@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from '@/lib/utils';
 import type { TransactionWithSplits, Tag } from '@/lib/types';
 import { parseLocalDate } from '@/lib/date-utils';
+import { allTags, matchedAmount } from '@/lib/split-tags';
 import Link from 'next/link';
 
 interface TagTransactionListProps {
@@ -24,7 +25,7 @@ export default function TagTransactionList({
 }: TagTransactionListProps) {
   const tagTransactions = useMemo(() => {
     return transactions
-      .filter(t => t.tags?.some(tt => tt.id === tag.id))
+      .filter(t => allTags(t).some(tt => tt.id === tag.id))
       .sort((a, b) => {
         // Sort by date descending
         if (a.date !== b.date) {
@@ -37,9 +38,9 @@ export default function TagTransactionList({
   const totalAmount = useMemo(() => {
     return tagTransactions.reduce((sum, t) => {
       const multiplier = t.transaction_type === 'income' ? -1 : 1;
-      return sum + (t.total_amount * multiplier);
+      return sum + matchedAmount(t, { tags: [tag.id] }) * multiplier;
     }, 0);
-  }, [tagTransactions]);
+  }, [tagTransactions, tag]);
 
   return (
     <Card>
@@ -66,39 +67,45 @@ export default function TagTransactionList({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {tagTransactions.map((transaction) => (
-                <TableRow key={transaction.id}>
-                  <TableCell>
-                    {parseLocalDate(transaction.date)?.toLocaleDateString()}
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/transactions?editId=${transaction.id}`}
-                      className="hover:underline"
+              {tagTransactions.map((transaction) => {
+                const amount = matchedAmount(transaction, { tags: [tag.id] });
+                return (
+                  <TableRow key={transaction.id}>
+                    <TableCell>
+                      {parseLocalDate(transaction.date)?.toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/transactions?editId=${transaction.id}`}
+                        className="hover:underline"
+                      >
+                        {transaction.description}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {transaction.splits.map((split) => (
+                          <Badge key={split.id} variant="secondary" className="text-xs">
+                            {split.category_name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className={`text-right font-semibold ${
+                        transaction.transaction_type === 'income'
+                          ? 'text-green-600'
+                          : 'text-red-600'
+                      }`}
                     >
-                      {transaction.description}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {transaction.splits.map((split) => (
-                        <Badge key={split.id} variant="secondary" className="text-xs">
-                          {split.category_name}
-                        </Badge>
-                      ))}
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    className={`text-right font-semibold ${
-                      transaction.transaction_type === 'income'
-                        ? 'text-green-600'
-                        : 'text-red-600'
-                    }`}
-                  >
-                    {formatCurrency(transaction.total_amount)}
-                  </TableCell>
-                </TableRow>
-              ))}
+                      {formatCurrency(amount)}
+                      {amount !== transaction.total_amount && (
+                        <div className="text-xs font-normal text-muted-foreground">of {formatCurrency(transaction.total_amount)}</div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

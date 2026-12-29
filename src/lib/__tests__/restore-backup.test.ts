@@ -85,6 +85,10 @@ describe("sending the records", () => {
     await restore(file({ category_balance_audit: [{ id: 1 }, { id: 2, made_by: "them" }] }));
     expect(sent("category_balance_audit")).toEqual([{ id: 1, made_by: null }, { id: 2, made_by: "them" }]);
   });
+  it("puts a tag on the whole purchase when an older backup doesn't say which part it's on", async () => {
+    await restore(file({ transactions: [{ id: 7 }], tags: [{ id: 1 }], transaction_tags: [{ id: 1, transaction_id: 7, tag_id: 1 }, { id: 2, transaction_id: 7, tag_id: 1, split_id: 4 }] }));
+    expect(sent("transaction_tags").map(({ split_id }) => split_id)).toEqual([null, 4]);
+  });
 });
 
 describe("when something goes wrong", () => {

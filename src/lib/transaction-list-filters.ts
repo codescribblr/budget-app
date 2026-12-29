@@ -1,3 +1,4 @@
+import { allTags } from './split-tags';
 import type { TransactionWithSplits } from './types';
 
 export interface TransactionListFilters {
@@ -42,7 +43,7 @@ export function transactionMatchesListFilters(
   }
 
   if (filters.tagIds.length > 0) {
-    const tagIds = new Set((transaction.tags ?? []).map((tag) => tag.id));
+    const tagIds = new Set(allTags(transaction).map((tag) => tag.id));
     if (!filters.tagIds.every((id) => tagIds.has(id))) return false;
   }
 

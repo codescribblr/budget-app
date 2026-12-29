@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
 import type { TransactionWithSplits, Tag } from '@/lib/types';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { allTags, matchedAmount } from '@/lib/split-tags';
 
 interface TagSpendingReportProps {
   transactions: TransactionWithSplits[];
@@ -37,21 +38,14 @@ export default function TagSpendingReport({
     // Calculate stats for each tag
     const stats = tags.map(tag => {
       const tagTransactions = filteredTransactions.filter(t =>
-        t.tags?.some(tt => tt.id === tag.id)
+        allTags(t).some(tt => tt.id === tag.id)
       );
-
-      const totalAmount = tagTransactions.reduce((sum, t) => {
-        const multiplier = t.transaction_type === 'income' ? -1 : 1;
-        return sum + (t.total_amount * multiplier);
-      }, 0);
-
-      const expenseAmount = tagTransactions
-        .filter(t => t.transaction_type === 'expense')
-        .reduce((sum, t) => sum + t.total_amount, 0);
-
-      const incomeAmount = tagTransactions
-        .filter(t => t.transaction_type === 'income')
-        .reduce((sum, t) => sum + t.total_amount, 0);
+      const amountOf = (type: 'income' | 'expense') => tagTransactions
+        .filter(t => t.transaction_type === type)
+        .reduce((sum, t) => sum + matchedAmount(t, { tags: [tag.id] }), 0);
+      const expenseAmount = amountOf('expense');
+      const incomeAmount = amountOf('income');
+      const totalAmount = expenseAmount - incomeAmount;
 
       return {
         tagId: tag.id,
@@ -68,6 +62,11 @@ export default function TagSpendingReport({
 
     return stats;
   }, [transactions, tags, startDate, endDate]);
+
+  // Money under two tags is in both amounts, so the list does not add up to one total.
+  const hasShared = transactions.some(t => t.splits.length
+    ? t.splits.some(split => new Set([...(t.tags ?? []), ...(split.tags ?? [])].map(tag => tag.id)).size > 1)
+    : (t.tags?.length ?? 0) > 1);
 
   const chartData = tagStats.map(stat => ({
     name: stat.tagName,
@@ -99,6 +98,11 @@ export default function TagSpendingReport({
             ? `Transactions from ${startDate || 'beginning'} to ${endDate || 'now'}`
             : 'All transactions'}
         </CardDescription>
+        {hasShared && (
+          <CardDescription>
+            Some money has more than one tag. It counts in each of them, so these amounts add up to more than you spent.
+          </CardDescription>
+        )}
       </CardHeader>
       <CardContent>
         {tagStats.length === 0 ? (

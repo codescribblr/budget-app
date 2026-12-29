@@ -12,7 +12,8 @@ import { formatCurrency } from '@/lib/utils';
 import type { ParsedTransaction, TransactionSplit } from '@/lib/import-types';
 import type { Category, Account, CreditCard } from '@/lib/types';
 import { parseLocalDate, formatLocalDate, getTodayLocal } from '@/lib/date-utils';
-import TagSelector from '@/components/tags/TagSelector';
+import TagSelector, { useTagList } from '@/components/tags/TagSelector';
+import { removePart, tagPart, tagWhole } from '@/lib/split-tags';
 import { useFeature } from '@/contexts/FeatureContext';
 import { TransactionCategorySelectLabel } from '@/components/transactions/TransactionCategorySelectLabel';
 import {
@@ -48,6 +49,7 @@ export default function TransactionEditDialog({
   const [transactionType, setTransactionType] = useState<'income' | 'expense'>(transaction.transaction_type || 'expense');
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>(transaction.tag_ids || []);
   const tagsEnabled = useFeature('tags');
+  const tagList = useTagList(tagsEnabled);
 
   useEffect(() => {
     fetchAccounts();
@@ -89,9 +91,15 @@ export default function TransactionEditDialog({
     setSplits([...splits, { categoryId: 0, categoryName: '', amount: 0, isAICategorized: false }]);
   };
 
+  const tagging = { tag_ids: selectedTagIds, splits };
+  const setTagging = ({ tag_ids, splits }: typeof tagging) => {
+    setSelectedTagIds(tag_ids);
+    setSplits(splits);
+  };
+
   const handleRemoveSplit = (index: number) => {
     if (splits.length > 1) {
-      setSplits(splits.filter((_, i) => i !== index));
+      setTagging(removePart(tagging, index));
     }
   };
 
@@ -158,8 +166,8 @@ export default function TransactionEditDialog({
           <DialogTitle>Edit Transaction</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 pt-4">
-          <div className="grid grid-cols-2 gap-4">
+        <div className="min-w-0 space-y-4 pt-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="date">Date</Label>
               <DatePicker
@@ -252,7 +260,9 @@ export default function TransactionEditDialog({
             <div>
               <TagSelector
                 selectedTagIds={selectedTagIds}
-                onChange={setSelectedTagIds}
+                onChange={(ids) => setTagging(tagWhole(tagging, ids))}
+                list={tagList}
+                label={splits.length > 1 ? 'Tags for the whole transaction' : 'Tags'}
                 transactionDescription={description}
                 categoryIds={splits.map(s => s.categoryId).filter(id => id > 0)}
               />
@@ -269,46 +279,58 @@ export default function TransactionEditDialog({
 
             <div className="space-y-3">
               {splits.map((split, index) => (
-                <div key={index} className="flex gap-2 items-end">
-                  <div className="flex-1">
-                    <Label className="text-xs">Category</Label>
-                    <Select
-                      value={split.categoryId.toString()}
-                      onValueChange={(value) => handleSplitChange(index, 'categoryId', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {sortCategoriesForTransactionSelect(
-                          filterCategoriesForTransactionSelect(categories, {
-                            includeCategoryId: split.categoryId,
-                          })
-                        ).map((category) => (
-                          <SelectItem key={category.id} value={category.id.toString()}>
-                            <TransactionCategorySelectLabel category={category} />
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                <div key={index} className="space-y-2">
+                  <div className="flex gap-2 items-end">
+                    <div className="flex-1 min-w-0">
+                      <Label className="text-xs">Category</Label>
+                      <Select
+                        value={split.categoryId ? split.categoryId.toString() : ''}
+                        onValueChange={(value) => handleSplitChange(index, 'categoryId', value)}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {sortCategoriesForTransactionSelect(
+                            filterCategoriesForTransactionSelect(categories, {
+                              includeCategoryId: split.categoryId,
+                            })
+                          ).map((category) => (
+                            <SelectItem key={category.id} value={category.id.toString()}>
+                              <TransactionCategorySelectLabel category={category} />
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="w-24 sm:w-32">
+                      <Label className="text-xs">Amount</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={split.amount}
+                        onChange={(e) => handleSplitChange(index, 'amount', e.target.value)}
+                      />
+                    </div>
+                    {splits.length > 1 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveSplit(index)}
+                      >
+                        Remove
+                      </Button>
+                    )}
                   </div>
-                  <div className="w-32">
-                    <Label className="text-xs">Amount</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={split.amount}
-                      onChange={(e) => handleSplitChange(index, 'amount', e.target.value)}
+                  {tagsEnabled && splits.length > 1 && (
+                    <TagSelector
+                      compact
+                      list={tagList}
+                      label={`Tags for split ${index + 1}`}
+                      placeholder="Tag this split"
+                      selectedTagIds={split.tag_ids ?? []}
+                      onChange={(ids) => setTagging(tagPart(tagging, index, ids))}
                     />
-                  </div>
-                  {splits.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveSplit(index)}
-                    >
-                      Remove
-                    </Button>
                   )}
                 </div>
               ))}

@@ -28,7 +28,7 @@ export interface RestoreOptions {
 const notRecords: BackupDataType[] = ["plaid_connections", "income_settings", "pre_tax_deductions"];
 
 /**
- * Puts a backup's records back in a budget: all of them, or none when something goes wrong. The restore is in migration 198,
+ * Puts a backup's records back in a budget: all of them, or none when something goes wrong. The restore is in migration 199,
  * which also checks that this person can edit the budget.
  */
 export async function restoreBackup(budgetId: number, personId: string, saved: UserBackupData, { selected, leaveOut, keepFrom }: RestoreOptions = {}): Promise<void> {
@@ -95,6 +95,8 @@ function recordsOf(backup: Backup, kind: BackupDataType): Row[] {
     const archived = new Set((backup.automatic_import_setups ?? []).map(restoreImportSource).filter(({ source_type }) => source_type === "archived").map(({ id }) => id));
     return rows.map((row) => archived.has(row.import_setup_id as number) ? { ...row, csv_file_name: archivedImportFileName(row.csv_file_name as string) } : row);
   }
+  // In older ones, every tag is on the whole purchase.
+  if (kind === "transaction_tags") return rows.map((row) => ({ split_id: null, ...row }));
   // Older ones don't say who made a change, and we shouldn't guess.
   return kind.endsWith("_audit") ? rows.map((row) => ({ made_by: null, ...row })) : rows;
 }

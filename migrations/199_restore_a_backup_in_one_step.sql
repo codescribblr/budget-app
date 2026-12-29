@@ -1,5 +1,5 @@
 -- =====================================================
--- Migration 198: Restore a backup in one step
+-- Migration 199: Restore a backup in one step
 -- =====================================================
 -- Description: The app used to restore a backup by deleting everything and then
 --              adding it back, one request at a time. When one of them failed, the
@@ -65,6 +65,26 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   JOIN pg_catalog.pg_attribute i ON i.attrelid = format('public.%I', x.kind)::regclass AND i.attname = 'id'
 $$;
 
+-- The ids these records have here. One that isn't here is left out.
+CREATE FUNCTION public.restored_ids(p_saved jsonb, p_ids jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT coalesce(jsonb_agg(p_ids->x.was ORDER BY x.o), '[]') FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p_saved) = 'array' THEN p_saved ELSE '[]' END) WITH ORDINALITY x(was, o) WHERE p_ids ? x.was
+$$;
+
+-- What somebody decided about an import, with the envelopes, account and tags they chose. When one of those envelopes or the account
+-- isn't here, it's empty and they decide again. Anybody can edit a file, so what the computer suggested isn't taken from one (see migration 151).
+CREATE FUNCTION public.restored_review(p_saved jsonb, p_ids jsonb, p_person uuid) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT jsonb_build_object('state', p_saved->'state', 'merchant', p_saved->'merchant', 'forceImport', coalesce(p_saved->'forceImport' = 'true', false), 'actor', p_person, 'savedAt', p_saved->'savedAt', 'suggestion', NULL,
+    'patch', c.patch || jsonb_build_object('account_id', c.account, 'credit_card_id', c.card, 'tag_ids', public.restored_ids(c.patch->'tag_ids', p_ids->'tags'), 'splits', s.here))
+  FROM (SELECT p AS patch, p_ids->'accounts'->(p->>'account_id') AS account, p_ids->'credit_cards'->(p->>'credit_card_id') AS card FROM (SELECT p_saved->'patch') x(p)) c
+  CROSS JOIN LATERAL (SELECT count(*) AS chosen, coalesce(jsonb_agg(x.part || jsonb_build_object('category_id', p_ids->'categories'->(x.part->>'category_id'))
+      || CASE WHEN x.part ? 'tag_ids' THEN jsonb_build_object('tag_ids', public.restored_ids(x.part->'tag_ids', p_ids->'tags')) ELSE '{}' END ORDER BY x.o) FILTER (WHERE p_ids->'categories' ? (x.part->>'category_id')), '[]') AS here
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.patch->'splits') = 'array' THEN c.patch->'splits' ELSE '[]' END) WITH ORDINALITY x(part, o)) s
+  WHERE jsonb_typeof(c.patch->'splits') = 'array' AND (p_saved->>'state' = 'skipped' OR (p_saved->>'state' = 'reviewed' AND jsonb_array_length(s.here) = s.chosen
+    AND (c.patch->>'account_id' IS NULL OR c.account IS NOT NULL) AND (c.patch->>'credit_card_id' IS NULL OR c.card IS NOT NULL)))
+$$;
+
 -- Puts back the kinds of records in p_kinds, and answers with the id each account and card has now, or with {"problem": "busy"}.
 -- p_rows is how many records were sent. p_file says which budget the backup is from ("id" and "created_at") and who made it ("created_by").
 -- p_paid names the tools that need Premium.
@@ -79,6 +99,7 @@ DECLARE
   v_goals jsonb;
   v_charges jsonb;
   v_charge_ids bigint[];
+  v_ids jsonb;
   v_required text[];
   v_columns text;
   v_values text;
@@ -153,6 +174,12 @@ BEGIN
       WHERE r.kind = k.kind AND r.data->>l.link IS NOT DISTINCT FROM p.was AND p.now_is::text IS DISTINCT FROM p.was;
     END LOOP;
 
+    -- A tag on one part of a purchase stays out when that part does. Otherwise it would be on the whole purchase.
+    IF k.kind = 'transaction_tags' THEN
+      DELETE FROM pg_temp.restoring r WHERE r.kind = k.kind AND r.data->>'split_id' IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring p WHERE p.kind = 'transaction_splits' AND p.was = r.data->>'split_id');
+    END IF;
+
     -- What it links to: a record that's restored too, or else one that's in this budget now. Without a link it needs, it can't come back.
     FOR l IN SELECT a.attname::text AS link, a.attnotnull AS needed, p.relname::text AS parent, format_type(i.atttypid, NULL) AS parent_id, public.budget_column(p.oid::regclass) AS parent_budget
       FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_catalog.pg_class p ON p.oid = c.confrelid
@@ -185,16 +212,19 @@ BEGIN
           FROM jsonb_array_elements_text(r.data->'transaction_ids') x(was) JOIN pg_temp.restoring t ON t.kind = 'transactions' AND t.was = x.was)) WHERE r.kind = k.kind AND ('transactions' = ANY (p_kinds) OR NOT v_same);
         DELETE FROM pg_temp.restoring WHERE kind = k.kind AND jsonb_array_length(data->'transaction_ids') = 0;
       WHEN 'queued_imports' THEN
-        FOR l IN SELECT * FROM (VALUES ('tag_ids', 'tags'), ('duplicate_review_exclusions', 'transactions')) AS x(link, parent) LOOP
-          UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object(l.link, (SELECT coalesce(jsonb_agg(p.id::bigint ORDER BY x.o), '[]')
-            FROM jsonb_array_elements_text(r.data->l.link) WITH ORDINALITY x(was, o) JOIN pg_temp.restoring p ON p.kind = l.parent AND p.was = x.was))
-          WHERE r.kind = k.kind AND jsonb_typeof(r.data->l.link) = 'array' AND r.data->l.link <> '[]' AND (l.parent = ANY (p_kinds) OR NOT v_same);
-        END LOOP;
-        -- The envelope somebody picked, or the app suggested, for something that isn't imported yet. If that one isn't here, they pick again.
-        UPDATE pg_temp.restoring r SET data = r.data || '{"category_review": null, "category_suggestion": null}'
-        WHERE r.kind = k.kind AND EXISTS (SELECT 1 FROM (SELECT s.split->>'category_id' FROM jsonb_path_query(r.data->'category_review', '$.patch.splits[*]') s(split) UNION ALL SELECT r.data->'category_suggestion'->>'categoryId') e(id)
-          WHERE e.id IS NOT NULL AND NOT (v_same AND CASE WHEN 'categories' = ANY (p_kinds) THEN EXISTS (SELECT 1 FROM pg_temp.restoring c WHERE c.kind = 'categories' AND c.was = e.id AND c.id = e.id)
-            ELSE EXISTS (SELECT 1 FROM public.categories c WHERE c.id::text = e.id AND c.account_id = p_budget) END));
+        UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object('duplicate_review_exclusions', (SELECT coalesce(jsonb_agg(t.id::bigint ORDER BY x.o), '[]')
+          FROM jsonb_array_elements_text(r.data->'duplicate_review_exclusions') WITH ORDINALITY x(was, o) JOIN pg_temp.restoring t ON t.kind = 'transactions' AND t.was = x.was))
+          WHERE r.kind = k.kind AND jsonb_typeof(r.data->'duplicate_review_exclusions') = 'array' AND ('transactions' = ANY (p_kinds) OR NOT v_same);
+        -- The id each of these has here, by the one it had in the backup.
+        SELECT coalesce(jsonb_object_agg(x.kind, x.ids), '{}') INTO v_ids FROM (
+          SELECT r.kind, jsonb_object_agg(r.was, r.id::bigint) AS ids FROM pg_temp.restoring r WHERE r.kind IN ('categories', 'accounts', 'credit_cards', 'tags') GROUP BY 1
+          UNION ALL SELECT o.kind, jsonb_object_agg(o.id, o.id) FROM (SELECT 'categories' AS kind, id FROM public.categories WHERE account_id = p_budget UNION ALL SELECT 'accounts', id FROM public.accounts WHERE account_id = p_budget
+            UNION ALL SELECT 'credit_cards', id FROM public.credit_cards WHERE account_id = p_budget UNION ALL SELECT 'tags', id FROM public.tags WHERE account_id = p_budget) o WHERE v_same AND NOT o.kind = ANY (p_kinds) GROUP BY 1) x;
+        -- The review shows the latest suggestion over the first one, so that's the envelope to keep.
+        UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object('tag_ids', CASE WHEN jsonb_typeof(r.data->'tag_ids') = 'array' THEN public.restored_ids(r.data->'tag_ids', v_ids->'tags') END,
+              'category_review', CASE WHEN jsonb_typeof(r.data->'category_review') = 'object' THEN public.restored_review(r.data->'category_review', v_ids, p_person) END, 'category_suggestion', NULL)
+            || CASE WHEN jsonb_typeof(r.data->'category_suggestion') = 'object' THEN jsonb_build_object('suggested_category_id', v_ids->'categories'->(r.data->'category_suggestion'->>'categoryId')) ELSE '{}' END
+          WHERE r.kind = k.kind;
       -- An address for emailed statements has the record's id in it. With a new id, the old address would go to another budget.
       WHEN 'automatic_import_setups' THEN
         UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object('source_identifier', a.address)
@@ -221,9 +251,9 @@ BEGIN
 
     -- Two people's can be one person's now, such as the same store. The owner's own stays, and what used the other one uses that.
     -- A setting is for the whole budget, so there it's the one that was saved last.
-    FOR l IN SELECT string_agg(format('data->>%L', a.attname), ', ' ORDER BY a.attnum) AS columns, string_agg(format('data->>%L IS NOT NULL', a.attname), ' AND ') AS filled
+    FOR l IN SELECT string_agg(format('data->>%L', a.attname), ', ' ORDER BY a.attnum) AS columns, CASE WHEN i.indnullsnotdistinct THEN 'true' ELSE string_agg(format('data->>%L IS NOT NULL', a.attname), ' AND ') END AS filled
       FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-      WHERE i.indrelid = format('public.%I', k.kind)::regclass AND i.indisunique AND NOT i.indisprimary AND i.indpred IS NULL AND i.indexprs IS NULL GROUP BY i.indexrelid LOOP
+      WHERE i.indrelid = format('public.%I', k.kind)::regclass AND i.indisunique AND NOT i.indisprimary AND i.indpred IS NULL AND i.indexprs IS NULL GROUP BY i.indexrelid, i.indnullsnotdistinct LOOP
       EXECUTE format('UPDATE pg_temp.restoring r SET id = x.stays, data = NULL FROM (SELECT n, first_value(n) OVER same AS first, first_value(id) OVER same AS stays
         FROM pg_temp.restoring WHERE kind = %L AND %s WINDOW same AS (PARTITION BY %s ORDER BY CASE kind WHEN ''settings'' THEN data->>''updated_at'' END DESC NULLS LAST, handed_over, n)) x WHERE r.n = x.n AND x.n <> x.first', k.kind, l.filled, l.columns);
     END LOOP;
@@ -251,6 +281,11 @@ BEGIN
     EXECUTE format(CASE WHEN l.is_goal THEN 'DELETE FROM %1$s WHERE %2$I' ELSE 'UPDATE %1$s SET %2$I = NULL WHERE %2$I' END
       || ' IN (SELECT t.id FROM public.%3$I t WHERE %4$s AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring r WHERE r.kind = %3$L AND r.id::%5$s = t.id))', l.child, l.link, l.kind, l.within, l.id_type) USING p_budget, p_person;
   END LOOP;
+  -- When tags stay as they are, one that's only on parts that go is on the whole purchase from now on.
+  IF 'transaction_splits' = ANY (p_kinds) AND NOT 'transaction_tags' = ANY (p_kinds) THEN
+    INSERT INTO public.transaction_tags(transaction_id, tag_id) SELECT x.transaction_id, x.tag_id FROM public.transaction_tags x JOIN public.transactions p ON p.id = x.transaction_id WHERE p.budget_account_id = p_budget
+      GROUP BY 1, 2 HAVING bool_and(x.split_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring r WHERE r.kind = 'transaction_splits' AND r.id = x.split_id::text));
+  END IF;
   FOR k IN SELECT * FROM public.backup_tables() t WHERE t.kind = ANY (p_kinds) ORDER BY t.place DESC LOOP
     EXECUTE format('DELETE FROM public.%1$I t WHERE %2$s AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring r WHERE r.kind = %1$L AND r.id::%3$s = t.id)', k.kind, k.within, k.id_type)
       || CASE WHEN k.kind = 'net_worth_snapshots' THEN ' AND (t.snapshot_date >= $3) IS NOT TRUE' ELSE '' END USING p_budget, p_person, p_keep_from;
@@ -319,7 +354,7 @@ BEGIN
 EXCEPTION WHEN lock_not_available OR deadlock_detected THEN RETURN '{"problem": "busy"}';
 END $$;
 
-REVOKE ALL ON FUNCTION public.backup_tables(), public.restore_backup(uuid, bigint, uuid, text[], bigint, jsonb, text[], date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.backup_tables(), public.restored_ids(jsonb, jsonb), public.restored_review(jsonb, jsonb, uuid), public.restore_backup(uuid, bigint, uuid, text[], bigint, jsonb, text[], date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.restore_backup(uuid, bigint, uuid, text[], bigint, jsonb, text[], date) TO service_role;
 
 -- Backup files hold everything in a budget, so only its owner can get at them directly, the same as the list of backups.

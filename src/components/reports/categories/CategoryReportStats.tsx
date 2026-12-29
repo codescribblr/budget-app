@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
+import { matchedAmount } from '@/lib/split-tags';
 import type { Category, TransactionWithSplits } from '@/lib/types';
 
 interface CategoryReportStatsProps {
@@ -72,29 +73,17 @@ export default function CategoryReportStats({
     let averageAmount = 0;
 
     transactions.forEach(transaction => {
-      // Get all splits for this category (a transaction might have multiple splits for the same category)
-      const categorySplits = transaction.splits.filter(s => s.category_id === category.id);
-      if (categorySplits.length > 0) {
-        // Count the transaction once (even if it has multiple splits for this category)
+      if (transaction.splits.some(s => s.category_id === category.id)) {
+        // A transaction with several splits in this category counts once, with all of them.
         transactionCount++;
-        
-        // Sum all splits for this category in this transaction
-        const totalAmount = categorySplits.reduce((sum, split) => sum + Number(split.amount), 0);
+        const totalAmount = matchedAmount(transaction, { categories: [category.id] });
 
         if (transaction.transaction_type === 'expense') {
           totalSpent += totalAmount;
-          // Track largest single split amount for this category
-          const maxSplitAmount = Math.max(...categorySplits.map(s => Number(s.amount)));
-          if (maxSplitAmount > largestExpense) {
-            largestExpense = maxSplitAmount;
-          }
+          largestExpense = Math.max(largestExpense, totalAmount);
         } else {
           totalIncome += totalAmount;
-          // Track largest single split amount for this category
-          const maxSplitAmount = Math.max(...categorySplits.map(s => Number(s.amount)));
-          if (maxSplitAmount > largestIncome) {
-            largestIncome = maxSplitAmount;
-          }
+          largestIncome = Math.max(largestIncome, totalAmount);
         }
       }
     });
@@ -124,13 +113,8 @@ export default function CategoryReportStats({
 
       ytdSpent = 0;
       ytdTransactions.forEach(transaction => {
-        const split = transaction.splits.find(s => s.category_id === category.id);
-        if (split) {
-          const amount = transaction.transaction_type === 'expense'
-            ? split.amount
-            : -split.amount;
-          ytdSpent! += amount;
-        }
+        const inCategory = matchedAmount(transaction, { categories: [category.id] });
+        ytdSpent! += transaction.transaction_type === 'expense' ? inCategory : -inCategory;
       });
 
       ytdProgress = annualTarget > 0 ? (ytdSpent / annualTarget) * 100 : 0;

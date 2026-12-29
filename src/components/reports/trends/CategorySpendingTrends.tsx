@@ -51,7 +51,7 @@ export default function CategorySpendingTrends({ transactions, categories }: Cat
     const monthlyData = new Map<string, Map<number, number>>();
 
     transactions.forEach(transaction => {
-      const date = new Date(transaction.date);
+      const date = new Date(transaction.date + 'T00:00:00');
       const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
       if (!monthlyData.has(monthKey)) {

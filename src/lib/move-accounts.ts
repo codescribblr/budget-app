@@ -7,7 +7,7 @@ import { getAuthenticatedUser } from "./supabase-queries";
 import { createServiceRoleClient } from "./supabase/server";
 import { budgetsWithCounting } from "./what-counts";
 
-/** The commands are in migration 196. Each one checks that this person owns both budgets. */
+/** The commands are in migration 198. Each one checks that this person owns both budgets. */
 
 const problems = {
   nothing: ["Pick something to move first.", 400],

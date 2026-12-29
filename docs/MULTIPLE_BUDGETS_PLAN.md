@@ -358,7 +358,7 @@ Live.
 
 ### Phase 4: Move accounts
 
-Built, independently reviewed, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is putting it live with migrations 196 and 198.
+Built, independently reviewed, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is putting it live with migrations 198 and 199.
 
 **Who it's for.** Someone who just made a second budget and wants the accounts that belong in it, with their history. They do it once, maybe twice, on a laptop, and they're nervous about it because it's years of real records.
 
@@ -410,7 +410,7 @@ Nothing in phases 1 to 5 blocks these.
 
 ## Database changes
 
-New numbers start at 196.
+New numbers start at 200.
 
 | Change | Phase |
 | --- | --- |

@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
+import { matchedAmount } from '@/lib/split-tags';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -19,16 +20,16 @@ export default function CategoryDayOfWeekSpending({ transactions, category }: Ca
     const dayData = new Map<number, { total: number; count: number }>();
 
     transactions.forEach(transaction => {
-      const categorySplit = transaction.splits.find(s => s.category_id === category.id);
-      if (!categorySplit) return;
+      const inCategory = matchedAmount(transaction, { categories: [category.id] });
+      if (!inCategory) return;
 
       // Get day of week (0 = Sunday, 6 = Saturday)
-      const date = new Date(transaction.date);
+      const date = new Date(transaction.date + 'T00:00:00');
       const dayOfWeek = date.getDay();
 
       const amount = transaction.transaction_type === 'expense'
-        ? categorySplit.amount
-        : -categorySplit.amount;
+        ? inCategory
+        : -inCategory;
 
       if (amount > 0) {
         const current = dayData.get(dayOfWeek) || { total: 0, count: 0 };

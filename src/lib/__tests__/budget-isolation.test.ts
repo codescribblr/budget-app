@@ -176,7 +176,7 @@ describe("one budget never reaches another's records", () => {
       "transactions: credit_cards",
       "transactions: transaction_tags.tags",
       "transactions: splits.category",
-      "transaction_splits: categories",
+      "transactions: transaction_splits.categories",
     ]));
   });
 
@@ -393,8 +393,6 @@ describe("one budget never reaches another's records", () => {
     ...TAGGING,
     getTags: () => tags.getTags(),
     getTagsWithStats: () => tags.getTagsWithStats(),
-    getTotalUniqueTaggedTransactions: () => tags.getTotalUniqueTaggedTransactions(),
-    getTotalUniqueTaggedAmount: () => tags.getTotalUniqueTaggedAmount(),
     getTagById: () => tags.getTagById(1),
     createTag: () => tags.createTag({ name: "Tag" }),
     updateTag: () => tags.updateTag(1, { name: "Tag" }),
