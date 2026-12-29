@@ -234,15 +234,16 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 - **AI apps** can be given several budgets on the approval screen. When there's more than one, every tool call must name the budget, and every answer says which budget it came from. A missing name is an error and never a guess.
 - Until that ships, connect the AI app once per budget. The [daily check](./AI_DAILY_CHECK.md) only covers the budget it's connected to, so moved accounts need their own connection or they stop being checked.
 - **Alerts** open their own budget when tapped. For someone with more than one budget, they also say which one: in the bell, on the phone and in the email's subject.
-- Notification choices are per person. With two budgets, a daily summary could mean two emails, so they're combined into one with a section for each budget.
+- Notification choices are per person. Each budget sends its own summary, so two budgets can mean two emails on the same day. Phase 5 combines them into one, with a section for each budget.
 
 ### Creating, renaming and deleting
 
 - **Creating** asks for a name and a color, then offers the guided setup or an empty budget. Two budgets you own can't share a name. Phase 4 adds moving accounts in from another budget.
 - **Deleting** asks you to type the name, and shows what's inside. Deleting the default asks for a new default. Phase 3 adds how net worth changes.
-- Deleting your only budget deletes your login too, and the screen says so. That one can't be brought back.
+- Deleting your only budget deletes your login too, and the screen says so. That one can't be brought back, and neither can any budget you deleted in the last 30 days, so the screen names each of those too. If your budgets changed since the screen opened, nothing is deleted and it asks again.
 - Deleting stops the budget's API keys, AI connections, imports, bank connections and alerts right away. If the bank provider can't end a connection right then, the app tries again every hour.
-- A deleted budget can be brought back for 30 days. Keys, bank connections, email imports and the people you shared it with have to be set up again.
+- If you have no budgets left, because the last one was deleted or somebody stopped sharing theirs, you land on a page where you can start a new one or bring one back.
+- A deleted budget can be brought back for 30 days on any plan, as long as you'd have no more than 5. On the free plan that can leave you with more than the one it covers, which is better than losing one. Keys, bank connections, email imports and the people you shared it with have to be set up again.
 
 ## Suggested setup for rentals
 
@@ -318,6 +319,7 @@ Built, and tested with made-up people on a local copy of the app. What's left is
 | Switcher, New budget, Manage budgets | [`components/new-look/budgets`](../src/components/new-look/budgets) |
 | Creating, copying settings, the limit, bringing back | `create_budget` and `restore_budget` in [migration 193](../migrations/193_create_and_switch_budgets.sql), called from [`budgets.ts`](../src/lib/budgets.ts) |
 | Which budget opens | [`account-context.ts`](../src/lib/account-context.ts) |
+| Locking the page while another budget opens | [`open-budget.ts`](../src/lib/open-budget.ts) and [`page-cover.ts`](../src/lib/page-cover.ts) |
 | `?budget=` links | [`tab-budget.ts`](../src/lib/tab-budget.ts) |
 | Alerts that name their budget | [`notifications/budget.ts`](../src/lib/notifications/budget.ts) |
 

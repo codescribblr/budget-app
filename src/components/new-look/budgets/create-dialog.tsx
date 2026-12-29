@@ -33,7 +33,7 @@ export function CreateBudgetDialog({ budgets, limit, onClose }: { budgets: Budge
     budgetsChanged();
     const ready = () => toast.success(`${account.name} is ready. Open it from the budget menu.`);
     // It exists now, so a problem opening it must not offer to create it again.
-    await openBudget(account.id, page).then(ready, ready);
+    await openBudget({ accountId: account.id, accountName: account.name }, page).then(ready, ready);
   }
 
   return (

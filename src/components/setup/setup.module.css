@@ -1,9 +1,10 @@
 .setup { min-height: 100svh; display: flex; flex-direction: column; font-size: 16px; line-height: 1.5; }
 .top { border-bottom: 1px solid var(--border); background: var(--paper); position: sticky; top: 0; z-index: 5; }
-.top > div { width: min(92%, 1160px); margin-inline: auto; min-height: 72px; display: grid; grid-template-columns: 1fr minmax(0, 420px) 1fr; align-items: center; gap: 20px; }
+.top > div { width: min(92%, 1160px); margin-inline: auto; min-height: 72px; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 420px) minmax(max-content, 1fr); align-items: center; gap: 20px; }
 .top > div > :last-child { justify-self: end; }
 .which { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .which > :first-child { flex: none; }
+.which button strong { max-width: 150px; }
 .leave { display: inline-flex; align-items: center; color: var(--primary); font-weight: 600; font-size: 15px; min-height: 44px; }
 .leave:hover { text-decoration: underline; text-underline-offset: 4px; }
 .progress { display: grid; gap: 7px; font-size: 13px; color: var(--copy); }

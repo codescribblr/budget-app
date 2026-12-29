@@ -13,6 +13,7 @@ import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { createRefreshQueue } from "@/lib/refresh-queue";
 import { PageSkeleton } from "./page-skeleton";
+import { worksWithoutBudget } from "@/lib/tab-budget";
 import { viewFreshness } from "@/lib/view-freshness";
 import { resourceRefresh } from "@/lib/resource-refresh";
 import { BudgetRequestError } from "@/lib/budget-request";
@@ -238,7 +239,9 @@ export function useBudget() {
   return context;
 }
 export function BudgetScope({ children }: { children: React.ReactNode }) {
-  const { data, error } = useBudget();
+  const { data } = useBudget();
+  // These load what they show by themselves, and people who lost their last budget need them.
+  if (worksWithoutBudget(usePathname())) return <>{children}</>;
   if (!data) return <DataBoundary>{null}</DataBoundary>;
   return (
     <Fragment

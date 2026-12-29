@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { deleteLogin } from "@/lib/delete-login";
-import { signOut } from "@/lib/sign-out";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,7 +26,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Trash2, Edit2, Check, X, Copy } from "lucide-react";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
-import { budgetsChanged, clearBudgetAccountsCache } from "@/lib/budget-accounts-cache";
+import { budgetsChanged, clearBudgetAccountsCache, type DeletedEntry } from "@/lib/budget-accounts-cache";
 
 export default function AccountPage() {
   const router = useRouter();
@@ -36,6 +35,9 @@ export default function AccountPage() {
   const [showDeleteAccountDialog, setShowDeleteAccountDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [accountCount, setAccountCount] = useState<number | null>(null);
+  /** Deleted budgets that would go for good with the login. Only looked up for somebody's only budget. */
+  const [alsoLosing, setAlsoLosing] = useState<DeletedEntry[]>([]);
+  const [checking, setChecking] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<number | null>(null);
   const [accountPublicId, setAccountPublicId] = useState<string | null>(null);
   const [accountName, setAccountName] = useState<string>("");
@@ -157,53 +159,69 @@ export default function AccountPage() {
     }
   };
 
+  /** Looks again before saying what would go, because another tab or device may have deleted a budget since. */
+  const askToDelete = async () => {
+    setChecking(true);
+    try {
+      const response = await fetch("/api/budget-accounts");
+      if (!response.ok) throw new Error();
+      const { accounts } = await response.json();
+      let deleted: DeletedEntry[] = [];
+      if (accounts.length === 1) {
+        const extra = await fetch("/api/budget-accounts/manage");
+        if (!extra.ok) throw new Error();
+        deleted = (await extra.json()).deleted;
+      }
+      setAccountCount(accounts.length);
+      setAlsoLosing(deleted);
+      setShowDeleteAccountDialog(true);
+    } catch {
+      toast.error("We couldn’t check what would be deleted. Please try again.");
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (!activeAccountId) {
       toast.error("No budget is open");
       return;
     }
 
+    const withLogin = accountCount === 1, losing = alsoLosing.map(({ id }) => id);
     setIsDeleting(true);
 
     try {
-      // Delete the current budget account
+      // The server checks that what this window said is still true, and deletes nothing when it isn't.
       const response = await fetch(`/api/budget-accounts/${activeAccountId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(withLogin ? { deleteLogin: true, losing } : {}),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        // What the window says isn't true anymore. Opening it again looks everything up.
+        if (errorData.code === "changed") setShowDeleteAccountDialog(false);
         throw new Error(errorData.error || "Couldn’t delete the budget");
       }
-
-      const data = await response.json();
-      const isOnlyAccount = data.isOnlyAccount;
-      const remainingAccounts = data.remainingAccounts || 0;
-
-      toast.success("Budget deleted");
 
       // Clear the budget accounts cache
       clearBudgetAccountsCache();
 
-      if (isOnlyAccount) {
-        // The login goes with somebody's only budget.
+      if (withLogin) {
         try {
-          await deleteLogin();
+          await deleteLogin([activeAccountId, ...losing]);
           toast.success("Your budget and login were deleted");
           router.push("/login");
         } catch (error: any) {
-          toast.error("Couldn’t delete your login", { description: error.message });
+          toast.error("Your budget was deleted, but your login wasn’t", { description: error.message });
           setIsDeleting(false);
-          setShowDeleteAccountDialog(false);
         }
-      } else if (remainingAccounts > 0) {
-        // User has other accounts - redirect to account selection
-        // The AccountSelectionGuard will handle showing the account chooser
-        window.location.href = "/dashboard";
       } else {
-        // No remaining accounts - redirect to login
-        await signOut();
-        router.push("/login");
+        toast.success("Budget deleted");
+        // The AccountSelectionGuard shows the account chooser when it's needed.
+        window.location.href = "/dashboard";
       }
     } catch (error: any) {
       console.error("Error deleting account:", error);
@@ -346,10 +364,11 @@ export default function AccountPage() {
             </p>
             <Button
               variant="destructive"
-              onClick={() => setShowDeleteAccountDialog(true)}
-              disabled={!isOwner || permissionsLoading || loadingAccountInfo}
+              onClick={() => void askToDelete()}
+              disabled={!isOwner || permissionsLoading || loadingAccountInfo || checking || isDeleting}
+              aria-busy={checking || isDeleting}
             >
-              <Trash2 className="mr-2 h-4 w-4" />
+              {checking || isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
               Delete this budget
             </Button>
             {!isOwner && !permissionsLoading && (
@@ -380,8 +399,14 @@ export default function AccountPage() {
                     <p className="mb-2 font-semibold text-destructive">
                       This is your only budget, so your login will be deleted too.
                     </p>
+                    {alsoLosing.length > 0 && (
+                      <p className="mb-2 font-semibold text-destructive">
+                        You could still bring back {new Intl.ListFormat("en-US").format(alsoLosing.map(({ name }) => `“${name}”`))}, from Settings → Budgets in the new look.
+                        {alsoLosing.length === 1 ? " It goes" : " They go"} for good too.
+                      </p>
+                    )}
                     <p className="text-sm text-muted-foreground">
-                      This action cannot be undone. You will be logged out
+                      This can’t be undone. You will be logged out
                       immediately.
                     </p>
                   </>

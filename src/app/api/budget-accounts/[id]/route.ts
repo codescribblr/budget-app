@@ -1,11 +1,11 @@
 import { rowPrecondition, staleRowResponse, optionalDeleteBody } from "@/lib/row-precondition";
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { getActiveAccountId } from '@/lib/account-context';
+import { getActiveAccountId, getUserAccounts } from '@/lib/account-context';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
 import { isBudgetColor } from '@/lib/budget-colors';
-import { budgetName, budgetProblem } from '@/lib/budgets';
+import { budgetName, budgetProblem, sawEverythingGo } from '@/lib/budgets';
 
 /**
  * GET /api/budget-accounts/[id]
@@ -126,8 +126,11 @@ export async function PUT(
 
 /**
  * DELETE /api/budget-accounts/[id]
- * Delete a budget account (soft delete)
- * Only account owners can delete their accounts
+ * Deletes a budget its owner can bring back for 30 days. Only its owner can.
+ *
+ * Somebody's only budget takes their login with it. The app deletes the login right after this, so the body
+ * says that's what the person agreed to: { deleteLogin: true, losing: [ids of deleted budgets they'd lose too] }.
+ * When that isn't how things stand anymore, nothing is deleted.
  */
 export async function DELETE(
   request: NextRequest,
@@ -167,33 +170,14 @@ export async function DELETE(
       );
     }
 
-    // Get count of ALL accounts for this user BEFORE deletion
-    // This includes the account being deleted
-    const { count: ownedCountBefore } = await supabase
-      .from('budget_accounts')
-      .select('id', { count: 'exact', head: true })
-      .eq('owner_id', user.id)
-      .is('deleted_at', null);
-
-    // Count shared accounts (where user is a member, not owner)
-    const { data: sharedAccounts } = await supabase
-      .from('account_users')
-      .select('account_id, budget_accounts!inner(owner_id, deleted_at)')
-      .eq('user_id', user.id)
-      .eq('status', 'active');
-
-    // Filter out accounts where user is the owner (already counted above) and non-deleted accounts
-    const sharedCount = sharedAccounts?.filter(
-      (au: any) => au.budget_accounts?.owner_id !== user.id && !au.budget_accounts?.deleted_at
-    ).length || 0;
-
-    const totalAccountsBefore = (ownedCountBefore || 0) + sharedCount;
-    const isOnlyAccount = totalAccountsBefore === 1; // This is the only account if total is 1
-    const remainingAccounts = totalAccountsBefore - 1; // After deletion
-
-    // Soft delete the budget account by setting deleted_at
-    const guard=rowPrecondition(await optionalDeleteBody(request),await getActiveAccountId());
+    const body = await optionalDeleteBody(request);
+    const guard = rowPrecondition(body, await getActiveAccountId());
     if (guard.response) return guard.response;
+
+    const isOnlyAccount = (await getUserAccounts()).length === 1;
+    if (isOnlyAccount !== (body.deleteLogin === true)) return budgetProblem('changed');
+    if (isOnlyAccount && !(await sawEverythingGo(user.id, body.losing))) return budgetProblem('changed');
+
     let query=supabase.from('budget_accounts').update({deleted_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
     if(guard.revision) query=query.eq('revision',guard.revision);
     const {data:deleted,error:deleteError}=await query.select('id');
@@ -204,20 +188,9 @@ export async function DELETE(
       throw deleteError;
     }
 
-    // Remove all account_users entries for this account
-    // Use service role client to bypass RLS since owners can't delete their own entry via regular policies
-    const serviceRoleSupabase = createServiceRoleClient();
-    const { error: removeUsersError } = await serviceRoleSupabase
-      .from('account_users')
-      .delete()
-      .eq('account_id', accountId);
-
-    if (removeUsersError) {
-      console.error('Error removing account users:', removeUsersError);
-      // This is critical - if we can't remove account_users, the user won't be able to delete their account
-      // Throw error to prevent inconsistent state
-      throw removeUsersError;
-    }
+    // It's deleted now, whatever happens next. Nobody can open it, so a leftover membership does no harm.
+    const { error: removeUsersError } = await createServiceRoleClient().from('account_users').delete().eq('account_id', accountId);
+    if (removeUsersError) console.error('Error removing people from a deleted budget:', removeUsersError);
 
     // The database already stopped everything that ran for this budget. Bank connections also have to be
     // ended with the bank provider. The bank worker tries again if that fails now.
@@ -227,7 +200,6 @@ export async function DELETE(
       success: true,
       message: 'Budget deleted',
       isOnlyAccount,
-      remainingAccounts: remainingAccounts,
     });
   } catch (error: any) {
     console.error('Error deleting budget account:', error);

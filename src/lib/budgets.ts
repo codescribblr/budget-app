@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { DeletedEntry } from "./budget-accounts-cache";
 import type { BudgetColor } from "./budget-colors";
 import { setupPremiumFeatures } from "./premium-feature-setup";
 import { startNewBudget } from "./subscription-access-control";
@@ -14,6 +15,8 @@ const problems = {
   name: ["You already have a budget with that name. Choose another.", 409],
   copy: ["We couldn’t find the budget to copy from. Reload and try again.", 404],
   gone: ["This budget can’t be brought back anymore.", 404],
+  full: ["Five budgets is the most one person can own. Delete one to bring this one back.", 403],
+  changed: ["Your budgets changed somewhere else, so nothing was deleted. Check what would go, then try again.", 409],
 } as const;
 export type BudgetProblem = keyof typeof problems;
 export function budgetProblem(problem: BudgetProblem) {
@@ -68,10 +71,8 @@ export async function budgetLimit(userId: string): Promise<number> {
   return data;
 }
 
-export interface DeletedBudget { id: number; name: string; color: BudgetColor; deletedAt: string }
-
 /** Budgets this person deleted recently enough to bring back, newest first. */
-export async function deletedBudgets(userId: string): Promise<DeletedBudget[]> {
+export async function deletedBudgets(userId: string): Promise<DeletedEntry[]> {
   const { data, error } = await createServiceRoleClient()
     .from("budget_accounts")
     .select("id, name, color, deleted_at")
@@ -80,4 +81,13 @@ export async function deletedBudgets(userId: string): Promise<DeletedBudget[]> {
     .order("deleted_at", { ascending: false });
   if (error) throw error;
   return data.map(({ id, name, color, deleted_at }) => ({ id, name, color, deletedAt: deleted_at }));
+}
+
+/**
+ * Deleting a login also ends every deleted budget that could still come back. `shown` is what the
+ * screen told the person they'd lose. False when it left one out.
+ */
+export async function sawEverythingGo(userId: string, shown: unknown): Promise<boolean> {
+  const ids: unknown[] = Array.isArray(shown) ? shown : [];
+  return (await deletedBudgets(userId)).every(({ id }) => ids.includes(id));
 }

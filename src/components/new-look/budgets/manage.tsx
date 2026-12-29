@@ -4,20 +4,17 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useBudgets } from "@/hooks/use-budgets";
-import type { BudgetColor } from "@/lib/budget-colors";
-import { budgetsChanged, type BudgetEntry } from "@/lib/budget-accounts-cache";
+import { budgetsChanged, type BudgetEntry, type DeletedEntry } from "@/lib/budget-accounts-cache";
 import { budgetRequest } from "@/lib/budget-request";
 import { openBudget } from "@/lib/open-budget";
 import { SkeletonLine } from "../home-skeleton";
 import { CreateBudgetDialog } from "./create-dialog";
 import { DeleteBudgetDialog, EditBudgetDialog, LeaveBudgetDialog } from "./dialogs";
+import { day, lastDay } from "./dates";
 import { BudgetSwatch } from "./swatch";
 
-interface Extra { limit: number; deleted: { id: number; name: string; color: BudgetColor; deletedAt: string }[] }
+interface Extra { limit: number; deleted: DeletedEntry[] }
 type Task = { kind: "edit" | "delete" | "leave"; budget: BudgetEntry } | { kind: "create" };
-const RESTORE_DAYS = 30;
-const day = (date: Date) => date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const lastDay = (deletedAt: string) => new Date(new Date(deletedAt).getTime() + RESTORE_DAYS * 86_400_000);
 
 export function ManageBudgets() {
   const { budgets, current, defaultId, loaded, failed, load } = useBudgets();
@@ -54,6 +51,8 @@ export function ManageBudgets() {
     const { account } = await budgetRequest<{ account: { name: string } }>(`/api/budget-accounts/${id}/restore`, {});
     budgetsChanged();
     toast.success(`${account.name} is back`, { description: "Connect its banks, email imports and API keys again, and invite the people you shared it with." });
+    // With none open, nothing else in the app has loaded yet.
+    if (!budgets.length) await openBudget({ accountId: id, accountName: account.name }, "/new");
   });
   const copyReference = (budget: BudgetEntry) => navigator.clipboard.writeText(budget.accountPublicId)
     .then(() => toast.success("Budget reference copied"), () => toast.error("Couldn’t copy the budget reference"));
@@ -68,13 +67,15 @@ export function ManageBudgets() {
     );
 
   const close = () => setTask(null);
+  /** The list loads again while a window is open, and saving needs what's in it now. */
+  const latest = (budget: BudgetEntry) => budgets.find(({ accountId }) => accountId === budget.accountId) ?? budget;
   return (
     <div className="nl-budgets">
       <div className="nl-section-title">
         <h2>Your budgets</h2>
         <button type="button" className="nl-primary" disabled={!loaded} onClick={() => setTask({ kind: "create" })}><Plus size={16} aria-hidden="true" /> New budget</button>
       </div>
-      <ul className="nl-list nl-budget-list">
+      {loaded && !budgets.length ? <p className="nl-notice">You don’t have a budget right now. Make a new one{extra?.deleted.length ? ", or bring one back below" : ""}.</p> : <ul className="nl-list nl-budget-list">
         {loaded ? budgets.map((budget) => {
           const isCurrent = budget === current, isDefault = budget.accountId === defaultId;
           return (
@@ -85,7 +86,7 @@ export function ManageBudgets() {
                 <p>{[isCurrent && "Open now", isDefault && budgets.length > 1 && "Opens first when you sign in", !budget.isOwner && (budget.role === "editor" ? "Shared with you. You can edit" : "Shared with you. You can view")].filter(Boolean).join(" · ") || "Yours"}</p>
               </div>
               {!isCurrent && (
-                <button type="button" className="nl-secondary" disabled={!!busy} aria-busy={busy === `open-${budget.accountId}`} onClick={() => void run(`open-${budget.accountId}`, () => openBudget(budget.accountId, "/new"))}>
+                <button type="button" className="nl-secondary" disabled={!!busy} aria-busy={busy === `open-${budget.accountId}`} onClick={() => void run(`open-${budget.accountId}`, () => openBudget(budget, "/new"))}>
                   {busy === `open-${budget.accountId}` ? "Opening…" : "Open"}
                 </button>
               )}
@@ -106,7 +107,7 @@ export function ManageBudgets() {
             <div><SkeletonLine width={130} height={14} /><SkeletonLine width={190} height={11} /></div>
           </li>
         ))}
-      </ul>
+      </ul>}
       <p className="nl-setup-help">
         Each budget keeps its own accounts, envelopes and transactions.{" "}
         {extra && (extra.limit > 1 ? `Your plan covers up to ${extra.limit} budgets of your own.` : "Premium covers up to 5 budgets of your own.")}
@@ -129,9 +130,9 @@ export function ManageBudgets() {
       )}
 
       {task?.kind === "create" && <CreateBudgetDialog budgets={budgets} limit={extra?.limit ?? null} onClose={close} />}
-      {task?.kind === "edit" && <EditBudgetDialog budget={budgets.find(({ accountId }) => accountId === task.budget.accountId) ?? task.budget} onClose={close} />}
-      {task?.kind === "delete" && <DeleteBudgetDialog budget={task.budget} budgets={budgets} defaultId={defaultId} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}
-      {task?.kind === "leave" && <LeaveBudgetDialog budget={task.budget} budgets={budgets} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}
+      {task?.kind === "edit" && <EditBudgetDialog budget={latest(task.budget)} onClose={close} />}
+      {task?.kind === "delete" && <DeleteBudgetDialog budget={latest(task.budget)} budgets={budgets} deleted={extra?.deleted ?? null} defaultId={defaultId} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}
+      {task?.kind === "leave" && <LeaveBudgetDialog budget={latest(task.budget)} budgets={budgets} isCurrent={task.budget.accountId === current?.accountId} onClose={close} />}
     </div>
   );
 }

@@ -6,9 +6,10 @@ type Reply = { status?: number; body?: unknown };
 function tab(answer: (path: string, budget: string | null) => Reply = () => ({ body: {} }), page = "/new") {
   const sent: { path: string; budget: string | null; headers: Headers }[] = [];
   const location = { href: `https://app.test${page}`, pathname: page.split("?")[0], origin: "https://app.test", reload: vi.fn(), replace: vi.fn() };
-  const history = { state: null, replaceState: vi.fn((_state: unknown, _title: string, to: string) => { location.href = `https://app.test${to}`; }) };
+  const confirm = vi.fn(() => false);
+  const history = { state: null, back: vi.fn(), replaceState: vi.fn((_state: unknown, _title: string, to: string) => { location.href = `https://app.test${to}`; }) };
   const target = {
-    location, history,
+    location, history, confirm,
     fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -19,7 +20,7 @@ function tab(answer: (path: string, budget: string | null) => Reply = () => ({ b
     }),
   };
   installTabBudget(target as unknown as Window);
-  return { target, sent, location, history, last: () => sent.at(-1)! };
+  return { target, sent, location, history, confirm, last: () => sent.at(-1)! };
 }
 const list = (activeAccountId: number | null, tabBudgetUnavailable = false): Reply => ({ body: { accounts: [], activeAccountId, tabBudgetUnavailable } });
 
@@ -72,7 +73,7 @@ describe("a tab's budget", () => {
     expect(tabBudget()).toBe("1");
   });
 
-  it("is let go when it can't be opened any more, and the person picks another", async () => {
+  it("is let go when it can't be opened anymore, and the person picks another", async () => {
     setTabBudget(1);
     const { target, location } = tab(() => list(null, true));
     await target.fetch("/api/budget-accounts");
@@ -93,6 +94,30 @@ describe("a tab's budget", () => {
     const { target, location } = tab((path) => path === "/api/budget-accounts" ? list(null, true) : { status: 403 });
     await target.fetch("/api/new/budget-snapshot?month=2026-01");
     await vi.waitFor(() => expect(location.replace).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ["/new/plan", null], ["/new/plan", 1], ["/new/setup", null],
+  ])("takes somebody with no budgets left from %s to where they can start one", async (page, held) => {
+    setTabBudget(held);
+    const { target, location } = tab((path) => path === "/api/budget-accounts" ? list(null, held !== null) : { status: 403 }, page);
+    await target.fetch("/api/new/budget-snapshot?month=2026-01");
+    await vi.waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(UNAVAILABLE));
+  });
+
+  it.each([[UNAVAILABLE], ["/new/settings/account"], ["/dashboard"]])("leaves somebody with no budgets left on %s", async (page) => {
+    const { target, location } = tab(() => list(null), page);
+    await target.fetch("/api/budget-accounts");
+    expect(location.replace).not.toHaveBeenCalled();
+    expect(location.reload).not.toHaveBeenCalled();
+  });
+
+  it("stays put when the list of budgets couldn't be loaded", async () => {
+    setTabBudget(1);
+    const { target, location } = tab(() => ({ status: 500, body: { error: "Down" } }));
+    await target.fetch("/api/budget-accounts");
+    expect(tabBudget()).toBe("1");
+    expect(location.replace).not.toHaveBeenCalled();
   });
 
   it("opens the budget of an invitation that was just accepted", async () => {
@@ -142,6 +167,19 @@ describe("a link that names a budget", () => {
     followBudgetLink(target as unknown as Window);
     expect(location.replace).toHaveBeenCalledOnce();
     expect(history.replaceState).toHaveBeenLastCalledWith(null, "", "/new/budget");
+  });
+
+  it("asks before letting a half-finished import go", () => {
+    setTabBudget(1);
+    sessionStorage.setItem("importMapping", "{}");
+    const { target, location, history, confirm } = tab();
+    location.href = "https://app.test/new/budget?budget=2";
+    followBudgetLink(target as unknown as Window);
+    expect(history.back).toHaveBeenCalledOnce();
+    expect(location.replace).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    followBudgetLink(target as unknown as Window);
+    expect(location.replace).toHaveBeenCalledOnce();
   });
 
   it.each([

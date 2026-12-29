@@ -3,9 +3,10 @@ import { useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { viewFreshness } from "@/lib/view-freshness";
 import { resourceRefresh } from "@/lib/resource-refresh";
+import { worksWithoutBudget } from "@/lib/tab-budget";
 import { useBudget } from "./budget-context";
 export function BudgetFreshness() {
-  const { refreshing, error, lastUpdated, online, refresh } = useBudget();
+  const { data, refreshing, error, lastUpdated, online, refresh } = useBudget();
   const path = usePathname(),
     params = useSearchParams().toString();
   useSyncExternalStore(
@@ -19,6 +20,8 @@ export function BudgetFreshness() {
   // report. The coordinator's successful check is the relevant timestamp;
   // an old, still-valid individual GET must not pin it to the initial load.
   const checked = lastUpdated;
+  // Nothing to be up to date with yet.
+  if (!data && worksWithoutBudget(path)) return null;
   return (
     <div className="nl-freshness" role="status">
       <span>

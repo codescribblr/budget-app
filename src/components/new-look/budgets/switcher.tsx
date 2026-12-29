@@ -19,7 +19,6 @@ const roles = { owner: "", editor: "You can edit", viewer: "You can view" };
 export function BudgetSwitcher({ compact, onNavigate }: { compact?: "phone" | "always"; onNavigate?: () => void }) {
   const router = useRouter();
   const { budgets, current, failed, load, loaded, defaultId, isAdmin } = useBudgets();
-  const [opening, setOpening] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [limit, setLimit] = useState<number | null>(null);
   const busy = useRef(false);
@@ -27,11 +26,9 @@ export function BudgetSwitcher({ compact, onNavigate }: { compact?: "phone" | "a
   async function open(budget: BudgetEntry) {
     if (busy.current || budget.accountId === current?.accountId) return;
     busy.current = true;
-    setOpening(budget.accountId);
-    try { await openBudget(budget.accountId); }
+    try { await openBudget(budget); }
     catch (error) { toast.error((error as Error).message); }
     busy.current = false;
-    setOpening(null);
   }
   function go(href: string) { onNavigate?.(); router.push(href); }
   /** Ready before anyone presses New budget. The server checks again when they do. */
@@ -41,7 +38,6 @@ export function BudgetSwitcher({ compact, onNavigate }: { compact?: "phone" | "a
     void budgetRequest<{ limit: number }>("/api/budget-accounts/manage").then((next) => setLimit(next.limit), () => {});
   }
 
-  const shown = budgets.find(({ accountId }) => accountId === opening) ?? current;
   const own = budgets.filter(({ isOwner }) => isOwner), shared = budgets.filter(({ isOwner }) => !isOwner);
   const item = (budget: BudgetEntry) => (
     <DropdownMenuItem key={budget.accountId} className="nl-budget-item" aria-current={budget === current || undefined} onSelect={() => void open(budget)}>
@@ -57,11 +53,11 @@ export function BudgetSwitcher({ compact, onNavigate }: { compact?: "phone" | "a
   return (
     <>
       <DropdownMenu onOpenChange={opened}>
-        <DropdownMenuTrigger className="nl-budget-switcher" data-compact={compact} aria-label={shown ? `Budget: ${shown.accountName}. Switch budget` : "Switch budget"} aria-busy={opening !== null}>
-          {shown ? <BudgetSwatch name={shown.accountName} color={shown.color} small={!!compact} /> : <SkeletonLine width={compact ? 24 : 32} height={compact ? 24 : 32} />}
+        <DropdownMenuTrigger className="nl-budget-switcher" data-compact={compact} aria-label={current ? `Budget: ${current.accountName}. Switch budget` : "Switch budget"}>
+          {current ? <BudgetSwatch name={current.accountName} color={current.color} small={!!compact} /> : <SkeletonLine width={compact ? 24 : 32} height={compact ? 24 : 32} />}
           <span className="nl-budget-switcher-name">
-            {shown ? <strong>{shown.accountName}</strong> : loaded || failed ? <strong>Choose a budget</strong> : <SkeletonLine width={90} height={14} />}
-            {!compact && <small>{opening !== null ? "Opening…" : APP_SHORT_NAME}</small>}
+            {current ? <strong>{current.accountName}</strong> : loaded || failed ? <strong>Choose a budget</strong> : <SkeletonLine width={90} height={14} />}
+            {!compact && <small>{APP_SHORT_NAME}</small>}
           </span>
           <ChevronDown size={16} aria-hidden="true" />
         </DropdownMenuTrigger>

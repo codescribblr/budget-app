@@ -2,7 +2,7 @@
 -- Migration: 193_create_and_switch_budgets.sql
 -- Description: One login can own several budgets. Adds a color for each budget, one name
 --              per owner, a default budget for each person, and the only two ways a budget
---              comes into being: create_budget and restore_budget. Both keep the limit.
+--              comes into being: create_budget, up to the plan's limit, and restore_budget.
 -- =====================================================
 BEGIN;
 
@@ -47,12 +47,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   ) THEN 5 ELSE 1 END
 $$;
 
--- Waits for anything else adding a budget for this person, then says whether there's room for one more.
-CREATE FUNCTION public.can_add_budget(p_owner uuid) RETURNS boolean
+-- Waits for anything else adding a budget for this person, then counts the ones they own.
+CREATE FUNCTION public.count_owned_budgets(p_owner uuid) RETURNS int
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('budgets:' || p_owner, 0));
-  RETURN (SELECT count(*) FROM public.budget_accounts WHERE owner_id = p_owner AND deleted_at IS NULL) < public.budget_limit(p_owner);
+  RETURN (SELECT count(*) FROM public.budget_accounts WHERE owner_id = p_owner AND deleted_at IS NULL);
 END $$;
 
 -- Tools, merchant names, tags, tag rules and CSV layouts. Anything that points at an envelope or
@@ -98,7 +98,7 @@ CREATE FUNCTION public.create_budget(p_owner uuid, p_name text, p_color text DEF
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE made bigint;
 BEGIN
-  IF NOT public.can_add_budget(p_owner) THEN RETURN '{"problem":"limit"}'; END IF;
+  IF public.count_owned_budgets(p_owner) >= public.budget_limit(p_owner) THEN RETURN '{"problem":"limit"}'; END IF;
   IF public.free_budget_name(p_owner, p_name) <> btrim(p_name) THEN RETURN '{"problem":"name"}'; END IF;
   IF p_copy_from IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.budget_accounts WHERE id = p_copy_from AND owner_id = p_owner AND deleted_at IS NULL)
     THEN RETURN '{"problem":"copy"}'; END IF;
@@ -109,25 +109,28 @@ BEGIN
 END $$;
 
 -- Brings back a budget deleted in the last 30 days, for its owner only. What stop_budget ended stays ended.
--- Answers {"id": 7, "name": "Rentals"}, or {"problem": "gone" | "limit"} with nothing changed.
+-- It was theirs already, so the plan doesn't matter: somebody whose Premium ended gets it back too. Five is the most anyone owns.
+-- Answers {"id": 7, "name": "Rentals"}, or {"problem": "gone" | "full"} with nothing changed.
 CREATE FUNCTION public.restore_budget(p_owner uuid, p_budget bigint) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  room boolean := public.can_add_budget(p_owner);
+  owned int := public.count_owned_budgets(p_owner);
   back text;
 BEGIN
   SELECT name INTO back FROM public.budget_accounts
   WHERE id = p_budget AND owner_id = p_owner AND deleted_at > now() - interval '30 days' FOR UPDATE;
   IF NOT FOUND THEN RETURN '{"problem":"gone"}'; END IF;
-  IF NOT room THEN RETURN '{"problem":"limit"}'; END IF;
+  IF owned >= 5 THEN RETURN '{"problem":"full"}'; END IF;
   back := public.free_budget_name(p_owner, back);
   UPDATE public.budget_accounts SET deleted_at = NULL, name = back, updated_at = now() WHERE id = p_budget;
+  -- The people it was shared with are invited again, or not.
+  DELETE FROM public.account_users WHERE account_id = p_budget AND user_id <> p_owner;
   INSERT INTO public.account_users(account_id, user_id, role, status, accepted_at) VALUES (p_budget, p_owner, 'owner', 'active', now())
   ON CONFLICT (account_id, user_id) DO UPDATE SET role = 'owner', status = 'active';
   RETURN jsonb_build_object('id', p_budget, 'name', back);
 END $$;
 
-REVOKE ALL ON FUNCTION public.free_budget_name(uuid, text), public.budget_limit(uuid), public.can_add_budget(uuid),
+REVOKE ALL ON FUNCTION public.free_budget_name(uuid, text), public.budget_limit(uuid), public.count_owned_budgets(uuid),
   public.copy_budget_settings(bigint, bigint, uuid), public.create_budget(uuid, text, text, bigint), public.restore_budget(uuid, bigint)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.budget_limit(uuid), public.create_budget(uuid, text, text, bigint), public.restore_budget(uuid, bigint) TO service_role;

@@ -1,9 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { getUserAccountCount } from '@/lib/account-context';
-import { checkOwnerAccess } from '@/lib/api-helpers';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
+import { sawEverythingGo } from '@/lib/budgets';
+import { optionalDeleteBody } from '@/lib/row-precondition';
 
 /**
  * DELETE /api/user/delete-account
@@ -12,9 +12,10 @@ import { finishDisconnects } from '@/lib/plaid/service';
  * This is a destructive action that cannot be undone.
  * 
  * CRITICAL: User can ONLY delete their account if they have NO accounts (owned or shared).
- * Only account owners can delete accounts.
+ * Deleted budgets that could still come back go for good, so the body names them: { losing: [ids] }.
+ * One that isn't named stops it, because the person wasn't told.
  */
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser();
     
@@ -24,19 +25,22 @@ export async function DELETE() {
     
     // Check if user has any accounts (excluding soft-deleted ones)
     // Count owned accounts (non-deleted) using service role to bypass RLS
-    const { count: ownedCount } = await serviceRoleSupabase
+    const { count: ownedCount, error: ownedError } = await serviceRoleSupabase
       .from('budget_accounts')
       .select('id', { count: 'exact', head: true })
       .eq('owner_id', user.id)
       .is('deleted_at', null);
+    // Not knowing isn't the same as having none.
+    if (ownedError) throw ownedError;
     
     // Count shared accounts (where account is not deleted)
     // Use service role client to bypass RLS
-    const { data: sharedAccounts } = await serviceRoleSupabase
+    const { data: sharedAccounts, error: sharedError } = await serviceRoleSupabase
       .from('account_users')
       .select('account_id, budget_accounts!inner(deleted_at)')
       .eq('user_id', user.id)
       .eq('status', 'active');
+    if (sharedError) throw sharedError;
     
     // Filter out entries where the account has been soft-deleted
     const sharedCount = sharedAccounts?.filter(
@@ -73,11 +77,19 @@ export async function DELETE() {
       }
     }
 
+    if (!(await sawEverythingGo(user.id, (await optionalDeleteBody(request)).losing))) {
+      return NextResponse.json(
+        { error: 'You have a deleted budget that can still come back, and it would go for good. Check what would go, then try again.', code: 'changed' },
+        { status: 409 }
+      );
+    }
+
     // Get all accounts owned by this user (including soft-deleted ones for cleanup)
-    const { data: ownedAccounts } = await serviceRoleSupabase
+    const { data: ownedAccounts, error: everyError } = await serviceRoleSupabase
       .from('budget_accounts')
       .select('id')
       .eq('owner_id', user.id);
+    if (everyError) throw everyError;
 
     // Delete all data for each account the user owns
     // Since data is now scoped by account_id/budget_account_id, we need to delete by account

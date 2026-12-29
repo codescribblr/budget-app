@@ -17,24 +17,28 @@ export interface AccountMembership {
 
 const ACTIVE_ACCOUNT_COOKIE = 'active_account_id';
 
+// Every lookup here throws when the database can't answer. "We couldn't check" must never look like "you have none".
+
 /** Whether the signed-in person owns this budget or is an active member of it. */
 export async function userHasAccountAccess(accountId: number): Promise<boolean> {
   const { supabase, user } = await getAuthenticatedUser();
-  const { data: account } = await supabase
+  const { data: account, error } = await supabase
     .from('budget_accounts')
     .select('id, owner_id')
     .eq('id', accountId)
     .is('deleted_at', null)
     .maybeSingle();
+  if (error) throw error;
   if (!account) return false;
   if (account.owner_id === user.id) return true;
 
-  const { count } = await supabase
+  const { count, error: memberError } = await supabase
     .from('account_users')
     .select('id', { count: 'exact', head: true })
     .eq('account_id', accountId)
     .eq('user_id', user.id)
     .eq('status', 'active');
+  if (memberError) throw memberError;
   return !!count;
 }
 
@@ -64,7 +68,7 @@ export const getActiveAccountId = cache(async (): Promise<number | null> => {
     return accountOverride;
   }
 
-  const { supabase, user } = await getAuthenticatedUser();
+  await getAuthenticatedUser();
 
   const requested = await requestedBudget();
   if (requested !== null) {
@@ -72,13 +76,14 @@ export const getActiveAccountId = cache(async (): Promise<number | null> => {
     return id !== null && (await userHasAccountAccess(id)) ? id : null;
   }
 
+  let saved: string | undefined;
   try {
-    const saved = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
-    const id = saved ? readBudgetId(saved) : null;
-    if (id !== null && (await userHasAccountAccess(id))) return id;
+    saved = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
   } catch {
-    // Cookie not available, continue to fallback
+    // Not in a request.
   }
+  const id = saved ? readBudgetId(saved) : null;
+  if (id !== null && (await userHasAccountAccess(id))) return id;
 
   return defaultBudgetId();
 });
@@ -90,31 +95,34 @@ export const getActiveAccountId = cache(async (): Promise<number | null> => {
 export const defaultBudgetId = cache(async (): Promise<number | null> => {
   const { supabase, user } = await getAuthenticatedUser();
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('user_profiles')
     .select('default_budget_id')
     .eq('user_id', user.id)
     .maybeSingle();
+  if (profileError) throw profileError;
   const chosen: number | null = profile?.default_budget_id ?? null;
   if (chosen !== null && (await userHasAccountAccess(chosen))) return chosen;
 
-  const { data: owned } = await supabase
+  const { data: owned, error: ownedError } = await supabase
     .from('budget_accounts')
     .select('id')
     .eq('owner_id', user.id)
     .is('deleted_at', null)
     .order('id', { ascending: true })
     .limit(1);
-  if (owned?.length) return owned[0].id;
+  if (ownedError) throw ownedError;
+  if (owned.length) return owned[0].id;
 
-  const { data: shared } = await supabase
+  const { data: shared, error: sharedError } = await supabase
     .from('account_users')
     .select('account_id, role')
     .eq('user_id', user.id)
     .eq('status', 'active')
     .order('account_id', { ascending: true })
     .limit(1);
-  return shared?.[0]?.account_id ?? null;
+  if (sharedError) throw sharedError;
+  return shared[0]?.account_id ?? null;
 });
 
 /** Remembers the budget this device opened last. Check first that the person can open it. */
@@ -138,19 +146,23 @@ export async function forgetBudget(): Promise<void> {
 export async function getUserAccounts(): Promise<AccountMembership[]> {
   const { supabase, user } = await getAuthenticatedUser();
   
-  // Get owned accounts first (owners might not be in account_users)
-  const { data: ownedAccounts } = await supabase
+  // Get owned accounts first (owners might not be in account_users). Oldest first, so the menu never changes order.
+  const { data: ownedAccounts, error: ownedError } = await supabase
     .from('budget_accounts')
     .select('id, public_id, name, color, owner_id, revision')
     .eq('owner_id', user.id)
-    .is('deleted_at', null);
+    .is('deleted_at', null)
+    .order('id', { ascending: true });
+  if (ownedError) throw ownedError;
   
   // Get account_users entries for this user
-  const { data: accountUsers } = await supabase
+  const { data: accountUsers, error: usersError } = await supabase
     .from('account_users')
     .select('account_id, role')
     .eq('user_id', user.id)
-    .eq('status', 'active');
+    .eq('status', 'active')
+    .order('account_id', { ascending: true });
+  if (usersError) throw usersError;
   
   const memberships: AccountMembership[] = [];
   const ownedAccountIds = new Set<number>();
@@ -180,15 +192,16 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
     
     if (sharedAccountIds.length > 0) {
       // Fetch all shared account details in one query
-      const { data: sharedAccounts } = await supabase
+      const { data: sharedAccounts, error: sharedError } = await supabase
         .from('budget_accounts')
         .select('id, public_id, name, color, owner_id, revision')
         .in('id', sharedAccountIds)
         .is('deleted_at', null);
+      if (sharedError) throw sharedError;
       
       // Create a map for quick lookup
       const accountMap = new Map<number, { id: number; public_id: string; name: string | null; color: BudgetColor; owner_id: string; revision: string }>();
-      sharedAccounts?.forEach(account => {
+      sharedAccounts.forEach(account => {
         accountMap.set(account.id, account);
       });
       
@@ -224,36 +237,14 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
 export async function userHasOwnAccount(): Promise<boolean> {
   const { supabase, user } = await getAuthenticatedUser();
   
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('budget_accounts')
     .select('id', { count: 'exact', head: true })
     .eq('owner_id', user.id)
     .is('deleted_at', null);
+  if (error) throw error;
   
   return (count || 0) > 0;
-}
-
-/**
- * Get total count of accounts user belongs to (owned + shared)
- */
-export async function getUserAccountCount(): Promise<number> {
-  const { supabase, user } = await getAuthenticatedUser();
-  
-  // Count owned accounts
-  const { count: ownedCount } = await supabase
-    .from('budget_accounts')
-    .select('id', { count: 'exact', head: true })
-    .eq('owner_id', user.id)
-    .is('deleted_at', null);
-  
-  // Count shared accounts
-  const { count: sharedCount } = await supabase
-    .from('account_users')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .eq('status', 'active');
-  
-  return (ownedCount || 0) + (sharedCount || 0);
 }
 
 /**
@@ -273,9 +264,8 @@ export async function getAccountById(accountId: number): Promise<{
     .select('*')
     .eq('id', accountId)
     .is('deleted_at', null)
-    .single();
-  
-  if (error || !data) return null;
+    .maybeSingle();
+  if (error) throw error;
   
   return data;
 }
@@ -287,25 +277,27 @@ export async function userHasAccountWriteAccess(accountId: number): Promise<bool
   const { supabase, user } = await getAuthenticatedUser();
   
   // Check if user is owner
-  const { data: account } = await supabase
+  const { data: account, error } = await supabase
     .from('budget_accounts')
     .select('id')
     .eq('id', accountId)
     .eq('owner_id', user.id)
     .is('deleted_at', null)
-    .single();
+    .maybeSingle();
+  if (error) throw error;
   
   if (account) return true;
   
   // Check if user is editor or owner
-  const { data: member } = await supabase
+  const { data: member, error: memberError } = await supabase
     .from('account_users')
     .select('role')
     .eq('account_id', accountId)
     .eq('user_id', user.id)
     .eq('status', 'active')
     .in('role', ['owner', 'editor'])
-    .single();
+    .maybeSingle();
+  if (memberError) throw memberError;
   
   return !!member;
 }

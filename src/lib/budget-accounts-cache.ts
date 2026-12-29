@@ -15,6 +15,8 @@ export interface BudgetEntry {
   isOwner: boolean;
   revision: string;
 }
+/** One this person deleted and can still bring back. */
+export interface DeletedEntry { id: number; name: string; color: BudgetColor; deletedAt: string }
 export interface BudgetAccountsData {
   accounts: BudgetEntry[];
   activeAccountId: number | null;
