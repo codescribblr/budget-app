@@ -113,9 +113,17 @@ The numbers are in [`alerts.ts`](../src/lib/recurring-charges/alerts.ts) and are
 - **The roundup is on by default and holds everything.** A reminder for each charge gets noisy fast, because the same payments come up every month. Grouped, it's one message a week, so nothing has to be left out to keep it quiet.
 - **Yearly and twice-a-year charges show up twice:** once 14 to 20 days ahead under "Renewing soon", so there's time to cancel, and again the week they're expected.
 - **A week with no payments sends nothing.** If the daily job misses the day, the roundup can still go out up to 2 days late.
-- **One message a day at most** for each budget. A price change found on roundup day rides along in the roundup. One found later that day waits until tomorrow.
+- **One message a day at most**, however many budgets you have. A price change found on roundup day rides along in the roundup. One found later that day waits until tomorrow.
 - **Moving over is quiet.** Price changes from before a budget moved, or before someone joined it, never set off an alert. Neither does importing old statements.
 - **Settings are per person.** Each item follows your usual settings until you change it there.
+
+### More than one budget
+
+Somebody with several budgets gets one email and one phone alert, with a section for each budget that has news. The subject adds the budgets together, and each section has its own link and its own "Choose which ones you get". A section is only there for a budget that person can open, so somebody who shares only Personal never sees Rentals.
+
+The bell still gets one line for each budget, because each opens the budget it's about.
+
+The job looks at every budget first and sends afterward. If it runs out of time, a budget it didn't reach goes first the next day, in an email of its own.
 
 ### Turning things off from an email
 

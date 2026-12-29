@@ -11,7 +11,7 @@ import { API_SCOPE_PRESETS } from "../external-api/scopes";
 import type { ExternalApiContext } from "../external-api/types";
 import * as categoryRules from "../merchant-category-rules";
 import * as store from "../recurring-charges/store";
-import { checkBudget } from "../recurring-charges/run";
+import { checkEveryBudget } from "../recurring-charges/run";
 import { processRecurringNotifications } from "../recurring-transactions/recurring-notification-check";
 import { formatDateISO } from "../recurring-transactions/utils/dates";
 import { createServiceRoleClient } from "../supabase/server";
@@ -180,7 +180,37 @@ describe("one budget never reaches another's records", () => {
     ]));
   });
 
-  const caller = { context, ipAddress: null, userAgent: null } as never;
+  const caller: Parameters<typeof callTool>[2] = { context, budgets: [], ipAddress: null, userAgent: null };
+  it("in anything an agent reads or changes when it has several budgets and names this one", async () => {
+    // The connection's first budget is another one, so a tool that misses the name shows up here.
+    db.rows.agent_actions = [{ id: "action", tool: "move_money", status: "done", approved_by: context.createdBy, agent_changes: [{ count: 1 }], sample: [], request: {} }];
+    const several = { ...caller, context: { ...context, budgetAccountId: 7 }, budgets: [{ id: 7, name: "Personal" }, { id: BUDGET, name: "Rentals" }] };
+    for (const tool of AGENT_TOOLS.filter((tool) => !tool.writes)) {
+      const result = await callTool(tool, { budget: "Rentals" }, several);
+      expect(JSON.parse(result.content[0].text), tool.name).toMatchObject({ budget: tool.name === "get_budget_overview" ? expect.anything() : "Rentals" });
+    }
+    await callTool(AGENT_TOOLS.find(({ name }) => name === "move_money")!, { ...(CHANGES.move_money as object), budget: "Rentals" }, several);
+    const { p_budget, p_request } = db.sent.find(({ table }) => table === "start_agent_action")!.rows[0];
+    expect(p_budget).toBe(BUDGET);
+    expect(p_request).not.toHaveProperty("budget");
+    expectOwnBudgetOnly();
+  });
+  it("and an agent that names no budget, or a wrong one, gets the names and nothing else", async () => {
+    const budgets = [{ id: 7, name: "Personal" }, { id: BUDGET, name: "Rentals" }];
+    const tool = AGENT_TOOLS.find(({ name }) => name === "get_accounts")!;
+    for (const [input, open, says] of [
+      [{}, budgets, 'Say which budget this is about, by its exact name: "Personal" or "Rentals".'],
+      [{ budget: "rentals" }, budgets, 'This connection has no budget named "rentals". Say which'],
+      // It lost Rentals in the middle of a chat, and the app still asks for it.
+      [{ budget: "Rentals" }, budgets.slice(0, 1), 'This connection has no budget named "Rentals".'],
+      [{ budget: "Rentals" }, [], "This key opens one budget"],
+    ] as const) {
+      const result = await callTool(tool, input, { ...caller, budgets: [...open] });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(says);
+    }
+    expect(db.sent).toEqual([]);
+  });
   it("in anything an agent reads", async () => {
     db.rows.agent_actions = [{ id: "action", tool: "move_money", status: "done", approved_by: context.createdBy, agent_changes: [{ count: 1 }], sample: [], request: {} }];
     db.rows.agent_changes = [{ id: 1, table_name: "categories", record_id: "1", record_name: "Row", operation: "changed", before: {}, after: {}, names: {} }];
@@ -278,8 +308,10 @@ describe("one budget never reaches another's records", () => {
     await store.backUpCharges(server, BUDGET, context.createdBy);
     expect(expectOwnBudgetOnly()).toEqual(new Set([...fromTransactions, "recurring_transactions: merchant_groups"]));
 
-    db.sent = [];
-    await checkBudget(server, BUDGET, today);
+    Object.assign(db, { sent: [], rows: { ...moved, user_feature_flags: [{ account_id: BUDGET, budget: { name: "Personal" } }] } });
+    await checkEveryBudget(server, today);
+    // The first two list the budgets to look at.
+    expect(db.sent.splice(0, 2).map(({ table }) => table).sort()).toEqual(["recurring_charge_budgets", "user_feature_flags"]);
     expect(db.sent.map(({ table }) => table)).toContain("save_recurring_charges");
     expectOwnBudgetOnly();
   });

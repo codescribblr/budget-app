@@ -1,3 +1,5 @@
+import { formatBudgetSections } from "@/lib/notifications/email-message-formatter";
+import type { SharedMessage } from "@/lib/notifications/notification-service";
 import type { NotificationData } from "@/lib/notifications/types";
 import { inBudget } from "@/lib/tab-budget";
 import { changeAlert, upcomingAlert, wants, weekToSend } from "./alerts";
@@ -84,5 +86,31 @@ export function toNotification(
       chooseUrl: siteUrl + inBudget(messageLink(id), budgetId),
       settingsUrl: siteUrl + inBudget("/new/subscriptions/alerts", budgetId),
     },
+  };
+}
+
+/** What one budget has to say to somebody. */
+export interface BudgetNews {
+  budgetId: number;
+  name: string;
+  charges: RecurringCharge[];
+  message: Message & { id: string | number };
+}
+
+/** One email and one push for somebody with news from several budgets. The title adds them all together. */
+export function toOneMessage(news: BudgetNews[], siteUrl: string): SharedMessage {
+  const parts = news.map(({ budgetId, name, charges, message }) => ({ name, ...toNotification(message, charges, budgetId, siteUrl) }));
+  const everything = {
+    ...news[0].message,
+    weekOf: news.find(({ message }) => message.weekOf)?.message.weekOf ?? null,
+    alerts: news.flatMap(({ message }) => message.alerts),
+  };
+  return {
+    title: toNotification(everything, news.flatMap(({ charges }) => charges), news[0].budgetId, siteUrl).title,
+    message: parts.map(({ name, title }) => `${name}: ${title}`).join("\n"),
+    html: formatBudgetSections(parts.map(({ name, message, metadata, actionUrl, actionLabel }) => ({ budget: name, message, metadata, url: actionUrl!, label: `${actionLabel} in ${name}` }))),
+    url: `${siteUrl}/notifications`,
+    // Alert choices belong to the person, so any of the budgets opens the same ones.
+    settingsUrl: parts[0].metadata.settingsUrl,
   };
 }

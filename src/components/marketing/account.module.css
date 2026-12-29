@@ -162,6 +162,7 @@
 .budgets input { flex: none; width: 18px; height: 18px; accent-color: var(--primary); outline: none; }
 .budgets span { min-width: 0; font-weight: 550; }
 .budgets small { margin-left: auto; flex: none; font-size: 13px; color: var(--copy); }
+.budgets .note { font-size: 14px; line-height: 1.45; color: var(--copy); }
 .access { display: grid; gap: 9px; font-size: 15px; line-height: 1.45; }
 .access li { display: flex; gap: 10px; }
 .access svg { flex: none; margin-top: 2px; color: var(--primary); }

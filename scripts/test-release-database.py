@@ -761,13 +761,13 @@ running="""SELECT string_agg(concat_ws(' ',b.id,(SELECT count(*) FROM api_keys W
 (SELECT count(*) FROM account_invitations WHERE account_id=b.id AND expires_at>now()),(SELECT count(*) FROM notifications WHERE budget_account_id=b.id AND sent_at IS NULL)),', ' ORDER BY b.id) FROM budget_accounts b"""
 sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '{one}'::uuid $$;
 CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,name text,deleted_at timestamptz); CREATE TABLE account_users(account_id bigint,user_id uuid,role text,status text);
-CREATE TABLE api_keys(budget_account_id bigint,revoked_at timestamptz,updated_at timestamptz); CREATE TABLE plaid_link_sessions(account_id bigint);
+CREATE TABLE api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),budget_account_id bigint,created_by uuid,name text,agent_host text,agent_client_id uuid,key_prefix text,permissions jsonb,expires_at timestamptz,revoked_at timestamptz,updated_at timestamptz); CREATE TABLE plaid_link_sessions(account_id bigint);
 CREATE TABLE plaid_items(account_id bigint,lifecycle text,incident uuid,revision uuid,next_check timestamptz); CREATE TABLE automatic_import_setups(account_id bigint,is_active boolean);
 CREATE TABLE integration_settings(account_id bigint,is_enabled boolean); CREATE TABLE account_invitations(account_id bigint,accepted_at timestamptz,expires_at timestamptz);
 CREATE TABLE notifications(budget_account_id bigint,scheduled_for timestamptz,sent_at timestamptz);
 INSERT INTO budget_accounts VALUES(1,'{one}','Kept',NULL),(2,'{one}','Deleted next',NULL),(3,'{one}','Deleted before',now()),(4,'{twice}','Shared',NULL),(5,'{twice}','Shared, only to look',NULL);
 INSERT INTO account_users VALUES(4,'{one}','editor','active'),(5,'{one}','viewer','active');
-INSERT INTO api_keys SELECT id FROM budget_accounts; INSERT INTO plaid_link_sessions SELECT id FROM budget_accounts; INSERT INTO plaid_items SELECT id,'active' FROM budget_accounts;
+INSERT INTO api_keys(budget_account_id) SELECT id FROM budget_accounts; INSERT INTO plaid_link_sessions SELECT id FROM budget_accounts; INSERT INTO plaid_items SELECT id,'active' FROM budget_accounts;
 INSERT INTO automatic_import_setups SELECT id,true FROM budget_accounts; INSERT INTO integration_settings SELECT id,true FROM budget_accounts;
 INSERT INTO account_invitations SELECT id,NULL,now()+interval '1 day' FROM budget_accounts; INSERT INTO notifications SELECT id,now(),NULL FROM budget_accounts""")
 sql((root/'migrations/192_stop_deleted_budgets.sql').read_text())
@@ -779,7 +779,34 @@ opened=lambda name:sql(f"SELECT string_agg(id::text,',' ORDER BY id) FROM budget
 assert opened('user_has_account_access')=='1,4,5' and opened('user_has_account_write_access')=='1,4', 'nobody opens a deleted budget, not even its owner'
 for name in ('stop_budget(1)','stop_deleted_budget()'):sql(f'SET ROLE authenticated; SELECT {name}',False)
 print('PASS: a deleted budget stops its keys, banks, imports, invitations and alerts, and nobody can open it')
-sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,account_users,api_keys,plaid_link_sessions,plaid_items,automatic_import_setups,integration_settings,account_invitations,notifications CASCADE; DROP FUNCTION stop_budget,stop_deleted_budget,user_has_account_access,user_has_account_write_access")
+
+# One AI app can use several budgets of the person who approved it. Every other key stays with its one budget.
+sql(f"""CREATE TABLE agent_codes(id bigint); CREATE FUNCTION agent_action_id() RETURNS uuid LANGUAGE sql AS $$ SELECT gen_random_uuid() $$;
+CREATE TABLE agent_actions(id uuid,budget_account_id bigint,api_key_id uuid,app_name text,app_host text,approved_by uuid,tool text,request jsonb);
+INSERT INTO budget_accounts VALUES(6,'{one}','Rentals',NULL),(7,'{one}','Shop',NULL)""")
+sql((root/'migrations/200_agent_budgets.sql').read_text())
+def connect(budget,column="agent_client_id",value="'00000000-0000-0000-0000-0000000000d1'"):return sql(f"INSERT INTO api_keys(budget_account_id,created_by,name,permissions,{column}) VALUES({budget},'{one}','App','[\"goals:write\"]',{value}) RETURNING id")
+helper,ordinary,by_key=connect(1),connect(1,'key_prefix',"'jbk_live_a'"),connect(1,'key_prefix',"'jbk_ak_a'")
+uses=lambda key:sql(f"SET ROLE service_role; SELECT string_agg(id::text,',') FROM agent_budgets('{key}')")
+allow=lambda key,*budgets,who=one:sql(f"SET ROLE service_role; SELECT set_agent_budgets('{key}','{who}',ARRAY[{','.join(map(str,budgets))}]::bigint[])")
+begin=lambda key,budget,ok=True:sql(f"SET ROLE service_role; SELECT start_agent_action({budget},'{key}','x','{{}}')",ok)
+sql('GRANT ALL ON api_keys,budget_accounts TO service_role')
+assert [uses(key) for key in (helper,ordinary,by_key)]==['1','1','1'], 'a connection from before keeps its one budget'
+assert allow(helper,6,1,7)=='t' and allow(by_key,6)=='t' and (uses(helper),uses(by_key))==('1,6,7','6')
+for refused in ((helper,1,4),(helper,2),(helper,99),(helper,),(ordinary,1,6)):assert allow(*refused)=='f', refused
+assert allow(helper,1,who=twice)=='f' and (uses(helper),uses(ordinary))==('1,6,7','1'), 'nothing changes when one of them is refused'
+for budget in (1,6,7):begin(helper,budget)
+for key,budget in ((helper,4),(ordinary,6),(by_key,1)):begin(key,budget,False)
+sql(f"UPDATE budget_accounts SET owner_id='{twice}' WHERE id=7");assert uses(helper)=='1,6', 'a budget somebody else owns now is gone from it'
+sql(f"UPDATE budget_accounts SET owner_id='{one}' WHERE id=7; UPDATE budget_accounts SET deleted_at=now() WHERE id=1")
+live=lambda key:sql(f"SELECT revoked_at IS NULL FROM api_keys WHERE id='{key}'")
+assert (uses(helper),live(helper),live(ordinary),live(by_key))==('6,7','t','f','t') and sql(f"SELECT budget_account_id FROM api_keys WHERE id='{helper}'")=='6', 'deleting its first budget leaves it the others'
+sql("UPDATE budget_accounts SET deleted_at=now() WHERE id=6");assert (uses(helper),live(helper),live(by_key))==('7','t','f')
+sql("UPDATE budget_accounts SET deleted_at=now() WHERE id=7");assert (uses(helper),live(helper))==('','f') and sql('SELECT count(*) FROM agent_extra_budgets')=='0', 'with none left, it ends'
+for role in ('anon','authenticated'):
+ for attempt in ('SELECT * FROM agent_extra_budgets',f"SELECT agent_budgets('{helper}')",f"SELECT set_agent_budgets('{helper}','{one}','{{4}}')"):sql(f'SET ROLE {role}; {attempt}',False)
+print('PASS: an AI app uses only budgets its owner has, keeps the rest when one is deleted, and an ordinary key stays with one')
+sql("DROP SCHEMA auth CASCADE; DROP TABLE agent_extra_budgets,agent_actions,agent_codes,budget_accounts,account_users,api_keys,plaid_link_sessions,plaid_items,automatic_import_setups,integration_settings,account_invitations,notifications CASCADE; DROP FUNCTION stop_budget,stop_deleted_budget,user_has_account_access,user_has_account_write_access,agent_action_id,agent_budgets,set_agent_budgets,start_agent_action")
 
 # One login makes, names, copies and brings back several budgets. The limit is the plan's, whatever arrives at the same time.
 made=(root/'migrations/193_create_and_switch_budgets.sql').read_text();server_only=(root/'migrations/194_budgets_are_made_by_the_server.sql').read_text()

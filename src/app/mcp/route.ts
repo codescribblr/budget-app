@@ -10,18 +10,18 @@ import { InvalidApiKeyError } from '@/lib/external-api/scopes';
 
 export const dynamic = 'force-dynamic';
 
-/** Where AI agents read a budget. Takes a signed-in agent's token, an agent's key or an API key. */
+/** Where AI agents read a budget. Takes a signed-in agent's token, an agent's key or an API key, which opens one budget. */
 async function handle(request: Request): Promise<Response> {
   try {
     const authorization = request.headers.get('authorization');
     const token = extractBearerToken(authorization);
-    const context = token?.startsWith(ACCESS_TOKEN_PREFIX)
+    const granted = token?.startsWith(ACCESS_TOKEN_PREFIX)
       ? await authenticateAccessToken(token)
       : token?.startsWith(AGENT_KEY_PREFIX)
       ? await authenticateAgentKey(token)
-      : await authenticateApiKeyRequest(authorization);
+      : { context: await authenticateApiKeyRequest(authorization), budgets: [] };
     return await serveAgent(request, {
-      context,
+      ...granted,
       ipAddress: request.headers.get('x-forwarded-for') ?? request.headers.get('x-real-ip'),
       userAgent: request.headers.get('user-agent'),
     });

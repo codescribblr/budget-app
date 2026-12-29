@@ -238,7 +238,7 @@ export async function readApps(db: SupabaseClient, budgetId: number): Promise<{ 
   const { data, error } = await db
     .from('api_keys')
     .select('id,name,agent_host,agent_actions!inner(id)')
-    .eq('budget_account_id', budgetId)
+    .eq('agent_actions.budget_account_id', budgetId)
     .limit(1, { referencedTable: 'agent_actions' })
     .order('created_at', { ascending: false })
     .limit(200);
