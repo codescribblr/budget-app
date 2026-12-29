@@ -1,3 +1,4 @@
+import { startNewBudget } from './subscription-access-control';
 import { getAuthenticatedUser } from './supabase-queries';
 import { getExternalApiAccountOverride } from './external-api-overrides';
 import { cookies, headers } from 'next/headers';
@@ -198,6 +199,7 @@ export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | 
       status: 'active',
       accepted_at: new Date().toISOString(),
     });
+  await startNewBudget(user.id, newAccount.id);
 
   await setActiveAccountIdCookie(newAccount.id);
   return newAccount.id;

@@ -1,6 +1,5 @@
-import { createClient } from './supabase/server';
+import { createServiceRoleClient } from './supabase/server';
 import type Stripe from 'stripe';
-import { getActiveAccountId } from './account-context';
 
 /**
  * Custom error for premium subscription requirements
@@ -14,7 +13,7 @@ export class PremiumRequiredError extends Error {
 
 export interface UserSubscription {
   id: number;
-  account_id: number;
+  user_id: string | null;
   tier: 'free' | 'premium';
   status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete' | 'incomplete_expired' | 'unpaid';
   stripe_customer_id: string | null;
@@ -34,33 +33,36 @@ export interface UserSubscription {
 }
 
 /**
- * Get account's subscription from database
+ * The plan that covers a budget, which is always its owner's. A deleted budget has none.
+ * This reads for any budget, so the caller has already checked that the person may open it.
  */
-export async function getUserSubscription(accountId: number | null): Promise<UserSubscription | null> {
-  const supabase = await createClient();
-  
-  if (!accountId) {
-    return null;
-  }
-  
-  const { data, error } = await supabase
-    .from('user_subscriptions')
-    .select('*')
-    .eq('account_id', accountId)
+export async function getUserSubscription(budgetId: number | null): Promise<UserSubscription | null> {
+  if (!budgetId) return null;
+  const { data, error } = await createServiceRoleClient()
+    .rpc('budget_subscription', { p_budget: budgetId }, { get: true })
     .maybeSingle();
-  
   if (error) {
     console.error('Error fetching subscription:', error);
     return null;
   }
-  
+  return data as UserSubscription | null;
+}
+
+/** Somebody's own plan, whichever budget they have open. */
+export async function getOwnSubscription(userId: string): Promise<UserSubscription | null> {
+  const { data, error } = await createServiceRoleClient()
+    .from('user_subscriptions')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
 /**
  * Check if subscription is in an active state
  */
-export function hasActiveSubscription(subscription: UserSubscription | null): boolean {
+export function hasActiveSubscription(subscription: Pick<UserSubscription, 'tier' | 'status'> | null): boolean {
   if (!subscription) return false;
   
   const activeStatuses = ['active', 'trialing'];
@@ -70,7 +72,7 @@ export function hasActiveSubscription(subscription: UserSubscription | null): bo
 /**
  * Check if user has premium access
  */
-export function isPremiumUser(subscription: UserSubscription | null): boolean {
+export function isPremiumUser(subscription: Pick<UserSubscription, 'tier' | 'status'> | null): boolean {
   if (!subscription) return false;
   
   return subscription.tier === 'premium' && hasActiveSubscription(subscription);
@@ -105,55 +107,20 @@ export async function requirePremiumSubscription(accountId: number | null): Prom
   return subscription!;
 }
 
-/**
- * Get or create Stripe customer for account
- */
+/** The person's Stripe customer, made the first time they go to pay. */
 export async function getOrCreateStripeCustomer(
   userId: string,
   email: string,
   stripe: Stripe
 ): Promise<string> {
-  const supabase = await createClient();
-  const accountId = await getActiveAccountId();
-  
-  if (!accountId) {
-    throw new Error('No active account');
-  }
-  
-  // Check if customer already exists for this account
-  const { data: subscription } = await supabase
-    .from('user_subscriptions')
-    .select('stripe_customer_id')
-    .eq('account_id', accountId)
-    .maybeSingle();
-  
-  if (subscription?.stripe_customer_id) {
-    return subscription.stripe_customer_id;
-  }
-  
-  // Create new Stripe customer
-  const customer = await stripe.customers.create({
-    email,
-    metadata: { 
-      user_id: userId,
-      account_id: accountId.toString()
-    }
-  });
-  
-  // Store customer ID (create free subscription if doesn't exist)
-  await supabase
-    .from('user_subscriptions')
-    .upsert({
-      account_id: accountId,
-      user_id: userId, // Keep for backwards compatibility
-      stripe_customer_id: customer.id,
-      tier: 'free',
-      status: 'active',
-    }, {
-      onConflict: 'account_id'
-    });
-  
+  const existing = await getOwnSubscription(userId);
+  if (existing?.stripe_customer_id) return existing.stripe_customer_id;
+
+  const customer = await stripe.customers.create({ email, metadata: { user_id: userId } });
+  const plans = createServiceRoleClient().from('user_subscriptions');
+  const { error } = existing
+    ? await plans.update({ stripe_customer_id: customer.id }).eq('user_id', userId)
+    : await plans.insert({ user_id: userId, stripe_customer_id: customer.id, tier: 'free', status: 'active' });
+  if (error) throw error;
   return customer.id;
 }
-
-

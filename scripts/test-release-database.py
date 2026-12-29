@@ -727,3 +727,30 @@ sql('DELETE FROM categories WHERE id=20');assert sql('SELECT count(*) FROM envel
 assert sql("SELECT string_agg(description,'|' ORDER BY id) FROM notification_types")=='kept|Once a week, with the subscriptions and bills expected in the next 7 days'
 print('PASS: pins belong to one person, only on envelopes in their own budgets, and go away with the envelope')
 sql("DROP SCHEMA auth CASCADE; DROP TABLE envelope_pins,budget_accounts,account_users,categories,notification_types CASCADE; DROP FUNCTION user_has_account_access")
+
+# Premium belongs to the person who pays, and covers every budget they own.
+per_person=(root/'migrations/190_premium_per_person.sql').read_text()
+person_premium="JOIN user_subscriptions s ON s.account_id=b.id AND s.tier='premium' AND s.status IN ('active','trialing') WHERE b.id=i.account_id;"
+assert body(made_by).replace(person_premium,"WHERE b.id=i.account_id AND public.budget_has_premium(b.id);")==body(per_person), 'the bank refresh changed by more than who has Premium'
+one,twice,moved,none=[f'00000000-0000-0000-0000-0000000000c{n}' for n in range(1,5)]
+sql(f"""CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated;
+CREATE TABLE budget_accounts(id bigint PRIMARY KEY,owner_id uuid,deleted_at timestamptz); CREATE TABLE plaid_items(id uuid); CREATE TABLE user_feature_flags(id bigint); CREATE TABLE refreshed(id bigint);
+CREATE FUNCTION mark_budget_resource(p_id bigint,p_resource text) RETURNS void LANGUAGE sql AS $$ INSERT INTO public.refreshed VALUES(p_id) $$;
+CREATE TABLE user_subscriptions(id bigserial PRIMARY KEY,account_id bigint NOT NULL UNIQUE REFERENCES budget_accounts(id) ON DELETE CASCADE,user_id uuid,tier text,status text,stripe_subscription_id text,updated_at timestamptz DEFAULT now());
+ALTER TABLE user_subscriptions ENABLE ROW LEVEL SECURITY; GRANT ALL ON user_subscriptions TO authenticated,service_role;
+CREATE POLICY "Account owners can insert subscriptions" ON user_subscriptions FOR INSERT WITH CHECK (true); CREATE POLICY "Account owners can update subscriptions" ON user_subscriptions FOR UPDATE USING (true);
+INSERT INTO budget_accounts VALUES(1,'{one}',NULL),(2,'{one}',NULL),(3,'{twice}',NULL),(4,'{twice}',NULL),(5,'{moved}',now()),(6,'{moved}',NULL),(7,'{none}',NULL);
+INSERT INTO user_subscriptions(account_id,user_id,tier,status,stripe_subscription_id,updated_at) VALUES(1,'{one}','free','active',NULL,now()),(2,'{none}','premium','trialing','s2',now()-interval '1 year'),
+(3,'{twice}','premium','active','s3',now()-interval '1 year'),(4,'{twice}','premium','active','s4',now()),(5,NULL,'premium','active','s5',now()-interval '1 year'),(6,'{moved}','free','active',NULL,now())""")
+sql(per_person)
+covered=lambda:sql("SELECT string_agg(id::text,',' ORDER BY id) FROM budget_accounts WHERE budget_has_premium(id)")
+assert covered()=='1,2,3,4,6', 'every budget an owner has, but not a deleted one or somebody without Premium'
+assert sql("SELECT string_agg(stripe_subscription_id,',') FROM user_subscriptions WHERE user_id IS NULL AND stripe_subscription_id IS NOT NULL")=='s3', 'paying twice is set aside, and nothing is canceled'
+sql("DELETE FROM budget_accounts WHERE id=2");assert covered()=='1,3,4,6', 'a deleted budget takes no plan with it'
+sql("DELETE FROM refreshed");sql(f"UPDATE user_subscriptions SET status='past_due' WHERE user_id='{twice}'")
+assert covered()=='1,6' and sql("SELECT string_agg(id::text,',' ORDER BY id) FROM refreshed")=='3,4'
+sql(f"INSERT INTO user_subscriptions(user_id,tier,status) VALUES('{one}','premium','active')",False)
+sql(f"SET ROLE authenticated; INSERT INTO user_subscriptions(user_id,tier,status) VALUES('{none}','premium','active')",False)
+for name in ('budget_subscription','budget_has_premium'):sql(f'SET ROLE authenticated; SELECT {name}(1)',False)
+print('PASS: one plan covers every budget its owner has, survives deleting any of them, and only the server can change it')
+sql("DROP SCHEMA auth CASCADE; DROP FUNCTION budget_subscription,budget_has_premium,mark_budget_resource,save_guarded_feature,apply_plaid_sync; DROP TABLE user_subscriptions,budget_accounts,plaid_items,user_feature_flags,refreshed CASCADE; DROP FUNCTION track_owner_subscription")

@@ -260,7 +260,6 @@ export async function handleCheckTrialPeriods(): Promise<JobResult> {
       try {
         await createTrialEndingNotification(
           user.userId,
-          user.accountId,
           user.daysRemaining,
           user.trialEnd
         );
@@ -277,7 +276,7 @@ export async function handleCheckTrialPeriods(): Promise<JobResult> {
     const messages: string[] = [];
     if (notificationsSent > 0) messages.push(`Sent ${notificationsSent} trial ending notifications`);
     if (notificationErrors > 0) messages.push(`${notificationErrors} notification errors`);
-    if (disabled > 0) messages.push(`Disabled premium access for ${disabled} accounts`);
+    if (disabled > 0) messages.push(`Turned off Premium tools for ${disabled} people`);
     if (errors > 0) messages.push(`${errors} disable errors`);
 
     return {

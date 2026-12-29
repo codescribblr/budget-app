@@ -79,7 +79,7 @@ export async function getSubscriptionBillingInfo(
       billing_interval: priceInfo.interval,
       billing_currency: priceInfo.currency,
     })
-    .eq('account_id', subscription.account_id);
+    .eq('id', subscription.id);
 
   return {
     ...priceInfo,

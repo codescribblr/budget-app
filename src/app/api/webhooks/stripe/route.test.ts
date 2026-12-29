@@ -2,10 +2,7 @@ import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const service = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: service }));
-vi.mock('@/lib/premium-feature-setup', () => ({ setupPremiumFeatures: vi.fn() }));
-vi.mock('@/lib/notifications/subscription-helpers', () => ({ createPaymentFailedNotification: vi.fn() }));
-vi.mock('@/lib/subscription-access-control', () => ({ disablePremiumAccess: vi.fn() }));
-vi.mock('@/lib/subscription-price-utils', () => ({ getPriceInfoFromStripe: vi.fn() }));
+vi.mock('./plan-events', () => ({ handlePlanEvent: vi.fn() }));
 import { POST } from './route';
 
 const secret = 'whsec_synthetic_signature_contract';

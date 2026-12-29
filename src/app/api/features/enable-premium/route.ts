@@ -5,6 +5,7 @@ import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 import { checkOwnerAccess } from '@/lib/api-helpers';
 import { createClient } from '@/lib/supabase/server';
 import { setupPremiumFeatures } from '@/lib/premium-feature-setup';
+import { PREMIUM_FEATURES } from '@/lib/subscription-access-control';
 
 /**
  * POST /api/features/enable-premium
@@ -41,19 +42,7 @@ export async function POST() {
     const supabase = await createClient();
 
     // Enable all premium features
-    const premiumFeatures = [
-      'category_types',
-      'priority_system',
-      'smart_allocation',
-      'income_buffer',
-      'goals',
-      'loans',
-      'advanced_reporting',
-      'ai_chat',
-      'automatic_imports',
-      'retirement_planning',
-      'recurring_transactions',
-    ];
+    const premiumFeatures = [...PREMIUM_FEATURES, 'retirement_planning', 'recurring_transactions'];
 
     const now = new Date().toISOString();
     const featureFlagsToInsert = premiumFeatures.map(featureName => ({

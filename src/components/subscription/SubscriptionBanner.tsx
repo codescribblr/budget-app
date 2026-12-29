@@ -30,7 +30,7 @@ export function SubscriptionBanner() {
       setBillingDescription(`${amount}/${interval}`);
     } else if (subscription && subscription.stripe_price_id) {
       // Fetch from API if not stored
-      fetch(`/api/subscription/billing-info?accountId=${subscription.account_id}`)
+      fetch('/api/subscription/billing-info')
         .then(res => res.json())
         .then(data => {
           if (data.billingDescription) {
@@ -55,7 +55,7 @@ export function SubscriptionBanner() {
     return null;
   }
 
-  const bannerKey = `${subscription.account_id}-${subscription.status}-${trialDaysRemaining}`;
+  const bannerKey = `${subscription.id}-${subscription.status}-${trialDaysRemaining}`;
   const isDismissed = dismissed[bannerKey] || localDismissed;
 
   if (isDismissed) {

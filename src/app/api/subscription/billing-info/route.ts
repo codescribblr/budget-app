@@ -1,26 +1,16 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { getActiveAccountId } from '@/lib/account-context';
-import { getUserSubscription } from '@/lib/subscription-utils';
+import { getOwnSubscription } from '@/lib/subscription-utils';
 import { getSubscriptionBillingInfo, formatBillingDescription } from '@/lib/subscription-price-utils';
 
 /**
  * GET /api/subscription/billing-info
  * Get billing information for the current user's subscription
  */
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const { user } = await getAuthenticatedUser();
-    const accountId = await getActiveAccountId();
-    
-    if (!accountId) {
-      return NextResponse.json(
-        { error: 'No active account. Please select an account first.' },
-        { status: 400 }
-      );
-    }
-
-    const subscription = await getUserSubscription(accountId);
+    const subscription = await getOwnSubscription(user.id);
     const billingInfo = await getSubscriptionBillingInfo(subscription);
 
     if (!billingInfo) {

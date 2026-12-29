@@ -64,7 +64,6 @@ export async function POST(request: NextRequest) {
 
         notificationId = await createTrialEndingNotification(
           user.id,
-          accountId,
           days,
           endDate
         );
@@ -77,7 +76,6 @@ export async function POST(request: NextRequest) {
 
         notificationId = await createPaymentFailedNotification(
           user.id,
-          accountId,
           subId,
           retryDate
         );

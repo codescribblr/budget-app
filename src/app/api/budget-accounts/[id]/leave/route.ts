@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
+import { startNewBudget } from '@/lib/subscription-access-control';
 import { getUserAccountCount } from '@/lib/account-context';
 
 /**
@@ -100,6 +101,7 @@ export async function DELETE(
           status: 'active',
           accepted_at: new Date().toISOString(),
         });
+      await startNewBudget(user.id, newAccount.id);
 
       // Remove from old account
       await supabase

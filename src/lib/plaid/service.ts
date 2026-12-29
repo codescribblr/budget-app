@@ -2,7 +2,7 @@ import { APP_URL } from "@/lib/branding";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { canMatchAccount, type Kind } from "./account-types";
 import { balanceTime } from "./balance-age";
-import { isPremiumUser } from "@/lib/subscription-utils";
+import { getUserSubscription, isPremiumUser } from "@/lib/subscription-utils";
 import {
   provider,
   seal,
@@ -41,14 +41,7 @@ export async function pilot(budget: number, user?: string) {
       .eq("id", budget)
       .single(),
   );
-  const sub = checked(
-    await storage
-      .from("user_subscriptions")
-      .select("*")
-      .eq("account_id", budget)
-      .maybeSingle(),
-  );
-  if (!owner || owner.owner_id !== pilot.owner_id || !isPremiumUser(sub))
+  if (!owner || owner.owner_id !== pilot.owner_id || !isPremiumUser(await getUserSubscription(budget)))
     return null;
   const creds = unseal<Credentials>(
     "plaid-client:" + budget + ":" + owner.owner_id,

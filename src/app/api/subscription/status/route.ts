@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
-import { getUserSubscription } from '@/lib/subscription-utils';
+import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 import { getActiveAccountId } from '@/lib/account-context';
 
 export async function GET() {
@@ -9,11 +9,11 @@ export async function GET() {
     const accountId = await getActiveAccountId();
     const subscription = await getUserSubscription(accountId);
 
-    // If no subscription exists, return default free tier
-    if (!subscription) {
+    // Somebody who shares the budget learns whether it has Premium, and nothing about its owner's billing.
+    if (!subscription || subscription.user_id !== user.id) {
       return NextResponse.json({
         subscription: {
-          tier: 'free',
+          tier: isPremiumUser(subscription) ? 'premium' : 'free',
           status: 'active',
           stripe_customer_id: null,
           stripe_subscription_id: null,
@@ -26,9 +26,7 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({
-      subscription,
-    });
+    return NextResponse.json({ subscription });
   } catch (error: any) {
     console.error('Error fetching subscription status:', error);
     
@@ -42,5 +40,3 @@ export async function GET() {
     );
   }
 }
-
-

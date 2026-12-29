@@ -103,24 +103,22 @@ export async function GET(
             .is('deleted_at', null)
         : { data: [] };
 
-    const { data: subs } =
-      accountIdList.length > 0
-        ? await serviceSupabase
-            .from('user_subscriptions')
-            .select('account_id, status, tier, trial_start, trial_end, current_period_end')
-            .in('account_id', accountIdList)
-        : { data: [] };
+    // A budget has its owner's plan.
+    const { data: subs } = allAccounts?.length
+      ? await serviceSupabase
+          .from('user_subscriptions')
+          .select('user_id, status, tier, trial_start, trial_end, current_period_end')
+          .in('user_id', allAccounts.map((account) => account.owner_id))
+      : { data: [] };
 
-    const subByAccountId = new Map(
-      (subs ?? []).map((s) => [s.account_id, s])
-    );
+    const subByOwner = new Map((subs ?? []).map((s) => [s.user_id, s]));
 
     const accounts = (allAccounts ?? []).map((acc) => ({
       id: acc.id,
       name: acc.name ?? 'Unnamed',
       isOwner: acc.owner_id === userId,
       subscription: (() => {
-        const sub = subByAccountId.get(acc.id);
+        const sub = subByOwner.get(acc.owner_id);
         if (!sub) return null;
         return {
           status: sub.status,

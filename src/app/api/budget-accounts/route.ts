@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
+import { startNewBudget } from '@/lib/subscription-access-control';
 import {
   getUserAccounts,
   resolveActiveAccountId,
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
       });
 
     if (userError) throw userError;
+    await startNewBudget(user.id, account.id);
 
     return NextResponse.json({ account }, { status: 201 });
   } catch (error: any) {

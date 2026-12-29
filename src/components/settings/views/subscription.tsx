@@ -33,6 +33,7 @@ function SubscriptionPageContent() {
     isPremium,
     isTrialing,
     trialDaysRemaining,
+    trialUsed,
     refreshSubscription,
   } = useSubscription();
   const { isOwner, isLoading: permissionsLoading } = useAccountPermissions();
@@ -46,6 +47,7 @@ function SubscriptionPageContent() {
     changes?: string[];
   } | null>(null);
   const hasSyncedRef = useRef(false);
+  const paymentDue = ["past_due", "unpaid", "incomplete"].includes(subscription?.status ?? "");
 
   // Auto-sync subscription status from Stripe on page load (only once, after loading completes)
   useEffect(() => {
@@ -118,7 +120,7 @@ function SubscriptionPageContent() {
 
   useEffect(() => {
     if (searchParams.get("success") === "true") {
-      setSuccess("Successfully started your 60-day free trial!");
+      setSuccess("Premium is on for every budget you own.");
 
       // Try to sync subscription from Stripe as fallback
       const syncSubscription = async () => {
@@ -152,7 +154,7 @@ function SubscriptionPageContent() {
   // Handle automatic checkout for OAuth signups with premium plan
   useEffect(() => {
     const checkoutParam = searchParams.get("checkout");
-    if (checkoutParam === "premium" && !loading && isOwner && !isPremium) {
+    if (checkoutParam === "premium" && !loading && isOwner && !isPremium && !paymentDue) {
       // Remove the checkout parameter from URL to prevent re-triggering
       const params = new URLSearchParams(searchParams.toString());
       params.delete("checkout");
@@ -184,11 +186,8 @@ function SubscriptionPageContent() {
         },
       );
 
-      if (!response.ok) {
-        throw new Error("Failed to create checkout session");
-      }
-
-      const { url } = await response.json();
+      const { url, error: refused } = await response.json();
+      if (!response.ok) throw new Error(refused || "Failed to start checkout");
       window.location.href = url;
     } catch (err: any) {
       setError(err.message || "Failed to start checkout");
@@ -291,7 +290,7 @@ function SubscriptionPageContent() {
             <div>
               <CardTitle>Current Plan</CardTitle>
               <CardDescription>
-                Your subscription status and details
+                One plan covers every budget you own.
               </CardDescription>
             </div>
             {subscription?.tier === "premium" ? (
@@ -347,7 +346,7 @@ function SubscriptionPageContent() {
           )}
 
           <div className="pt-4">
-            {isPremium ? (
+            {isPremium || paymentDue ? (
               <Button
                 onClick={handleManageSubscription}
                 disabled={actionLoading || !isOwner || permissionsLoading}
@@ -361,7 +360,7 @@ function SubscriptionPageContent() {
                 ) : (
                   <>
                     <CreditCard className="mr-2 h-4 w-4" />
-                    Manage Subscription
+                    {paymentDue ? "Update Payment" : "Manage Subscription"}
                   </>
                 )}
               </Button>
@@ -380,14 +379,14 @@ function SubscriptionPageContent() {
                 ) : (
                   <>
                     <Sparkles className="mr-2 h-4 w-4" />
-                    Start 60-Day Premium Free Trial
+                    {trialUsed ? "Get Premium" : "Start 60-Day Premium Free Trial"}
                   </>
                 )}
               </Button>
             )}
             {!isOwner && !permissionsLoading && (
               <p className="text-sm text-muted-foreground mt-2 text-center">
-                Only account owners can manage subscriptions
+                Only the person who owns this budget can change its plan.
               </p>
             )}
           </div>
@@ -395,7 +394,7 @@ function SubscriptionPageContent() {
       </Card>
 
       {/* Plan Comparison - only show if not premium */}
-      {!isPremium && (
+      {!isPremium && !paymentDue && (
         <Card>
           <CardHeader>
             <CardTitle>Upgrade to Premium</CardTitle>
@@ -442,9 +441,11 @@ function SubscriptionPageContent() {
                       /month
                     </span>
                   </p>
-                  <p className="theme-text-accent text-xs text-green-600 font-semibold mt-1">
-                    60-day free trial
-                  </p>
+                  {!trialUsed && (
+                    <p className="theme-text-accent text-xs text-green-600 font-semibold mt-1">
+                      60-day free trial
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-1">
                     Billed annually as $100/year
                   </p>
@@ -474,7 +475,7 @@ function SubscriptionPageContent() {
                   ) : (
                     <>
                       <Sparkles className="mr-2 h-4 w-4" />
-                      Start 60-Day Premium Free Trial
+                      {trialUsed ? "Get Premium" : "Start 60-Day Premium Free Trial"}
                     </>
                   )}
                 </Button>
