@@ -6,11 +6,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronRight, Search } from "lucide-react";
 import { settingsGroups, settingsSections, settingsHref } from "./catalog";
 import { PageHeading } from "../common";
+import { useBudgets } from "@/hooks/use-budgets";
 import "./settings.css";
 
 export function SettingsShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
+  const { current } = useBudgets();
   const section = settingsSections.find(
     (item) => path === settingsHref(item.id),
   );
@@ -21,7 +23,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
         <ArrowLeft size={16} /> All settings
       </Link>
       <PageHeading
-        eyebrow={`Settings · ${section.scope}`}
+        eyebrow={`Settings · ${section.scope === "Current budget" ? current?.accountName ?? "This budget" : section.scope}`}
         title={section.title}
         description={section.detail}
       />

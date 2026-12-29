@@ -2,6 +2,8 @@ import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
 import { createServiceRoleClient } from '../supabase/server';
 import { sendEmail, renderEmailTemplate } from '../email-utils';
 import { buildNotificationMessageHtml } from './email-message-formatter';
+import { alertLink } from '../notification-utils';
+import { alertTitle } from './budget';
 import type { NotificationData, NotificationPreferences, Notification } from './types';
 import { sendPushNotificationToUser } from '../push-notification-sender';
 import fs from 'fs';
@@ -172,7 +174,7 @@ export class NotificationService {
         if (!subs.error && !subs.data.length) pushDone=true;
         else if (!subs.error) {
           try {
-            const result = await sendPushNotificationToUser(n.user_id,{title:n.title,body:n.message,tag:'notification-'+n.id,data:{url:n.action_url,notificationId:n.id}});
+            const result = await sendPushNotificationToUser(n.user_id,{title:await alertTitle(n),body:n.message,tag:'notification-'+n.id,data:{url:alertLink(n),notificationId:n.id}});
             if (!result.sent) throw Error();
             const saved = await storage.from('notifications').update({plaid_push_done:true}).eq('id',n.id);
             if (saved.error) throw Error();
@@ -251,10 +253,10 @@ export class NotificationService {
       if (hasPushSubscription) {
         try {
           const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-          const actionUrl = notification.action_url || `${baseUrl}/notifications`;
+          const actionUrl = alertLink(notification) || `${baseUrl}/notifications`;
           
           const { sent, failed } = await sendPushNotificationToUser(notification.user_id, {
-            title: notification.title,
+            title: await alertTitle(notification),
             body: notification.message,
             icon: `${baseUrl}${APP_ICON}`,
             badge: `${baseUrl}${NOTIFICATION_BADGE}`,
@@ -361,11 +363,12 @@ export class NotificationService {
       notification.message,
       notification.metadata
     );
+    const title = await alertTitle(notification);
     const templateVariables = {
-      Title: notification.title,
+      Title: title,
       Message: notification.message,
       MessageHTML: messageHtml,
-      ActionURL: notification.action_url || '',
+      ActionURL: alertLink(notification) || '',
       ActionLabel: notification.action_label || 'View Details',
       UnsubscribeURL: notification.metadata?.settingsUrl || `${baseUrl}/settings/notifications`,
       LogoURL: logoUrl,
@@ -378,7 +381,7 @@ export class NotificationService {
       html = renderEmailTemplate('notifications/notification-generic', templateVariables);
     }
 
-    await sendEmail(user.email, notification.title, html);
+    await sendEmail(user.email, title, html);
   }
 
   /**

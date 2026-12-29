@@ -1,4 +1,4 @@
-import { startNewBudget } from '@/lib/subscription-access-control';
+import { BUDGET_NAME_MAX, createBudget } from '@/lib/budgets';
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -77,86 +77,18 @@ export async function GET(request: NextRequest) {
             return response;
           }
 
-          // No pending invitations - check if user already has a budget account
-          // If not, create one automatically (this is a new user signing up normally)
-          const { data: existingAccounts } = await adminSupabase
-            .from('budget_accounts')
-            .select('id')
-            .eq('owner_id', user.id)
-            .is('deleted_at', null)
-            .limit(1);
+          // Somebody signing up gets a budget. Everybody else opens their default, or the one this device had open.
+          const [{ data: owned }, { data: shared }] = await Promise.all([
+            adminSupabase.from('budget_accounts').select('id').eq('owner_id', user.id).is('deleted_at', null).limit(1),
+            adminSupabase.from('account_users').select('account_id').eq('user_id', user.id).eq('status', 'active').limit(1),
+          ]);
+          if (!owned?.length && !shared?.length) {
+            const made = await createBudget(user.id, user.email?.split('@')[0].slice(0, BUDGET_NAME_MAX) || 'My Budget');
 
-          const existingCookie = request.cookies.get('active_account_id');
-          
-          if (!existingAccounts || existingAccounts.length === 0) {
-            // User doesn't have an owned account
-            // Check if they have shared accounts (collaborator accounts)
-            const { data: sharedAccounts } = await adminSupabase
-              .from('account_users')
-              .select('account_id')
-              .eq('user_id', user.id)
-              .eq('status', 'active')
-              .limit(1);
-
-            if (sharedAccounts && sharedAccounts.length > 0) {
-              // User is a collaborator without their own account - set shared account as active
-              if (!existingCookie) {
-                response.cookies.set('active_account_id', sharedAccounts[0].account_id.toString(), {
-                  httpOnly: true,
-                  secure: process.env.NODE_ENV === 'production',
-                  sameSite: 'lax',
-                  maxAge: 60 * 60 * 24 * 365, // 1 year
-                });
-              }
-            } else {
-              // User has no accounts at all - create one automatically (new user signing up normally)
-              const accountName = user.email?.split('@')[0] || 'My Budget';
-              const { data: newAccount, error: accountError } = await adminSupabase
-                .from('budget_accounts')
-                .insert({
-                  owner_id: user.id,
-                  name: accountName,
-                })
-                .select('id')
-                .single();
-
-              if (!accountError && newAccount) {
-                // Add user as owner in account_users
-                await adminSupabase
-                  .from('account_users')
-                  .insert({
-                    account_id: newAccount.id,
-                    user_id: user.id,
-                    role: 'owner',
-                    status: 'active',
-                    accepted_at: new Date().toISOString(),
-                  });
-                await startNewBudget(user.id, newAccount.id);
-
-                // Set the newly created account as the active account
-                response.cookies.set('active_account_id', newAccount.id.toString(), {
-                  httpOnly: true,
-                  secure: process.env.NODE_ENV === 'production',
-                  sameSite: 'lax',
-                  maxAge: 60 * 60 * 24 * 365, // 1 year
-                });
-
-                // A brand-new budget starts in setup, unless the person was headed somewhere specific.
-                if (!searchParams.get('next')) {
-                  response.headers.set('Location', `${origin}/new/setup`);
-                  response.cookies.set(INTERFACE_COOKIE, 'new', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
-                }
-              }
-            }
-          } else {
-            // User already has an owned account - set the first one as active if no cookie is set
-            if (!existingCookie) {
-              response.cookies.set('active_account_id', existingAccounts[0].id.toString(), {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: 'lax',
-                maxAge: 60 * 60 * 24 * 365, // 1 year
-              });
+            // Only a brand-new budget starts in setup, unless the person was headed somewhere specific.
+            if ('id' in made && !searchParams.get('next')) {
+              response.headers.set('Location', `${origin}/new/setup`);
+              response.cookies.set(INTERFACE_COOKIE, 'new', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
             }
           }
         } catch (err) {
@@ -170,7 +102,7 @@ export async function GET(request: NextRequest) {
         // Redirect to subscription page which will handle checkout creation
         const checkoutRedirectUrl = `${origin}/settings/subscription?checkout=premium`;
         
-        // Keep both session and active-account cookies on the checkout redirect.
+        // Keep the session cookies on the checkout redirect.
         response.headers.set('Location', checkoutRedirectUrl);
         return response;
       }

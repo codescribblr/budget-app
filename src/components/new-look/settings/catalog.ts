@@ -80,13 +80,13 @@ export const settingsSections = [
   {
     id: "account",
     group: "budget",
-    title: "Budget",
-    description: "Rename your budget, find its reference, or close it.",
+    title: "Budgets",
+    description: "Add a budget, change its name or color, or delete it.",
     detail:
-      "Manage the budget selected in the sidebar.",
+      "Keep money that shouldn’t mix in separate budgets, like a household and a rental.",
     icon: House,
-    keywords: "household rename delete budget account reference id",
-    scope: "Current budget",
+    keywords: "household rename delete new second business rental default color switch leave restore budget account reference id",
+    scope: "Your login",
   },
   {
     id: "automatic-imports",

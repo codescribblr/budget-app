@@ -1,15 +1,9 @@
 "use client";
-import { freshFetch as fetch } from "@/lib/view-freshness";
 
-import { useInterfacePath } from "@/hooks/use-interface-path";
-
-import { useState, useEffect, useRef } from "react";
-import { useResourceVersion } from "@/components/new-look/use-resource-version";
-import { usePathname } from "next/navigation";
-import { SkeletonLine } from "@/components/new-look/home-skeleton";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { setTabBudget } from '@/lib/tab-budget';
+import { deleteLogin } from "@/lib/delete-login";
+import { signOut } from "@/lib/sign-out";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -33,20 +27,12 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Trash2, Edit2, Check, X, Copy } from "lucide-react";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
-import { clearBudgetAccountsCache } from "@/lib/budget-accounts-cache";
+import { budgetsChanged, clearBudgetAccountsCache } from "@/lib/budget-accounts-cache";
 
 export default function AccountPage() {
-  const modern=usePathname().startsWith("/new");
-  const version=useResourceVersion("settings");
-  const loaded=useRef(false), dirty=useRef(false), sequence=useRef(0);
-  const [revision,setRevision]=useState<string>();
-  const [latestRevision,setLatestRevision]=useState<string>();
-  const interfacePath = useInterfacePath();
   const router = useRouter();
-  const supabase = createClient();
   const { isOwner, isLoading: permissionsLoading } = useAccountPermissions();
 
-  const deletionRevision=useRef<string|undefined>(undefined);
   const [showDeleteAccountDialog, setShowDeleteAccountDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [accountCount, setAccountCount] = useState<number | null>(null);
@@ -62,20 +48,16 @@ export default function AccountPage() {
 
   useEffect(() => {
     fetchAccountInfo();
-    return () => { sequence.current++; };
-  }, [version]);
+  }, []);
 
   const fetchAccountInfo = async () => {
-    const id=++sequence.current;
-    setLoadingAccountInfo(!loaded.current);
+    setLoadingAccountInfo(true);
     setLoadError(false);
     try {
       const response = await fetch("/api/budget-accounts");
       if (!response.ok) throw new Error("Couldn’t load this budget");
       {
         const data = await response.json();
-        if(id!==sequence.current)return;
-        loaded.current=true;
         const accounts = data.accounts || [];
         setAccountCount(accounts.length);
         setActiveAccountId(data.activeAccountId);
@@ -88,29 +70,27 @@ export default function AccountPage() {
           );
           if (currentAccount) {
             setAccountName(currentAccount.accountName || "");
-            setLatestRevision(currentAccount.revision);
-            if(!dirty.current) {setRevision(currentAccount.revision);setNewAccountName(currentAccount.accountName || "");}
+            setNewAccountName(currentAccount.accountName || "");
             setAccountPublicId(currentAccount.accountPublicId ?? null);
           }
         }
       }
     } catch (error) {
-      if(id!==sequence.current)return;
       setLoadError(true);
       console.error("Error fetching account info:", error);
     } finally {
-      if(id===sequence.current)setLoadingAccountInfo(false);
+      setLoadingAccountInfo(false);
     }
   };
 
   const handleStartRename = () => {
     setNewAccountName(accountName);
-    dirty.current=true; setRevision(latestRevision); setEditingName(true);
+    setEditingName(true);
   };
 
   const handleCancelRename = () => {
     setNewAccountName(accountName);
-    dirty.current=false; setRevision(latestRevision); setEditingName(false);
+    setEditingName(false);
   };
 
   const handleCopyAccountId = async () => {
@@ -152,7 +132,7 @@ export default function AccountPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ name: trimmedName, ...(modern ? {expectedRevision:revision,expectedBudgetId:activeAccountId} : {}) }),
+        body: JSON.stringify({ name: trimmedName }),
       });
 
       if (!response.ok) {
@@ -161,20 +141,11 @@ export default function AccountPage() {
       }
 
       const data = await response.json();
-      dirty.current=false; setRevision(data.account.revision); setLatestRevision(data.account.revision);
       setAccountName(data.account.name);
       setEditingName(false);
       toast.success("Budget renamed");
 
-      // Clear cache and trigger account switcher refresh
-      clearBudgetAccountsCache();
-
-      // Dispatch event to update account switcher and other components
-      window.dispatchEvent(
-        new CustomEvent("accountRenamed", {
-          detail: { accountId: activeAccountId, newName: data.account.name },
-        }),
-      );
+      budgetsChanged();
 
       router.refresh();
     } catch (error: any) {
@@ -197,7 +168,7 @@ export default function AccountPage() {
     try {
       // Delete the current budget account
       const response = await fetch(`/api/budget-accounts/${activeAccountId}`, {
-        method: "DELETE", headers:{"Content-Type":"application/json"}, body:JSON.stringify(modern ? {expectedRevision:deletionRevision.current,expectedBudgetId:activeAccountId} : {}),
+        method: "DELETE",
       });
 
       if (!response.ok) {
@@ -215,69 +186,23 @@ export default function AccountPage() {
       clearBudgetAccountsCache();
 
       if (isOnlyAccount) {
-        // This was their only account - delete user account and log out
+        // The login goes with somebody's only budget.
         try {
-          const deleteUserResponse = await fetch("/api/user/delete-account", {
-            method: "DELETE",
-          });
-
-          if (!deleteUserResponse.ok) {
-            const errorData = await deleteUserResponse.json().catch(() => ({}));
-            const errorMessage = errorData.error || "Unknown error";
-            console.error("Failed to delete user account:", errorMessage);
-
-            // Show error to user and don't log out - they still have an account
-            toast.error("Couldn’t delete your login", {
-              description: errorMessage,
-            });
-            setIsDeleting(false);
-            setShowDeleteAccountDialog(false);
-            return; // Don't proceed with logout if deletion failed
-          }
-
-          // Verify user account was actually deleted by trying to get user info
-          // If deletion succeeded, this should fail
-          try {
-            const {
-              data: { user: currentUser },
-            } = await supabase.auth.getUser();
-            if (currentUser) {
-              // User still exists - deletion didn't work
-              console.error("User account still exists after deletion attempt");
-              toast.error("Couldn’t delete your login", {
-                description:
-                  "Your login wasn’t fully deleted. Please contact support.",
-              });
-              setIsDeleting(false);
-              setShowDeleteAccountDialog(false);
-              return;
-            }
-          } catch (authError) {
-            // Expected - user should not exist, so getUser should fail
-            // This means deletion succeeded
-          }
-
-          // User account deletion succeeded - now log out
+          await deleteLogin();
           toast.success("Your budget and login were deleted");
-          await supabase.auth.signOut();
-          setTabBudget(null);
           router.push("/login");
-        } catch (error) {
-          console.error("Error deleting user account:", error);
-          toast.error("Couldn’t delete your login", {
-            description: "An unexpected error occurred. Please try again.",
-          });
+        } catch (error: any) {
+          toast.error("Couldn’t delete your login", { description: error.message });
           setIsDeleting(false);
-          return; // Don't proceed with logout if deletion failed
+          setShowDeleteAccountDialog(false);
         }
       } else if (remainingAccounts > 0) {
         // User has other accounts - redirect to account selection
         // The AccountSelectionGuard will handle showing the account chooser
-        window.location.href = interfacePath("/dashboard");
+        window.location.href = "/dashboard";
       } else {
         // No remaining accounts - redirect to login
-        await supabase.auth.signOut();
-        setTabBudget(null);
+        await signOut();
         router.push("/login");
       }
     } catch (error: any) {
@@ -287,7 +212,7 @@ export default function AccountPage() {
     }
   };
 
-  if (loadError && !loaded.current)
+  if (loadError)
     return (
       <div role="alert" className="space-y-4">
         <p>We couldn’t load this budget.</p>
@@ -308,7 +233,7 @@ export default function AccountPage() {
           <div className="flex items-center gap-2">
             <code className="flex-1 rounded-md border bg-muted px-3 py-2 text-sm font-mono break-all">
               {loadingAccountInfo
-                ? (modern ? <SkeletonLine width="75%" height={16} /> : "Loading...")
+                ? "Loading..."
                 : (accountPublicId ?? "No budget is open")}
             </code>
             <Button
@@ -338,7 +263,6 @@ export default function AccountPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {editingName && revision!==latestRevision && <div className="nl-notice" role="status"><p>The saved name is now “{accountName}”. Your entry is retained.</p><Button onClick={()=>setRevision(latestRevision)}>Keep my entered name</Button><Button variant="outline" onClick={handleCancelRename}>Use saved name</Button></div>}
             {editingName ? (
               <div className="space-y-4">
                 <div>
@@ -387,7 +311,7 @@ export default function AccountPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">
-                    {accountName || (modern && loadingAccountInfo ? <SkeletonLine width={160} height={16} /> : "Loading...")}
+                    {accountName || "Loading..."}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     This name appears in the budget switcher and throughout the app
@@ -411,7 +335,6 @@ export default function AccountPage() {
       <Card className="border-destructive">
         <CardHeader>
           <CardTitle className="text-destructive">Danger Zone</CardTitle>
-          <CardDescription>These can’t be undone</CardDescription>
         </CardHeader>
         <CardContent>
           <div>
@@ -419,11 +342,11 @@ export default function AccountPage() {
               Delete this budget
             </h3>
             <p className="text-sm text-muted-foreground mb-3">
-              Permanently delete this budget and everything in it. This can’t be undone.
+              Delete this budget and everything in it.
             </p>
             <Button
               variant="destructive"
-              onClick={() => {deletionRevision.current=revision;setShowDeleteAccountDialog(true);}}
+              onClick={() => setShowDeleteAccountDialog(true)}
               disabled={!isOwner || permissionsLoading || loadingAccountInfo}
             >
               <Trash2 className="mr-2 h-4 w-4" />
@@ -445,7 +368,7 @@ export default function AccountPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this budget permanently?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this budget?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
                 {accountCount === 1 ? (
@@ -465,15 +388,15 @@ export default function AccountPage() {
                 ) : (
                   <>
                     <p className="mb-2">
-                      This will permanently delete this budget and everything in it.
+                      This deletes the budget and everything in it.
                       Its bank connections, API keys, imports and alerts stop right away.
                     </p>
                     <p className="mb-2 text-sm text-muted-foreground">
                       You have {accountCount} budget{accountCount !== 1 ? "s" : ""} in all.
                       After this one is deleted, you can choose another.
                     </p>
-                    <p className="text-sm font-semibold text-destructive">
-                      This action cannot be undone.
+                    <p className="text-sm">
+                      You can bring it back for 30 days, from Settings → Budgets in the new look.
                     </p>
                   </>
                 )}

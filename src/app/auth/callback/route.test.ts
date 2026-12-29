@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-const mocks = vi.hoisted(() => ({ server: vi.fn(), service: vi.fn(), signOut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ server: vi.fn(), service: vi.fn(), signOut: vi.fn(), create: vi.fn() }));
 vi.mock('@supabase/ssr', () => ({ createServerClient: mocks.server }));
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: mocks.service }));
+vi.mock('@/lib/budgets', () => ({ BUDGET_NAME_MAX: 60, createBudget: mocks.create }));
 import { GET } from './route';
 
 describe('authentication callback redirects', () => {
@@ -10,6 +11,7 @@ describe('authentication callback redirects', () => {
   let callbackUser: {id:string;email:string;email_confirmed_at?:string;identities?:{provider:string}[]};
   beforeEach(() => {
     vi.resetAllMocks(); invited = false; brandNew = false;
+    mocks.create.mockResolvedValue({ id: 91 });
     callbackUser={id:'synthetic-owner',email:'owner@example.test'};
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://budget-stage.jrwdev.com');
@@ -44,7 +46,9 @@ describe('authentication callback redirects', () => {
     for (const [name, value] of [['sb-test-auth-token.0', 'synthetic-first'], ['sb-test-auth-token.1', 'synthetic-second']]) {
       expect(response.cookies.get(name)).toMatchObject({ name, value, secure: true, httpOnly: true, path: '/', sameSite: 'lax' });
     }
-    if (!invitation) expect(response.cookies.get('active_account_id')?.value).toBe('74');
+    // Their default budget opens, or the one this device had open. Signing in doesn't pick.
+    expect(response.cookies.get('active_account_id')).toBeUndefined();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
   it.each([
     ['?code=fixture', '/new/setup'],
@@ -54,7 +58,7 @@ describe('authentication callback redirects', () => {
     brandNew = true;
     const response = await GET(new NextRequest(`http://127.0.0.1:3000/auth/callback${query}`));
     expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com' + path);
-    expect(response.cookies.get('active_account_id')?.value).toBe('91');
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith('synthetic-owner', 'owner');
     if (path === '/new/setup') expect(response.cookies.get('budget-interface')?.value).toBe('new');
   });
   it('resumes the requested page on Jarback after a Google sign-in', async () => {

@@ -1,19 +1,25 @@
 import { freshFetch as fetch } from "./view-freshness";
 import { resourceRefresh } from "./resource-refresh";
+import type { BudgetColor } from "./budget-colors";
 /**
  * Shared client-side cache for budget accounts API calls
  * Prevents duplicate calls from AccountSwitcher and AccountSelectionGuard
  */
 
-interface BudgetAccountsData {
-  accounts: Array<{
-    accountId: number;
-    accountPublicId: string;
-    accountName: string;
-    role: 'owner' | 'editor' | 'viewer';
-    isOwner: boolean;
-  }>;
+export interface BudgetEntry {
+  accountId: number;
+  accountPublicId: string;
+  accountName: string;
+  color: BudgetColor;
+  role: 'owner' | 'editor' | 'viewer';
+  isOwner: boolean;
+  revision: string;
+}
+export interface BudgetAccountsData {
+  accounts: BudgetEntry[];
   activeAccountId: number | null;
+  /** Opens after signing in, and on a new device. */
+  defaultAccountId: number | null;
   hasOwnAccount: boolean;
   isAdmin: boolean;
 }
@@ -80,6 +86,7 @@ export async function fetchBudgetAccounts(): Promise<BudgetAccountsData> {
       const result: BudgetAccountsData = {
         accounts: data.accounts || [],
         activeAccountId: data.activeAccountId,
+        defaultAccountId: data.defaultAccountId ?? null,
         hasOwnAccount: data.hasOwnAccount || false,
         isAdmin: data.isAdmin || false,
       };
@@ -102,6 +109,12 @@ export async function fetchBudgetAccounts(): Promise<BudgetAccountsData> {
   return fetchPromise;
 }
 
+/** Something about the budgets changed here. Every list of them on the page loads again. */
+export function budgetsChanged(): void {
+  clearBudgetAccountsCache();
+  window.dispatchEvent(new Event('accountRenamed'));
+}
+
 /**
  * Clear the cache (useful after account switching)
  */
@@ -113,12 +126,3 @@ export function clearBudgetAccountsCache(): void {
     promise: null,
   };
 }
-
-
-
-
-
-
-
-
-

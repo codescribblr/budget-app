@@ -4,10 +4,45 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
+import { isBudgetColor } from '@/lib/budget-colors';
+import { budgetName, budgetProblem } from '@/lib/budgets';
+
+/**
+ * GET /api/budget-accounts/[id]
+ * What's inside a budget, for its owner to see before deleting it
+ */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser();
+    const accountId = Number((await params).id);
+    const { data: budget } = Number.isSafeInteger(accountId)
+      ? await supabase.from('budget_accounts').select('id').eq('id', accountId).eq('owner_id', user.id).is('deleted_at', null).maybeSingle()
+      : { data: null };
+    if (!budget) return NextResponse.json({ error: 'Budget not found' }, { status: 404 });
+
+    const count = async (table: string, column = 'account_id') => {
+      const { count: rows, error } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(column, accountId);
+      if (error) throw error;
+      return rows ?? 0;
+    };
+    const [cash, cards, loans, assets, envelopes, transactions, members] = await Promise.all([
+      count('accounts'), count('credit_cards'), count('loans'), count('non_cash_assets'),
+      count('categories'), count('transactions', 'budget_account_id'), count('account_users'),
+    ]);
+    // The owner is a member too.
+    return NextResponse.json({ accounts: cash + cards + loans + assets, envelopes, transactions, people: Math.max(0, members - 1) });
+  } catch (error: any) {
+    if (error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    console.error('Error counting what a budget holds:', error);
+    return NextResponse.json({ error: 'Couldn’t load what’s in this budget' }, { status: 500 });
+  }
+}
 
 /**
  * PUT /api/budget-accounts/[id]
- * Update a budget account (currently only supports renaming)
+ * Changes a budget's name, and its color when the body has one
  * Only account owners can update their accounts
  */
 export async function PUT(
@@ -27,13 +62,13 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const { name } = body;
+    const name = budgetName(body.name);
     const guard = rowPrecondition(body, await getActiveAccountId());
     if (guard.response) return guard.response;
 
-    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    if (!name || (body.color !== undefined && !isBudgetColor(body.color))) {
       return NextResponse.json(
-        { error: 'Enter a budget name' },
+        { error: 'Enter a budget name of up to 60 characters' },
         { status: 400 }
       );
     }
@@ -61,9 +96,11 @@ export async function PUT(
     }
 
     // Update the account name
-    let query=supabase.from('budget_accounts').update({name:name.trim(),updated_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
+    let query=supabase.from('budget_accounts').update({name,...(body.color && {color:body.color}),updated_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
     if (guard.revision) query=query.eq('revision',guard.revision);
-    const {data:updatedAccount,error:updateError}=await query.select('id,name,owner_id,updated_at,revision').maybeSingle();
+    const {data:updatedAccount,error:updateError}=await query.select('id,name,color,owner_id,updated_at,revision').maybeSingle();
+    // The database allows one budget of each name per owner.
+    if (updateError?.code === '23505') return budgetProblem('name');
     if (!updateError && !updatedAccount && guard.revision) return staleRowResponse();
 
     if (updateError) {

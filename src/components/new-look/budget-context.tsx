@@ -1,5 +1,5 @@
 "use client";
-import { registerUnsavedChanges } from '@/lib/deployment/unsaved-changes';
+import { hasUnsavedChanges, registerUnsavedChanges } from '@/lib/deployment/unsaved-changes';
 import {
   Fragment,
   createContext,
@@ -284,7 +284,7 @@ export function useUnsavedChanges(dirty: boolean) {
     if (!dirty) return;
     const unregister = registerUnsavedChanges();
     const unload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
+      if (hasUnsavedChanges()) event.preventDefault();
     };
     const navigate = (event: MouseEvent) => {
       const link = (event.target as HTMLElement).closest(

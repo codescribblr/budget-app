@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/pagination';
 import { Archive, ArchiveRestore, Check, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
+import { BudgetLabel } from "@/components/new-look/budgets/label";
 import { formatDistanceToNow } from 'date-fns';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getNotificationPreview } from '@/lib/notification-utils';
@@ -26,6 +27,7 @@ interface Notification {
   message: string;
   action_url: string | null;
   action_label: string | null;
+  budget_account_id: number | null;
   is_read: boolean;
   is_archived?: boolean;
   archived_at?: string | null;
@@ -340,7 +342,8 @@ export default function NotificationsPage() {
                       <p className="text-sm text-muted-foreground mt-1">
                         {getNotificationPreview(notification.message, 150)}
                       </p>
-                      <p className="text-xs text-muted-foreground mt-2">
+                      <p className="text-xs text-muted-foreground mt-2 flex items-center gap-2">
+                        <BudgetLabel budgetId={notification.budget_account_id} />
                         {formatDistanceToNow(
                           new Date(
                             isArchivedView && notification.archived_at

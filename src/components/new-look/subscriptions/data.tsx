@@ -1,7 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { SubscriptionsChange } from "@/app/api/new/subscriptions/route";
 import { useFeatures } from "@/contexts/FeatureContext";
@@ -58,9 +57,7 @@ export function useSubscriptions() {
 export function SubscriptionsProvider({ children }: { children: ReactNode }) {
   const { loading, error, hasPremium, isFeatureEnabled, refreshFeatures } = useFeatures();
   const { data: budget } = useBudget();
-  const opening = useBudgetInLink();
-  if (opening === "failed") return <CantLoad retry={() => window.location.reload()} />;
-  if (opening || !budget) return <PageSkeleton />;
+  if (!budget) return <PageSkeleton />;
   if (hasPremium && isFeatureEnabled("recurring_transactions")) return <Loaded>{children}</Loaded>;
   if (error) return <CantLoad retry={() => void refreshFeatures()} />;
   if (loading) return <PageSkeleton />;
@@ -96,20 +93,6 @@ const CantLoad = ({ retry }: { retry: () => void }) => (
     <button type="button" className="nl-primary" onClick={retry}>Try again</button>
   </section>
 );
-
-/** A link in an email names its budget. Opens that one first if they were last in another. */
-function useBudgetInLink(): boolean | "failed" {
-  const wanted = Number(useSearchParams().get("budget"));
-  const pathname = usePathname();
-  const { data: budget } = useBudget();
-  const [failed, setFailed] = useState(false);
-  const opening = !!budget && wanted !== budget.identity.activeAccountId && budget.identity.accounts.some(({ accountId }) => accountId === wanted);
-  useEffect(() => {
-    if (!opening) return;
-    budgetRequest("/api/budget-accounts/switch", { accountId: wanted }).then(() => window.location.replace(pathname), () => setFailed(true));
-  }, [opening, wanted, pathname]);
-  return opening && failed ? "failed" : opening;
-}
 
 /** One save at a time per control. A second tap does nothing until the first settles. */
 export function useSaving() {

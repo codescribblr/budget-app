@@ -60,7 +60,7 @@ export function FirstMonth() {
   if (!visible) return null;
   if (unfinished) return (
     <section className="nl-panel nl-first-month" aria-labelledby="finish-setup-title" data-tour="first-month">
-      <h2 id="finish-setup-title">{progress.status === "draft" ? "Your setup is saved" : "Set up your first budget"}</h2>
+      <h2 id="finish-setup-title">{progress.status === "draft" ? "Your setup is saved" : "Set up this budget"}</h2>
       <p>{progress.status === "draft" ? "Pick up right where you left off." : "Answer a few questions and we’ll build it for you, or build it yourself with step-by-step help."}</p>
       <div className="nl-first-actions"><Link className="nl-primary" href="/new/setup">{progress.status === "draft" ? "Finish setup" : "Set it up for me"} <ArrowRight size={16} aria-hidden /></Link><Link className="nl-secondary" href="/new?tour=build">Show me how to do it</Link></div>
     </section>

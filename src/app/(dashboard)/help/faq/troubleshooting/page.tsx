@@ -175,12 +175,13 @@ export default function TroubleshootingFAQPage() {
                     Settings → Budget
                   </Link>
                 </li>
-                <li>Click "Delete this budget"</li>
-                <li>Confirm that you want to delete your budget</li>
-                <li>Create a new budget if you want one</li>
+                <li>Delete the budget and confirm</li>
+                <li>
+                  In the new look, choose <strong>New budget</strong> from the budget menu. With Premium, you can do this before you delete the old one
+                </li>
               </ol>
               <p className="mt-2">
-                <strong>Warning:</strong> This will delete your budget and everything in it, including accounts, categories, transactions, goals, and settings. If it’s your only budget, your login is deleted too. This can’t be undone (unless you have a backup).
+                <strong>Warning:</strong> Deleting a budget deletes everything in it, including accounts, categories, transactions, goals, and settings. You can bring it back for 30 days from <strong>Settings → Budgets</strong> in the new look, but you’ll need to connect its banks and invite people again. If it’s your only budget, your login is deleted too, and that can’t be undone.
               </p>
             </>
           }

@@ -1,9 +1,8 @@
-import { startNewBudget } from './subscription-access-control';
 import { getAuthenticatedUser } from './supabase-queries';
 import { getExternalApiAccountOverride } from './external-api-overrides';
 import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
-import { createServiceRoleClient } from './supabase/server';
+import type { BudgetColor } from './budget-colors';
 import { TAB_BUDGET_HEADER } from './tab-budget';
 
 export interface AccountMembership {
@@ -11,6 +10,7 @@ export interface AccountMembership {
   accountPublicId: string;
   role: 'owner' | 'editor' | 'viewer';
   accountName: string;
+  color: BudgetColor;
   revision?: string;
   isOwner: boolean;
 }
@@ -18,7 +18,7 @@ export interface AccountMembership {
 const ACTIVE_ACCOUNT_COOKIE = 'active_account_id';
 
 /** Whether the signed-in person owns this budget or is an active member of it. */
-async function canOpenBudget(accountId: number): Promise<boolean> {
+export async function userHasAccountAccess(accountId: number): Promise<boolean> {
   const { supabase, user } = await getAuthenticatedUser();
   const { data: account } = await supabase
     .from('budget_accounts')
@@ -56,7 +56,7 @@ export async function tabBudgetUnavailable(): Promise<boolean> {
 
 /**
  * The budget this request is for: the API key's, else the one the browser tab named, else the
- * cookie's, else the person's oldest. Uses React's cache() so a request looks it up once.
+ * cookie's, else the person's default. Uses React's cache() so a request looks it up once.
  */
 export const getActiveAccountId = cache(async (): Promise<number | null> => {
   const accountOverride = getExternalApiAccountOverride();
@@ -69,206 +69,57 @@ export const getActiveAccountId = cache(async (): Promise<number | null> => {
   const requested = await requestedBudget();
   if (requested !== null) {
     const id = readBudgetId(requested);
-    return id !== null && (await canOpenBudget(id)) ? id : null;
+    return id !== null && (await userHasAccountAccess(id)) ? id : null;
   }
 
   try {
     const saved = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
     const id = saved ? readBudgetId(saved) : null;
-    if (id !== null && (await canOpenBudget(id))) return id;
+    if (id !== null && (await userHasAccountAccess(id))) return id;
   } catch {
     // Cookie not available, continue to fallback
   }
 
-  // Fallback: Get user's primary account
-  // Priority: owned accounts first, then shared accounts (collaborator accounts)
-  // This ensures collaborators without their own account get their shared account activated
-  
-  // First check if user owns any accounts (prefer oldest / primary account)
-  const { data: ownedAccounts } = await supabase
+  return defaultBudgetId();
+});
+
+/**
+ * The budget to open when nothing else says: the one this person chose, else the oldest they own,
+ * else the oldest shared with them. It never makes a budget. Signing up and the "New budget" button do that.
+ */
+export const defaultBudgetId = cache(async (): Promise<number | null> => {
+  const { supabase, user } = await getAuthenticatedUser();
+
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('default_budget_id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  const chosen: number | null = profile?.default_budget_id ?? null;
+  if (chosen !== null && (await userHasAccountAccess(chosen))) return chosen;
+
+  const { data: owned } = await supabase
     .from('budget_accounts')
     .select('id')
     .eq('owner_id', user.id)
     .is('deleted_at', null)
     .order('id', { ascending: true })
     .limit(1);
+  if (owned?.length) return owned[0].id;
 
-  if (ownedAccounts && ownedAccounts.length > 0) {
-    return ownedAccounts[0].id;
-  }
-
-  // If no owned accounts, check shared accounts (user is a collaborator)
-  const { data: accountUsers } = await supabase
+  const { data: shared } = await supabase
     .from('account_users')
     .select('account_id, role')
     .eq('user_id', user.id)
     .eq('status', 'active')
     .order('account_id', { ascending: true })
     .limit(1);
-
-  if (accountUsers && accountUsers.length > 0) {
-    return accountUsers[0].account_id;
-  }
-
-  // No accounts accessible — do not auto-create here. Account provisioning is handled
-  // explicitly during signup (auth callback) or via POST /api/budget-accounts.
-  return null;
+  return shared?.[0]?.account_id ?? null;
 });
 
-/**
- * Provision a default budget account for new users who have none.
- * Uses service role for reliable checks and must only be called from explicit
- * provisioning flows (signup/auth callback), NOT from read-only GET handlers.
- */
-export async function provisionDefaultBudgetAccountIfNeeded(): Promise<number | null> {
-  const { user } = await getAuthenticatedUser();
-  const adminSupabase = createServiceRoleClient();
-
-  const { data: pendingInvitations } = await adminSupabase
-    .from('account_invitations')
-    .select('id')
-    .eq('email', user.email?.toLowerCase() || '')
-    .is('accepted_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .limit(1);
-
-  if (pendingInvitations && pendingInvitations.length > 0) {
-    return null;
-  }
-
-  const findExistingOwnedAccount = async () => {
-    const { data } = await adminSupabase
-      .from('budget_accounts')
-      .select('id')
-      .eq('owner_id', user.id)
-      .is('deleted_at', null)
-      .order('id', { ascending: true })
-      .limit(1);
-    return data?.[0]?.id ?? null;
-  };
-
-  const existingOwnedId = await findExistingOwnedAccount();
-  if (existingOwnedId) {
-    await setActiveAccountIdCookie(existingOwnedId);
-    return existingOwnedId;
-  }
-
-  const { data: sharedAccounts } = await adminSupabase
-    .from('account_users')
-    .select('account_id')
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .order('account_id', { ascending: true })
-    .limit(1);
-
-  if (sharedAccounts && sharedAccounts.length > 0) {
-    await setActiveAccountIdCookie(sharedAccounts[0].account_id);
-    return sharedAccounts[0].account_id;
-  }
-
-  const accountName = user.email?.split('@')[0] || 'My Budget';
-  const { data: newAccount, error: accountError } = await adminSupabase
-    .from('budget_accounts')
-    .insert({
-      owner_id: user.id,
-      name: accountName,
-    })
-    .select('id')
-    .single();
-
-  if (accountError) {
-    // Another concurrent request may have created the account — re-check
-    const racedId = await findExistingOwnedAccount();
-    if (racedId) {
-      await setActiveAccountIdCookie(racedId);
-      return racedId;
-    }
-    console.error('Error provisioning default budget account:', accountError);
-    return null;
-  }
-
-  if (!newAccount) {
-    return null;
-  }
-
-  await adminSupabase
-    .from('account_users')
-    .insert({
-      account_id: newAccount.id,
-      user_id: user.id,
-      role: 'owner',
-      status: 'active',
-      accepted_at: new Date().toISOString(),
-    });
-  await startNewBudget(user.id, newAccount.id);
-
-  await setActiveAccountIdCookie(newAccount.id);
-  return newAccount.id;
-}
-
-/**
- * Resolve the best active account id for the current user without side effects.
- * Prefers the oldest owned account when no valid cookie is set.
- */
-export async function resolveActiveAccountId(
-  accounts: AccountMembership[]
-): Promise<number | null> {
-  const active = await getActiveAccountId();
-  if (active) {
-    return active;
-  }
-  if ((await requestedBudget()) !== null) {
-    return null;
-  }
-
-  if (accounts.length === 0) {
-    return null;
-  }
-
-  const ownedAccounts = accounts.filter((a) => a.isOwner);
-  if (ownedAccounts.length > 0) {
-    return ownedAccounts.reduce((oldest, account) =>
-      account.accountId < oldest.accountId ? account : oldest
-    ).accountId;
-  }
-
-  return accounts[0].accountId;
-}
-
-/**
- * Set the active account ID (stores in cookie)
- * This function verifies access and sets the cookie
- * Must be called from a route handler context where cookies() is available
- */
-export async function setActiveAccountId(accountId: number): Promise<void> {
-  const { supabase, user } = await getAuthenticatedUser();
-  
-  // Verify user has access to this account
-  const { data } = await supabase
-    .from('account_users')
-    .select('account_id')
-    .eq('account_id', accountId)
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .single();
-  
-  if (!data) {
-    // Check if user is owner
-    const { data: account } = await supabase
-      .from('budget_accounts')
-      .select('id')
-      .eq('id', accountId)
-      .eq('owner_id', user.id)
-      .single();
-    
-    if (!account) {
-      throw new Error('Unauthorized: You don’t have access to this budget');
-    }
-  }
-  
-  // Set the cookie
-  const cookieStore = await cookies();
-  cookieStore.set(ACTIVE_ACCOUNT_COOKIE, accountId.toString(), {
+/** Remembers the budget this device opened last. Check first that the person can open it. */
+export async function rememberBudget(accountId: number): Promise<void> {
+  (await cookies()).set(ACTIVE_ACCOUNT_COOKIE, accountId.toString(), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -276,19 +127,9 @@ export async function setActiveAccountId(accountId: number): Promise<void> {
   });
 }
 
-/**
- * Set the active account ID cookie without verification
- * Use this when you've already verified access (e.g., after creating account or accepting invitation)
- * Must be called from a route handler context where cookies() is available
- */
-export async function setActiveAccountIdCookie(accountId: number): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(ACTIVE_ACCOUNT_COOKIE, accountId.toString(), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 60 * 60 * 24 * 365, // 1 year
-  });
+/** After signing out, the next person to sign in here starts in their own default budget. */
+export async function forgetBudget(): Promise<void> {
+  (await cookies()).delete(ACTIVE_ACCOUNT_COOKIE);
 }
 
 /**
@@ -300,7 +141,7 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
   // Get owned accounts first (owners might not be in account_users)
   const { data: ownedAccounts } = await supabase
     .from('budget_accounts')
-    .select('id, public_id, name, owner_id, revision')
+    .select('id, public_id, name, color, owner_id, revision')
     .eq('owner_id', user.id)
     .is('deleted_at', null);
   
@@ -324,6 +165,7 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
         role: 'owner',
         revision: account.revision,
         accountName: account.name || 'My Budget',
+        color: account.color,
         isOwner: true,
       });
     }
@@ -340,12 +182,12 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
       // Fetch all shared account details in one query
       const { data: sharedAccounts } = await supabase
         .from('budget_accounts')
-        .select('id, public_id, name, owner_id, revision')
+        .select('id, public_id, name, color, owner_id, revision')
         .in('id', sharedAccountIds)
         .is('deleted_at', null);
       
       // Create a map for quick lookup
-      const accountMap = new Map<number, { id: number; public_id: string; name: string | null; owner_id: string; revision: string }>();
+      const accountMap = new Map<number, { id: number; public_id: string; name: string | null; color: BudgetColor; owner_id: string; revision: string }>();
       sharedAccounts?.forEach(account => {
         accountMap.set(account.id, account);
       });
@@ -364,7 +206,8 @@ export async function getUserAccounts(): Promise<AccountMembership[]> {
             accountPublicId: account.public_id,
             role: au.role as 'owner' | 'editor' | 'viewer',
             revision: account.revision,
-        accountName: account.name || 'Unknown budget',
+            accountName: account.name || 'Unknown budget',
+            color: account.color,
             isOwner: account.owner_id === user.id,
           });
         }
@@ -438,35 +281,6 @@ export async function getAccountById(accountId: number): Promise<{
 }
 
 /**
- * Check if user has access to an account
- */
-export async function userHasAccountAccess(accountId: number): Promise<boolean> {
-  const { supabase, user } = await getAuthenticatedUser();
-  
-  // Check if user is owner
-  const { data: account } = await supabase
-    .from('budget_accounts')
-    .select('id')
-    .eq('id', accountId)
-    .eq('owner_id', user.id)
-    .is('deleted_at', null)
-    .single();
-  
-  if (account) return true;
-  
-  // Check if user is member
-  const { data: member } = await supabase
-    .from('account_users')
-    .select('id')
-    .eq('account_id', accountId)
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .single();
-  
-  return !!member;
-}
-
-/**
  * Check if user has write access to an account
  */
 export async function userHasAccountWriteAccess(accountId: number): Promise<boolean> {
@@ -495,5 +309,3 @@ export async function userHasAccountWriteAccess(accountId: number): Promise<bool
   
   return !!member;
 }
-
-

@@ -5,6 +5,7 @@ import type { ExternalApiContext } from "../external-api/types";
 // A made-up person who owns budgets 1 and 2, can edit 3, and has nothing to do with 4. They deleted 5.
 const ME = "11111111-1111-4111-8111-111111111111";
 const request = vi.hoisted(() => ({ headers: new Headers(), cookie: undefined as string | undefined }));
+const profile = { user_id: ME, default_budget_id: null as number | null };
 const db = vi.hoisted(() => ({ sent: [] as { method: string; table: string; params: URLSearchParams }[] }));
 const budgets = [
   { id: 1, owner_id: ME, deleted_at: null }, { id: 2, owner_id: ME, deleted_at: null },
@@ -27,7 +28,7 @@ vi.mock("@/lib/supabase/server", async () => {
     if (url.pathname.startsWith("/auth/")) return Response.json({ id: ME });
     const table = url.pathname.split("/").pop()!;
     db.sent.push({ method: init.method ?? "GET", table, params: url.searchParams });
-    const all: Record<string, unknown>[] = { budget_accounts: budgets, account_users: members, accounts }[table] ?? [];
+    const all: Record<string, unknown>[] = { budget_accounts: budgets, account_users: members, user_profiles: [profile], accounts }[table] ?? [];
     let rows = all.filter((row) => [...url.searchParams].every(([key, value]) => !(key in row) || value === `eq.${row[key]}` || (value === "is.null" && row[key] === null)));
     const limit = Number(url.searchParams.get("limit"));
     if (limit) rows = rows.slice(0, limit);
@@ -47,7 +48,8 @@ vi.mock("@/lib/supabase/server", async () => {
 const { getActiveAccountId, tabBudgetUnavailable } = await import("../account-context");
 const queries = await import("../supabase-queries");
 
-function open({ tab, cookie }: { tab?: string; cookie?: string }) {
+function open({ tab, cookie, chosen = null }: { tab?: string; cookie?: string; chosen?: number | null }) {
+  profile.default_budget_id = chosen;
   request.headers = new Headers(tab === undefined ? {} : { "x-budget-id": tab });
   request.cookie = cookie;
 }
@@ -60,6 +62,11 @@ describe("the budget a request is for", () => {
     ["the cookie's, when no tab is named", { cookie: "2" }, 2],
     ["the oldest they own, with neither", {}, 1],
     ["the oldest they own, when the cookie's was deleted", { cookie: "5" }, 1],
+    ["their default, with neither", { chosen: 2 }, 2],
+    ["their default, when the cookie's was deleted", { cookie: "5", chosen: 2 }, 2],
+    ["the cookie's, over their default", { cookie: "1", chosen: 2 }, 1],
+    ["the oldest they own, when their default was deleted", { chosen: 5 }, 1],
+    ["the oldest they own, when they lost their default", { chosen: 4 }, 1],
   ])("is %s", async (_, from, expected) => {
     open(from);
     expect(await getActiveAccountId()).toBe(expected);

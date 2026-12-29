@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import { setTabBudget } from '@/lib/tab-budget';
+import { signOut } from '@/lib/sign-out';
 import { Button } from '@/components/ui/button';
 import { LogOut } from 'lucide-react';
 
@@ -10,9 +9,7 @@ export default function SignOutButton() {
   const router = useRouter();
 
   const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    setTabBudget(null);
+    await signOut();
     router.push('/login');
     router.refresh();
   };

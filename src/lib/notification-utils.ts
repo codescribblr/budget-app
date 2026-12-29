@@ -1,3 +1,4 @@
+import { inBudget } from "./tab-budget";
 /**
  * Utility functions for handling notification content
  */
@@ -47,3 +48,7 @@ export function getNotificationPreview(html: string, maxLength: number = 100): s
   const plainText = stripHtml(html);
   return truncateText(plainText, maxLength);
 }
+
+/** An alert opens in the budget it's about. Older alerts, and the ones the database makes, don't say so in their link. */
+export const alertLink = ({ action_url, budget_account_id }: { action_url: string | null; budget_account_id: number | null }) =>
+  action_url && budget_account_id ? inBudget(action_url, budget_account_id) : action_url ?? undefined;

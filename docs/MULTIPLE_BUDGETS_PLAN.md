@@ -63,15 +63,16 @@ The app is about half ready. Budgets and people are already separate in the data
 
 | Ready | Not ready |
 | --- | --- |
-| Nearly every table is stored per budget | The button for a second budget is hidden from anyone who already owns one |
-| A switcher, and an address that creates a budget | Net worth only looks at the current budget |
-| Each tab keeps its own budget, and a save says which budget it's for | Nothing can move between budgets |
-| One Premium plan covers every budget its owner has | There's no default budget to open after signing in |
-| Deleting a budget stops everything that ran for it | A deleted budget can't be brought back |
+| Nearly every table is stored per budget | Net worth only looks at the current budget |
+| Create, switch, copy settings, pick a default, delete and bring back | Nothing can move between budgets |
+| Each tab keeps its own budget, and a save says which budget it's for | A new budget's bank connections have to be turned on by hand |
+| One Premium plan covers every budget its owner has | An AI app needs its own connection for each budget |
+| Deleting a budget stops everything that ran for it | |
+| Links and alerts open the budget they're about, and say which one it is | |
 | Sharing, with owner, editor and viewer | |
 | Live updates, API keys and AI connections, per budget | |
 
-This comes from reading the code and the migrations. The live database hasn't been checked, and phase 1 starts with that check.
+This comes from the code, the migrations and a local test database. The live database hasn't been checked. That check is still open in phase 1.
 
 ## Which settings go where
 
@@ -89,7 +90,8 @@ This comes from reading the code and the migrations. The live database hasn't be
 | Property value lookups (RentCast) | | |
 
 - The settings pages already carry a scope label ([`catalog.ts`](../src/components/new-look/settings/catalog.ts)). Per-budget pages show the budget's real name instead of "Current budget".
-- A new budget starts with every budget tool off. The create screen offers **Copy settings from Personal** (tools, merchants, rules, tags and CSV layouts). It never copies accounts, balances, people, keys or bank connections.
+- A new budget starts with the Premium tools on when its owner has Premium, and with every tool off when they don't. **Copy settings from** another budget you own brings its tools, merchant names, tags, tag rules and CSV layouts instead.
+- Copying never brings accounts, balances, people, keys or bank connections. Rules that pick an envelope stay behind too, because the new budget doesn't have those envelopes.
 - Both "count in" switches are per person and per budget, because two people sharing a budget may answer differently.
 
 ## How it works
@@ -98,7 +100,8 @@ This comes from reading the code and the migrations. The live database hasn't be
 
 - The budget's name and color sit at the top of the sidebar and in the phone's top bar, on every page. The name is always there, so color is never the only clue.
 - Tapping it lists your budgets, then the ones shared with you, then **New budget** and **Manage budgets**.
-- With one budget, it's just the name. Nothing else gets more complicated for people who don't need this.
+- With one budget it looks the same, so New budget can be found. The setup questions show it only when there's another budget to go back to. Nothing else gets more complicated for people who don't need this.
+- Switching opens the same section in the other budget. A page about one record, such as a single envelope, goes back to its list, because that record isn't in the other budget.
 - Each tab keeps its own budget, so Personal and Rentals can be open side by side.
 
 **Which budget opens:**
@@ -110,11 +113,11 @@ This comes from reading the code and the migrations. The live database hasn't be
 
 Signing out clears the device's last budget. The default is saved on the person's profile and changed in Manage budgets.
 
+**Links.** `?budget=` in any link opens that budget in that tab, before the page asks for anything. If the person can't open it, they see a plain page that doesn't say its name and lists the budgets they can open.
+
 ### Never saving to the wrong budget
 
-This is the biggest risk in the project. Today one cookie says which budget is current, and every tab shares it. If a tab still shows Personal after another tab switched to Rentals, some saves are refused, but about 80 save addresses don't check at all.
-
-The fix is one rule in one place instead of 80 patches:
+This is the biggest risk in the project, so one rule in one place covers every save:
 
 - Every request from the new interface says which budget it's for, in a header. The shared request helpers ([`view-freshness.ts`](../src/lib/view-freshness.ts), [`budget-request.ts`](../src/lib/budget-request.ts)) add it.
 - `getActiveAccountId()` ([`account-context.ts`](../src/lib/account-context.ts)) uses the header when the person belongs to that budget, and refuses the request when they don't. With no header, it uses the cookie, so classic keeps working.
@@ -123,7 +126,7 @@ The fix is one rule in one place instead of 80 patches:
 - A test fails when anything the new interface uses calls `/api` without the shared helper.
 - None of the `/new` pages load budget data on the server, so the header covers everything they show.
 
-**Half-finished work.** Import screens keep the file in the browser without noting which budget it's for ([`handoff.ts`](../src/lib/import/handoff.ts) and the import dialogs). That storage gets the budget's ID, and switching with unsaved work asks first.
+**Half-finished work.** Switching with an unsaved form or a half-finished import asks first, then lets it go ([`handoff.ts`](../src/lib/import/handoff.ts)). Imports already in the review queue are saved with their budget.
 
 ### Lookups that go by person
 
@@ -230,16 +233,16 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 - **API keys** stay at one budget per key. The list shows each key's budget. Existing keys don't change.
 - **AI apps** can be given several budgets on the approval screen. When there's more than one, every tool call must name the budget, and every answer says which budget it came from. A missing name is an error and never a guess.
 - Until that ships, connect the AI app once per budget. The [daily check](./AI_DAILY_CHECK.md) only covers the budget it's connected to, so moved accounts need their own connection or they stop being checked.
-- **Alerts** all name their budget and open it when tapped. The subscription pages already do this with `?budget=` in the link. Every page gets the same handling.
+- **Alerts** open their own budget when tapped. For someone with more than one budget, they also say which one: in the bell, on the phone and in the email's subject.
 - Notification choices are per person. With two budgets, a daily summary could mean two emails, so they're combined into one with a section for each budget.
 
 ### Creating, renaming and deleting
 
-- **Creating** asks for a name and a color, then offers the guided setup, an empty budget, or moving accounts from another one. Two budgets you own can't share a name.
-- **Deleting** asks you to type the name, and shows what's inside and how net worth changes. You can't delete your only budget. Deleting the default asks for a new default.
+- **Creating** asks for a name and a color, then offers the guided setup or an empty budget. Two budgets you own can't share a name. Phase 4 adds moving accounts in from another budget.
+- **Deleting** asks you to type the name, and shows what's inside. Deleting the default asks for a new default. Phase 3 adds how net worth changes.
+- Deleting your only budget deletes your login too, and the screen says so. That one can't be brought back.
 - Deleting stops the budget's API keys, AI connections, imports, bank connections and alerts right away. If the bank provider can't end a connection right then, the app tries again every hour.
-- A deleted budget can be brought back for 30 days. Keys and connections have to be set up again.
-- **Remove the duplicate cleanup.** The app has an address that deletes any budget with no transactions when you own more than one. Nothing uses it, but it would delete a brand-new Rentals budget.
+- A deleted budget can be brought back for 30 days. Keys, bank connections, email imports and the people you shared it with have to be set up again.
 
 ## Suggested setup for rentals
 
@@ -258,7 +261,7 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 | Two tabs, two budgets | Each keeps its own. Saves go to the budget on that tab's screen |
 | Phone in Rentals, laptop in Personal | They don't affect each other |
 | A tab is open when its budget is deleted, or access is removed | The next request is refused, and the tab offers your other budgets |
-| Switching during an import or with an unsaved form | It asks first. A half-finished import waits in the budget it started in |
+| Switching during an import or with an unsaved form | It asks first, because the file or the form is let go |
 | An alert for the budget you're not in | The link opens the right budget in that tab |
 | A link to a budget you can't open | A plain "You don't have access" page that doesn't say the name |
 | Your accountant needs Rentals only | Share Rentals. They can't see that Personal exists |
@@ -308,9 +311,17 @@ What's left:
 
 ### Phase 2: Create and switch
 
-- New budget, Manage budgets, default budget, name and color on every page.
-- `?budget=` links on every page, and alerts that name their budget.
-- Copy settings, the limit, delete and restore.
+Built, and tested with made-up people on a local copy of the app. What's left is putting it live, with migrations 193 and 194.
+
+| Part | Where it is |
+| --- | --- |
+| Switcher, New budget, Manage budgets | [`components/new-look/budgets`](../src/components/new-look/budgets) |
+| Creating, copying settings, the limit, bringing back | `create_budget` and `restore_budget` in [migration 193](../migrations/193_create_and_switch_budgets.sql), called from [`budgets.ts`](../src/lib/budgets.ts) |
+| Which budget opens | [`account-context.ts`](../src/lib/account-context.ts) |
+| `?budget=` links | [`tab-budget.ts`](../src/lib/tab-budget.ts) |
+| Alerts that name their budget | [`notifications/budget.ts`](../src/lib/notifications/budget.ts) |
+
+Two budgets that already share a name and an owner get told apart when 193 runs: the newer one becomes "Rentals 2".
 
 **Done when:** someone can create Rentals, work in both budgets side by side, and always tell which one they're in, on a phone and a laptop.
 
@@ -346,7 +357,7 @@ Nothing in phases 1 to 5 blocks these.
 
 ## Database changes
 
-New numbers start at 190.
+New numbers start at 195.
 
 | Change | Phase |
 | --- | --- |

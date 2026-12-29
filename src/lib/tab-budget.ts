@@ -8,6 +8,8 @@ import { forgetImport } from "./import/handoff";
 export const TAB_BUDGET_HEADER = "x-budget-id";
 const KEY = "tab-budget";
 const LIST = "/api/budget-accounts";
+/** Where a tab goes when its budget can't be opened. */
+export const UNAVAILABLE = "/new/unavailable";
 
 let held: string | null = null;
 
@@ -24,16 +26,52 @@ export function setTabBudget(id: number | null) {
   } catch { /* Held in memory. */ }
 }
 
+/** A link that opens in the budget it's about, whichever one was open last. */
+export function inBudget(link: string, budgetId: number): string {
+  const [rest, hash] = link.split("#"), [path, query] = rest.split("?");
+  const params = new URLSearchParams(query);
+  params.set("budget", String(budgetId));
+  return `${path}?${params}${hash ? `#${hash}` : ""}`;
+}
+
+/** The budget named in an address, and that address without it. */
+function budgetInLink(href: string) {
+  const url = new URL(href), budget = url.searchParams.get("budget");
+  if (budget === null) return null;
+  url.searchParams.delete("budget");
+  return { id: /^[1-9]\d*$/.test(budget) ? Number(budget) : null, rest: url.pathname + url.search + url.hash };
+}
+
+/** Somebody followed a link inside the app. Another budget means loading everything again. */
+export function followBudgetLink(target: Pick<Window, "location" | "history"> = window) {
+  const link = budgetInLink(target.location.href);
+  if (!link) return;
+  if (link.id !== null && String(link.id) !== tabBudget()) target.location.replace(target.location.href);
+  else target.history.replaceState(null, "", link.rest);
+}
+
 /** Wraps the browser's fetch once, so shared and older screens are covered without each one asking. */
-export function installTabBudget(target: Pick<Window, "fetch" | "location"> = window) {
+export function installTabBudget(target: Pick<Window, "fetch" | "location" | "history"> = window) {
   const send = target.fetch.bind(target);
+
+  // Before the page asks for anything. The address loses the name, so a later switch isn't undone by a reload.
+  const link = budgetInLink(target.location.href);
+  if (link) {
+    target.history.replaceState(target.history.state, "", link.rest);
+    if (link.id !== null) {
+      setTabBudget(link.id);
+      // It's now the last budget opened on this device. A budget they can't open is caught below.
+      void send(`${LIST}/switch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId: link.id }) }).catch(() => {});
+    }
+  }
 
   async function lost(response: Response) {
     const list = await response.clone().json().catch(() => null) as { activeAccountId?: number | null; tabBudgetUnavailable?: boolean } | null;
     if (list?.tabBudgetUnavailable) {
       // It was deleted, or this person was removed from it, or someone else signed in here.
       setTabBudget(null);
-      target.location.reload();
+      if (/^\/new(\/|$)/.test(target.location.pathname)) target.location.replace(UNAVAILABLE);
+      else target.location.reload();
     } else if (list?.activeAccountId && !tabBudget()) setTabBudget(list.activeAccountId);
   }
 
@@ -49,7 +87,7 @@ export function installTabBudget(target: Pick<Window, "fetch" | "location"> = wi
 
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     if (url.pathname === LIST && method === "GET" && response.ok) await lost(response);
-    else if (url.pathname === `${LIST}/switch` && response.ok) {
+    else if (url.pathname === `${LIST}/switch` && method === "POST" && response.ok) {
       const { accountId } = await response.clone().json() as { accountId: number };
       setTabBudget(accountId);
     }
