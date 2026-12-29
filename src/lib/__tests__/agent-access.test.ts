@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { isAllowedRedirect, matchesRedirect, returnUrl } from "../agents/oauth";
 import { resourceMetadata, signInMetadata } from "../agents/config";
 import { limitRegistrations } from "../agents/http";
-import { AGENT_TOOLS, allowedTools, inTurn } from "../agents/server";
+import { AGENT_TOOLS, allowedTools, inputFor, inTurn } from "../agents/server";
 import { accessOf, accessPermissions, AGENT_ACCESS } from "../external-api/scopes";
 import { getExternalApiAccountOverride, runWithAgentAction, runWithExternalApiOverride } from "../external-api-overrides";
 import { createServiceRoleClient } from "../supabase/server";
@@ -105,6 +106,18 @@ describe("the tools a connection sees", () => {
 
   it("can only update balances and upload when that is all the owner allowed", () => {
     expect(seen(accessPermissions("upload")).filter((name) => changes.includes(name))).toEqual(["import_transactions", "update_balances", "record_account_checks"]);
+  });
+
+  it("ask which budget only when there are several, and list their names", () => {
+    const names = [{ id: 1, name: "Personal" }, { id: 2, name: "Rentals" }];
+    for (const tool of AGENT_TOOLS) {
+      const [one, several] = [inputFor(tool, names.slice(0, 1)), inputFor(tool, names)].map((input) => z.toJSONSchema(input, { io: "input" }));
+      expect(one.properties, tool.name).not.toHaveProperty("budget");
+      expect(several.properties!.budget, tool.name).toMatchObject({ enum: ["Personal", "Rentals"] });
+      expect(several.required, tool.name).toContain("budget");
+    }
+    const [overview] = AGENT_TOOLS;
+    expect(inputFor(overview, names).safeParse({}).error?.issues[0].message).toContain('"Personal" or "Rentals"');
   });
 
   it("match what Settings says it can do", () => {

@@ -114,7 +114,7 @@ describe("good to know", () => {
       "Statements emailed for Oak statements arrive in Rentals from now on. The email address stays the same.",
       "The email address for Shared statements also brings in accounts that stay, so its statements keep arriving in Personal.",
       "Loans and Goals turn on in Rentals, because what moves uses them.",
-      "API keys and AI apps connected to Personal won’t see what moved.",
+      "API keys and AI apps connected to Personal but not Rentals won’t see what moved.",
     ]);
   });
 });

@@ -59,12 +59,14 @@ These are settled.
 
 ## What already exists
 
-The app is about half ready. Budgets and people are already separate in the database, because budgets can be shared.
+Budgets and people are separate in the database, because budgets can be shared.
 
 | Ready | Not ready |
 | --- | --- |
-| Nearly every table is stored per budget | An AI app needs its own connection for each budget |
-| Create, switch, copy settings, pick a default, delete and bring back | Each budget sends its own summary email |
+| Nearly every table is stored per budget | Linked transfers and reports across budgets (see [Later](#later)) |
+| Create, switch, copy settings, pick a default, delete and bring back | |
+| One AI connection covers the budgets its owner ticks | |
+| One weekly email about subscriptions and bills, with a section per budget | |
 | Net worth and the retirement forecast add up the budgets you count | |
 | Accounts, envelopes and their history move between budgets | |
 | Each tab keeps its own budget, and a save says which budget it's for | |
@@ -88,7 +90,7 @@ This comes from the code, the migrations and a local test database. The live dat
 | Merchants, rules, tags | "Count in my net worth" and "Count in my retirement forecast", per budget | |
 | Bank connections | Retirement forecast settings | |
 | Backups | | |
-| API keys, AI connections, AI activity | | |
+| API keys, AI activity | AI connections, each with a list of budgets | |
 | Property value lookups (RentCast) | | |
 
 - The settings pages already carry a scope label ([`catalog.ts`](../src/components/new-look/settings/catalog.ts)). Per-budget pages show the budget's real name instead of "Current budget".
@@ -236,10 +238,10 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 ### API keys, AI apps and alerts
 
 - **API keys** stay at one budget per key. The list shows each key's budget. Existing keys don't change.
-- **AI apps** can be given several budgets on the approval screen. When there's more than one, every tool call must name the budget, and every answer says which budget it came from. A missing name is an error and never a guess.
-- Until that ships, connect the AI app once per budget. The [daily check](./AI_DAILY_CHECK.md) only covers the budget it's connected to, so moved accounts need their own connection or they stop being checked.
+- **AI apps** can be given several budgets, on the approval screen or later in Settings. When there's more than one, every tool call must name the budget, and every answer says which budget it came from. A missing name is an error and never a guess.
+- The [daily check](./AI_DAILY_CHECK.md) covers the budgets the app can use. After a move, tick the new budget too, or the accounts that moved stop being checked. The move screen says so.
 - **Alerts** open their own budget when tapped. For someone with more than one budget, they also say which one: in the bell, on the phone and in the email's subject.
-- Notification choices are per person. Each budget sends its own summary, so two budgets can mean two emails on the same day. Phase 5 combines them into one, with a section for each budget.
+- Notification choices are per person. The weekly message about subscriptions and bills is one email and one phone alert, with a section for each budget. Alerts about an envelope or a low balance come right away, one per budget.
 
 ### Creating, renaming and deleting
 
@@ -352,14 +354,14 @@ Live.
 - If the open budget has the Retirement Planning tool, the total covers every counted budget, whichever tools those have on.
 - A budget that can't be read is an error. A total that's quietly missing a budget would look like lost money.
 - Two records look the same when they're the same kind and either came from the same bank with the same last digits, or have the same name and that name says more than "Checking" or "Savings". Two at the same bank with different digits are never the same. "These are different" hides the note for that person.
-- AI apps and API keys still see the one budget they were given.
+- AI apps and API keys get the net worth of one budget at a time.
 - Classic's own net worth pages stay on the open budget.
 
 **Done when:** the combined total equals the sum of the budgets for every day in the history.
 
 ### Phase 4: Move accounts
 
-Built, independently reviewed, and tested with made-up data on a local copy of the app. It hasn't run on a copy of real data. What's left is putting it live with migrations 198 and 199.
+Live. It's tested with made-up data only.
 
 **Who it's for.** Someone who just made a second budget and wants the accounts that belong in it, with their history. They do it once, maybe twice, on a laptop, and they're nervous about it because it's years of real records.
 
@@ -397,9 +399,13 @@ Built, independently reviewed, and tested with made-up data on a local copy of t
 
 ### Phase 5: AI apps and help
 
-- AI connections that cover several budgets.
-- One combined summary email.
-- Help pages: "Do I need a second budget?", "Set up a budget for rentals", "Move accounts".
+Built. What's left is putting it live with migration 200.
+
+| Part | Where it is |
+| --- | --- |
+| One AI connection for several budgets ([how it works](./AI_AGENTS.md#an-app-with-several-budgets)) | [`agents/budgets.ts`](../src/lib/agents/budgets.ts) and [migration 200](../migrations/200_agent_budgets.sql) |
+| One weekly message for all budgets ([rules](./SUBSCRIPTIONS.md#more-than-one-budget)) | [`recurring-charges/run.ts`](../src/lib/recurring-charges/run.ts) |
+| "Do I need a second budget?", "Set up a budget for rentals" and "Move accounts" | [`help/budgets`](../src/app/(dashboard)/help/budgets) |
 
 ### Later
 
@@ -411,7 +417,7 @@ Nothing in phases 1 to 5 blocks these.
 
 ## Database changes
 
-New numbers start at 200.
+New numbers start at 201.
 
 | Change | Phase |
 | --- | --- |

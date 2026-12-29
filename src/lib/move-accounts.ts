@@ -60,15 +60,15 @@ export const moveOptions = (person: Person, from: number) =>
 
 export async function previewMove(person: Person, { from, to, picks }: MoveRequest): Promise<MovePreview | MoveProblem> {
   const result = await command<Omit<MovePreview, "notes"> | MoveProblem>("preview_account_move", { p_owner: person.id, p_from: from, p_to: to, p_picks: picks });
-  return "problem" in result ? result : { ...result, notes: await notesFor(from, to, picks.assets) };
+  return "problem" in result ? result : { ...result, notes: await notesFor(person.id, from, to, picks.assets) };
 }
 
 /** Only for budgets that preview_account_move has just agreed belong to this person. */
-async function notesFor(from: number, to: number, assets: number[]): Promise<MoveNotes> {
+async function notesFor(owner: string, from: number, to: number, assets: number[]): Promise<MoveNotes> {
   const db = createServiceRoleClient();
   const [members, keys, counting, values] = await Promise.all([
     db.from("account_users").select("account_id, user_id").in("account_id", [from, to]).eq("status", "active"),
-    db.from("api_keys").select("expires_at").eq("budget_account_id", from).is("revoked_at", null),
+    db.from("api_keys").select("budget_account_id, expires_at, extra:agent_extra_budgets(budget_account_id)").eq("created_by", owner).is("revoked_at", null),
     budgetsWithCounting(),
     withoutValues(from, to, assets),
   ]);
@@ -85,8 +85,12 @@ async function notesFor(from: number, to: number, assets: number[]): Promise<Mov
     const { netWorth = true, retirement = true } = counting.find(({ accountId }) => accountId === budget) ?? {};
     return { netWorth, retirement };
   };
-  const live = keys.data!.some(({ expires_at }) => !expires_at || new Date(expires_at) > new Date());
-  return { loseSight, gainSight, counts: { from: counts(from), to: counts(to) }, keys: live, values };
+  // An AI app that can use both still sees what moved.
+  const blind = keys.data!.some(({ budget_account_id, expires_at, extra }) => {
+    const covers = (budget: number) => [budget_account_id, ...extra.map((row) => row.budget_account_id)].includes(budget);
+    return covers(from) && !covers(to) && (!expires_at || new Date(expires_at) > new Date());
+  });
+  return { loseSight, gainSight, counts: { from: counts(from), to: counts(to) }, keys: blind, values };
 }
 
 /** Which of these properties get their value from RentCast, when that stops because only the old budget has a key for it. */

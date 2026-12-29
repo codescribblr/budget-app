@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, FileText, HelpCircle, BookOpen, Sparkles } from 'lucide-react';
+import { Search, FileText, HelpCircle, BookOpen, Sparkles, WalletCards } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import Link from 'next/link';
@@ -32,6 +32,11 @@ const allHelpPages = [
   { title: 'Reports & Analytics', href: '/help/features/reports', category: 'Features', keywords: ['reports', 'analytics', 'charts', 'graphs', 'trends'] },
   { title: 'AI Agents', href: '/help/features/ai-agents', category: 'Features', keywords: ['ai', 'agent', 'claude', 'gemini', 'grok', 'chatgpt', 'mcp', 'connect', 'assistant'] },
   
+  // More Than One Budget
+  { title: 'Do I Need a Second Budget?', href: '/help/budgets/second-budget', category: 'More Than One Budget', keywords: ['second', 'two', 'several', 'multiple', 'separate', 'business', 'rental', 'add', 'new'] },
+  { title: 'Set Up a Budget for Rentals', href: '/help/budgets/rentals', category: 'More Than One Budget', keywords: ['rental', 'property', 'landlord', 'airbnb', 'tenant', 'deposit', 'business', 'rent', 'pay yourself'] },
+  { title: 'Move Accounts', href: '/help/budgets/move-accounts', category: 'More Than One Budget', keywords: ['move', 'transfer', 'account', 'another budget', 'undo', 'second', 'split'] },
+  
   // Tutorials
   { title: 'Setting Up Your First Budget', href: '/help/tutorials/first-budget', category: 'Tutorials', keywords: ['tutorial', 'first', 'budget', 'setup', 'walkthrough'] },
   { title: 'Importing Transactions', href: '/help/tutorials/importing', category: 'Tutorials', keywords: ['tutorial', 'import', 'csv', 'transactions', 'bank'] },
@@ -57,6 +62,7 @@ const allHelpPages = [
 const categoryIcons = {
   'Getting Started': BookOpen,
   'Features': FileText,
+  'More Than One Budget': WalletCards,
   'Tutorials': BookOpen,
   'Wizards': Sparkles,
   'FAQ': HelpCircle,

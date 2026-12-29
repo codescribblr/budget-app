@@ -91,7 +91,7 @@ export function goodToKnow({ from, to, banks, already, sameNames, copies, emails
     moved.length > 0 && `Statements emailed for ${namesOf(moved.map(({ name }) => name))} arrive in ${to.name} from now on. The email address stays the same.`,
     left.length > 0 && `The email address for ${namesOf(left.map(({ name }) => name))} also brings in accounts that stay, so its statements keep arriving in ${from.name}.`,
     tools.length > 0 && `${namesOf(tools.map(toolName))} ${tools.length === 1 ? "turns" : "turn"} on in ${to.name}, because what moves uses ${tools.length === 1 ? "it" : "them"}.`,
-    keys && `API keys and AI apps connected to ${from.name} won’t see what moved.`,
+    keys && `API keys and AI apps connected to ${from.name} but not ${to.name} won’t see what moved.`,
   ].filter((note): note is string => !!note);
 }
 

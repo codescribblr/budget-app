@@ -165,7 +165,7 @@ function formatNewRecurringPatternsHtml(message: string, metadata?: Record<strin
 }
 
 /** Subscriptions and bills: price changes first, then the week ahead, then a way to turn any of it off. */
-function formatRecurringChargesHtml(message: string, metadata?: Record<string, unknown>): string {
+function formatRecurringChargesHtml(message: string, metadata?: Record<string, unknown>, inSection = false): string {
   if (!metadata?.chooseUrl) {
     return formatPlainNotificationMessageHtml(message);
   }
@@ -179,14 +179,25 @@ function formatRecurringChargesHtml(message: string, metadata?: Record<string, u
       : '';
   const only = week.length + early.length + changes.length === 1;
   return [
-    // The email's own title already says a price change that came alone.
+    // The email's own title already says a price change that came alone, unless other budgets share it.
     ...changes.map(({ title, detail }) =>
-      paragraph(`${only ? '' : `<strong style="color: #0f172a;">${escapeHtml(title)}.</strong> `}${escapeHtml(detail)}`)),
+      paragraph(`${only && !inSection ? '' : `<strong style="color: #0f172a;">${escapeHtml(title)}.</strong> `}${escapeHtml(detail)}`)),
     intro && paragraph(escapeHtml(intro)),
     table('Due this week', week),
     table('Renewing soon', early),
     paragraph(`${only ? 'Don’t want this?' : 'Don’t want all of these?'} <a href="${escapeHtml(chooseUrl)}" style="color: #245b47; text-decoration: underline;">${only ? 'Turn it off here' : 'Choose which ones you get'}</a>.`),
   ].join('');
+}
+
+/** One email about several budgets: a section for each, with its own links. */
+export function formatBudgetSections(sections: { budget: string; message: string; metadata: MessageDetails; url: string; label: string }[]): string {
+  return sections
+    .map(({ budget, message, metadata, url, label }, n) => [
+      `<h3 style="margin: ${n ? '40px' : '0'} 0 12px; padding: 0 0 8px; border-bottom: 1px solid #e2e8f0; font-size: 18px; font-weight: 600; color: #0f172a;">${escapeHtml(budget)}</h3>`,
+      formatRecurringChargesHtml(message, { ...metadata }, true),
+      paragraph(`<a href="${escapeHtml(url)}" style="color: #245b47; font-weight: 600; text-decoration: underline;">${escapeHtml(label)}</a>`, '0'),
+    ].join(''))
+    .join('');
 }
 
 /** Build HTML body content for notification emails. */

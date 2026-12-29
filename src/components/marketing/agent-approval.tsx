@@ -47,7 +47,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
   budgets: Budget[];
 }) {
   const available = budgets.filter((budget) => budget.available);
-  const [budgetId, setBudgetId] = useState(available[0]?.id);
+  const [picked, setPicked] = useState(available.slice(0, 1).map(({ id }) => id));
   const [access, setAccess] = useState<AgentAccess>("read");
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState("");
@@ -69,7 +69,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
       const response = await fetch("/api/agents/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ params, allow, budgetId, access }),
+        body: JSON.stringify({ params, allow, budgetIds: picked, access }),
       });
       const data = await response.json();
       if (response.ok) {
@@ -88,22 +88,23 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
     <>
       <AccountTitle accent="budget?">Share your</AccountTitle>
       <p className={styles.lead}>
-        <strong>{appName}</strong> wants to use your budget. You’ll go back to{" "}
+        <strong>{appName}</strong> wants to use {available.length > 1 ? "your budgets" : "your budget"}. You’ll go back to{" "}
         <strong>{isThisComputer(returnHost) ? "an app on this computer" : returnHost}</strong> when you’re done.
       </p>
       <form className={`${styles.stack} ${styles.choices}`} onSubmit={(event) => { event.preventDefault(); void answer(true); }}>
         {error && <div role="alert" className={styles.error}>{error}</div>}
         {available.length ? (
           <fieldset className={styles.budgets} disabled={!!pending}>
-            <legend>{budgets.length > 1 ? "Which budget?" : "Your budget"}</legend>
+            <legend>{budgets.length > 1 ? "Which budgets? Choose at least one." : "Your budget"}</legend>
             {budgets.map((budget) => (
               <label key={budget.id}>
-                <input type="radio" name="budget" value={budget.id} checked={budget.id === budgetId}
-                  disabled={!budget.available} onChange={() => setBudgetId(budget.id)} />
+                <input type={budgets.length > 1 ? "checkbox" : "radio"} name="budget" value={budget.id} checked={picked.includes(budget.id)}
+                  disabled={!budget.available} onChange={() => setPicked((ids) => budgets.length < 2 ? ids : ids.includes(budget.id) ? ids.filter((id) => id !== budget.id) : [...ids, budget.id])} />
                 <span>{budget.name}</span>
                 {!budget.available && <small>Needs Premium</small>}
               </label>
             ))}
+            {picked.length > 1 && <p className={styles.note}>It has to say which one it means every time, so your budgets don’t get mixed up.</p>}
           </fieldset>
         ) : (
           <div className={styles.panel}>
@@ -115,7 +116,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
         )}
         {available.length > 0 && (
           <fieldset className={styles.budgets} disabled={!!pending}>
-            <legend>What can it do?</legend>
+            <legend>{picked.length > 1 ? "What can it do in each of them?" : "What can it do?"}</legend>
             {ACCESS.map((option) => (
               <label key={option.value}>
                 <input type="radio" name="access" value={option.value} checked={option.value === access} onChange={() => setAccess(option.value)} />
@@ -134,7 +135,7 @@ export function AgentApproval({ appName, returnHost, params, budgets }: {
           You can change this or disconnect it any time in Settings.
         </p>
         {available.length > 0
-          ? <Action busy={pending === "allow"} pending="Connecting…" disabled={!!pending}>Allow</Action>
+          ? <Action busy={pending === "allow"} pending="Connecting…" disabled={!!pending || !picked.length}>Allow</Action>
           : budgets.length > 0 && <Link href="/settings/subscription" className={styles.action}>See Premium</Link>}
         <Action type="button" outline busy={pending === "deny"} pending="Going back…" disabled={!!pending}
           onClick={() => void answer(false)}>Don’t allow</Action>

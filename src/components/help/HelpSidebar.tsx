@@ -11,6 +11,7 @@ import {
   LifeBuoy,
   Layers,
   ChevronDown,
+  WalletCards,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
@@ -57,6 +58,15 @@ const navigationSections: NavSection[] = [
       { label: 'Retirement Planning', href: '/help/features/retirement-planning' },
       { label: 'Reports', href: '/help/features/reports' },
       { label: 'AI Agents', href: '/help/features/ai-agents' },
+    ],
+  },
+  {
+    label: 'More Than One Budget',
+    icon: WalletCards,
+    items: [
+      { label: 'Do I Need a Second Budget?', href: '/help/budgets/second-budget' },
+      { label: 'Set Up a Budget for Rentals', href: '/help/budgets/rentals' },
+      { label: 'Move Accounts', href: '/help/budgets/move-accounts' },
     ],
   },
   {

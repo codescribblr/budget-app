@@ -4,6 +4,8 @@ How an agent compares a person's banks with Jarback, using only the tools at `/m
 
 The connection needs **Update balances and upload** in Settings → AI agents. That lets it do everything here and nothing more: it can't approve an upload, use an envelope or move money. All amounts and names below are made up.
 
+**More than one budget.** When the connection can use several, do all of this for each one in turn, and add `"budget": "Rentals"` with its exact name to every call. Every answer starts with the budget it's about, and the account ids only work in that budget. With one budget, leave `budget` out.
+
 ## 1. See what to check
 
 `get_accounts_to_check` with `{}`

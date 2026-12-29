@@ -86,8 +86,8 @@ export default function AiAgentsSettings() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5" aria-hidden /> Connect an agent</CardTitle>
             <CardDescription>
-              Paste this address into your AI app, then sign in, choose a budget, and choose whether it can only read or
-              also make changes. What it reads is sent to the company that runs it.
+              Paste this address into your AI app, then sign in, choose which budgets it can use, and choose whether it can
+              only read or also make changes. What it reads is sent to the company that runs it.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">

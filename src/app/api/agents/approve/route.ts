@@ -11,7 +11,7 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 const schema = z.object({
   params: z.record(z.string(), z.string()),
   allow: z.boolean(),
-  budgetId: z.number().int().positive().optional(),
+  budgetIds: z.array(z.number().int().positive()).max(20).optional(),
   access: z.enum(AGENT_ACCESS).optional(),
 });
 
@@ -25,27 +25,24 @@ export async function POST(request: NextRequest) {
     const { user, supabase } = await getAuthenticatedUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Choose a budget and try again.' }, { status: 400 });
-    const { params, allow, budgetId, access } = parsed.data;
+    const { params, allow, budgetIds, access } = parsed.data;
     const approval = await checkAuthorization(params, origin);
     if (!allow) {
       return NextResponse.json({ url: returnUrl(approval.redirectUri, origin, params.state, { error: 'access_denied' }) });
     }
 
-    // A page left open since before there were three choices sends none.
-    if (!access) return NextResponse.json({ error: 'This page is out of date. Reload it and choose again.' }, { status: 400 });
+    // A page left open since before these were its choices sends something else.
+    if (!access || !budgetIds) return NextResponse.json({ error: 'This page is out of date. Reload it and choose again.' }, { status: 400 });
 
-    const { data: budget, error } = await supabase
-      .from('budget_accounts')
-      .select('id')
-      .eq('id', budgetId ?? 0)
-      .eq('owner_id', user.id)
-      .is('deleted_at', null)
-      .maybeSingle();
+    const { data: budgets, error } = await supabase.from('budget_accounts').select('id').in('id', budgetIds).eq('owner_id', user.id).is('deleted_at', null).order('id');
     if (error) throw error;
-    if (!budget) return NextResponse.json({ error: 'Choose a budget you own.' }, { status: 403 });
-    await requirePremiumAccount(budget.id);
+    // One that's gone since the page opened stops this, so nobody shares less or more than they saw.
+    if (!budgets.length || budgets.length !== new Set(budgetIds).size) {
+      return NextResponse.json({ error: budgetIds.length ? 'One of those budgets isn’t yours anymore. Reload this page and choose again.' : 'Choose at least one budget.' }, { status: 403 });
+    }
+    for (const { id } of budgets) await requirePremiumAccount(id);
 
-    const code = await createCode(approval, user.id, budget.id, access);
+    const code = await createCode(approval, user.id, budgets.map(({ id }) => id), access);
     return NextResponse.json({ url: returnUrl(approval.redirectUri, origin, params.state, { code }) });
   } catch (error) {
     if (error instanceof OAuthError) return NextResponse.json({ error: error.message }, { status: 400 });

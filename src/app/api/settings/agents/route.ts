@@ -9,7 +9,7 @@ const schema = z.object({
   name: z.string().transform((value) => value.replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 80)).pipe(z.string().min(1)),
 });
 
-/** AI agents connected to the active budget. Change one at ./[id]. Disconnect one through DELETE /api/settings/api-keys/[id]. */
+/** AI agents connected to the active budget. Change or disconnect one at ./[id]. */
 export async function GET() {
   return forBudgetOwner('Failed to load AI agents', async (budgetId) => NextResponse.json({ connections: await listAgents(budgetId) }));
 }

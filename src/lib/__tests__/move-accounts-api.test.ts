@@ -163,10 +163,12 @@ describe("before a move", () => {
   it("adds what the person's own settings change", async () => {
     answers({ preview_account_move: { transactions: 3 } });
     mocks.rows.account_users = [["me", 1], ["me", 2], ["pat", 1], ["sam", 2]].map(([user_id, account_id]) => ({ user_id, account_id, status: "active" })).concat({ user_id: "gone", account_id: 1, status: "removed" });
-    mocks.rows.api_keys = [{ budget_account_id: 1, revoked_at: null, expires_at: "2020-01-01" }];
+    const key = (over: object) => ({ created_by: "me", budget_account_id: 1, revoked_at: null, expires_at: null, extra: [], ...over });
+    // One that expired, and one that can use both.
+    mocks.rows.api_keys = [key({ expires_at: "2020-01-01" }), key({ extra: [{ budget_account_id: 2 }] })];
     const { body } = await read(await preview(send(asked)));
     expect(body.notes).toEqual({ loseSight: ["pat@example.test"], gainSight: ["sam@example.test"], counts: { from: { netWorth: true, retirement: true }, to: { netWorth: false, retirement: true } }, keys: false, values: [] });
-    mocks.rows.api_keys.push({ budget_account_id: 1, revoked_at: null, expires_at: null });
+    mocks.rows.api_keys.push(key({ budget_account_id: 3, extra: [{ budget_account_id: 1 }] }));
     expect((await read(await preview(send(asked)))).body.notes.keys).toBe(true);
   });
 

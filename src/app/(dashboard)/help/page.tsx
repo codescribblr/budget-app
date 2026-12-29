@@ -7,6 +7,7 @@ import {
   LifeBuoy,
   Layers,
   ArrowRight,
+  WalletCards,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,14 @@ const sections = [
     href: '/help/features/dashboard',
     color: 'text-purple-600 dark:text-purple-400',
     bgColor: 'bg-purple-50 dark:bg-purple-950/30',
+  },
+  {
+    title: 'More Than One Budget',
+    description: 'Keep a rental or a business apart from the money you live on.',
+    icon: WalletCards,
+    href: '/help/budgets/second-budget',
+    color: 'text-teal-600 dark:text-teal-400',
+    bgColor: 'bg-teal-50 dark:bg-teal-950/30',
   },
   {
     title: 'Tutorials',

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -112,7 +113,8 @@ export function ManageBudgets() {
       </ul>}
       <p className="nl-setup-help">
         Each budget keeps its own accounts, envelopes and transactions.{" "}
-        {extra && (extra.limit > 1 ? `Your plan covers up to ${extra.limit} budgets of your own.` : "Premium covers up to 5 budgets of your own.")}
+        {extra && (extra.limit > 1 ? `Your plan covers up to ${extra.limit} budgets of your own.` : "Premium covers up to 5 budgets of your own.")}{" "}
+        <Link href="/help/budgets/second-budget">Do I need a second budget?</Link>
       </p>
 
       {loaded && <Moves canMove={budgets.filter(({ isOwner }) => isOwner).length > 1} />}

@@ -51,7 +51,7 @@ export interface MoveNotes {
   gainSight: string[];
   /** Whether each budget counts for this person. */
   counts: Record<"from" | "to", { netWorth: boolean; retirement: boolean }>;
-  /** Whether a key or an AI app can read the budget these are leaving. */
+  /** Whether a key or an AI app can read the budget these are leaving, and not the one they go to. */
   keys: boolean;
   /** Properties that get their value from RentCast, when only the old budget has a key for it. */
   values: string[];

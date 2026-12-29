@@ -9,48 +9,91 @@ import { sendPushNotificationToUser } from '../push-notification-sender';
 import fs from 'fs';
 import path from 'path';
 
+const siteUrl = () => process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+
+/** `problem` is there only when something went wrong that's worth recording. */
+interface PushResult { sent: boolean; problem?: string }
+
+/** One email and one push for several alerts. */
+export interface SharedMessage {
+  title: string;
+  /** Plain words, for a phone. */
+  message: string;
+  html: string;
+  /** Where a tap on the push goes. */
+  url: string;
+  settingsUrl: string;
+}
+
 export class NotificationService {
   /**
    * Create and send a notification
    * Checks user preferences and sends via enabled channels
    */
   async createNotification(data: NotificationData): Promise<number> {
-    const supabase = createServiceRoleClient();
-
-    // 1. Get user preferences for this notification type
     const preferences = await this.getUserPreferences(data.userId, data.notificationTypeId);
+    const notificationId = await this.saveNotification(data);
 
-    // 2. Create notification record
-    const notificationData: any = {
-      user_id: data.userId,
-      budget_account_id: data.budgetAccountId || null,
-      notification_type_id: data.notificationTypeId,
-      title: data.title,
-      message: data.message,
-      action_url: data.actionUrl || null,
-      action_label: data.actionLabel || null,
-      metadata: data.metadata || {},
-      scheduled_for: data.scheduledFor ? data.scheduledFor.toISOString() : null,
-    };
-
-    const { data: notification, error: insertError } = await supabase
-      .from('notifications')
-      .insert(notificationData)
-      .select('id')
-      .single();
-
-    if (insertError || !notification) {
-      throw new Error(`Failed to create notification: ${insertError?.message || 'Unknown error'}`);
-    }
-
-    const notificationId = notification.id;
-
-    // 3. Send via enabled channels (if not scheduled)
+    // Send via enabled channels (if not scheduled)
     if (!data.scheduledFor || data.scheduledFor <= new Date()) {
       await this.sendNotification(notificationId, preferences);
     }
 
     return notificationId;
+  }
+
+  /**
+   * Alerts for one person that go out together, one for each budget. Each gets its own line in the
+   * bell, because it opens its own budget. They share one email and one push. All of them follow the
+   * choices for the first one's kind.
+   */
+  async createTogether(alerts: NotificationData[], shared: SharedMessage): Promise<number[]> {
+    const { userId, notificationTypeId } = alerts[0];
+    const preferences = await this.getUserPreferences(userId, notificationTypeId);
+    const ids: number[] = [];
+    for (const alert of alerts) ids.push(await this.saveNotification(alert));
+
+    let emailProblem: string | null = null;
+    if (preferences.emailEnabled) {
+      try {
+        await this.mail(userId, 'notification-generic', {
+          Title: shared.title, Message: shared.message, MessageHTML: shared.html, ActionURL: '', ActionLabel: '', UnsubscribeURL: shared.settingsUrl,
+        });
+      } catch (error: any) {
+        console.error(`Error sending one email for notifications ${ids.join(', ')}:`, error);
+        emailProblem = error.message;
+      }
+    }
+    const push = preferences.inAppEnabled
+      ? await this.push(userId, { title: shared.title, body: shared.message, tag: `notification-${ids[0]}`, url: shared.url, notificationId: ids[0] })
+      : { sent: false };
+    for (const id of ids) {
+      await this.recordDelivery(id, { emailSent: preferences.emailEnabled && !emailProblem, emailProblem, push });
+    }
+    return ids;
+  }
+
+  private async saveNotification(data: NotificationData): Promise<number> {
+    const { data: notification, error } = await createServiceRoleClient()
+      .from('notifications')
+      .insert({
+        user_id: data.userId,
+        budget_account_id: data.budgetAccountId || null,
+        notification_type_id: data.notificationTypeId,
+        title: data.title,
+        message: data.message,
+        action_url: data.actionUrl || null,
+        action_label: data.actionLabel || null,
+        metadata: data.metadata || {},
+        scheduled_for: data.scheduledFor ? data.scheduledFor.toISOString() : null,
+      })
+      .select('id')
+      .single();
+
+    if (error || !notification) {
+      throw new Error(`Failed to create notification: ${error?.message || 'Unknown error'}`);
+    }
+    return notification.id;
   }
 
   /**
@@ -197,10 +240,7 @@ export class NotificationService {
     notificationId: number,
     preferences: NotificationPreferences
   ): Promise<void> {
-    const supabase = createServiceRoleClient();
-
-    // Load notification
-    const { data: notification, error } = await supabase
+    const { data: notification, error } = await createServiceRoleClient()
       .from('notifications')
       .select('*')
       .eq('id', notificationId)
@@ -210,178 +250,137 @@ export class NotificationService {
       throw new Error(`Notification not found: ${notificationId}`);
     }
 
-    const now = new Date().toISOString();
     let emailSent = notification.email_sent;
-    let inAppCreated = notification.in_app_created;
-    let pushSent = false;
-
-    // Send email if enabled
+    let emailProblem: string | null = null;
     if (preferences.emailEnabled && !emailSent) {
       try {
         await this.sendEmailNotification(notification);
         emailSent = true;
       } catch (error: any) {
         console.error(`Error sending email for notification ${notificationId}:`, error);
-        await this.logDelivery(notificationId, 'email', 'failed', error.message);
+        emailProblem = error.message;
         // Continue to try other channels even if email fails
       }
     }
 
-    // ALWAYS create in-app notification (bell icon) - this cannot be disabled
-    // The in-app notification is the core notification system
-    if (!inAppCreated) {
-      inAppCreated = true;
+    // The "in-app" choice for this kind of notification controls push. The bell can't be turned off.
+    const push = preferences.inAppEnabled
+      ? await this.push(notification.user_id, {
+          title: await alertTitle(notification),
+          body: notification.message,
+          tag: `notification-${notificationId}`,
+          url: alertLink(notification),
+          notificationId,
+        })
+      : { sent: false };
+    await this.recordDelivery(notificationId, { emailSent, emailProblem, push });
+  }
+
+  /** Sends to every phone and browser this person turned on. Nothing happens when there are none. */
+  private async push(
+    userId: string,
+    { title, body, tag, url, notificationId }: { title: string; body: string; tag: string; url?: string; notificationId: number }
+  ): Promise<PushResult> {
+    const { data: subscriptions, error: unknown } = await createServiceRoleClient()
+      .from('push_subscriptions')
+      .select('id')
+      .eq('user_id', userId)
+      .limit(1);
+    if (unknown) console.error(`Error checking push subscriptions for notification ${notificationId}:`, unknown);
+    if (!subscriptions?.length) return { sent: false };
+    try {
+      const site = siteUrl();
+      const { sent, failed } = await sendPushNotificationToUser(userId, {
+        title,
+        body,
+        icon: `${site}${APP_ICON}`,
+        badge: `${site}${NOTIFICATION_BADGE}`,
+        tag,
+        data: { url: url || `${site}/notifications`, notificationId },
+      });
+      // Expired subscriptions are handled silently by push-notification-sender
+      return { sent: sent > 0, ...(failed > 0 && sent === 0 && { problem: 'No valid push subscriptions' }) };
+    } catch (error: any) {
+      // An expired subscription answers 410, which isn't worth recording
+      if (error.message?.includes('410') || error.statusCode === 410) return { sent: false };
+      console.error(`Error sending push notification ${notificationId}:`, error);
+      return { sent: false, problem: error.message };
     }
+  }
 
-    // Send push notification if:
-    // 1. User has "in-app" enabled for this notification type (this setting controls push)
-    // 2. User has push notifications enabled (has subscribed)
-    if (preferences.inAppEnabled) {
-      // Check if user has push subscriptions
-      const { data: pushSubscriptions, error: pushSubError } = await supabase
-        .from('push_subscriptions')
-        .select('id')
-        .eq('user_id', notification.user_id)
-        .limit(1);
-
-      if (pushSubError) {
-        console.error(`Error checking push subscriptions for notification ${notificationId}:`, pushSubError);
-      }
-
-      const hasPushSubscription = pushSubscriptions && pushSubscriptions.length > 0;
-
-      if (hasPushSubscription) {
-        try {
-          const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-          const actionUrl = alertLink(notification) || `${baseUrl}/notifications`;
-          
-          const { sent, failed } = await sendPushNotificationToUser(notification.user_id, {
-            title: await alertTitle(notification),
-            body: notification.message,
-            icon: `${baseUrl}${APP_ICON}`,
-            badge: `${baseUrl}${NOTIFICATION_BADGE}`,
-            tag: `notification-${notificationId}`,
-            data: {
-              url: actionUrl,
-              notificationId: notificationId,
-            },
-          });
-
-          if (sent > 0) {
-            pushSent = true;
-          }
-          
-          // Log failed push notifications only if there were failures and no successes
-          // (expired subscriptions are handled silently by push-notification-sender)
-          if (failed > 0 && sent === 0) {
-            await this.logDelivery(notificationId, 'push', 'failed', 'No valid push subscriptions');
-          }
-        } catch (error: any) {
-          // Only log unexpected errors (not 410 expired subscription errors)
-          if (!error.message?.includes('410') && error.statusCode !== 410) {
-            console.error(`Error sending push notification ${notificationId}:`, error);
-            await this.logDelivery(notificationId, 'push', 'failed', error.message);
-          }
-        }
-      }
-    }
-
-    // Update notification status
-    await supabase
+  /** Marks one notification as sent, and logs how each channel went. It's always in the bell. */
+  private async recordDelivery(
+    notificationId: number,
+    { emailSent, emailProblem, push }: { emailSent: boolean; emailProblem: string | null; push: PushResult }
+  ): Promise<void> {
+    if (emailProblem) await this.logDelivery(notificationId, 'email', 'failed', emailProblem);
+    if (push.problem) await this.logDelivery(notificationId, 'push', 'failed', push.problem);
+    const now = new Date().toISOString();
+    await createServiceRoleClient()
       .from('notifications')
       .update({
         email_sent: emailSent,
         email_sent_at: emailSent ? now : null,
-        in_app_created: inAppCreated,
-        in_app_created_at: inAppCreated ? now : null,
-        sent_at: (emailSent || inAppCreated || pushSent) ? now : null,
+        in_app_created: true,
+        in_app_created_at: now,
+        sent_at: now,
         updated_at: now,
       })
       .eq('id', notificationId);
 
-    // Log successful deliveries
-    if (emailSent) {
-      await this.logDelivery(notificationId, 'email', 'sent');
-    }
-    if (inAppCreated) {
-      await this.logDelivery(notificationId, 'in_app', 'sent');
-    }
-    if (pushSent) {
-      await this.logDelivery(notificationId, 'push', 'sent');
-    }
+    if (emailSent) await this.logDelivery(notificationId, 'email', 'sent');
+    await this.logDelivery(notificationId, 'in_app', 'sent');
+    if (push.sent) await this.logDelivery(notificationId, 'push', 'sent');
   }
 
   /**
    * Send email notification
    */
   private async sendEmailNotification(notification: any): Promise<void> {
-    // Use service role client to get user email
-    const adminSupabase = createServiceRoleClient();
-
-    // Get user email
-    const { data: { user }, error: userError } = await adminSupabase.auth.admin.getUserById(
-      notification.user_id
-    );
-
-    if (userError || !user?.email) {
-      throw new Error(`User not found or no email: ${notification.user_id}`);
-    }
-
     // Get notification type for template selection
-    const { data: notificationType } = await adminSupabase
+    const { data: notificationType } = await createServiceRoleClient()
       .from('notification_types')
       .select('id, category')
       .eq('id', notification.notification_type_id)
       .single();
 
-    // Try to render type-specific template, fall back to generic
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-    
-    // Use data URI in development (localhost URLs don't work in emails)
-    // Use hosted URL in production for better email client compatibility
-    let logoUrl: string;
-    if (process.env.NODE_ENV === 'development' || baseUrl.includes('localhost')) {
-      // In development, embed as base64 data URI since localhost URLs won't work
-      try {
-        const logoPath = path.join(process.cwd(), 'public', APP_ICON);
-        const logoBuffer = fs.readFileSync(logoPath);
-        const logoBase64 = logoBuffer.toString('base64');
-        logoUrl = `data:image/png;base64,${logoBase64}`;
-      } catch (error) {
-        console.error('Failed to load logo for email:', error);
-        // Fallback: use a placeholder or empty string
-        logoUrl = '';
-      }
-    } else {
-      // In production, use hosted URL
-      logoUrl = `${baseUrl}${APP_ICON}`;
-    }
-    
-    let html: string;
-    const messageHtml = buildNotificationMessageHtml(
-      notification.notification_type_id,
-      notification.message,
-      notification.metadata
-    );
-    const title = await alertTitle(notification);
-    const templateVariables = {
-      Title: title,
+    await this.mail(notification.user_id, notificationType?.id.replace(/_/g, '-') || 'notification-generic', {
+      Title: await alertTitle(notification),
       Message: notification.message,
-      MessageHTML: messageHtml,
+      MessageHTML: buildNotificationMessageHtml(notification.notification_type_id, notification.message, notification.metadata),
       ActionURL: alertLink(notification) || '',
       ActionLabel: notification.action_label || 'View Details',
-      UnsubscribeURL: notification.metadata?.settingsUrl || `${baseUrl}/settings/notifications`,
-      LogoURL: logoUrl,
-    };
-    try {
-      const templateName = notificationType?.id.replace(/_/g, '-') || 'notification-generic';
-      html = renderEmailTemplate(`notifications/${templateName}`, templateVariables);
-    } catch (error) {
-      // Fall back to generic template
-      html = renderEmailTemplate('notifications/notification-generic', templateVariables);
+      UnsubscribeURL: notification.metadata?.settingsUrl || `${siteUrl()}/settings/notifications`,
+    });
+  }
+
+  /** Emails one person. A template that doesn't exist falls back to the general one. */
+  private async mail(userId: string, template: string, values: Record<string, string>): Promise<void> {
+    const { data: { user }, error } = await createServiceRoleClient().auth.admin.getUserById(userId);
+    if (error || !user?.email) {
+      throw new Error(`User not found or no email: ${userId}`);
     }
 
-    await sendEmail(user.email, title, html);
+    // Use data URI in development (localhost URLs don't work in emails)
+    // Use hosted URL in production for better email client compatibility
+    let logoUrl = `${siteUrl()}${APP_ICON}`;
+    if (process.env.NODE_ENV === 'development' || logoUrl.includes('localhost')) {
+      try {
+        logoUrl = `data:image/png;base64,${fs.readFileSync(path.join(process.cwd(), 'public', APP_ICON)).toString('base64')}`;
+      } catch (error) {
+        console.error('Failed to load logo for email:', error);
+        logoUrl = '';
+      }
+    }
+
+    const variables = { ...values, LogoURL: logoUrl };
+    let html: string;
+    try {
+      html = renderEmailTemplate(`notifications/${template}`, variables);
+    } catch (error) {
+      html = renderEmailTemplate('notifications/notification-generic', variables);
+    }
+    await sendEmail(user.email, values.Title, html);
   }
 
   /**

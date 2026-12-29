@@ -37,6 +37,11 @@ const allPages = [
   { label: 'Reports', href: '/help/features/reports', section: 'Features' },
   { label: 'AI Agents', href: '/help/features/ai-agents', section: 'Features' },
 
+  // More Than One Budget
+  { label: 'Do I Need a Second Budget?', href: '/help/budgets/second-budget', section: 'More Than One Budget' },
+  { label: 'Set Up a Budget for Rentals', href: '/help/budgets/rentals', section: 'More Than One Budget' },
+  { label: 'Move Accounts', href: '/help/budgets/move-accounts', section: 'More Than One Budget' },
+
   // Tutorials
   { label: 'Setting Up Your First Budget', href: '/help/tutorials/first-budget', section: 'Tutorials' },
   { label: 'Importing Transactions', href: '/help/tutorials/importing', section: 'Tutorials' },

@@ -3,8 +3,8 @@ import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { accessPermissions, canWrite, InvalidApiKeyError, type AgentAccess } from '@/lib/external-api/scopes';
-import { contextForKey } from '@/lib/external-api/auth';
-import type { ExternalApiContext } from '@/lib/external-api/types';
+import type { ApiKeyRecord } from '@/lib/external-api/types';
+import { openForAgent, setAgentBudgets, type AgentAccessGranted } from './budgets';
 import { SIGN_IN_SCOPES, WRITE_SCOPE, agentAddress } from './config';
 
 /** Access tokens open the agent address only, never the /api/v1 endpoints. */
@@ -174,7 +174,7 @@ export function returnUrl(redirectUri: string, origin: string, state: string | u
 export async function createCode(
   approval: Awaited<ReturnType<typeof checkAuthorization>>,
   userId: string,
-  budgetId: number,
+  [firstBudget, ...extraBudgets]: number[],
   access: AgentAccess
 ): Promise<string> {
   const code = newSecret('jbk_ac_');
@@ -182,7 +182,8 @@ export async function createCode(
     code_hash: digest(code),
     client_id: approval.client.id,
     user_id: userId,
-    budget_account_id: budgetId,
+    budget_account_id: firstBudget,
+    extra_budgets: extraBudgets,
     can_write: access === 'change',
     uploads_only: access === 'upload',
     redirect_uri: approval.redirectUri,
@@ -277,17 +278,24 @@ async function exchangeCode(client: AgentClient, form: URLSearchParams) {
 
   const linked = await db.from('agent_codes').update({ api_key_id: id }).eq('code_hash', codeHash);
   if (linked.error) throw linked.error;
-  // Connecting the same app to the same budget again replaces the old connection.
-  const now = new Date().toISOString();
-  const replaced = await db
+  const budgets: number[] = [code.budget_account_id, ...code.extra_budgets];
+  if (!(await setAgentBudgets(id, code.user_id, budgets))) {
+    // One was deleted since they were ticked. They can choose again.
+    await endConnection(id);
+    throw invalidGrant();
+  }
+  // Connecting the same app to any of the same budgets again replaces the old connection.
+  const older = await db
     .from('api_keys')
-    .update({ revoked_at: now, updated_at: now })
+    .select('id,budget_account_id,extra:agent_extra_budgets(budget_account_id)')
     .eq('agent_client_id', client.id)
     .eq('created_by', code.user_id)
-    .eq('budget_account_id', code.budget_account_id)
     .neq('id', id)
     .is('revoked_at', null);
-  if (replaced.error) throw replaced.error;
+  if (older.error) throw older.error;
+  for (const row of older.data) {
+    if ([row, ...row.extra].some(({ budget_account_id }) => budgets.includes(budget_account_id))) await endConnection(row.id);
+  }
   return issueTokens(connection.data, client, true);
 }
 
@@ -350,21 +358,19 @@ export async function revokeToken(client: AgentClient, token: string) {
   if (connection?.agent_client_id === client.id) await endConnection(connection.id);
 }
 
-export async function authenticateAccessToken(token: string): Promise<ExternalApiContext> {
+export async function authenticateAccessToken(token: string): Promise<AgentAccessGranted> {
   const { data, error } = await createServiceRoleClient()
     .from('agent_tokens')
-    .select('expires_at,connection:api_keys!inner(*,budget:budget_accounts!inner(owner_id,deleted_at))')
+    .select('expires_at,connection:api_keys!inner(*)')
     .eq('token_hash', digest(token))
     .eq('kind', 'access')
     .maybeSingle();
   if (error) throw error;
-  const connection = data?.connection as any;
-  // The person who approved this must still own the budget.
-  const live = connection && !connection.revoked_at && !connection.budget.deleted_at && connection.budget.owner_id === connection.created_by;
-  if (!data || !live || Date.parse(data.expires_at) <= Date.now()) {
-    throw new InvalidApiKeyError('This connection has ended or needs to sign in again');
-  }
-  return contextForKey(connection);
+  const connection = data?.connection as unknown as ApiKeyRecord | undefined;
+  const live = data && connection && !connection.revoked_at && Date.parse(data.expires_at) > Date.now();
+  const granted = live ? await openForAgent(connection) : null;
+  if (!granted) throw new InvalidApiKeyError('This connection has ended or needs to sign in again');
+  return granted;
 }
 
 /** Drops expired tokens and codes, and apps nobody approved. */
