@@ -64,6 +64,7 @@ export async function PUT(
       .from('csv_import_templates')
       .select('id')
       .eq('id', templateId)
+      .eq('account_id', budgetId)
       .eq('user_id', user.id)
       .single();
 
@@ -91,8 +92,8 @@ export async function PUT(
     }
     updateData.last_used = new Date().toISOString();
 
-    let query=supabase.from('csv_import_templates').update(updateData).eq('id',templateId).eq('user_id',user.id);
-    if(guard.revision)query=query.eq('account_id',budgetId).eq('revision',guard.revision);
+    let query=supabase.from('csv_import_templates').update(updateData).eq('id',templateId).eq('user_id',user.id).eq('account_id',budgetId);
+    if(guard.revision)query=query.eq('revision',guard.revision);
     const {data:updated,error}=await query.select().maybeSingle();
     if(!error && !updated && guard.revision)return staleRowResponse();
 
@@ -137,8 +138,8 @@ export async function DELETE(
 
     const budgetId=await getActiveAccountId();
     const guard=rowPrecondition(await optionalDeleteBody(request),budgetId);if(guard.response)return guard.response;
-    let query=supabase.from('csv_import_templates').delete().eq('id',templateId).eq('user_id',user.id);
-    if(guard.revision)query=query.eq('account_id',budgetId).eq('revision',guard.revision);
+    let query=supabase.from('csv_import_templates').delete().eq('id',templateId).eq('user_id',user.id).eq('account_id',budgetId);
+    if(guard.revision)query=query.eq('revision',guard.revision);
     const {data:removed,error}=await query.select('id');
     if(!error && !removed?.length && guard.revision)return staleRowResponse();
 

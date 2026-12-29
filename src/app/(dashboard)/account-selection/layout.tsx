@@ -5,6 +5,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button"
 import { LogOut } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
+import { setTabBudget } from '@/lib/tab-budget'
 import Link from "next/link"
 
 export default function AccountSelectionLayout({
@@ -16,6 +17,7 @@ export default function AccountSelectionLayout({
   const handleSignOut = async () => {
     const supabase = createClient()
     await supabase.auth.signOut()
+    setTabBudget(null)
     router.push('/login')
     router.refresh()
   }

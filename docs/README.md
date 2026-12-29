@@ -10,6 +10,8 @@ This directory contains comprehensive documentation for the Budget App project.
 
 ### Implementation Plans
 
+- [Multiple budgets](./MULTIPLE_BUDGETS_PLAN.md): one login with more than one budget, combined net worth, and moving accounts between budgets
+
 #### [Variable Income Enhancements](./VARIABLE_INCOME_IMPLEMENTATION.md)
 **Status:** Planning Phase  
 **Branch:** `feature/variable-income-enhancements`

@@ -4,7 +4,7 @@ import {
   getUserAccounts,
   resolveActiveAccountId,
   provisionDefaultBudgetAccountIfNeeded,
-  cleanupDuplicateEmptyAccounts,
+  tabBudgetUnavailable,
   userHasOwnAccount,
 } from '@/lib/account-context';
 import { isAdmin } from '@/lib/admin';
@@ -26,6 +26,7 @@ export async function GET() {
       activeAccountId,
       hasOwnAccount,
       isAdmin: userIsAdmin,
+      tabBudgetUnavailable: await tabBudgetUnavailable(),
     });
   } catch (error: any) {
     console.error('Error fetching budget accounts:', error);

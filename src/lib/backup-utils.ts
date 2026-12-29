@@ -1266,12 +1266,12 @@ export async function importUserDataFromFile(
     if (error && error.code === '23505') {
       console.warn('[Import] Duplicate hashes detected in imported_transactions, filtering duplicates...');
       
-      // Get existing hashes for this user
+      // Get existing hashes in this budget
       const hashes = backupData.imported_transactions.map(tx => tx.hash).filter(h => h);
       const { data: existingHashes } = await supabase
         .from('imported_transactions')
         .select('id, hash')
-        .eq('user_id', user.id)
+        .eq('account_id', accountId)
         .in('hash', hashes);
 
       const existingHashSet = new Set(existingHashes?.map(h => h.hash) || []);

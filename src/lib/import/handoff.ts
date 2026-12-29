@@ -11,6 +11,15 @@ const KEY = "importMapping";
 const oldKeys = ["csvAnalysis", "csvData", "csvFileName", "csvTargetAccountId", "csvTargetCreditCardId", "csvIsHistorical", "csvTemplateId", "csvMappingName", "csvFingerprint", "csvDateFormat", "remapBatchId"];
 let held: MappingHandoff | null = null;
 
+/** The rest of what an import keeps in this tab. */
+const steps = ["parsedTransactions", "parsedFileName", "importIsHistorical", "queuedBatchId", "queuedProcessedTransactions", "queuedBatchInfo"];
+
+/** A file read for one budget must not be finished in another. What was already queued is saved with its budget. */
+export function forgetImport() {
+  clearHandoff();
+  for (const key of steps) sessionStorage.removeItem(key);
+}
+
 export function clearHandoff() {
   held = null;
   for (const key of [KEY, ...oldKeys]) sessionStorage.removeItem(key);

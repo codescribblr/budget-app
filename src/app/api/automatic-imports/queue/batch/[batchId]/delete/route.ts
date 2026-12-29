@@ -241,7 +241,7 @@ export async function DELETE(
       const { data: existingImported } = await supabase
         .from('imported_transactions')
         .select('hash')
-        .eq('user_id', user.id)
+        .eq('account_id', accountId)
         .in('hash', hashesToCheck);
 
       const existingHashes = new Set(existingImported?.map(t => t.hash) || []);

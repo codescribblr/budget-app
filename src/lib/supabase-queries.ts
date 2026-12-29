@@ -420,11 +420,14 @@ export async function getAllAccounts(): Promise<Account[]> {
 
 export async function getAccountById(id: number): Promise<Account | null> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) return null;
   
   const { data, error } = await supabase
     .from('accounts')
     .select('*')
     .eq('id', id)
+    .eq('account_id', accountId)
     .single();
   
   if (error) {
@@ -476,6 +479,8 @@ export async function updateAccount(
   }>
 ): Promise<Account | null> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
   
   // Get old balance if balance is being updated
   let oldBalance: number | undefined;
@@ -484,6 +489,7 @@ export async function updateAccount(
       .from('accounts')
       .select('balance')
       .eq('id', id)
+      .eq('account_id', accountId)
       .single();
     oldBalance = oldAccount?.balance;
   }
@@ -492,6 +498,7 @@ export async function updateAccount(
     .from('accounts')
     .update(data)
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .single();
   
@@ -527,11 +534,14 @@ export async function updateAccount(
 
 export async function deleteAccount(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
   
   const { error } = await supabase
     .from('accounts')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
   
   if (error) throw error;
 }
@@ -560,11 +570,14 @@ export async function getAllCreditCards(): Promise<CreditCard[]> {
 
 export async function getCreditCardById(id: number): Promise<CreditCard | null> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) return null;
   
   const { data, error } = await supabase
     .from('credit_cards')
     .select('*')
     .eq('id', id)
+    .eq('account_id', accountId)
     .single();
   
   if (error) {
@@ -627,6 +640,8 @@ export async function updateCreditCard(
   }>
 ): Promise<CreditCard | null> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   // Get old available_credit if it's being updated
   let oldAvailableCredit: number | undefined;
@@ -635,6 +650,7 @@ export async function updateCreditCard(
       .from('credit_cards')
       .select('credit_limit, available_credit')
       .eq('id', id)
+      .eq('account_id', accountId)
       .single();
 
     const creditLimit = data.credit_limit ?? currentCard?.credit_limit;
@@ -651,6 +667,7 @@ export async function updateCreditCard(
     .from('credit_cards')
     .update(data)
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .single();
 
@@ -679,11 +696,14 @@ export async function updateCreditCard(
 
 export async function deleteCreditCard(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
   
   const { error } = await supabase
     .from('credit_cards')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
   
   if (error) throw error;
 }
@@ -811,12 +831,15 @@ export async function updateNonCashAsset(
   }>
 ): Promise<NonCashAsset | null> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   if (data.rentcast_enabled) {
     const { data: existingAsset } = await supabase
       .from('non_cash_assets')
       .select('asset_type, address')
       .eq('id', id)
+      .eq('account_id', accountId)
       .single();
 
     const { validateRentCastAssetReadiness } = await import('./integrations/rentcast/validation');
@@ -837,6 +860,7 @@ export async function updateNonCashAsset(
       .from('non_cash_assets')
       .select('current_value')
       .eq('id', id)
+      .eq('account_id', accountId)
       .single();
     oldValue = oldAsset?.current_value;
   }
@@ -845,6 +869,7 @@ export async function updateNonCashAsset(
     .from('non_cash_assets')
     .update(data)
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .single();
   
@@ -873,11 +898,14 @@ export async function updateNonCashAsset(
 
 export async function deleteNonCashAsset(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
   
   const { error } = await supabase
     .from('non_cash_assets')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
   
   if (error) throw error;
 }
@@ -979,6 +1007,8 @@ export async function updateLoan(
   }
 ): Promise<Loan> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   // Get old balance if balance is being updated
   let oldBalance: number | undefined;
@@ -987,6 +1017,7 @@ export async function updateLoan(
       .from('loans')
       .select('balance')
       .eq('id', id)
+      .eq('account_id', accountId)
       .single();
     oldBalance = oldLoan?.balance;
   }
@@ -995,6 +1026,7 @@ export async function updateLoan(
     .from('loans')
     .update(updates)
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .single();
 
@@ -1018,27 +1050,16 @@ export async function updateLoan(
   return data;
 }
 
-export async function updateLoansSortOrder(loanIds: number[]): Promise<void> {
-  const { supabase } = await getAuthenticatedUser();
-
-  // Update each loan's sort_order based on its position in the array
-  const updates = loanIds.map((id, index) =>
-    supabase
-      .from('loans')
-      .update({ sort_order: index })
-      .eq('id', id)
-  );
-
-  await Promise.all(updates);
-}
-
 export async function deleteLoan(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { error } = await supabase
     .from('loans')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
 
   if (error) throw error;
 }
@@ -1140,11 +1161,14 @@ export async function updatePendingCheck(
 
 export async function deletePendingCheck(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { error } = await supabase
     .from('pending_checks')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
 
   if (error) throw error;
 }
@@ -2219,61 +2243,16 @@ export async function getAllMerchantMappings(): Promise<any[]> {
   }));
 }
 
-export async function createMerchantMapping(data: {
-  merchant_pattern: string;
-  normalized_merchant: string;
-  category_id: number;
-  confidence_score?: number;
-}): Promise<any> {
-  const { supabase, user } = await getAuthenticatedUser();
-
-  const { data: mapping, error } = await supabase
-    .from('merchant_mappings')
-    .insert({
-      user_id: user.id,
-      merchant_pattern: data.merchant_pattern,
-      normalized_merchant: data.normalized_merchant,
-      category_id: data.category_id,
-      confidence_score: data.confidence_score ?? 1,
-      last_used: new Date().toISOString(),
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return mapping;
-}
-
-export async function updateMerchantMapping(
-  id: number,
-  data: Partial<{
-    merchant_pattern: string;
-    normalized_merchant: string;
-    category_id: number;
-    confidence_score: number;
-    last_used: string;
-  }>
-): Promise<any> {
-  const { supabase } = await getAuthenticatedUser();
-
-  const { data: mapping, error } = await supabase
-    .from('merchant_mappings')
-    .update(data)
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return mapping;
-}
-
 export async function deleteMerchantMapping(id: number): Promise<void> {
   const { supabase } = await getAuthenticatedUser();
+  const accountId = await getActiveAccountId();
+  if (!accountId) throw new Error('No active account');
 
   const { error } = await supabase
     .from('merchant_mappings')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('account_id', accountId);
 
   if (error) throw error;
 }
@@ -2281,19 +2260,6 @@ export async function deleteMerchantMapping(id: number): Promise<void> {
 // =====================================================
 // IMPORTED TRANSACTIONS
 // =====================================================
-
-export async function checkDuplicateHash(hash: string): Promise<boolean> {
-  const { supabase } = await getAuthenticatedUser();
-
-  const { data, error } = await supabase
-    .from('imported_transactions')
-    .select('id')
-    .eq('hash', hash)
-    .maybeSingle();
-
-  if (error) throw error;
-  return data !== null;
-}
 
 export interface ImportTransactionsSkippedItem {
   description: string;

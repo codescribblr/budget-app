@@ -118,6 +118,7 @@ export async function GET(
           .from('csv_import_templates')
           .select('template_name')
           .eq('id', csvMappingTemplateId)
+          .eq('account_id', accountId)
           .single();
         csvMappingName = template?.template_name || null;
       }
@@ -136,6 +137,7 @@ export async function GET(
         .from('csv_import_templates')
         .select('id, template_name, date_column, amount_column, description_column, debit_column, credit_column, transaction_type_column, status_column, amount_sign_convention, date_format, has_headers, skip_rows')
         .eq('id', csvMappingTemplateId)
+        .eq('account_id', accountId)
         .eq('user_id', user.id)
         .single();
 

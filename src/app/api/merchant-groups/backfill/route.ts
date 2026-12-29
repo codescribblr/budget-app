@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getActiveAccountId } from '@/lib/account-context';
 import { getMerchantGroupForDescription } from '@/lib/db/merchant-groups';
 
 /**
@@ -19,11 +20,16 @@ export async function POST() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Get all transactions without merchant_group_id
+    const budgetId = await getActiveAccountId();
+    if (!budgetId) {
+      return NextResponse.json({ error: 'Select a budget first.' }, { status: 400 });
+    }
+
+    // Get this budget's transactions without merchant_group_id
     const { data: transactions, error: transactionsError } = await supabase
       .from('transactions')
       .select('id, description')
-      .eq('user_id', user.id)
+      .eq('budget_account_id', budgetId)
       .is('merchant_group_id', null);
 
     if (transactionsError) {
@@ -56,7 +62,7 @@ export async function POST() {
             .from('transactions')
             .update({ merchant_group_id: merchantGroup.id })
             .eq('id', transaction.id)
-            .eq('user_id', user.id);
+            .eq('budget_account_id', budgetId);
 
           if (updateError) {
             console.error(`Error updating transaction ${transaction.id}:`, updateError);

@@ -17,6 +17,7 @@ import { processBudgetAlerts } from '@/lib/budget/budget-alert-check';
 import { NotificationService } from '@/lib/notifications/notification-service';
 import { getUsersNeedingTrialNotifications, createTrialEndingNotification } from '@/lib/notifications/subscription-helpers';
 import { checkAndDisableExpiredSubscriptions } from '@/lib/subscription-access-control';
+import { computeNetWorthBreakdown } from '@/lib/net-worth';
 
 const notificationService = new NotificationService();
 
@@ -186,7 +187,7 @@ export async function handleNetWorthSnapshot(): Promise<JobResult> {
         // Get all credit cards (all credit cards are liabilities for net worth)
         const { data: creditCards } = await supabase
           .from('credit_cards')
-          .select('current_balance')
+          .select('current_balance, credit_limit, available_credit')
           .eq('account_id', account.id);
         
         // Get all loans (only those included in net worth)
@@ -201,24 +202,10 @@ export async function handleNetWorthSnapshot(): Promise<JobResult> {
           .select('current_value')
           .eq('account_id', account.id);
         
-        // Calculate totals
-        const totalAccounts = (accounts || [])
-          .filter(acc => acc.include_in_totals === true)
-          .reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
-        
-        const totalCreditCards = (creditCards || [])
-          .reduce((sum, cc) => sum + Number(cc.current_balance || 0), 0);
-        
-        const totalLoans = (loans || [])
-          .filter(loan => loan.include_in_net_worth === true)
-          .reduce((sum, loan) => sum + Number(loan.balance || 0), 0);
-        
-        const totalAssets = (assets || [])
-          .reduce((sum, asset) => sum + Number(asset.current_value || 0), 0);
-        
-        // Net worth = accounts + assets - credit cards - loans
-        const netWorth = totalAccounts + totalAssets - totalCreditCards - totalLoans;
-        
+        // The same math as the page, so a card with a credit gives the same number.
+        const { totalAccounts, totalCreditCards, totalLoans, totalAssets, netWorth } =
+          computeNetWorthBreakdown(accounts || [], creditCards || [], loans || [], assets || []);
+
         // Upsert snapshot for today
         const { error: snapshotError } = await supabase
           .from('net_worth_snapshots')
