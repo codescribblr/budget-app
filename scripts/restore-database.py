@@ -11,9 +11,10 @@ from pathlib import Path
 
 STEPS = Path(__file__).with_name('restore')
 MARKER = b'-- Budget app: permissions, and policies and triggers outside the app\n'  # backup-with-metadata.sh writes it.
+LOGIN_LINK = re.compile(rb'    (ADD CONSTRAINT .* FOREIGN KEY \((.+)\) REFERENCES auth\.users\(id\).*);\n')
 HEADER = re.compile(rb'-- (?:Data for )?Name: (.*); Type: ([A-Z ]+); Schema: (.*); Owner: .*\n')
 REASONS = {
-    '23503': 'A saved record points at something that is gone. Most likely somebody deleted their login after this backup was made.',
+    '23503': 'A saved record points at something that is not in the backup.',
     '42501': 'The database login is not allowed to do this step.',
     '53200': 'The database has no room for a change this large. Its max_locks_per_transaction setting has to be higher.',
     '55P03': 'The app was still using the database. Pause it and try again.',
@@ -22,10 +23,11 @@ REASONS = {
 }
 
 
-def split(source, app, extra):
-    """Copy the app's part of the dump to app and what the backup saved after it to extra. Returns where each part starts."""
+def split(source, app, logins, extra):
+    """Copy the app's part of the dump to app, its links to logins to logins, and what the backup saved after it to extra. Returns where each part starts."""
     keep, kind, copying, complete, number, parts = False, None, False, False, 0, []
-    target, held = app, b''
+    target, held, table = app, b'', b''
+    logins.write(b'CREATE TEMP TABLE login_links(records text, person text, link text);\n')
 
     def write(line):
         nonlocal number
@@ -49,6 +51,19 @@ def split(source, app, extra):
             keep = schema == 'public' and kind not in ('ACL', 'DEFAULT ACL', 'PUBLICATION TABLES IN SCHEMA')
             if keep:
                 parts.append((number + 1, f'{kind} {name}'))
+        if table:  # The second line of a link says where it goes.
+            link = LOGIN_LINK.fullmatch(line)
+            if link:
+                values = (table[len(b'ALTER TABLE ONLY '):-1], link[2], link[1])
+                logins.write(b"INSERT INTO pg_temp.login_links VALUES ('" + b"', '".join(value.replace(b"'", b"''") for value in values) + b"');\n")
+            else:
+                write(table)
+                write(line)
+            table = b''
+            continue
+        if keep and kind == 'FK CONSTRAINT' and line.startswith(b'ALTER TABLE ONLY '):
+            table = line
+            continue
         if keep and held:
             write(held)
         held = line if line == b'--\n' else b''
@@ -76,13 +91,13 @@ def psql(env, *arguments):
 
 def restore(backup, env):
     with tempfile.TemporaryDirectory() as directory:
-        app, extra = Path(directory) / 'app.sql', Path(directory) / 'saved.sql'
-        with open(backup, 'rb') as source, app.open('wb') as one, extra.open('wb') as other:
-            parts = split(source, one, other)
+        app, logins, extra = (Path(directory) / name for name in ('app.sql', 'login-links.sql', 'saved.sql'))
+        with open(backup, 'rb') as source, app.open('wb') as one, logins.open('wb') as two, extra.open('wb') as three:
+            parts = split(source, one, two, three)
         # A restore that was cut off after it finished can have left the old copy behind.
         if psql(env, '--file', str(STEPS / 'remove-old.sql')).returncode:
             raise RuntimeError('Restore did not start, so nothing was changed. The database could not be reached, or what an earlier restore replaced could not be removed.')
-        files = [STEPS / 'describe.sql', STEPS / 'move-aside.sql', app, STEPS / 'close.sql', extra if extra.stat().st_size else STEPS / 'keep-live.sql']
+        files = [STEPS / 'describe.sql', STEPS / 'move-aside.sql', app, logins, STEPS / 'gone-logins.sql', STEPS / 'close.sql', extra if extra.stat().st_size else STEPS / 'keep-live.sql']
         result = psql(env, '--single-transaction', *(part for file in files for part in ('--file', str(file))), '--command', "NOTIFY pgrst, 'reload schema'")
     if not result.returncode:
         print('The app\'s tables, rows, functions and permissions are back as they were in the backup')

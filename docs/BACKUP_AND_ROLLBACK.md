@@ -45,6 +45,7 @@ A database restore is a separate, manual operation: it can discard valid transac
 4. The job runs `scripts/restore-private-backup.sh`. It checks private storage, decrypts and authenticates the archive, validates the SQL checksum, and restores it in one transaction, so either all of it happens or none of it:
    - Everything in the `public` schema moves aside, including what a newer release added. The schema itself and everything outside it stay, such as logins, files and the write pause in `budget_ops`.
    - The tables, rows, functions, policies and triggers come back from the backup.
+   - Somebody who deleted their login after the backup was made is handled as described under "Logins aren't in the backup" below.
    - Every new table and function is closed to everybody, then gets the permissions the backup lists. Without this step Supabase would open them all to the public API.
    - The policies on `storage.objects` and `realtime.messages` and the trigger on `auth.users` that use the app's tables come back.
 
@@ -59,7 +60,7 @@ A database restore is a separate, manual operation: it can discard valid transac
 
 A restore covers the `public` schema with its data, RLS policies and permissions, and the outside policies and triggers that use it. It needs the existing Supabase project and can't recreate one. Everything restored belongs to the database login that runs it. The policy that protects the deployment backups in `storage.objects` doesn't use the app's tables, so a restore doesn't touch it.
 
-- **Logins aren't in the backup.** If somebody deleted their login after it was made, their records have nobody to belong to, and the restore stops with error 23503. Somebody who signed up after it was made keeps their login and loses their budgets.
+- **Logins aren't in the backup.** If somebody deleted their login after it was made, the budgets they owned and what was about them, such as their keys, chats and alerts, don't come back. What they added to somebody else's budget does. For that, a login with only an ID stays in `auth.users`. It has no email or password, so nobody can sign in with it. The log says how many logins this was about. Somebody who signed up after it was made keeps their login and loses their budgets.
 - **Older backups don't list permissions.** Their SQL has no line that starts with `-- Budget app: permissions`. A restore of one keeps the permissions, outside policies and trigger that the live database has at that moment. A table or function that only the backup has is opened to the server alone, and the log names it so you can check who else needs it. If an outside policy uses something the backup doesn't have, the restore stops.
 - **Anything else outside `public` that uses the app's tables**, such as a view in another schema, stops the restore, because it would be lost. The log names it.
 - **A restore is one large change.** It needs about 2,700 of the locks Postgres has room for, and a small Supabase database has roughly 5,000. If it stops with error 53200, raise `max_locks_per_transaction` in the Supabase project first.

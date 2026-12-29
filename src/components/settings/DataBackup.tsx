@@ -525,7 +525,7 @@ export default function DataBackup() {
               {backups.map((backup) => (
                 <div
                   key={backup.id}
-                  className="flex items-center justify-between p-4 border rounded-lg"
+                  className="flex flex-col gap-3 p-4 border rounded-lg sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
                     <p className="font-medium">{formatDate(backup.created_at)}</p>
@@ -537,7 +537,7 @@ export default function DataBackup() {
                       size="sm"
                       onClick={() => openDownloadDialog(backup.id)}
                     >
-                      <Download className="mr-2 h-4 w-4" />
+                      <Download className="h-4 w-4" />
                       Download
                     </Button>
                     <Button
@@ -546,7 +546,7 @@ export default function DataBackup() {
                       onClick={() => openRestoreDialog(backup.id)}
                       disabled={isRestoring || !isEditor}
                     >
-                      <RotateCcw className="mr-2 h-4 w-4" />
+                      <RotateCcw className="h-4 w-4" />
                       Restore
                     </Button>
                     <Button

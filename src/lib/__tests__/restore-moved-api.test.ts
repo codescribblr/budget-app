@@ -86,6 +86,23 @@ describe("restoring a backup from before accounts moved", () => {
     expect(mocks.restore).toHaveBeenCalledWith(1, "me", backup, { plan: planFor() });
   });
 
+  it("says when bank connections start over and an address for statements comes back as a new one, without asking", async () => {
+    mocks.rows.account_moves = [];
+    mocks.rows.accounts[0].account_id = mocks.rows.categories[0].account_id = 1;
+    mocks.rows.plaid_items = [{ account_id: 2, lifecycle: "active" }, { account_id: 1, lifecycle: "disconnected" }];
+    const withAddress = (id: number) => mocks.open.mockResolvedValue({ ...backup, automatic_import_setups: [{ id, source_type: "email" }, { id: 99, source_type: "manual" }] });
+    withAddress(52);
+    const nothing = { elsewhere: [], lost: [], other: null };
+    expect((await read(await preview(send(), at))).body.check).toEqual(nothing);
+    mocks.rows.plaid_items.push({ account_id: 1, lifecycle: "paused" });
+    withAddress(98);
+    expect((await read(await preview(send(), at))).body.check).toEqual({ ...nothing, banks: true, newAddress: true });
+    expect((await read(await restore(send(), at))).status).toBe(200);
+    // This one moved, so whether it comes back is up to the answer about that.
+    withAddress(51);
+    expect((await read(await preview(send(), at))).body.check).toEqual({ ...nothing, banks: true });
+  });
+
   it("takes no half answer, and none to an older question", async () => {
     const { seen } = (await read(await restore(send(), at))).body;
     for (const answer of [{ seen }, { moved: "leave" }, { seen: "accounts:5||", moved: "leave" }, { seen, moved: "whatever" }]) expect((await read(await restore(send({ answer }), at))).status).toBe(409);

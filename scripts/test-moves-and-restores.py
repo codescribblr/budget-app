@@ -684,11 +684,63 @@ def two_of_the_same(db):
     assert db.sql("SELECT count(*) FROM transaction_tags x JOIN tags g ON g.id = x.tag_id WHERE g.account_id = 2 AND x.split_id IS NULL") == '1', 'the same tag twice is one tag'
 
 
+def made_again(db):
+    """What's here is easy to mix up: a bill with another key, a member who left, and records somebody deleted and made again."""
+    saved = db.backup()
+    # The first bill's purchases went to another store. The second one's are on a newer bill, which also has one of its own.
+    db.add('recurring_charges', id=3, budget_account_id=PERSONAL, search_key='Newer', name='Newer', kind='bill', status='active', rhythm='monthly', price='fixed')
+    db.add('recurring_charge_transactions', charge_id=3, transaction_id=6)
+    db.save()
+    db.sql("UPDATE recurring_charges SET search_key = 'Water since', choice = 'hide' WHERE id = 1; UPDATE recurring_charge_transactions SET charge_id = 3 WHERE transaction_id = 3")
+    db.restore(saved, kinds=['recurring_charges'])
+    assert db.sql("SELECT string_agg(c.id || ' ' || search_key || ' ' || coalesce(choice, '') || (SELECT string_agg(transaction_id::text, '+' ORDER BY transaction_id) FROM recurring_charge_transactions WHERE charge_id = c.id), ', ' ORDER BY c.id) FROM recurring_charges c WHERE budget_account_id = 1") == '1 Water 2, 2 Hardware 1+3, 3 Newer 6'
+    assert db.sql('SELECT charge_id FROM recurring_charge_alerts') == '1', 'it still knows which alerts were sent'
+    # Now everything it had is on the newer one.
+    db.sql('UPDATE recurring_charge_transactions SET charge_id = 3 WHERE transaction_id IN (1, 3); DELETE FROM recurring_charge_transactions WHERE transaction_id = 6')
+    db.restore(saved, kinds=['recurring_charges'])
+    db.same_backup(saved, 'Every payment is on one bill, and none is left empty', {'net_worth_snapshots'})
+
+    # The partner put something in an envelope and left. It's the owner's now, once.
+    for person, amount in ((OWNER, 600), (PARTNER, 50)):
+        db.add('category_monthly_funding', user_id=person, account_id=PERSONAL, category_id=2, month='2020-03-01', funded_amount=amount)
+        store = db.add('merchant_groups', user_id=person, account_id=PERSONAL, display_name='Fuel stop')
+    db.add('merchant_category_rules', user_id=PARTNER, account_id=PERSONAL, merchant_group_id=store, category_id=2)
+    db.save()
+    saved, funded = db.backup(), "SELECT string_agg(funded_amount::float::text, ',') FROM category_monthly_funding WHERE month = '2020-03-01'"
+    db.sql(f"DELETE FROM account_users WHERE user_id = '{PARTNER}' AND account_id = 1")
+    for _ in range(2):
+        db.restore(saved, kinds=['category_monthly_funding'])
+        assert db.sql(funded) == '650', db.sql(funded)
+    # Everything but the rules. Two stores become one, and the rule for the one that goes is about the other one now.
+    db.restore({kind: rows for kind, rows in saved.items() if kind != 'merchant_category_rules'}, mode='most')
+    assert db.sql("SELECT count(*) || ' ' || min(g.user_id::text) FROM merchant_category_rules r JOIN merchant_groups g ON g.id = r.merchant_group_id WHERE g.display_name = 'Fuel stop'") == f'1 {OWNER}'
+    db.add('account_users', account_id=PERSONAL, user_id=PARTNER, role='editor')
+
+    # What the owner deleted and made again isn't there twice when the partner restores it, and it's still the owner's.
+    again = {'categories': {'name': 'Gifts'}, 'merchant_groups': {'display_name': 'Toy store'}, 'settings': {'key': 'made again', 'value': 'before'}}
+    for table, row in again.items():
+        db.add(table, id=900, user_id=OWNER, account_id=PERSONAL, **row)
+    for table, row in (('merchant_category_rules', {'merchant_group_id': 900, 'category_id': 900}), ('category_monthly_funding', {'category_id': 900, 'month': '2020-04-01', 'funded_amount': 600})):
+        db.add(table, id=900, user_id=OWNER, account_id=PERSONAL, **row)
+    db.save()
+    saved = db.backup()
+    db.sql("DELETE FROM categories WHERE id = 900; DELETE FROM merchant_groups WHERE id = 900; UPDATE settings SET id = 901, value = 'since' WHERE id = 900")
+    for table, row in (('categories', {'name': 'Gifts'}), ('merchant_groups', {'display_name': 'Toy store'}), ('merchant_category_rules', {'merchant_group_id': 901, 'category_id': 901}), ('category_monthly_funding', {'category_id': 901, 'month': '2020-04-01', 'funded_amount': 80})):
+        db.add(table, id=901, user_id=OWNER, account_id=PERSONAL, **row)
+    db.save()
+    kinds = [*again, 'merchant_category_rules', 'category_monthly_funding']
+    db.restore(saved, kinds=kinds, who=PARTNER)
+    for table, which in (('categories', "name = 'Gifts'"), ('merchant_groups', "display_name = 'Toy store'"), ('settings', "key = 'made again' AND value = 'before'"), ('merchant_category_rules', 'category_id = 901 AND merchant_group_id = 901'), ('category_monthly_funding', "month = '2020-04-01' AND funded_amount = 600")):
+        assert db.sql(f"SELECT string_agg(id || ' ' || user_id, ',') FROM {table} WHERE {which}") == f'901 {OWNER}', table
+    assert db.sql("SELECT count(*) FROM category_monthly_funding WHERE month = '2020-04-01'") == '1'
+    print("PASS: restoring some kinds works when a bill's key changed, counts funding once after somebody left, and finds what was made again without changing whose it is")
+
+
 def main(labs):
     first = Budgets('made')
     labs.append(first)
     made_up(first)
-    parts = [moves, undoing, restores]
+    parts = [moves, undoing, restores, made_again]
     labs += [Budgets(part.__name__, first) for part in parts]
     with ThreadPoolExecutor() as pool:
         for done in [pool.submit(part, db) for part, db in zip(parts, labs[1:])]:

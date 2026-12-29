@@ -22,7 +22,9 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
   const key = now ? checkKey(now) : '';
   const mustAgree = !!now && !!(now.other || now.lost.length);
   const answer: RestoreAnswer = { seen: key, moved };
-  if (!now || !plan || !needsAnswer(now)) return { ready: !!now, answer, notes: null };
+  if (!now || !plan) return { ready: false, answer, notes: null };
+  const after = <Afterward {...now} />;
+  if (!needsAnswer(now)) return { ready: true, answer, notes: after };
 
   const here = current?.accountName ?? 'this budget', isOwner = current?.isOwner ?? false, { elsewhere, lost, other } = now;
   const adds = plan.mode === 'some', addsMoney = !adds || plan.types.some((type) => inNetWorth({ type }));
@@ -66,9 +68,21 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
           {other ? adds ? `Add it to ${here} anyway` : `Replace ${here} with ${other.name} anyway` : 'Restore anyway, and delete what isn’t in the backup'}
         </label>
       )}
+      {after}
     </div>
   );
   return { ready: !mustAgree || agreed === key, answer, notes };
+}
+
+/** What they'll have to do once it's restored. */
+function Afterward({ banks, newAddress }: Pick<RestoreCheck, 'banks' | 'newAddress'>) {
+  if (!banks && !newAddress) return null;
+  return (
+    <div className="mb-4 space-y-2 text-sm">
+      {banks && <p><strong>Your bank connections start over.</strong> Your bank sends its transactions again, and the ones that aren’t in this backup come in as new, so you’d sort those again.</p>}
+      {newAddress && <p><strong>You’ll have a new address for emailed statements.</strong> The one in this backup was deleted, and it can’t come back the same. Copy the new one from Automatic Imports and send your statements there.</p>}
+    </div>
+  );
 }
 
 function Note({ title, children }: { title: string; children: React.ReactNode }) {

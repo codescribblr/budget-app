@@ -393,6 +393,7 @@ Live. It's tested with made-up data only.
 - A move only shows to the person who owns both budgets.
 - Backups made for a move don't count toward the backup limit.
 - Restoring a backup is all or nothing too. What's still there is changed back and keeps its ID, so undo and an address for emailed statements still work afterward.
+- The restore window says when bank connections start over, and when a deleted address for emailed statements will come back as a new one.
 - Only the owner can save, restore or delete the backups kept in the app, because one can bring back what has moved. Anyone who can edit the budget can export a file and import one.
 
 **Done when:** a move on a copy of real data leaves combined Available to save and net worth the same to the cent, undo puts everything back, and importing an old file again adds nothing.
