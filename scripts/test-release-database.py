@@ -833,5 +833,5 @@ sql(server_only);sql("SET ROLE authenticated; INSERT INTO budget_accounts(owner_
 mine=lambda change:sql(f"SET ROLE authenticated; WITH done AS (UPDATE budget_accounts SET {change} RETURNING id) SELECT string_agg(id::text,',') FROM done")
 assert mine("name='Named again' WHERE id=3")=='3' and mine('deleted_at=now() WHERE id=3')=='3' and mine('deleted_at=NULL WHERE id=3')=='' and mine("name='Not mine' WHERE id=4")=='', 'an owner names and deletes a budget, but only the server brings it back'
 for call in (f"create_budget('{one}','x')",f"restore_budget('{one}',3)",f"budget_limit('{one}')",f"copy_budget_settings(1,3,'{one}')"):sql(f'SET ROLE authenticated; SELECT {call}',False)
-sql("DROP SCHEMA auth CASCADE")
+sql("DROP SCHEMA auth CASCADE; DROP TABLE budget_accounts,user_profiles,account_users,user_subscriptions,user_feature_flags,merchant_groups,merchant_mappings,tags,tag_rules,csv_import_templates CASCADE; DROP FUNCTION budget_limit,copy_budget_settings,count_owned_budgets,create_budget,free_budget_name,restore_budget")
 print('PASS: one login makes several budgets with their own names, copies settings but nothing that points at an envelope, brings a deleted one back, and never passes its limit')
