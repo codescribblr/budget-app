@@ -22,7 +22,7 @@ export type AccountIconType =
   | "card"
   | "loan";
 
-const icons: Record<AccountIconType, LucideIcon> = {
+export const accountIcons: Record<AccountIconType, LucideIcon> = {
   checking: Landmark,
   savings: PiggyBank,
   cash: Banknote,
@@ -46,6 +46,6 @@ export function AccountTypeIcon({
   type: AccountIconType;
   size: number;
 }) {
-  const Icon = icons[type] ?? Package;
+  const Icon = accountIcons[type] ?? Package;
   return <Icon size={size} aria-hidden="true" />;
 }

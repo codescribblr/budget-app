@@ -1,0 +1,51 @@
+.nl-search-open { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; border: 1px solid var(--input); border-radius: 7px; background: var(--card); color: var(--muted-foreground); font-size: 13px; cursor: pointer; }
+.nl-search-open:hover { background: var(--muted); color: var(--foreground); }
+.nl-search-open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.nl-search-open > svg { flex: none; }
+.nl-search-open > span { min-width: 70px; text-align: left; }
+.nl-search-open kbd, .nl-search-keys kbd { display: inline-grid; place-items: center; min-width: 20px; padding: 2px 5px; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); font: inherit; font-size: 11px; line-height: 1.3; }
+
+/* It hangs from the top, so it doesn't jump as results come and go, and a phone's keyboard can't cover the box. */
+.nl-search-dialog[data-slot="dialog-content"] { --tw-translate-y: 0; top: min(12vh, 110px); display: block; max-height: none; padding: 0; overflow: hidden; }
+.nl-search { display: flex; flex-direction: column; max-height: min(560px, 76dvh); background: var(--popover); color: var(--popover-foreground); }
+.nl-search-box { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 18px; border-bottom: 1px solid var(--border); }
+.nl-search-box > svg { flex: none; color: var(--muted-foreground); }
+.nl-search-box input { flex: 1; min-width: 0; height: 56px; background: transparent; color: var(--foreground); font-size: 16px; outline: none; }
+/* Typing always goes here while search is open, and the outline would be cut off. */
+.nl-search .nl-search-box input:focus-visible { outline: none; }
+.nl-search-box input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.nl-search-box > button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 7px; color: var(--muted-foreground); cursor: pointer; }
+.nl-search-box > button:hover { background: var(--muted); color: var(--foreground); }
+
+.nl-search-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; scroll-padding: 34px 10px; overscroll-behavior: contain; overflow-anchor: none; }
+.nl-search-heading { padding: 12px 10px 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 650; line-height: 1.4; }
+.nl-search-row { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 8px 10px; border-radius: 7px; font-size: 14px; line-height: 1.4; cursor: pointer; user-select: none; }
+.nl-search-row[aria-selected="true"] { background: var(--accent); color: var(--accent-foreground); }
+.nl-search-blank { cursor: default; }
+.nl-search-row > svg { flex: none; color: var(--muted-foreground); }
+.nl-search-row[aria-selected="true"] > svg { color: inherit; }
+.nl-search-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-search-detail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.nl-search-nothing { padding: 36px 20px 40px; text-align: center; }
+.nl-search-nothing strong { overflow-wrap: anywhere; font-weight: 600; }
+.nl-search-nothing p { margin-top: 6px; color: var(--muted-foreground); font-size: 13px; }
+
+.nl-search-foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.nl-search-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-search-foot b { color: var(--foreground); font-weight: 600; }
+.nl-search-keys { flex: none; display: flex; align-items: center; gap: 5px; }
+.nl-search-keys kbd:not(:first-child, :nth-child(2)) { margin-left: 8px; }
+
+@media (max-width: 950px) {
+  .nl-search-open { width: 36px; justify-content: center; padding: 0; }
+  .nl-search-open > span, .nl-search-open > kbd { display: none; }
+}
+@media (max-width: 700px) {
+  .nl-search-dialog[data-slot="dialog-content"] { top: 8px; max-width: calc(100% - 16px); }
+  .nl-search { max-height: calc(100dvh - 16px); }
+  .nl-search-row { min-height: 46px; }
+  .nl-search-keys { display: none; }
+}
+@media (hover: none) { .nl-search-keys { display: none; } }
+@media (prefers-reduced-motion: reduce) { .nl-search-dialog[data-slot="dialog-content"] { animation: none; } }
+@media (forced-colors: active) { .nl-search-row[aria-selected="true"] { outline: 2px solid; outline-offset: -2px; } }

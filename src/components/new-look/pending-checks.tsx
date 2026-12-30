@@ -24,6 +24,7 @@ import { SkeletonRows, SkeletonSummary } from "./skeleton-sections";
 import { SetupDialog } from "./setup-dialog";
 import { guardedMetadata, useRecordGuard } from "./record-guard";
 import { TransactionFlowAmount } from "./transaction-flow-amount";
+import { useLinkedAction } from "./use-linked-action";
 
 export function GuidedPendingChecks() {
   const { data } = useBudget();
@@ -47,6 +48,7 @@ function PendingContent() {
     cleared: boolean;
   } | null>(null);
   const items = resource.data;
+  useLinkedAction(canEdit && !!items && !resource.error, (action) => { if (action === "new") setEditing("new"); });
   const totals = items ? pendingTotals(items) : null;
   async function updated() {
     resource.retry();
