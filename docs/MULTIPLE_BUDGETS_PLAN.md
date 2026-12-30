@@ -276,6 +276,7 @@ A rental repair on a personal card works the same way. Record it in Personal as 
 | Your spouse has Personal only | They see Personal's net worth. The combined total is yours alone |
 | Your spouse has both | They turn on "Count in my net worth" for each |
 | You leave a budget someone shared with you | It drops out of your list and your total. Your own budgets don't change |
+| Someone you share with deletes their login | What they added stays in your budget. History stops saying who made their changes |
 | One receipt with personal and rental items | Record the whole purchase in the budget whose card paid. Pay back the difference |
 | A refund arrives after the account moved | It lands in the budget that has the account now |
 | A transfer in progress between budgets | The combined total can be off for a day or so. That happens inside one budget today |

@@ -669,7 +669,7 @@ def made_up_files(db, saved):
     taken = db.sql(f"SELECT max(id) FROM automatic_import_setups WHERE account_id = {PERSONAL}")
     assert int(taken) > 1000 and db.sql(f"SELECT source_identifier || ' ' || (SELECT count(*) FROM automatic_import_setups WHERE id = 77) FROM automatic_import_setups WHERE id = {taken}") == f'setup-{taken}@example.invalid 0', 'an address that nobody has could be the next one'
     assert json.loads(db.sql(f"SELECT json_object_agg(id, json_build_array(user_id, new_balance)) FROM account_balance_audit WHERE id IN (77, {history['id']})")) == {
-        '77': [PARTNER, history['new_balance']], str(history['id']): [OWNER, history['new_balance']]}
+        '77': [None, history['new_balance']], str(history['id']): [OWNER, history['new_balance']]}, 'history that only the file knows names nobody'
     assert db.sql('SELECT user_id FROM transactions WHERE id = 77') == PARTNER
     db.restore(saved)
     db.same_backup(saved, 'And back again')

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Integration checks against a disposable local Postgres 17 database only."""
-import concurrent.futures, importlib.util, json, os, subprocess, tempfile, time
+import concurrent.futures, importlib.util, itertools, json, os, subprocess, tempfile, time, uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 root=Path(__file__).resolve().parent.parent
@@ -881,3 +881,167 @@ assert sql(f"SELECT net_worth FROM budget_counting WHERE user_id='{one}'")=='f' 
 sql('DELETE FROM budget_accounts WHERE id=1');assert sql('SELECT count(*) FROM budget_counting')=='0'
 sql('DROP TABLE budget_counting,budget_accounts,user_profiles; DROP SCHEMA auth CASCADE; DROP FUNCTION user_has_account_access')
 print('PASS: each person chooses what counts for them, for budgets they can open')
+
+# What goes with a login depends on every table, so this part runs on the whole database, built from every migration.
+own,env=env,{**env,'PGDATABASE':'budget_release_test_everything'}
+subprocess.run(['psql','-X','-q','-v','ON_ERROR_STOP=1','-c','DROP DATABASE IF EXISTS budget_release_test_everything','-c','CREATE DATABASE budget_release_test_everything'],check=True,env=own)
+sql("""CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions; CREATE SCHEMA realtime; CREATE EXTENSION "uuid-ossp"; CREATE EXTENSION pgcrypto SCHEMA extensions; CREATE PUBLICATION supabase_realtime;
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,created_at timestamptz DEFAULT now(),last_sign_in_at timestamptz);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.who',true),'')::uuid $$; CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_user::text $$;
+CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner uuid);
+CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(name,'/') $$;
+CREATE TABLE realtime.messages(topic text,extension text,payload jsonb); CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql AS $$ SELECT '' $$; CREATE FUNCTION realtime.send(payload jsonb,event text,topic text,private boolean) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+GRANT USAGE ON SCHEMA auth,public,realtime TO anon,authenticated,service_role; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon,authenticated,service_role; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon,authenticated,service_role;""")
+def migration(file):
+ body=runner.unwrapped(file.read_text())
+ # Three that can't run on an empty database: a second copy, one that links goals before it makes them, and one that needs a column the live database got by hand.
+ if file.name=='008_add_merchant_groups.sql':return ''
+ if file.name.startswith('012_'):
+  start,end=body.index('-- Add linked_goal_id'),body.index('-- Create goals table');body=body[:start]+body[end:]+'\n'+body[start:end]
+ if file.name.startswith('172_'):body='ALTER TABLE imported_transactions ADD COLUMN IF NOT EXISTS source_identifier text;'+body
+ return f'BEGIN;\n{body}\nCOMMIT;\n'
+sql(''.join(migration(file) for file in sorted((root/'migrations').glob('*.sql'))))
+
+# Every column that names a person, and what happens to it. A new one has to be decided on: add it to the made-up rows below, or to the list of what goes.
+names=json.loads(sql("""SELECT json_agg(json_build_array(t.relname,a.attname,CASE WHEN s.required THEN 'owner' WHEN NOT s.required THEN 'nobody' ELSE c.confdeltype::text END))
+FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1] LEFT JOIN shared_record_columns() s ON s.record_table=c.conrelid AND s.person=a.attname
+WHERE c.contype='f' AND c.confrelid='auth.users'::regclass AND t.relnamespace='public'::regnamespace"""))
+undecided={f'{table}.{column}' for table,column,fate in names if fate=='c'}^set("""budget_accounts.owner_id account_users.user_id user_subscriptions.user_id user_profiles.user_id api_keys.created_by agent_codes.user_id ai_conversations.user_id ai_insights_cache.user_id ai_usage_tracking.user_id
+ ai_categorization_history.user_id user_ai_preferences.user_id notifications.user_id admin_notification_recipients.user_id user_notification_preferences.user_id push_subscriptions.user_id forecast_settings.user_id usage_events.user_id
+ interface_feedback.user_id budget_checkins.user_id budget_counting.user_id envelope_pins.user_id recurring_charge_messages.user_id recurring_charge_alerts.user_id recurring_charge_preferences.user_id account_moves.owner_id""".split())
+assert not undecided, f'does {undecided} go with the person?'
+# History shows who made a change, so it can't say the owner did.
+assert {fate for table,_,fate in names if table.endswith('_audit')}=={'nobody'}
+# Only an admin has these. They keep an admin's login from being deleted.
+assert {f'{table}.{column}' for table,column,fate in names if fate in 'ar'}=={'global_merchants.created_by','global_merchant_suggestions.reviewed_by','admin_api_keys.created_by'}
+
+# Two people can both have one of these in the same budget. The step says which stays, so a table that's new here needs that too.
+assert set(json.loads(sql("SELECT json_agg(DISTINCT i.indrelid::regclass::text) FROM pg_index i JOIN shared_record_columns() s ON s.record_table=i.indrelid JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attname=s.person WHERE i.indisunique AND a.attnum=ANY(i.indkey)")))=={'merchant_groups','merchant_mappings','merchant_category_rules','recurring_user_feedback','category_monthly_funding','settings'}
+
+owner,partner,helper,friend=people=[f'00000000-0000-4000-8000-00000000000{n}' for n in range(1,5)]
+needs=json.loads(sql("SELECT json_object_agg(name,columns) FROM (SELECT t.relname name,json_object_agg(a.attname,format_type(a.atttypid,NULL)) FILTER (WHERE a.attnotnull AND NOT a.atthasdef AND a.attidentity='') columns FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid WHERE t.relnamespace='public'::regnamespace AND t.relkind='r' AND a.attnum>0 AND NOT a.attisdropped GROUP BY 1) t"))
+numbers=itertools.count(100);waiting=[]
+def add(table,**row):
+ # What a row needs and wasn't given is made up.
+ made=next(numbers)
+ for column,kind in (needs[table] or {}).items():
+  if column not in row:row[column]=str(uuid.UUID(int=made)) if kind=='uuid' else {} if kind=='jsonb' else [] if kind.endswith('[]') else '2026-01-05' if kind=='date' or kind.startswith('timestamp') else made if kind in ('bigint','integer','numeric') else f'made up {made}'
+ columns=','.join(row);waiting.append(f"INSERT INTO {table}({columns}) OVERRIDING SYSTEM VALUE SELECT {columns} FROM json_populate_record(null::{table},$row${json.dumps(row)}$row$);")
+def save():
+ sql('BEGIN;'+''.join(waiting)+'COMMIT;');waiting.clear()
+def everything(budget,person):
+ """One of everything a person can add to a budget."""
+ n=next(numbers);mine={'user_id':person,'account_id':budget};theirs={'user_id':person,'budget_account_id':budget}
+ for table in ('categories','accounts','credit_cards','loans','tags'):add(table,id=n,**mine,**({'account_type':'checking'} if table=='accounts' else {}))
+ add('non_cash_assets',id=n,account_id=budget,asset_type='other');add('merchant_groups',id=n,**mine);add('transactions',id=n,merchant_group_id=n,account_id=n,**theirs)
+ add('transaction_splits',transaction_id=n,category_id=n);add('imported_transactions',id=n,**mine);add('imported_transaction_links',imported_transaction_id=n,transaction_id=n)
+ add('merchant_mappings',merchant_group_id=n,**mine);add('merchant_category_rules',merchant_group_id=n,category_id=n,**mine);add('merchant_recommendations',transaction_id=n,reviewed_by=person,**mine)
+ for table in ('pending_checks','settings','user_backups','csv_import_templates','budget_operations'):add(table,**mine,**({'type':'expense'} if table=='pending_checks' else {'created_by':person} if table=='user_backups' else {}))
+ add('goals',goal_type='envelope',linked_category_id=n,**mine);add('category_monthly_funding',category_id=n,funded_amount=5,**mine);add('user_feature_flags',**mine)
+ add('account_invitations',account_id=budget,invited_by=person,role='viewer');add('tag_rules',tag_id=n,rule_type='merchant',**mine);add('transaction_tags',transaction_id=n,tag_id=n)
+ add('automatic_import_setups',id=n,source_type='email',created_by=person,**mine);add('queued_imports',import_setup_id=n,account_id=budget,transaction_type='expense',reviewed_by=person)
+ add('recurring_transactions',id=n,merchant_group_id=n,frequency='monthly',transaction_type='expense',**theirs);add('recurring_missed_occurrences',recurring_transaction_id=n,**theirs)
+ add('recurring_user_feedback',merchant_group_id=n,frequency='monthly',feedback_type='confirmed',**theirs)
+ add('category_balance_audit',category_id=n,change_type='allocation_manual',**mine)
+ for table,record in (('account_balance_audit','account_id'),('credit_card_balance_audit','credit_card_id'),('loan_balance_audit','loan_id'),('asset_value_audit','asset_id')):add(table,**{record:n},change_type='manual_edit',**theirs)
+ add('global_merchants',id=n);add('category_review_preferences',account_id=budget,merchant_id=n,updated_by=person);add('import_category_runs',kind='ai',**mine)
+ add('transaction_category_evidence',transaction_id=n,account_id=budget,source='reviewed',actor=person)
+for person in people:waiting.append(f"INSERT INTO auth.users(id) VALUES('{person}');")
+# The owner's own, one of the owner's that's deleted and can still come back, and the partner's.
+for budget,person in ((1,owner),(2,owner),(3,partner)):add('budget_accounts',id=budget,owner_id=person,deleted_at='2026-01-05' if budget==2 else None)
+for budget,person in ((1,owner),(1,partner),(1,helper),(2,partner)):everything(budget,person)
+for table,person in (('budget_setups','user_id'),('plaid_pilots','owner_id')):add(table,**{'account_id':1,person:partner})
+add('account_users',account_id=1,user_id=helper,role='editor',invited_by=partner)
+# What's about the partner.
+add('categories',id=1,user_id=partner,account_id=3);add('transactions',id=1,user_id=partner,budget_account_id=3)
+here={'user_id':partner,'account_id':1};about={'user_id':partner,'budget_account_id':1}
+add('account_users',role='editor',status='removed',**here);add('user_subscriptions',**here);add('agent_clients',id=str(uuid.UUID(int=1)),redirect_uris=['https://app.test/']);add('api_keys',id=str(uuid.UUID(int=1)),budget_account_id=1,created_by=partner);add('agent_codes',client_id=str(uuid.UUID(int=1)),**about)
+waiting.append("INSERT INTO notification_types(id,name,category) VALUES('proof','Proof','proof');")
+add('ai_conversations',**here);add('ai_insights_cache',**here);add('ai_usage_tracking',feature_type='chat',**here);add('ai_categorization_history',transaction_id=1,user_id=partner);add('user_ai_preferences',user_id=partner)
+add('notifications',notification_type_id='proof',user_id=partner);add('user_notification_preferences',notification_type_id='proof',user_id=partner);add('push_subscriptions',user_id=partner);add('forecast_settings',user_id=partner)
+add('admin_notifications',id=1,target_type='user');add('admin_notification_recipients',admin_notification_id=1,user_id=partner)
+add('usage_events',version='proof1',device='phone',event='open',page='/new',**about);add('interface_feedback',page_path='/new',kind='problem',**here);add('budget_checkins',cadence='weekly',**here);add('budget_counting',**here);add('envelope_pins',user_id=partner,category_id=1)
+add('recurring_charges',id=1,budget_account_id=1,kind='bill',status='active',rhythm='monthly',price='fixed');add('recurring_charge_preferences',charge_id=1,user_id=partner);add('recurring_charge_messages',id=1,**about);add('recurring_charge_alerts',charge_id=1,message_id=1,type='upcoming',user_id=partner)
+# Accounts the partner moved into their own budget.
+add('account_moves',owner_id=partner,from_budget=3,to_budget=3)
+# Names that already clear themselves.
+add('duplicate_group_reviews',budget_account_id=1,reviewed_by=partner);add('agent_actions',budget_account_id=1,approved_by=partner)
+save()
+tables=json.loads(sql("SELECT json_agg(relname) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname<>'budget_resource_versions'"))
+def every_row():
+ found=sql(' UNION ALL '.join(f"SELECT jsonb_build_array('{table}',coalesce(jsonb_agg(r ORDER BY r::text),'[]')) FROM {table} r" for table in tables))
+ return dict(map(json.loads,found.splitlines()))
+def after(rows,person):
+ """What should be left without this person: their name is the owner's or nobody's, and only what's about them is gone."""
+ left={}
+ for table,held in rows.items():
+  theirs={column:fate for name,column,fate in names if name==table};left[table]=[]
+  for row in held:
+   mine=[column for column in theirs if row[column]==person]
+   if any(theirs[column]=='c' for column in mine) or 3 in (row.get('budget_account_id'),row.get('account_id')):continue
+   left[table].append({**row,**{column:owner if theirs[column]=='owner' else None for column in mine}})
+ return left
+same=lambda one,other:{table:sorted(map(json.dumps,one[table])) for table in one}=={table:sorted(map(json.dumps,other[table])) for table in other}
+keep=lambda person,works=True:sql(f"SET ROLE service_role; SELECT keep_shared_records('{person}')",works)
+def delete_login(person):
+ # The same three steps as the app.
+ keep(person);sql(f"DELETE FROM budget_accounts WHERE owner_id='{person}'; DELETE FROM auth.users WHERE id='{person}'")
+before=every_row()
+unproven={f'{table}.{column}' for table,column,fate in names if fate in ('owner','nobody','c') and not any(row[column]==partner for row in before[table])}
+assert not unproven, f'the partner needs a made-up row for {unproven}'
+
+for role in ('anon','authenticated'):
+ for call in (f"keep_shared_records('{partner}')",'shared_record_columns()'):sql(f'SET ROLE {role}; SELECT {call}',False)
+# When one record can't be handed over, none are.
+sql("CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'No'; END $$; CREATE TRIGGER refuse BEFORE UPDATE ON loans FOR EACH ROW EXECUTE FUNCTION refuse()")
+keep(partner,False);assert same(every_row(),before);sql('DROP TRIGGER refuse ON loans')
+
+expected=after(before,partner)
+assert sum(row['account_id']==1 for row in before['categories'])==3 and len(expected['categories'])==4
+delete_login(partner);now=every_row()
+wrong=[table for table in tables if not same({table:now[table]},{table:expected[table]})]
+assert not wrong, f'{wrong} changed when a login was deleted: '+json.dumps([(expected[table],now[table]) for table in wrong[:1]])
+print('PASS: when somebody deletes their login, budgets they shared stay the same to the last revision and date, only what was about them goes, and a failure changes nothing')
+
+# The owner and the helper both have the same merchant, bank wording, rule, answer, funding month and setting. A friend has a rule for each of the two merchants.
+for person,n in ((owner,1),(helper,2)):
+ mine={'user_id':person,'account_id':1}
+ add('merchant_groups',id=n,display_name='Corner shop',**mine)
+ if n==1:add('global_merchants',id=1);add('categories',id=1,name='Groceries',current_balance=40,**mine)
+ add('transactions',id=n,user_id=person,budget_account_id=1,merchant_group_id=n,description=f'Purchase {n}');add('transaction_splits',transaction_id=n,category_id=1)
+ add('merchant_mappings',merchant_group_id=n,pattern='CORNER',**mine);add('merchant_mappings',merchant_group_id=n,pattern=f'CORNER {n}',**mine)
+ add('merchant_category_rules',merchant_group_id=n,category_id=1,pattern='CORNER',**mine);add('merchant_category_rules',merchant_group_id=n,category_id=1,user_id=friend,account_id=1)
+ for who in (person,friend):add('recurring_user_feedback',user_id=who,budget_account_id=1,merchant_group_id=n,frequency='monthly',feedback_type='confirmed' if n==1 else 'dismissed')
+ add('recurring_transactions',user_id=person,budget_account_id=1,merchant_group_id=n,merchant_name='Corner shop',frequency='monthly',transaction_type='expense')
+ add('merchant_recommendations',transaction_id=n,original_merchant_group_id=n,**mine)
+ add('category_monthly_funding',category_id=1,month='2026-02-01',funded_amount=10*n,target_amount=50,**mine)
+ # The helper saved the first setting last, and the owner saved the second one last.
+ for key,late in (('first',n==2),('second',n==1)):add('settings',key=key,value=f'saved by {n}',updated_at='2026-02-02' if late else '2026-02-01',**mine)
+ add('settings',key='income_scenario_streams',value=f'tried by {n}',updated_at=f'2026-02-0{n}',**mine)
+save()
+sql("UPDATE merchant_groups SET global_merchant_id=1 WHERE id=2; INSERT INTO transaction_category_evidence(transaction_id,account_id,signature,source,session_id,actor) SELECT id,1,transaction_category_signature(id),'reviewed','proof',user_id FROM transactions WHERE id IN (1,2)")
+# Everything a person sees in the budget, by name.
+def seen():return json.loads(sql("""SELECT json_build_object(
+ 'purchases',(SELECT json_agg(json_build_array(t.id,t.description,t.total_amount,g.display_name,(SELECT json_agg(json_build_array(c.name,s.amount) ORDER BY c.name) FROM transaction_splits s JOIN categories c ON c.id=s.category_id WHERE s.transaction_id=t.id),
+   e.signature=transaction_category_signature(t.id)) ORDER BY t.id) FROM transactions t LEFT JOIN merchant_groups g ON g.id=t.merchant_group_id LEFT JOIN transaction_category_evidence e ON e.transaction_id=t.id WHERE t.budget_account_id=1),
+ 'balances',(SELECT json_agg(b ORDER BY b::text) FROM (SELECT 'envelope' kind,id,name,current_balance,revision FROM categories WHERE account_id=1 UNION ALL SELECT 'account',id,name,balance,revision FROM accounts WHERE account_id=1 UNION ALL SELECT 'card',id,name,current_balance,revision FROM credit_cards WHERE account_id=1 UNION ALL SELECT 'loan',id,name,balance,revision FROM loans WHERE account_id=1) b),
+ 'merchants',(SELECT json_agg(DISTINCT display_name) FROM merchant_groups WHERE account_id=1),
+ 'wording',(SELECT json_agg(DISTINCT m.pattern||' > '||g.display_name) FROM merchant_mappings m JOIN merchant_groups g ON g.id=m.merchant_group_id WHERE m.account_id=1),
+ 'rules',(SELECT json_agg(DISTINCT coalesce(g.display_name,'')||' '||coalesce(r.pattern,'')||' > '||c.name) FROM merchant_category_rules r JOIN categories c ON c.id=r.category_id LEFT JOIN merchant_groups g ON g.id=r.merchant_group_id WHERE r.account_id=1),
+ 'charges',(SELECT json_agg(json_build_array(r.id,g.display_name) ORDER BY r.id) FROM recurring_transactions r LEFT JOIN merchant_groups g ON g.id=r.merchant_group_id WHERE r.budget_account_id=1),
+ 'suggestions',(SELECT json_agg(json_build_array(r.id,g.display_name) ORDER BY r.id) FROM merchant_recommendations r LEFT JOIN merchant_groups g ON g.id=r.original_merchant_group_id WHERE r.account_id=1),
+ 'funded',(SELECT json_agg(f ORDER BY f::text) FROM (SELECT category_id,month,sum(funded_amount) funded,max(target_amount) target FROM category_monthly_funding WHERE account_id=1 GROUP BY 1,2) f),
+ 'settings',(SELECT json_object_agg(key,value) FROM (SELECT DISTINCT ON (key) key,value FROM settings WHERE account_id=1 AND key<>'income_scenario_streams' ORDER BY key,updated_at DESC) s),
+ 'history',(SELECT json_agg(h ORDER BY h::text) FROM (SELECT id,category_id,old_balance,new_balance,created_at FROM category_balance_audit WHERE account_id=1) h))"""))
+before=seen();assert [p[-1] for p in before['purchases'] if p[0]<3]==[True,True]
+delete_login(helper);now=seen()
+assert now==before, {part:(before[part],now[part]) for part in now if now[part]!=before[part]}
+assert not [table for table,column,_ in names if sql(f"SELECT 1 FROM {table} WHERE {column}='{helper}' LIMIT 1")], 'nothing names them anymore'
+assert sql("SELECT count(*)||' '||min(id)||' '||min(global_merchant_id) FROM merchant_groups WHERE display_name='Corner shop'")=='1 1 1', "the owner's merchant stays, and learns what the other one knew"
+assert sql(f"SELECT string_agg(value,',') FROM settings WHERE key='income_scenario_streams'")=='tried by 1', "somebody's trial of different income doesn't become the owner's"
+assert sql(f"SELECT string_agg(user_id||feedback_type,',' ORDER BY user_id,feedback_type) FROM recurring_user_feedback WHERE merchant_group_id=1")==f'{owner}confirmed,{friend}confirmed,{friend}dismissed', "the owner's answer stays the owner's, and the friend keeps theirs"
+assert sql('SELECT count(*) FROM merchant_category_rules WHERE merchant_group_id=1')=='2'
+# Any later change still counts as one, even right after in the same transaction.
+assert sql(f"BEGIN; SELECT keep_shared_records('{friend}'); CREATE TEMP TABLE old AS SELECT c.revision,g.updated_at FROM categories c JOIN merchant_groups g USING(id) WHERE id=1; UPDATE categories SET name='Food' WHERE id=1; UPDATE merchant_groups SET display_name='Shop' WHERE id=1; SELECT (SELECT revision FROM categories WHERE id=1)<>revision AND (SELECT updated_at FROM merchant_groups WHERE id=1)<>updated_at FROM old; ROLLBACK").splitlines()[-1]=='t'
+env=own;subprocess.run(['psql','-X','-q','-c','DROP DATABASE budget_release_test_everything'],check=True,env=env)
+print('PASS: a name both people used becomes one, and every purchase, balance, rule, funded amount and setting looks the same as before')

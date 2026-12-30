@@ -9,8 +9,8 @@ import { endPlanForGood } from '@/lib/stripe-plan';
 /**
  * DELETE /api/user/delete-account
  * 
- * Deletes the user's account and all associated data.
- * This is a destructive action that cannot be undone.
+ * Deletes the login, the budgets it owns and what's about the person. This can't be undone.
+ * What they added to somebody else's budget stays in that budget.
  * 
  * CRITICAL: User can ONLY delete their account if they have NO accounts (owned or shared).
  * Deleted budgets that could still come back go for good, so the body names them: { losing: [ids] }.
@@ -20,7 +20,7 @@ import { endPlanForGood } from '@/lib/stripe-plan';
  */
 export async function DELETE(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser();
+    const { user } = await getAuthenticatedUser();
     
     // Use service role client to bypass RLS and get accurate account count
     // This ensures we see all accounts including ones that might be hidden by RLS
@@ -84,6 +84,16 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { error: 'You have a deleted budget that can still come back, and it would go for good. Check what would go, then try again.', code: 'changed' },
         { status: 409 }
+      );
+    }
+
+    // What they added to somebody else's budget stays there. This comes before their plan ends and before anything is deleted, so if it fails, nothing is lost.
+    const { error: keepError } = await serviceRoleSupabase.rpc('keep_shared_records', { p_user: user.id });
+    if (keepError) {
+      console.error('Could not keep what a person added to shared budgets:', keepError);
+      return NextResponse.json(
+        { error: 'We couldn’t keep what you added to other people’s budgets, so we stopped. Try again in a few minutes.' },
+        { status: 500 }
       );
     }
 
@@ -183,41 +193,6 @@ export async function DELETE(request: NextRequest) {
       }
     }
     
-    // Delete account_invitations where user is the inviter
-    const { error: deleteInvitationsByInviterError } = await serviceRoleSupabase
-      .from('account_invitations')
-      .delete()
-      .eq('invited_by', user.id);
-    
-    if (deleteInvitationsByInviterError) {
-      console.error('Error deleting invitations by inviter:', deleteInvitationsByInviterError);
-      // Don't throw - invitations might not exist
-    }
-
-    // Also delete any remaining user-scoped data (for backwards compatibility)
-    // Some tables might still have user_id but no account_id
-    const userScopedTables = [
-      'merchant_mappings',
-      'pending_checks',
-      'credit_cards',
-      'accounts',
-      'categories',
-      'settings',
-    ];
-
-    for (const table of userScopedTables) {
-      const { error } = await supabase
-        .from(table)
-        .delete()
-        .eq('user_id', user.id);
-
-      if (error) {
-        // Ignore errors for tables that might not have user_id anymore
-        // This is for backwards compatibility only
-        console.warn(`Warning: Could not delete ${table} by user_id (might be account-scoped):`, error.message);
-      }
-    }
-
     // Then delete the user account
     // Use service role client for admin API operations (reuse the one we already created)
     const { error: deleteError } = await serviceRoleSupabase.auth.admin.deleteUser(user.id);
