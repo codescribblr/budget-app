@@ -6,6 +6,28 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
+.new-look .nl-account-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.new-look .nl-account-cell > div {
+  min-width: 0;
+}
+.new-look .nl-account-cell > .nl-holding-emblem {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
+}
+.new-look .nl-skeleton-emblem {
+  border-radius: 11px;
+}
+.new-look .nl-skeleton-record-accounts {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+}
 .new-look .nl-account-name {
   color: var(--foreground);
   text-decoration: none;

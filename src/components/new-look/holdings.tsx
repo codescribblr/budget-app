@@ -11,10 +11,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
-  Landmark,
   Plus,
   Pencil,
-  Sprout,
   Target,
   RefreshCw,
   Building2,
@@ -37,6 +35,7 @@ import {
 import { DataBoundary, budgetRequest, useBudget } from "./budget-context";
 import { PageHeading, ReadOnlyNotice } from "./common";
 import { AccountNavigation } from "./account-navigation";
+import { AccountTypeIcon } from "./account-type-icon";
 import { HoldingEditor } from "./holding-editor";
 import { AssetRemoval } from "./asset-removal";
 import { HoldingHistory } from "./holding-history";
@@ -502,7 +501,10 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
                   return (
                     <article className="nl-holding-row" key={item.id}>
                       <span className="nl-holding-emblem">
-                        {loan ? <Landmark size={22} /> : <Sprout size={22} />}
+                        <AccountTypeIcon
+                          type={"balance" in item ? "loan" : item.asset_type}
+                          size={22}
+                        />
                       </span>
                       <div className="nl-holding-name">
                         <Link href={`${listPath}/${item.id}`}>
@@ -572,7 +574,7 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
               </div>
               {!matching.length && (
                 <div className="nl-panel nl-position-empty">
-                  <Sprout size={32} />
+                  <AccountTypeIcon type={loan ? "loan" : "investment"} size={32} />
                   <h2>
                     {items.length
                       ? "No matching records"
@@ -725,7 +727,7 @@ function HoldingDetail({
     <>
       <header className="nl-detail-heading">
         <span className="nl-detail-emblem">
-          {loan ? <Landmark size={26} /> : <Sprout size={26} />}
+          <AccountTypeIcon type={asset ? asset.asset_type : "loan"} size={26} />
         </span>
         <div>
           <p className="nl-eyebrow">

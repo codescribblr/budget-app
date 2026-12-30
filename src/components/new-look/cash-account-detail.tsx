@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
-  CreditCard as CardIcon,
-  Landmark,
   Pencil,
   ShieldCheck,
   Trash2,
@@ -21,6 +19,7 @@ import { BudgetRequestError } from "@/lib/budget-request";
 import { Switch } from "@/components/ui/switch";
 import { DataBoundary, useBudget, budgetRequest } from "./budget-context";
 import { AccountNavigation } from "./account-navigation";
+import { AccountTypeIcon } from "./account-type-icon";
 import { AccountSetupEditor } from "./account-setup";
 import { PageHeading, ReadOnlyNotice } from "./common";
 import { SetupDialog } from "./setup-dialog";
@@ -140,7 +139,10 @@ function AccountDetail({ kind, id }: { kind: CashKind; id: number }) {
           <section className="nl-panel nl-cash-hero">
             <div className="nl-cash-hero-top">
               <span className="nl-account-icon">
-                {card ? <CardIcon size={23} /> : <Landmark size={23} />}
+                <AccountTypeIcon
+                  type={card ? "card" : (record as Account).account_type}
+                  size={23}
+                />
               </span>
               <span className="nl-tag">
                 {record.include_in_totals
