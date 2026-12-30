@@ -1,22 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  Wallet,
-  Banknote,
-  PiggyBank,
-  CreditCard as CardIcon,
-} from "lucide-react";
 import { money } from "@/lib/new-look";
 import type { Account, CreditCard } from "@/lib/types";
 import type { DashboardActivity } from "@/lib/dashboard-activity";
 import type { ComingUp } from "@/lib/home-envelopes";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { useFeatures } from "@/contexts/FeatureContext";
+import { AccountTypeIcon } from "./account-type-icon";
 import { AvailableBuffer } from "./available-buffer";
 import { AccountUpdateTime, useAccountClock } from "./account-update-time";
 import { HomeNetWorth } from "./home-net-worth";
 import { HomeEnvelopes } from "./home-envelopes";
+import { HomeOwned } from "./home-owned";
 import { useBudget, DataBoundary } from "./budget-context";
 import { AvailableCalculation } from "./common";
 import {
@@ -135,6 +131,7 @@ function HomeContent() {
             counts={activity.data?.accountCounts}
             loading={!activity.data && !activity.error}
           />
+          <HomeOwned />
         </div>
       </div>
     </>
@@ -164,7 +161,6 @@ function HomeAccounts({
   counts?: DashboardActivity["accountCounts"];
   loading: boolean;
 }) {
-  const icons = { checking: Wallet, savings: PiggyBank, cash: Banknote };
   const now = useAccountClock();
   const rows = [...accounts, ...cards]
     .filter((account) => account.include_in_totals)
@@ -177,7 +173,7 @@ function HomeAccounts({
         updatedAt: account.updated_at,
         count: counts[key] ?? 0,
         href: `/new/${card ? "credit-cards" : "accounts"}/${account.id}`,
-        Icon: card ? CardIcon : (icons[account.account_type] ?? Wallet),
+        icon: card ? ("card" as const) : (account.account_type ?? "checking"),
         type: card ? "Credit card" : (account.account_type ?? "checking"),
         balance: card
           ? money(account.available_credit)
@@ -197,15 +193,11 @@ function HomeAccounts({
   const rest = rows.slice(main.length);
   const list = (items: typeof rows) => (
     <ul className="nl-home-rows">
-      {items.map(({ key, href, Icon, type, name, balance, owed, updatedAt }) => (
+      {items.map(({ key, href, icon, type, name, balance, owed, updatedAt }) => (
         <li key={key}>
           <Link href={href}>
             <span className="flex items-start gap-2">
-              <Icon
-                size={17}
-                className="mt-0.5 shrink-0 nl-accent"
-                aria-hidden="true"
-              />
+              <span className="mt-0.5 shrink-0 nl-accent"><AccountTypeIcon type={icon} size={17} /></span>
               <span>
                 <span className="nl-home-account-name">{name}</span>
                 <span className="sr-only"> ({type})</span>

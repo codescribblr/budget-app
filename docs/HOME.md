@@ -23,6 +23,7 @@ Someone who opens Jarback a few times a week, often on a phone, usually for one 
 | **Your envelopes** | One line each: balance, what it gets each month, and what's coming up. Search finds the rest. |
 | **Net worth** | The total and the change over 30 days. |
 | **Account balances** | The six used most. The rest are folded away. |
+| **Everything else** | Property, investments, vehicles and other assets, and loans, folded by kind with a total for each. |
 
 **Left out on purpose:** a form for "can I afford this?" (reading the line is faster), a layout people arrange themselves, and the monthly plan totals, which have their own page.
 
@@ -55,6 +56,17 @@ Nobody marks anything as done. Each check reads the budget ([`home-status.ts`](.
 **The words say what it is.** Most of these are on autopay or are habits, so nothing is called "due". Each names the merchant and its type, like "Nebula subscription: $30.00 expected Dec 30". The type is a subscription, a bill, giving or an annual fee only when the merchant or the bank's text supports it. Anything else is a "regular payment". An amount that changes each time says "about".
 
 This is all arithmetic. No AI is used.
+
+## Everything else
+
+Each kind is one line with its total, and opening it lists every record, largest first. The first kind starts open. After that, the browser remembers which ones were left open in each budget.
+
+- **A bar shows how much of an asset is theirs.** It appears when a loan is linked to the asset, and the amount owed opens the loan. Two loans on one asset are added together. The line's total is what's left after those loans.
+- **Other loans** has the ones that aren't linked to an asset. Paid-off loans aren't listed.
+- **Totals wait for both lists.** If the assets or the loans can't be read, the card says so instead of showing a total that leaves something out.
+- Someone with no assets or loans doesn't see the card.
+
+The rules are in [`home-owned.ts`](../src/lib/home-owned.ts).
 
 ## A new budget’s first month
 

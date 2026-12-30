@@ -2721,6 +2721,31 @@ button.nl-activity-link {
 .nl-home-rows strong, .nl-home-card-balance { font-variant-numeric: tabular-nums; }
 .nl-home-rows li > a > :last-child { flex-shrink: 0; text-align: right; }
 .nl-home-rows small { display: block; color: var(--muted-foreground); font-size: 12px; }
+.nl-home-owned-group + .nl-home-owned-group { border-top: 1px solid var(--border); }
+.nl-home-owned-group > summary, .nl-home-owned-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; align-items: center; gap: 11px; padding: 11px 0; font-size: 14px; }
+.nl-home-owned-group > summary { cursor: pointer; list-style: none; }
+.nl-home-owned-group > summary::-webkit-details-marker { display: none; }
+.nl-home-owned-group > summary > svg { color: var(--muted-foreground); transition: transform .15s; }
+.nl-home-owned-group[open] > summary > svg { transform: rotate(180deg); }
+.new-look .nl-home-owned .nl-holding-emblem { width: 36px; height: 36px; border-radius: 11px; }
+.nl-home-owned-title { font-weight: 600; }
+.nl-home-owned-group small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.nl-home-owned-total { text-align: right; }
+.nl-home-owned-total strong, .nl-home-owned-item > strong, .nl-home-owned-debt { font-variant-numeric: tabular-nums; }
+.nl-home-owned-group > ul { list-style: none; margin: 0 0 12px; padding: 0 12px; border-radius: 10px; background: var(--muted); }
+.nl-home-owned-group li { padding: 10px 0; }
+.nl-home-owned-group li + li { border-top: 1px solid var(--border); }
+.nl-home-owned-item { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; gap: 9px; font-size: 14px; color: var(--foreground); }
+.nl-home-owned-item > svg { margin-top: 2px; color: var(--primary); }
+.nl-home-owned-item > span { min-width: 0; overflow-wrap: break-word; }
+.nl-home-owned-item .nl-account-time { display: block; }
+.nl-home-owned-item:hover .nl-home-account-name { text-decoration: underline; }
+.nl-home-owned-debt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; margin: 8px 0 0 26px; font-size: 12px; color: var(--muted-foreground); }
+.nl-home-owned-debt strong { font-weight: 600; color: var(--foreground); }
+.nl-home-owned-debt a { color: inherit; }
+.nl-home-owned-debt a:hover { text-decoration: underline; }
+.nl-home-owned-bar { flex: 0 0 100%; height: 7px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--muted-foreground) 30%, transparent); }
+.nl-home-owned-bar i { display: block; height: 100%; background: var(--primary); }
 .nl-home-read-error { font-size: 12px; color: var(--muted-foreground); }
 .nl-home-read-error button { color: var(--primary); text-decoration: underline; cursor: pointer; }
 @media (max-width: 950px) {
@@ -2739,5 +2764,5 @@ button.nl-activity-link {
   .nl-home-line.nl-home-line .nl-home-line-month { grid-area: 2 / 2; align-self: start; margin-top: -5px; font-size: 12px; line-height: 1.45; padding-bottom: 7px; }
   .nl-home-line-unit { display: inline; }
   .nl-home-pin { width: 44px; height: 44px; margin: -4px -4px -4px -14px; }
-  .nl-home-accounts { padding-inline: 16px; }
+  .nl-home-accounts, .nl-home-owned { padding-inline: 16px; }
 }
