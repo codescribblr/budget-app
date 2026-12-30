@@ -103,6 +103,11 @@ export default function MoveAccountsHelpPage() {
             You can&rsquo;t undo it once something that moved has changed, such as an account that got a new transaction. The
             page says what changed. You can still move the same things back the way you moved them here.
           </p>
+          <p>
+            To get a budget back exactly as it was, move everything back first. Then open that budget, go to{' '}
+            <Link href="/new/settings/backup" className={link}>Backup &amp; Restore</Link> in Settings, and restore the backup we
+            made right before the move. Anything you added or changed since is gone after that.
+          </p>
         </CardContent>
       </Card>
 

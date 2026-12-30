@@ -186,7 +186,7 @@ function Undo({ move, version, onUndone }: { move: MoveDetails; version: number;
           <>
             <p>{answer.later ? "This can’t be undone right now." : move.gone.length ? "This can’t be undone:" : "This can’t be undone, because something changed since:"}</p>
             <ul className="nl-move-notes">{answer.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-            {!answer.later && !move.gone.length && <p>You can still <Link href={`/new/settings/account/move?from=${to.id}&to=${from.id}`}>move accounts back to {from.name}</Link> the usual way.</p>}
+            {!answer.later && !move.gone.length && <p>You can still <Link href={`/new/settings/account/move?from=${to.id}&to=${from.id}`}>move accounts back to {from.name}</Link> the usual way. To get {from.name} exactly as it was, then <Link href={inBudget("/new/settings/backup", from.id)}>restore the backup</Link> we made right before this move.</p>}
             {again}
           </>
         )}

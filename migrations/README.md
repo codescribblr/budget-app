@@ -44,6 +44,10 @@ Nothing runs files in `proposed/`. An approved one moves up here with the next f
    ALTER TABLE categories ADD COLUMN IF NOT EXISTS new_field TEXT;
    ```
 
+   Give every `UPDATE` and `DELETE` in a function a `WHERE`, even if it's `WHERE true`. Supabase refuses
+   one without it in every request the app makes. A plain Postgres doesn't, so `scripts/test-moves-and-restores.py`
+   checks for it.
+
 4. **Test locally** against your Supabase project:
    - Go to Supabase SQL Editor
    - Run the migration

@@ -32,8 +32,9 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
   /** The names of the ones this person can open. */
   const names = new Map(budgets.filter(({ deleted_at, account_users }) => isOwner || (!deleted_at && account_users.some((member) => member.user_id === userId && member.status === "active")))
     .map(({ id, name, deleted_at }) => [Number(id), deleted_at ? `${name} (deleted)` : name as string]));
+  const deleted = new Set(budgets.flatMap(({ id, deleted_at }) => deleted_at ? [Number(id)] : []));
   const source = budget?.id ?? budgetId;
-  const other = budget && source !== budgetId ? { name: budget.name, stays: names.has(source) && !budgets.find(({ id }) => Number(id) === source)?.deleted_at } : null;
+  const other = budget && source !== budgetId ? { name: budget.name, stays: names.has(source) && !deleted.has(source) } : null;
 
   const now = new Map<string, Held>();
   await Promise.all(types.map(async (type) => {
@@ -82,7 +83,7 @@ async function lookAround(budgetId: number, userId: string, { budget, made, reco
   const left = away.flatMap(({ took }) => took ? [Date.parse(took.at)] : []);
   return {
     check: {
-      elsewhere: away.map(({ record, where }) => ({ ...record, budget: names.get(where) ?? null })),
+      elsewhere: away.map(({ record, where }) => ({ ...record, budget: names.get(where) ?? null, ...(deleted.has(where) && { deleted: true }) })),
       // With another budget's backup, nothing that's here is in it, and the person is told that instead.
       lost: other ? [] : [...new Map(lost.map((record) => [keyOf(record), record])).values()],
       other,

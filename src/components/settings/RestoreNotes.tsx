@@ -6,10 +6,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useBudgets } from '@/hooks/use-budgets';
 import { namesOf } from '@/lib/account-moves';
 import type { RestorePlan } from '@/lib/backup-data-types';
-import { checkFor, checkKey, needsAnswer, recordNames, type BackupRecord, type RestoreAnswer, type RestoreCheck } from '@/lib/restore-check';
+import { checkFor, checkKey, needsAnswer, onlyInDeleted, recordNames, type BackupRecord, type RestoreAnswer, type RestoreCheck } from '@/lib/restore-check';
 
 const inNetWorth = ({ type }: { type: string }) => ['accounts', 'credit_cards', 'loans', 'non_cash_assets'].includes(type);
-const NO_ANSWER = { moved: 'leave' as NonNullable<RestoreAnswer['moved']>, agreed: '' };
+const NO_ANSWER = { picked: undefined as RestoreAnswer['moved'], agreed: '' };
 
 /** What restoring would bring back twice or lose, and the person's answer to it. It isn't `ready` until they agree to losing what's nowhere else. */
 export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | null) {
@@ -17,8 +17,10 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
   const now = useMemo(() => check && plan && checkFor(check, plan), [check, plan]);
   const [given, setGiven] = useState({ ...NO_ANSWER, about: check });
   // An answer is only for the backup it was given for. What they agreed to is kept too, so picking other data asks again.
-  const { moved, agreed } = given.about === check ? given : NO_ANSWER;
-  const give = (part: Partial<typeof NO_ANSWER>) => setGiven({ moved, agreed, ...part, about: check });
+  const { picked, agreed } = given.about === check ? given : NO_ANSWER;
+  const give = (part: Partial<typeof NO_ANSWER>) => setGiven({ picked, agreed, ...part, about: check });
+  // What's in a deleted budget would be nowhere to be seen when it's left out.
+  const hidden = !!now && onlyInDeleted(now), moved = picked ?? (hidden ? 'bring' : 'leave');
   const key = now ? checkKey(now) : '';
   const mustAgree = !!now && !!(now.other || now.lost.length);
   const answer: RestoreAnswer = { seen: key, moved };
@@ -29,7 +31,7 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
   const here = current?.accountName ?? 'this budget', isOwner = current?.isOwner ?? false, { elsewhere, lost, other } = now;
   const adds = plan.mode === 'some', addsMoney = !adds || plan.types.some((type) => inNetWorth({ type }));
   const where = [...new Set(elsewhere.map(({ budget }) => budget ?? 'another budget'))];
-  const one = elsewhere.length === 1, counts = elsewhere.some(inNetWorth);
+  const one = elsewhere.length === 1, them = one ? 'it' : 'them', counts = elsewhere.some(inNetWorth);
   // Only in the new look, and the page opens there from classic too.
   const manage = <Link href="/new/settings/account" className="font-medium underline underline-offset-2">Manage budgets</Link>;
   const notes = (
@@ -43,18 +45,21 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
       {elsewhere.length > 0 && (
         <Note title={`${recordNames(elsewhere)} moved to ${namesOf(where)}`}>
           <fieldset className="space-y-1">
-            <legend className="mb-2">{one ? 'It moved' : 'They moved'} after this backup was made. What should happen to {one ? 'it' : 'them'}?</legend>
-            {([
-              ['leave', `Leave ${one ? 'it' : 'them'} out`, `Recommended. ${one ? 'It stays' : 'They stay'} in ${namesOf(where)}${counts ? ', and nothing counts twice' : ''}.`],
-              ['bring', `Bring ${one ? 'it' : 'them'} back here too`, `${one ? 'It' : 'They'} would be in both budgets${counts ? ', and count twice in your net worth' : ''}.`],
+            <legend className="mb-2">{one ? 'It moved' : 'They moved'} after this backup was made. What should happen to {them}?</legend>
+            {(hidden ? [
+              ['bring', `Bring ${them} back here`, `Recommended. A deleted budget doesn’t show ${them} anymore.`],
+              ['leave', `Leave ${them} out`, `${one ? 'It stays' : 'They stay'} in ${namesOf(where)}, where you can’t see ${them}.`],
+            ] as const : [
+              ['leave', `Leave ${them} out`, `Recommended. ${one ? 'It stays' : 'They stay'} in ${namesOf(where)}${counts ? ', and nothing counts twice' : ''}.`],
+              ['bring', `Bring ${them} back here too`, `${one ? 'It' : 'They'} would be in both budgets${counts ? ', and count twice in your net worth' : ''}.`],
             ] as const).map(([value, label, help]) => (
               <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
-                <input type="radio" name="restore-moved" className="mt-1 size-4 shrink-0 accent-[var(--primary)]" checked={moved === value} onChange={() => give({ moved: value })} />
+                <input type="radio" name="restore-moved" className="mt-1 size-4 shrink-0 accent-[var(--primary)]" checked={moved === value} onChange={() => give({ picked: value })} />
                 <span><span className="font-medium">{label}</span><span className="block text-muted-foreground">{help}</span></span>
               </label>
             ))}
           </fieldset>
-          {!other && <p className="mt-2">To have {one ? 'it' : 'them'} only here again, {isOwner ? <>undo the move under {manage} instead</> : 'ask the owner to undo the move instead'}.</p>}
+          {!other && !hidden && <p className="mt-2">To have {them} only here again, {isOwner ? <>go to {manage} first and undo the move, or move {them} back when it can’t be undone</> : <>ask the owner to undo the move or move {them} back first</>}. Then restore this backup.</p>}
         </Note>
       )}
       {lost.length > 0 && (

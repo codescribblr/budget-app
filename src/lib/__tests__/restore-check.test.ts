@@ -125,3 +125,10 @@ it("can restore a budget that has no cards, but not a file that left something o
   expect(validateImportSelection({ ...plain, included_types: ["accounts", "transactions"] }, ["transactions"])).toMatchObject({ valid: false, missingDependencies: ["credit_cards", "merchant_groups"] });
   expect(validateImportSelection({ version: "1", created_at: "x", accounts: [{ id: 1 }], transactions: [{ id: 1 }] }, ["transactions"]).valid).toBe(false);
 });
+
+it("can restore a file from before backups held assets, unless something in it links to one", () => {
+  const old = { version: "2.3", created_at: "x", accounts: [{ id: 1 }], loans: [{ id: 1 }] };
+  expect(validateImportSelection(old, ["accounts", "loans"]).valid).toBe(true);
+  expect(validateImportSelection({ ...old, loans: [{ id: 1, linked_non_cash_asset_id: 4 }] }, ["loans"])).toMatchObject({ valid: false, missingDependencies: ["non_cash_assets"] });
+  expect(validateImportSelection({ ...old, included_types: ["accounts", "loans"] }, ["loans"]).valid).toBe(false);
+});

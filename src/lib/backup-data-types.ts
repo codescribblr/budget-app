@@ -612,6 +612,10 @@ export function listBackupDataTypesForApi(): BackupDataTypeInfo[] {
   return BACKUP_DATA_TYPES.map((type) => BACKUP_DATA_TYPE_INFO[type]);
 }
 
+/** Backups didn't hold assets before March 2026. One from then is still whole, unless something in it links to an asset. */
+const fromBeforeAssets = (backupData: BackupPayload) => !backupData.included_types && !backupData.non_cash_assets
+  && !(['loans', 'income_streams', 'goals'] as const).some((type) => (backupData[type] as { linked_non_cash_asset_id?: number | null }[] | undefined)?.some((record) => record.linked_non_cash_asset_id));
+
 /** Ensure selected import types have required dependency data in the backup file. */
 export function validateImportSelection(
   backupData: BackupPayload,
@@ -619,6 +623,7 @@ export function validateImportSelection(
 ): { valid: boolean; missingDependencies: BackupDataType[] } {
   // A budget with no cards has none to back up. That's different from a file that left them out.
   const covered = new Set(getTypesCovered(backupData));
+  if (fromBeforeAssets(backupData)) covered.add('non_cash_assets');
   const missing = new Set(selected.flatMap((type) => BACKUP_TYPE_DEPENDENCIES[type].filter((dependency) => !covered.has(dependency))));
   return { valid: missing.size === 0, missingDependencies: BACKUP_DATA_TYPES.filter((type) => missing.has(type)) };
 }
