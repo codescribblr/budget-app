@@ -73,6 +73,23 @@ export function HomeEnvelopesSkeleton() {
   );
 }
 
+export function HomeOwnedSkeleton() {
+  return (
+    <div role="status" aria-label="Loading your assets and loans">
+      {[0, 1, 2].map((i) => (
+        <div key={i} aria-hidden="true" className="nl-home-owned-group nl-home-owned-head">
+          <SkeletonLine width={36} height={36} className="nl-skeleton-emblem" />
+          <span className="nl-skeleton-copy">
+            <SkeletonLine width={`${55 + (i % 2) * 20}%`} />
+            <SkeletonLine width="40%" height={10} />
+          </span>
+          <SkeletonLine width={80} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function HomeWorthSkeleton() {
   return (
     <div
