@@ -185,6 +185,27 @@ describe("deleting a login", () => {
     expect((await go([1, 2, 3])).status).toBe(500);
     expect(at.deletedLogins).toEqual([]);
   });
+
+  it("leaves what they added to somebody else's budget", async () => {
+    at.who = "guest";
+    row(5).deleted_at = ago(0);
+    at.tables.account_users = memberships(1).filter(({ user_id }) => user_id !== "guest");
+    at.tables.categories = [{ id: 1, account_id: 1, user_id: "guest" }, { id: 2, account_id: 5, user_id: "guest" }];
+    expect((await go([5])).status).toBe(200);
+    expect([at.rpc, at.deletedLogins]).toEqual([[["keep_shared_records", { p_user: "guest" }]], ["guest"]]);
+    expect(at.tables.categories.map(({ id }) => id)).toEqual([1]);
+  });
+
+  it("deletes nothing when what they added elsewhere can't be kept", async () => {
+    row(1).deleted_at = row(2).deleted_at = ago(0);
+    at.down = "keep_shared_records";
+    const before = JSON.stringify(at.tables);
+    expect(await go([1, 2, 3])).toMatchObject({ status: 500, body: { error: expect.stringContaining("other people’s budgets") } });
+    expect([JSON.stringify(at.tables), at.deletedLogins]).toEqual([before, []]);
+    at.down = "";
+    expect((await go([1, 2, 3])).status).toBe(200);
+    expect(at.deletedLogins).toEqual(["owner"]);
+  });
 });
 
 describe("the plan of somebody whose login goes", () => {
