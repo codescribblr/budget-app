@@ -1,5 +1,6 @@
 "use client";
 import { PageSkeleton } from "./page-skeleton";
+import { useLinkedAction } from "./use-linked-action";
 import { useResourceVersion } from "./use-resource-version";
 import { guardedMetadata } from "./record-guard";
 import { useEffect, useState, useRef } from "react";
@@ -48,6 +49,7 @@ function IncomeContent() {
   const [removingBusy, setRemovingBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const loaded = useRef(false);
+  useLinkedAction(canEdit && !loading && !error, (action) => { if (action === "new") setEditing("new"); });
   useEffect(() => {
     let active = true;
     setLoading(!loaded.current);

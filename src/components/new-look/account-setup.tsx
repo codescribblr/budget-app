@@ -21,6 +21,7 @@ import {
 import { budgetRequest, DataBoundary, useBudget } from "./budget-context";
 import { PageHeading, ReadOnlyNotice } from "./common";
 import { SetupDialog } from "./setup-dialog";
+import { useLinkedAction } from "./use-linked-action";
 
 export function GuidedAccountSetup() {
   return (
@@ -32,6 +33,7 @@ export function GuidedAccountSetup() {
 function AccountSetupContent() {
   const { data, canEdit, refresh } = useBudget();
   const [editing, setEditing] = useState<AccountSelection | null>(null);
+  useLinkedAction(canEdit, (action) => { if (action === "account" || action === "card") setEditing({ kind: action, item: null } as AccountSelection); });
   if (!data) return null;
   return (
     <>

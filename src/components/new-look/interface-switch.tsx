@@ -5,6 +5,11 @@ import { Sparkles, ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { interfaceRoute, INTERFACE_COOKIE } from "@/lib/new-look";
 
+/** The look that opens next time on this device. */
+export function rememberInterface(target: "new" | "classic") {
+  document.cookie = `${INTERFACE_COOKIE}=${target}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+}
+
 export function InterfaceSwitch({ target }: { target: "new" | "classic" }) {
   const pathname = usePathname();
   const Icon = target === "new" ? Sparkles : ArrowLeftRight;
@@ -13,8 +18,7 @@ export function InterfaceSwitch({ target }: { target: "new" | "classic" }) {
       <Link
         href={interfaceRoute(pathname, target)}
         onClick={(event) => {
-          if (!event.defaultPrevented)
-            document.cookie = `${INTERFACE_COOKIE}=${target}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+          if (!event.defaultPrevented) rememberInterface(target);
         }}
       >
         <Icon className="size-4" />

@@ -1619,13 +1619,17 @@ button.nl-activity-link {
     gap: 5px;
     align-items: center;
   }
+  /* The budget's name gets whatever room is left, so everything else stays tight. */
   .nl-topbar {
     height: 64px;
-    padding: 0 12px;
-    gap: 5px;
+    padding: 0 8px;
+    gap: 3px;
   }
   .nl-top-actions {
-    gap: 5px;
+    gap: 3px;
+  }
+  .nl-top-actions a > svg {
+    display: none;
   }
   .nl-beta {
     display: none;

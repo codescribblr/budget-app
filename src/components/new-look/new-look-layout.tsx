@@ -3,24 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Home,
-  Wallet,
-  Landmark,
-  ReceiptText,
-  Repeat,
-  ChartNoAxesCombined,
-  CalendarDays,
-  Target,
-  ArrowDownToLine,
   Menu,
   X,
   MessageSquare,
   CircleHelp,
   Compass,
-  Mail,
-  Banknote,
   Settings,
-  Sparkles,
 } from "lucide-react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
@@ -40,25 +28,16 @@ import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
 import { FloatingAssistant } from "./assistant/workspace";
 import { Tour } from "./tour/tour";
+import { hasTool, navigation } from "./navigation";
+import { QuickSearch } from "./search/quick-search";
 import "./new-look.css";
 import "./assistant/assistant.css";
 import "./planning.css";
 import "./housekeeping.css";
 import "./cash-accounts.css";
 import "./subscriptions/subscriptions.css";
+import "./search/search.css";
 
-const navigation = [
-  { href: "/new", label: "Home", icon: Home },
-  { href: "/new/budget", label: "Envelopes", icon: Mail },
-  { href: "/new/accounts", label: "Accounts", icon: Landmark },
-  { href: "/new/imports", label: "Import & review", icon: ArrowDownToLine },
-  { href: "/new/transactions", label: "Transactions", icon: ReceiptText },
-  { href: "/new/subscriptions", label: "Subscriptions", icon: Repeat },
-  { href: "/new/reports", label: "Reports", icon: ChartNoAxesCombined },
-  { href: "/new/plan", label: "Monthly plan", icon: CalendarDays },
-  { href: "/new/income", label: "Income", icon: Banknote },
-  { href: "/new/payday", label: "Allocate paycheck", icon: Wallet },
-];
 export function NewLookLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
@@ -84,18 +63,10 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
     setMenu(false);
     requestAnimationFrame(() => menuRef.current?.focus());
   }
-  const { isFeatureEnabled, hasPremium } = useFeatures();
+  const features = useFeatures();
   const { current } = useBudgets();
-  const hasPlanning =
-    hasPremium &&
-    (isFeatureEnabled("goals") || isFeatureEnabled("income_buffer"));
-  const findsSubscriptions = hasPremium && isFeatureEnabled("recurring_transactions");
-  const links = [
-    ...navigation.filter(({ href }) => findsSubscriptions || href !== "/new/subscriptions"),
-    ...(hasPlanning ? [{ href: "/new/goals", label: "Goals & buffer", icon: Target }] : []),
-  ];
-  const assistantEnabled = hasPremium && isFeatureEnabled("ai_chat");
-  const visibleLinks = assistantEnabled ? [...links,{href:"/new/assistant",label:"Assistant",icon:Sparkles}] : links;
+  const visibleLinks = navigation.filter(({ needs }) => hasTool(needs, features));
+  const assistantEnabled = hasTool(["ai_chat"], features);
   const activeLink = visibleLinks.find(
     (link) =>
       (link.href === "/new/accounts" &&
@@ -240,6 +211,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   {pathname.endsWith("/manage") ? " / Setup" : ""}
                 </span>
                 <div className="nl-top-actions">
+                  <QuickSearch onFeedback={() => setFeedback(true)} />
                   <span className="nl-beta">New look · Beta</span>
                   <InterfaceSwitch target="classic" />
                   <NotificationCenter />

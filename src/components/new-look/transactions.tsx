@@ -69,6 +69,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import AddTransactionDialog from "@/components/transactions/AddTransactionDialog";
 import { GuardedTransactionEditor } from "./transaction-editor";
+import { useLinkedAction } from "./use-linked-action";
 import { useMoneyCommand } from "./use-money-command";
 import { guardedMetadata } from "./record-guard";
 import BulkTagDialog from "@/components/tags/BulkTagDialog";
@@ -133,7 +134,7 @@ function TransactionReview() {
   const listHeading = useRef<HTMLHeadingElement>(null);
   const query = useMemo(() => {
     const next = new URLSearchParams(search);
-    ["transaction", "editId", "dateRange"].forEach((key) =>
+    ["transaction", "editId", "dateRange", "action"].forEach((key) =>
       next.delete(key),
     );
     return next.toString();
@@ -260,6 +261,7 @@ function TransactionReview() {
       });
     return () => controller.abort();
   }, [tagsEnabled, optionsAttempt]);
+  useLinkedAction(canEdit, (action) => { if (action === "new") setAdding(true); });
   const editId = Number(params.get("editId"));
   useEffect(() => {
     if (!Number.isSafeInteger(editId) || editId <= 0 || !canEdit) return;
