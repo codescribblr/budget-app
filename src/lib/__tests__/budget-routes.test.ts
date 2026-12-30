@@ -211,6 +211,14 @@ describe("the plan of somebody whose login goes", () => {
     expect(stripe.log).toEqual(["cs_1 expired", "sub_1 canceled", "login deleted"]);
   });
 
+  it("goes with an extra one from when each budget had its own", async () => {
+    none();
+    at.tables.user_subscriptions.push({ user_id: null, account_id: 2, stripe_customer_id: "cus_2" }, { user_id: null, account_id: 5, stripe_customer_id: "cus_guest" });
+    stripe.list.mockImplementation(async ({ customer }: { customer: string }) => ({ data: [{ id: `sub of ${customer}`, status: "active" }] }));
+    expect((await removeLogin()).status).toBe(200);
+    expect(stripe.log).toEqual(["sub of cus_1 canceled", "sub of cus_2 canceled", "login deleted"]);
+  });
+
   it("is canceled before their only budget, which can be tried again when Stripe fails", async () => {
     only();
     stripe.cancel.mockRejectedValueOnce(down);
