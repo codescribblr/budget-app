@@ -84,6 +84,7 @@ export async function saveDetectedPatterns(
         .eq('frequency', pattern.frequency)
         .eq('transaction_type', pattern.transactionType)
         .in('tracking_status', ['suggested', 'confirmed', 'paused'])
+        .limit(1)
         .maybeSingle();
 
       if (existing) {

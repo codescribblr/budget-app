@@ -1012,7 +1012,11 @@ for person,n in ((owner,1),(helper,2)):
  add('merchant_mappings',merchant_group_id=n,pattern='CORNER',**mine);add('merchant_mappings',merchant_group_id=n,pattern=f'CORNER {n}',**mine)
  add('merchant_category_rules',merchant_group_id=n,category_id=1,pattern='CORNER',**mine);add('merchant_category_rules',merchant_group_id=n,category_id=1,user_id=friend,account_id=1)
  for who in (person,friend):add('recurring_user_feedback',user_id=who,budget_account_id=1,merchant_group_id=n,frequency='monthly',feedback_type='confirmed' if n==1 else 'dismissed')
- add('recurring_transactions',user_id=person,budget_account_id=1,merchant_group_id=n,merchant_name='Corner shop',frequency='monthly',transaction_type='expense')
+ # Both have the first bill. The helper's second one has another price, and the owner dismissed the third.
+ bill=dict(user_id=person,budget_account_id=1,merchant_group_id=n,merchant_name='Corner shop',transaction_type='expense',is_active=True,tracking_status='confirmed',interval=1)
+ add('recurring_transactions',frequency='monthly',expected_amount=5,**bill)
+ if n==2:add('recurring_transactions',frequency='monthly',expected_amount=9,**bill)
+ add('recurring_transactions',frequency='yearly',expected_amount=30,**{**bill,'is_active':n==2,'tracking_status':'confirmed' if n==2 else 'dismissed'})
  add('merchant_recommendations',transaction_id=n,original_merchant_group_id=n,**mine)
  add('category_monthly_funding',category_id=1,month='2026-02-01',funded_amount=10*n,target_amount=50,**mine)
  # The helper saved the first setting last, and the owner saved the second one last.
@@ -1028,7 +1032,7 @@ def seen():return json.loads(sql("""SELECT json_build_object(
  'merchants',(SELECT json_agg(DISTINCT display_name) FROM merchant_groups WHERE account_id=1),
  'wording',(SELECT json_agg(DISTINCT m.pattern||' > '||g.display_name) FROM merchant_mappings m JOIN merchant_groups g ON g.id=m.merchant_group_id WHERE m.account_id=1),
  'rules',(SELECT json_agg(DISTINCT coalesce(g.display_name,'')||' '||coalesce(r.pattern,'')||' > '||c.name) FROM merchant_category_rules r JOIN categories c ON c.id=r.category_id LEFT JOIN merchant_groups g ON g.id=r.merchant_group_id WHERE r.account_id=1),
- 'charges',(SELECT json_agg(json_build_array(r.id,g.display_name) ORDER BY r.id) FROM recurring_transactions r LEFT JOIN merchant_groups g ON g.id=r.merchant_group_id WHERE r.budget_account_id=1),
+ 'charges',(SELECT json_agg(DISTINCT jsonb_build_array(g.display_name,r.frequency,r.expected_amount,r.tracking_status)) FROM recurring_transactions r LEFT JOIN merchant_groups g ON g.id=r.merchant_group_id WHERE r.budget_account_id=1),
  'suggestions',(SELECT json_agg(json_build_array(r.id,g.display_name) ORDER BY r.id) FROM merchant_recommendations r LEFT JOIN merchant_groups g ON g.id=r.original_merchant_group_id WHERE r.account_id=1),
  'funded',(SELECT json_agg(f ORDER BY f::text) FROM (SELECT category_id,month,sum(funded_amount) funded,max(target_amount) target FROM category_monthly_funding WHERE account_id=1 GROUP BY 1,2) f),
  'settings',(SELECT json_object_agg(key,value) FROM (SELECT DISTINCT ON (key) key,value FROM settings WHERE account_id=1 AND key<>'income_scenario_streams' ORDER BY key,updated_at DESC) s),
@@ -1041,6 +1045,7 @@ assert sql("SELECT count(*)||' '||min(id)||' '||min(global_merchant_id) FROM mer
 assert sql(f"SELECT string_agg(value,',') FROM settings WHERE key='income_scenario_streams'")=='tried by 1', "somebody's trial of different income doesn't become the owner's"
 assert sql(f"SELECT string_agg(user_id||feedback_type,',' ORDER BY user_id,feedback_type) FROM recurring_user_feedback WHERE merchant_group_id=1")==f'{owner}confirmed,{friend}confirmed,{friend}dismissed', "the owner's answer stays the owner's, and the friend keeps theirs"
 assert sql('SELECT count(*) FROM merchant_category_rules WHERE merchant_group_id=1')=='2'
+assert sql("SELECT string_agg(frequency||' '||expected_amount||' '||tracking_status,',' ORDER BY frequency,expected_amount,tracking_status) FROM recurring_transactions WHERE merchant_group_id=1")=='monthly 5.00 confirmed,monthly 9.00 confirmed,yearly 30.00 confirmed,yearly 30.00 dismissed', 'the same bill is there once, and a different one stays'
 # Any later change still counts as one, even right after in the same transaction.
 assert sql(f"BEGIN; SELECT keep_shared_records('{friend}'); CREATE TEMP TABLE old AS SELECT c.revision,g.updated_at FROM categories c JOIN merchant_groups g USING(id) WHERE id=1; UPDATE categories SET name='Food' WHERE id=1; UPDATE merchant_groups SET display_name='Shop' WHERE id=1; SELECT (SELECT revision FROM categories WHERE id=1)<>revision AND (SELECT updated_at FROM merchant_groups WHERE id=1)<>updated_at FROM old; ROLLBACK").splitlines()[-1]=='t'
 env=own;subprocess.run(['psql','-X','-q','-c','DROP DATABASE budget_release_test_everything'],check=True,env=env)

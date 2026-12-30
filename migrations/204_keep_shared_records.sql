@@ -141,6 +141,14 @@ BEGIN
       AND o.user_id = b.owner_id AND o.budget_account_id = r.budget_account_id AND o.merchant_group_id = r.merchant_group_id
       AND o.amount_bucket IS NOT DISTINCT FROM r.amount_bucket AND o.frequency = r.frequency;
 
+  -- The older list of bills was kept for each person, so the same bill can be on both. The owner's stays. One that differs in
+  -- price or timing is another bill, and one the owner dismissed or paused doesn't take the place of one that's on.
+  DELETE FROM public.recurring_transactions r USING public.budget_accounts b, public.recurring_transactions o
+    WHERE r.user_id = p_user AND b.id = r.budget_account_id AND b.owner_id <> p_user
+      AND o.user_id = b.owner_id AND o.budget_account_id = r.budget_account_id AND o.merchant_group_id = r.merchant_group_id
+      AND o.transaction_type = r.transaction_type AND o.frequency = r.frequency AND o.interval IS NOT DISTINCT FROM r.interval
+      AND o.expected_amount IS NOT DISTINCT FROM r.expected_amount AND o.tracking_status <> 'dismissed' AND (o.is_active OR NOT r.is_active);
+
   -- What each person put in an envelope in a month is added up when it's shown, so the two become one with the same total.
   UPDATE public.category_monthly_funding o
     SET funded_amount = coalesce(o.funded_amount, 0) + coalesce(r.funded_amount, 0), target_amount = coalesce(o.target_amount, r.target_amount),
