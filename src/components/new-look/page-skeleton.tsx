@@ -326,6 +326,7 @@ function ViewContent({
           <section className="nl-balance-section">
             <h2>Bank & cash accounts</h2>
             <SkeletonTable
+              icons
               columns={[
                 "Account",
                 "Included in totals",
@@ -338,6 +339,7 @@ function ViewContent({
           <section className="nl-balance-section">
             <h2>Credit cards</h2>
             <SkeletonTable
+              icons
               columns={[
                 "Card",
                 "Credit limit",
@@ -455,7 +457,7 @@ function ViewContent({
         <>
           <SkeletonToolbar />
           <Panel>
-            <SkeletonRows count={5} />
+            <SkeletonRows kind={view === "account-setup" ? "accounts" : "list"} count={5} />
           </Panel>
         </>
       );
@@ -623,7 +625,7 @@ function ViewContent({
           />
           <SkeletonToolbar />
           <Panel>
-            <SkeletonRows count={4} />
+            <SkeletonRows kind="accounts" count={4} />
           </Panel>
         </>
       );

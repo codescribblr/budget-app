@@ -54,7 +54,7 @@ export function SkeletonRows({
 }: {
   count?: number;
   kind?:
-    "list" | "envelopes" | "balances" | "transactions" | "activity" | "toggles";
+    "list" | "accounts" | "envelopes" | "balances" | "transactions" | "activity" | "toggles";
   label?: string;
 }) {
   return (
@@ -81,6 +81,9 @@ export function SkeletonRows({
               height={32}
               className="nl-skeleton-circle"
             />
+          )}
+          {kind === "accounts" && (
+            <SkeletonLine width={36} height={36} className="nl-skeleton-emblem" />
           )}
           <div className="nl-skeleton-copy">
             <SkeletonLine width={`${62 + (i % 3) * 10}%`} height={17} />
@@ -178,8 +181,10 @@ export function SkeletonTable({
   columns,
   count = 4,
   label = "Loading balances",
+  icons = false,
 }: {
   columns: string[];
+  icons?: boolean;
   count?: number;
   label?: string;
 }) {
@@ -199,12 +204,17 @@ export function SkeletonTable({
               <tr key={i}>
                 {columns.map((column, j) => (
                   <td key={column}>
-                    <div className="nl-skeleton-copy">
-                      <SkeletonLine
-                        width={j === 0 ? 130 : 88}
-                        height={j === columns.length - 1 ? 38 : 16}
-                      />
-                      {j === 0 && <SkeletonLine width={90} height={10} />}
+                    <div className={j === 0 && icons ? "nl-account-cell" : undefined}>
+                      {j === 0 && icons && (
+                        <SkeletonLine width={36} height={36} className="nl-skeleton-emblem" />
+                      )}
+                      <div className="nl-skeleton-copy">
+                        <SkeletonLine
+                          width={j === 0 ? 130 : 88}
+                          height={j === columns.length - 1 ? 38 : 16}
+                        />
+                        {j === 0 && <SkeletonLine width={90} height={10} />}
+                      </div>
                     </div>
                   </td>
                 ))}

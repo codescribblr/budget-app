@@ -2,6 +2,7 @@
 import { BudgetRequestError } from "@/lib/budget-request";
 import type { Account, CreditCard } from "@/lib/types";
 import { AccountNavigation } from "./account-navigation";
+import { AccountTypeIcon } from "./account-type-icon";
 import { NativeSelect } from "./native-select";
 import { AlreadyInAnotherBudget } from "./lookalikes";
 import { useState } from "react";
@@ -91,18 +92,21 @@ function AccountSetupContent() {
                 const balance = isCard ? cardBalance(item) : item.balance;
                 return (
                   <article key={item.id} className="nl-setup-row">
-                    <div>
-                      <h3><Link href={`/new/${isCard ? "credit-cards" : "accounts"}/${item.id}`}>{item.name} →</Link></h3>
-                      <p>
-                        {isCard
-                          ? `Credit limit ${money(item.credit_limit)}`
-                          : `${item.account_type[0].toUpperCase()}${item.account_type.slice(1)}`}
-                      </p>
-                      <span className="nl-tag">
-                        {item.include_in_totals
-                          ? "Included in budget"
-                          : "Tracking only"}
-                      </span>
+                    <div className="nl-account-cell">
+                      <span className="nl-holding-emblem"><AccountTypeIcon type={isCard ? "card" : item.account_type} size={18} /></span>
+                      <div>
+                        <h3><Link href={`/new/${isCard ? "credit-cards" : "accounts"}/${item.id}`}>{item.name} →</Link></h3>
+                        <p>
+                          {isCard
+                            ? `Credit limit ${money(item.credit_limit)}`
+                            : `${item.account_type[0].toUpperCase()}${item.account_type.slice(1)}`}
+                        </p>
+                        <span className="nl-tag">
+                          {item.include_in_totals
+                            ? "Included in budget"
+                            : "Tracking only"}
+                        </span>
+                      </div>
                     </div>
                     <div className="nl-setup-amount">
                       <strong>

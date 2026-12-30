@@ -1,6 +1,7 @@
 "use client";
 import { editBalance, balanceChanged, balanceConflict, type BalanceDraft } from "@/lib/balance-drafts";
 import { AccountNavigation } from "./account-navigation";
+import { AccountTypeIcon } from "./account-type-icon";
 import { AccountUpdateTime, useAccountClock } from "./account-update-time";
 import { Fragment, useState } from "react";
 import Link from "next/link";
@@ -44,6 +45,7 @@ function AccountsContent() {
           name: a.name,
           kind: "account" as const,
           label: a.account_type,
+          icon: a.account_type,
           updatedAt: a.updated_at,
           value: a.balance,
           revision: a.revision,
@@ -57,6 +59,7 @@ function AccountsContent() {
           name: c.name,
           kind: "card" as const,
           label: "Credit card",
+          icon: "card" as const,
           updatedAt: c.updated_at,
           value: c.available_credit,
           revision: c.revision,
@@ -244,20 +247,25 @@ function AccountsContent() {
                         return (
                           <Fragment key={row.key}><tr>
                             <td>
-                              <Link className="nl-account-name" href={`/new/${row.kind === "card" ? "credit-cards" : "accounts"}/${row.id}`}><strong>{row.name}</strong><span aria-hidden="true"> ↗</span></Link>
-                              <span className="nl-subtext">
-                                {row.kind === "card"
-                                  ? row.included
-                                    ? "Included in totals"
-                                    : "Excluded from totals"
-                                  : <span className="capitalize">{row.label}</span>}
-                                <AccountUpdateTime updatedAt={row.updatedAt} now={now} />
-                              </span>
-                              {errors[row.key] && (
-                                <span role="alert" className="nl-error">
-                                  {errors[row.key]}
-                                </span>
-                              )}
+                              <div className="nl-account-cell">
+                                <span className="nl-holding-emblem"><AccountTypeIcon type={row.icon} size={18} /></span>
+                                <div>
+                                  <Link className="nl-account-name" href={`/new/${row.kind === "card" ? "credit-cards" : "accounts"}/${row.id}`}><strong>{row.name}</strong><span aria-hidden="true"> ↗</span></Link>
+                                  <span className="nl-subtext">
+                                    {row.kind === "card"
+                                      ? row.included
+                                        ? "Included in totals"
+                                        : "Excluded from totals"
+                                      : <span className="capitalize">{row.label}</span>}
+                                    <AccountUpdateTime updatedAt={row.updatedAt} now={now} />
+                                  </span>
+                                  {errors[row.key] && (
+                                    <span role="alert" className="nl-error">
+                                      {errors[row.key]}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </td>
                             <td
                               data-label={
