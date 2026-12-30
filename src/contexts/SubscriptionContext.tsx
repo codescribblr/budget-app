@@ -10,6 +10,8 @@ interface SubscriptionContextType {
   loading: boolean;
   error: string | null;
   isPremium: boolean;
+  /** What to say to somebody who's about to delete their login. Nothing when they have no plan. */
+  planEnds: string | null;
   isTrialing: boolean;
   trialDaysRemaining: number | null;
   /** Each person gets one free trial. */
@@ -77,6 +79,9 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     loading,
     error,
     isPremium,
+    // There's also a plan when a late payment turned the Premium tools off.
+    planEnds: isPremium || ['past_due', 'unpaid'].includes(subscription?.status ?? '') ? 'Your Premium plan ends right away, with no refund.'
+      : error && !subscription ? 'If you have a Premium plan, it ends right away, with no refund.' : null,
     isTrialing: subscription?.status === 'trialing',
     trialDaysRemaining,
     trialUsed: Boolean(subscription?.trial_start),

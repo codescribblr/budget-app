@@ -8,6 +8,7 @@ import { isBudgetColor } from '@/lib/budget-colors';
 import { budgetName, budgetProblem, sawEverythingGo } from '@/lib/budgets';
 import { requireRetirementPlanningNetWorthAccess } from '@/lib/net-worth-api-guard';
 import { loadWorth } from '@/lib/net-worth-data';
+import { endPlanForGood } from '@/lib/stripe-plan';
 import { budgetsWithCounting, thatCount } from '@/lib/what-counts';
 
 /**
@@ -140,6 +141,7 @@ export async function PUT(
  * Somebody's only budget takes their login with it. The app deletes the login right after this, so the body
  * says that's what the person agreed to: { deleteLogin: true, losing: [ids of deleted budgets they'd lose too] }.
  * When that isn't how things stand anymore, nothing is deleted.
+ * Their paid plan is canceled first then. Deleting any other budget leaves the plan alone.
  */
 export async function DELETE(
   request: NextRequest,
@@ -160,7 +162,7 @@ export async function DELETE(
     // Verify user is the account owner
     const { data: account, error: accountError } = await supabase
       .from('budget_accounts')
-      .select('owner_id, name')
+      .select('owner_id, name, revision')
       .eq('id', accountId)
       .is('deleted_at', null)
       .single();
@@ -186,6 +188,12 @@ export async function DELETE(
     const isOnlyAccount = (await getUserAccounts()).length === 1;
     if (isOnlyAccount !== (body.deleteLogin === true)) return budgetProblem('changed');
     if (isOnlyAccount && !(await sawEverythingGo(user.id, body.losing))) return budgetProblem('changed');
+
+    // Before the budget goes, so that when Stripe fails, everything is still here to try again with.
+    if (isOnlyAccount) {
+      if (guard.revision && guard.revision !== account.revision) return staleRowResponse();
+      if (!(await endPlanForGood(user.id))) return budgetProblem('plan');
+    }
 
     let query=supabase.from('budget_accounts').update({deleted_at:new Date().toISOString()}).eq('id',accountId).eq('owner_id',user.id).is('deleted_at',null);
     if(guard.revision) query=query.eq('revision',guard.revision);

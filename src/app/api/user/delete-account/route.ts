@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server';
 import { finishDisconnects } from '@/lib/plaid/service';
 import { sawEverythingGo } from '@/lib/budgets';
 import { optionalDeleteBody } from '@/lib/row-precondition';
+import { endPlanForGood } from '@/lib/stripe-plan';
 
 /**
  * DELETE /api/user/delete-account
@@ -14,6 +15,8 @@ import { optionalDeleteBody } from '@/lib/row-precondition';
  * CRITICAL: User can ONLY delete their account if they have NO accounts (owned or shared).
  * Deleted budgets that could still come back go for good, so the body names them: { losing: [ids] }.
  * One that isn't named stops it, because the person wasn't told.
+ *
+ * Their paid plan is canceled in Stripe first. If that fails, nothing here is deleted.
  */
 export async function DELETE(request: NextRequest) {
   try {
@@ -81,6 +84,13 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { error: 'You have a deleted budget that can still come back, and it would go for good. Check what would go, then try again.', code: 'changed' },
         { status: 409 }
+      );
+    }
+
+    if (!(await endPlanForGood(user.id))) {
+      return NextResponse.json(
+        { error: 'We couldn’t cancel your Premium plan, so your login wasn’t deleted. Please try again in a few minutes.' },
+        { status: 502 }
       );
     }
 

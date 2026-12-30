@@ -17,7 +17,7 @@ import { WhatMoved } from "./check";
 import { BackToBudgets } from "./move-accounts";
 import { useRunningMove } from "./running";
 import { MovedSkeleton } from "./skeleton";
-import { count, goesAlong, moment } from "./words";
+import { count, goesAlong, moment, shortAfterUndo } from "./words";
 import "./move.css";
 
 /** A finished move: what's left to do, what went, and undo. */
@@ -117,8 +117,8 @@ function Next({ move: { from, to }, next: { banks, unused, already, sameNames, v
   );
 }
 
-/** What the server says about undoing. `twice` is what the old budget has again, such as from a restored backup, and `undone` is there when it went back already. */
-interface CanUndo { reasons: string[]; later: boolean; twice: string[]; undone?: MoveDetails }
+/** What the server says about undoing. `twice` is what the old budget has again, such as from a restored backup, `short` is the budgets whose envelopes would hold more than their accounts do, and `undone` is there when it went back already. */
+interface CanUndo { reasons: string[]; later: boolean; twice: string[]; short: { name: string; by: number }[]; undone?: MoveDetails }
 /** Whether it went back, when the answer got lost. It can still be on its way, so this asks a few times. */
 async function wentBack(id: string): Promise<MoveDetails | null> {
   for (let left = 8; left > 0; left--) {
@@ -169,7 +169,7 @@ function Undo({ move, version, onUndone }: { move: MoveDetails; version: number;
     toast.success(`Everything is back in ${from.name}`);
   }
   const again = <button type="button" className="nl-secondary" onClick={check}>Check again</button>;
-  const twice = answer && answer !== "failed" ? answer.twice : [];
+  const { twice, short } = answer && answer !== "failed" ? answer : { twice: [], short: [] };
   const names = tools.map((key) => features.find((feature) => feature.key === key)?.name ?? key.replaceAll("_", " "));
   const moved = movedNames(move.result);
   return (
@@ -195,7 +195,8 @@ function Undo({ move, version, onUndone }: { move: MoveDetails; version: number;
           <div className="nl-setup-callout">
             {twice.length
               ? <p>{from.name} already has {namesOf(twice)}, so it would have two{twice.length === 1 ? "" : " of each"}. If {twice.length === 1 ? "that one" : "those"} came from a backup, delete {twice.length === 1 ? "it" : "them"} from {from.name} first.</p>
-              : <p>Both budgets go back to the numbers they’d have if this never happened.</p>}
+              : !short.length && <p>Both budgets go back to the numbers they’d have if this never happened.</p>}
+            {short.map((budget) => <p key={budget.name}>{shortAfterUndo(budget)}</p>)}
             {names.length > 0 && <p>{namesOf(names)} {names.length === 1 ? "stays" : "stay"} on in {to.name}. You can turn {names.length === 1 ? "it" : "them"} off under Budget tools.</p>}
           </div>
         </SetupDialog>

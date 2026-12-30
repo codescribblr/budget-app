@@ -46,15 +46,17 @@ import {
   filterBackupDataByTypes,
   getBackupRecordCount,
   BACKUP_DATA_TYPE_INFO,
+  BACKUP_DATA_TYPES,
   planRestore,
   RESTORED_TOGETHER,
-  resolveBackupTypeSelection,
+  isFullBackupSelection,
   type RestorePlan,
   typesThatStay,
 } from '@/lib/backup-data-types';
 import { validateBackupJsonString } from '@/lib/backup-validation';
 import { namesOf } from '@/lib/account-moves';
 import { backupFacts, type RestoreCheck } from '@/lib/restore-check';
+import type { LeftOut } from '@/lib/restore-backup';
 import { useRestoreNotes } from './RestoreNotes';
 
 interface Backup {
@@ -88,6 +90,8 @@ export default function DataBackup() {
   /** For a backup and for a file. The page opens Home when it's `done`. */
   const [restoring, setRestoring] = useState<'no' | 'busy' | 'done'>('no');
   const isRestoring = restoring !== 'no';
+  /** What couldn't go back. Then the page waits until they've read that. */
+  const [leftOut, setLeftOut] = useState<LeftOut>({});
 
   const [showRestoreDialog, setShowRestoreDialog] = useState(false);
   const [restoreBackupId, setRestoreBackupId] = useState<number | null>(null);
@@ -242,6 +246,8 @@ export default function DataBackup() {
     }
   };
 
+  const openBudget = () => { window.location.href = interfacePath("/dashboard"); };
+
   /** Sends a restore. `askAgain` gets what changed since the person answered, and nothing was restored then. */
   const restore = async (send: () => Promise<Response>, askAgain: (check: RestoreCheck) => void) => {
     setRestoring('busy');
@@ -249,10 +255,10 @@ export default function DataBackup() {
       const response = await send();
       const check = await askedAgain(response);
       if (response.ok) {
+        const { left = {} } = await response.json().catch(() => ({}));
+        setLeftOut(left);
         setRestoring('done');
-        setTimeout(() => {
-          window.location.href = interfacePath("/dashboard");
-        }, 1500);
+        if (!Object.keys(left).length) setTimeout(openBudget, 1500);
         return;
       }
       if (check) {
@@ -313,10 +319,9 @@ export default function DataBackup() {
       if (!response.ok) throw new Error('Failed to download backup');
 
       const backupData = await response.json();
-      const resolvedTypes = resolveBackupTypeSelection(downloadSelectedTypes, {
-        limitTo: downloadPreview?.contents.present,
-      });
-      const filteredBackup = filterBackupDataByTypes(backupData, resolvedTypes);
+      // With nothing left out, it's the backup itself. That one can put the whole budget back.
+      const everything = isFullBackupSelection(downloadSelectedTypes, downloadPreview?.contents.present);
+      const filteredBackup = everything ? backupData : filterBackupDataByTypes(backupData, downloadSelectedTypes);
 
       const blob = new Blob([JSON.stringify(filteredBackup, null, 2)], {
         type: 'application/json',
@@ -475,6 +480,7 @@ export default function DataBackup() {
 
   if(loadError && !loaded.current) return <div role="alert" className="space-y-4"><p>We couldn’t load your backups.</p><Button onClick={fetchBackups}>Try again</Button></div>;
 
+  const someLeft = restoring === 'done' && Object.keys(leftOut).length > 0;
   return (
     <>
       <Card>
@@ -637,7 +643,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Restore Backup?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                {restorePreview && restorePlan && <WhatChanges plan={restorePlan} contents={restorePreview.contents} />}
+                {restorePreview && restorePlan && <WhatChanges plan={restorePlan} contents={restorePreview.contents} check={restorePreview.check} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -698,7 +704,7 @@ export default function DataBackup() {
             <AlertDialogTitle>Import Backup from File?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
-                {importContents && importPlan && <WhatChanges plan={importPlan} contents={importContents} />}
+                {importContents && importPlan && <WhatChanges plan={importPlan} contents={importContents} check={importCheck} />}
                 <div className="mb-4 text-destructive font-semibold">
                   This action cannot be undone!
                 </div>
@@ -769,24 +775,50 @@ export default function DataBackup() {
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
-              <Loader2 className="h-5 w-5 animate-spin" />
-              {restoring === 'done' ? 'Restored. Opening your budget…' : 'Restoring your data…'}
+              {!someLeft && <Loader2 className="h-5 w-5 animate-spin" />}
+              {someLeft ? 'Restored, except for a few things' : restoring === 'done' ? 'Restored. Opening your budget…' : 'Restoring your data…'}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {restoring === 'done' ? 'Everything you picked is in place.' : 'This can take a minute with a lot of transactions. If anything goes wrong, your budget stays as it is.'}
+            <AlertDialogDescription asChild>
+              {someLeft ? <LeftOutList left={leftOut} />
+                : <p>{restoring === 'done' ? 'Everything you picked is in place.' : 'This can take a minute with a lot of transactions. If anything goes wrong, your budget stays as it is.'}</p>}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {someLeft && (
+            <AlertDialogFooter>
+              <AlertDialogAction onClick={openBudget}>Open your budget</AlertDialogAction>
+            </AlertDialogFooter>
+          )}
         </AlertDialogContent>
       </AlertDialog>
     </>
   );
 }
 
+/** What a restore couldn't put back, by the names the person just picked from. */
+function LeftOutList({ left }: { left: LeftOut }) {
+  const types = BACKUP_DATA_TYPES.filter((type) => left[type] && type !== 'plaid_connections');
+  return (
+    <div className="space-y-3">
+      {types.length > 0 && (
+        <>
+          <p>These couldn’t be restored, because something they need isn’t in this budget:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {types.map((type) => <li key={type}>{BACKUP_DATA_TYPE_INFO[type].label}: {left[type]!.toLocaleString('en-US')}</li>)}
+          </ul>
+          <p>To get them too, restore again and also pick what they need, such as {BACKUP_DATA_TYPE_INFO.categories.label}.</p>
+        </>
+      )}
+      {!!left.plaid_connections && <p>Bank connections only work in the budget they were made in. To use one here, connect the bank again.</p>}
+    </div>
+  );
+}
+
 const labels = (types: BackupDataType[]) => namesOf(types.map((type) => BACKUP_DATA_TYPE_INFO[type].label), 4);
 
 /** What a restore does to what's in the budget now. */
-function WhatChanges({ plan, contents }: { plan: RestorePlan; contents: BackupContents }) {
+function WhatChanges({ plan, contents, check }: { plan: RestorePlan; contents: BackupContents; check: RestoreCheck | null }) {
   const stays = typesThatStay(plan, contents), emptied = plan.types.filter((type) => !contents.present.includes(type));
+  if (plan.mode === 'some' && check?.other) return <p className="mb-4">This adds what you pick from another budget. <strong>Nothing that’s here changes.</strong></p>;
   if (plan.mode === 'some') return (
     <p className="mb-4">
       This puts back what you pick, the way it was in this backup. <strong>Anything you’ve added since stays</strong>, and so does the rest of your budget. If you’ve deleted something, it only comes back if you pick it.

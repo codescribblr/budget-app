@@ -384,6 +384,9 @@ export const RESTORED_TOGETHER: Partial<Record<BackupDataType, BackupDataType[]>
   transaction_splits: ['transactions', 'transaction_tags'],
 };
 
+/** What a file gets along with each type: what that links to, and what it can't go back without. */
+const EXPORTED_TOGETHER = Object.fromEntries(BACKUP_DATA_TYPES.map((type) => [type, [...BACKUP_TYPE_DEPENDENCIES[type], ...(RESTORED_TOGETHER[type] ?? [])]])) as Record<BackupDataType, BackupDataType[]>;
+
 /** Links that a restore needs besides BACKUP_TYPE_DEPENDENCIES. A file without them is still fine. */
 const ALSO_LINKS_TO: Partial<Record<BackupDataType, BackupDataType[]>> = { accounts: ['goals'], tag_rules: ['categories'], queued_imports: ['tags', 'transactions'] };
 
@@ -430,14 +433,14 @@ export function typesToFind({ mode, types }: RestorePlan, present: BackupDataTyp
 
 interface SelectionOptions {
   limitTo?: BackupDataType[];
-  /** What has to be selected along with each type. */
+  /** What has to be selected along with each type. Without it, that's what goes in a file together. */
   needs?: Partial<Record<BackupDataType, BackupDataType[]>>;
 }
 
 /** Expand selected types to include all transitive dependencies, optionally limited to available types. */
 export function resolveBackupTypeSelection(
   selected: BackupDataType[],
-  { needs = BACKUP_TYPE_DEPENDENCIES, ...options }: SelectionOptions = {}
+  { needs = EXPORTED_TOGETHER, ...options }: SelectionOptions = {}
 ): BackupDataType[] {
   const limitSet = options.limitTo ? new Set(options.limitTo) : null;
   const resolved = new Set<BackupDataType>();
@@ -476,7 +479,7 @@ export function toggleBackupTypeSelection(
   current: BackupDataType[],
   type: BackupDataType,
   checked: boolean,
-  { limitTo = [...BACKUP_DATA_TYPES], needs = BACKUP_TYPE_DEPENDENCIES }: SelectionOptions = {}
+  { limitTo = [...BACKUP_DATA_TYPES], needs = EXPORTED_TOGETHER }: SelectionOptions = {}
 ): BackupDataType[] {
   const limitSet = new Set(limitTo);
   const currentSet = new Set(current.filter((t) => limitSet.has(t)));
@@ -499,7 +502,7 @@ export function toggleBackupGroupSelection(
   current: BackupDataType[],
   groupTypes: BackupDataType[],
   checked: boolean,
-  { limitTo = [...BACKUP_DATA_TYPES], needs = BACKUP_TYPE_DEPENDENCIES }: SelectionOptions = {}
+  { limitTo = [...BACKUP_DATA_TYPES], needs = EXPORTED_TOGETHER }: SelectionOptions = {}
 ): BackupDataType[] {
   const limitSet = new Set(limitTo);
   const groupSet = new Set(groupTypes.filter((t) => limitSet.has(t)));
@@ -589,23 +592,20 @@ export function isFullBackupSelection(
   return available.every((type) => selected.includes(type));
 }
 
-/** Strip backup payload down to metadata + selected data arrays. */
+/**
+ * Leaves only these types in a backup, and what goes along with them. The file only says there were none of something when that was picked too.
+ * Otherwise it would look like a whole budget, and restoring it would take out what isn't in it.
+ */
 export function filterBackupDataByTypes<T extends BackupPayload>(
   backupData: T,
   selectedTypes: BackupDataType[]
 ): T {
-  const selectedSet = new Set(selectedTypes);
-  const filtered = { ...backupData } as T;
-
-  for (const type of BACKUP_DATA_TYPES) {
-    if (!selectedSet.has(type)) {
-      (filtered as Record<string, unknown>)[type] = [];
-    }
-  }
-
-  filtered.included_types = selectedTypes;
-
-  return filtered;
+  const kept = resolveBackupTypeSelection(selectedTypes);
+  return {
+    ...backupData,
+    ...Object.fromEntries(BACKUP_DATA_TYPES.filter((type) => !kept.includes(type)).map((type) => [type, []])),
+    included_types: kept.filter((type) => backupData.included_types?.includes(type) ?? true),
+  };
 }
 
 export function listBackupDataTypesForApi(): BackupDataTypeInfo[] {

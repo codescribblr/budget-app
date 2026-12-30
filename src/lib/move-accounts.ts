@@ -215,19 +215,26 @@ export async function whatsNext({ undoneAt, gone, result: { from, to, banks, alr
   };
 }
 
-/** Puts a move back, or with `onlyAsk`, says whether it could be. Null means it was, or could be. Throws when nobody can tell. */
-export async function undoMove(person: Person, id: string, onlyAsk: boolean): Promise<UndoProblem | null> {
-  type Answer = { undone: true } | (UndoProblem & { why?: string });
+type Available = Record<"from" | "to", { before: number; after: number }>;
+
+/** Puts a move back, or with `onlyAsk`, says whether it could be and what each budget would have available. Throws when nobody can tell. */
+export async function undoMove(person: Person, id: string, onlyAsk: boolean): Promise<UndoProblem | { undone: true; available?: Available }> {
+  type Answer = { undone: true; available?: Available } | (UndoProblem & { why?: string });
   const result = await command<Answer>("undo_account_move", { p_owner: person.id, p_id: id, p_try: onlyAsk }).catch((failed): Answer => {
     // As with a move, an error with a code is the database saying no.
     if (!(failed as { code?: string }).code) throw failed;
     console.error("Undoing a move between budgets failed:", failed);
     return { problem: "failed" };
   });
-  if ("undone" in result) return null;
-  if (result.why) console.info("A move between budgets can’t be undone:", result.why);
+  if ("problem" in result && result.why) console.info("A move between budgets can’t be undone:", result.why);
   return result;
 }
+
+/** Budgets whose envelopes would hold more than their accounts do, because of money that was set aside since the move. Not when that was so before the move, too. */
+export const shortAfterUndo = ({ result }: PastMove, available?: Available) => !available ? [] : (["from", "to"] as const).flatMap((side) => {
+  const { before, after } = available[side];
+  return after < Math.min(0, before, result[side].before.available) ? [{ name: result[side].name, by: -after }] : [];
+});
 
 /** What moved that the old budget has again, such as from a restored backup, so an undo would give it two. Only once undoMove agreed. */
 export async function backAlready({ result: { from, moved } }: PastMove): Promise<string[]> {

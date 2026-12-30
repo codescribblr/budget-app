@@ -27,11 +27,10 @@ export const POST = externalApiIdRoute('backup', async (request, context, id) =>
   if ('ask' in ready) return askFirst({ ...ready.ask, elsewhere: ready.ask.elsewhere.map((record) => ({ ...record, budget: null })) });
 
   try {
-    await restoreBackup(context.budgetAccountId, context.createdBy, backupData, ready);
+    const left = await restoreBackup(context.budgetAccountId, context.createdBy, backupData, ready);
+    return NextResponse.json(externalApiData({ success: true, left }, context));
   } catch (error) {
     if (error instanceof RestoreError) return externalApiJsonError('restore_failed', error.message, error.status);
     throw error;
   }
-
-  return NextResponse.json(externalApiData({ success: true }, context));
 });

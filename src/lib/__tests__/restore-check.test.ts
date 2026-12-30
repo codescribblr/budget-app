@@ -29,6 +29,9 @@ const backup = {
   goals: [{ id: 1, linked_account_id: 1 }, { id: 2, linked_category_id: 12 }, { id: 3, linked_account_id: 2, funding_category_id: 12 }, { id: 4, linked_non_cash_asset_id: 8 }, { id: 5, linked_loan_id: 7 }],
   // The last two have no account, so they're wherever their envelope is.
   recurring_transactions: [{ id: 1, account_id: 1, category_id: 10 }, { id: 2, account_id: 2, category_id: 12 }, { id: 3, account_id: null, category_id: 12 }, { id: 4, account_id: null, category_id: 10 }],
+  // What was found for the bill on Home checking (2), and for one that moved.
+  recurring_transaction_matches: [{ id: 1, recurring_transaction_id: 2, transaction_id: 101 }, { id: 2, recurring_transaction_id: 2, transaction_id: 100 }, { id: 3, recurring_transaction_id: 1, transaction_id: 101 }],
+  account_balance_audit: [{ id: 1, account_id: 1 }, { id: 2, account_id: 2 }], credit_card_balance_audit: [{ id: 1, credit_card_id: 5 }], loan_balance_audit: [{ id: 1, loan_id: 7 }], asset_value_audit: [{ id: 1, asset_id: 8 }],
   // Emailed statements (3) went along by themselves. One of them was for Home checking.
   automatic_import_setups: [{ id: 1, source_type: "email", target_account_id: 1 }, { id: 2, source_type: "manual", target_account_id: null }, { id: 3, source_type: "email", bank_name: "Oak Bank", target_account_id: null }],
   queued_imports: [{ id: 1, import_setup_id: 2, target_credit_card_id: 5 }, { id: 2, import_setup_id: 2, target_account_id: 2, suggested_category_id: 12 }, { id: 3, import_setup_id: 3 }],
@@ -47,6 +50,7 @@ describe("leaving out what moved", () => {
     expect(ids("imported_transactions")).toEqual([201, 202]);
     expect(ids("goals")).toEqual([3]);
     expect([ids("recurring_transactions"), ids("automatic_import_setups"), ids("queued_imports"), ids("csv_import_templates")]).toEqual([[2, 4], [2], [2], [2]]);
+    expect(["recurring_transaction_matches", "account_balance_audit", "credit_card_balance_audit", "loan_balance_audit", "asset_value_audit"].map(ids)).toEqual([[1], [2], [], [], []]);
     expect(left.recurring_charges.map(({ name }) => name)).toEqual(["Phone", "Gym"]);
   });
   it("keeps a moved envelope's name for what stays, but none of its money or rules", () => {

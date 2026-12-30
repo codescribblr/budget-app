@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { deleteLogin } from "@/lib/delete-login";
 import { Button } from "@/components/ui/button";
@@ -26,18 +26,23 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Trash2, Edit2, Check, X, Copy } from "lucide-react";
 import { useAccountPermissions } from "@/hooks/use-account-permissions";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import { budgetsChanged, clearBudgetAccountsCache, type DeletedEntry } from "@/lib/budget-accounts-cache";
 
 export default function AccountPage() {
   const router = useRouter();
   const { isOwner, isLoading: permissionsLoading } = useAccountPermissions();
+  const { planEnds, loading: planLoading } = useSubscription();
 
   const [showDeleteAccountDialog, setShowDeleteAccountDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [accountCount, setAccountCount] = useState<number | null>(null);
   /** Deleted budgets that would go for good with the login. Only looked up for somebody's only budget. */
   const [alsoLosing, setAlsoLosing] = useState<DeletedEntry[]>([]);
   const [checking, setChecking] = useState(false);
+  /** Set once the budget is gone, with what goes with the login. Only the login is left to try again. */
+  const goingWithLogin = useRef<number[] | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<number | null>(null);
   const [accountPublicId, setAccountPublicId] = useState<string | null>(null);
   const [accountName, setAccountName] = useState<string>("");
@@ -161,6 +166,8 @@ export default function AccountPage() {
 
   /** Looks again before saying what would go, because another tab or device may have deleted a budget since. */
   const askToDelete = async () => {
+    // The budget went already, and only the login is left to delete. The window still says that.
+    if (goingWithLogin.current) return setShowDeleteAccountDialog(true);
     setChecking(true);
     try {
       const response = await fetch("/api/budget-accounts");
@@ -174,12 +181,23 @@ export default function AccountPage() {
       }
       setAccountCount(accounts.length);
       setAlsoLosing(deleted);
+      setDeleteError(null);
       setShowDeleteAccountDialog(true);
     } catch {
       toast.error("We couldn’t check what would be deleted. Please try again.");
     } finally {
       setChecking(false);
     }
+  };
+
+  const finishWithLogin = async (losing: number[]) => {
+    try {
+      await deleteLogin(losing);
+    } catch (error: any) {
+      throw new Error(`Your budget was deleted, but your login wasn’t. ${error.message}`);
+    }
+    toast.success("Your budget and login were deleted");
+    router.push("/login");
   };
 
   const handleDeleteAccount = async () => {
@@ -190,8 +208,10 @@ export default function AccountPage() {
 
     const withLogin = accountCount === 1, losing = alsoLosing.map(({ id }) => id);
     setIsDeleting(true);
+    setDeleteError(null);
 
     try {
+      if (goingWithLogin.current) return await finishWithLogin(goingWithLogin.current);
       // The server checks that what this window said is still true, and deletes nothing when it isn't.
       const response = await fetch(`/api/budget-accounts/${activeAccountId}`, {
         method: "DELETE",
@@ -201,23 +221,23 @@ export default function AccountPage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        const message = errorData.error || "Couldn’t delete the budget";
         // What the window says isn't true anymore. Opening it again looks everything up.
-        if (errorData.code === "changed") setShowDeleteAccountDialog(false);
-        throw new Error(errorData.error || "Couldn’t delete the budget");
+        if (errorData.code === "changed") {
+          setShowDeleteAccountDialog(false);
+          toast.error(message);
+          setIsDeleting(false);
+          return;
+        }
+        throw new Error(message);
       }
 
       // Clear the budget accounts cache
       clearBudgetAccountsCache();
 
       if (withLogin) {
-        try {
-          await deleteLogin([activeAccountId, ...losing]);
-          toast.success("Your budget and login were deleted");
-          router.push("/login");
-        } catch (error: any) {
-          toast.error("Your budget was deleted, but your login wasn’t", { description: error.message });
-          setIsDeleting(false);
-        }
+        goingWithLogin.current = [activeAccountId, ...losing];
+        await finishWithLogin(goingWithLogin.current);
       } else {
         toast.success("Budget deleted");
         // The AccountSelectionGuard shows the account chooser when it's needed.
@@ -225,7 +245,7 @@ export default function AccountPage() {
       }
     } catch (error: any) {
       console.error("Error deleting account:", error);
-      toast.error(error.message || "Couldn’t delete the budget");
+      setDeleteError(error.message || "Couldn’t delete the budget");
       setIsDeleting(false);
     }
   };
@@ -365,7 +385,7 @@ export default function AccountPage() {
             <Button
               variant="destructive"
               onClick={() => void askToDelete()}
-              disabled={!isOwner || permissionsLoading || loadingAccountInfo || checking || isDeleting}
+              disabled={!isOwner || permissionsLoading || loadingAccountInfo || checking || isDeleting || planLoading}
               aria-busy={checking || isDeleting}
             >
               {checking || isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
@@ -383,7 +403,7 @@ export default function AccountPage() {
       {/* Delete budget confirmation */}
       <AlertDialog
         open={showDeleteAccountDialog}
-        onOpenChange={setShowDeleteAccountDialog}
+        onOpenChange={(open) => { if (!isDeleting) setShowDeleteAccountDialog(open); }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -398,6 +418,7 @@ export default function AccountPage() {
                     </p>
                     <p className="mb-2 font-semibold text-destructive">
                       This is your only budget, so your login will be deleted too.
+                      {planEnds && ` ${planEnds}`}
                     </p>
                     {alsoLosing.length > 0 && (
                       <p className="mb-2 font-semibold text-destructive">
@@ -427,16 +448,23 @@ export default function AccountPage() {
                 )}
               </div>
             </AlertDialogDescription>
+            {deleteError && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {deleteError}
+              </p>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDeleteAccount}
+              // The dialog stays up while this runs, so a failure can be read and tried again.
+              onClick={(event) => { event.preventDefault(); void handleDeleteAccount(); }}
               disabled={isDeleting}
+              aria-busy={isDeleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Delete this budget
+              {isDeleting ? "Deleting…" : "Delete this budget"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

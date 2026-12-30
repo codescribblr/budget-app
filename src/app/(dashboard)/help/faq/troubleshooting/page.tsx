@@ -181,7 +181,7 @@ export default function TroubleshootingFAQPage() {
                 </li>
               </ol>
               <p className="mt-2">
-                <strong>Warning:</strong> Deleting a budget deletes everything in it, including accounts, categories, transactions, goals, and settings. You can bring it back for 30 days from <strong>Settings → Budgets</strong> in the new look, but you’ll need to connect its banks and invite people again. If it’s your only budget, your login is deleted too, and that can’t be undone.
+                <strong>Warning:</strong> Deleting a budget deletes everything in it, including accounts, categories, transactions, goals, and settings. You can bring it back for 30 days from <strong>Settings → Budgets</strong> in the new look, but you’ll need to connect its banks and invite people again. If it’s your only budget, your login is deleted too, a Premium plan ends right away with no refund, and that can’t be undone.
               </p>
             </>
           }

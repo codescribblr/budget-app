@@ -17,6 +17,7 @@ const problems = {
   gone: ["This budget can’t be brought back anymore.", 404],
   full: ["Five budgets is the most one person can own. Delete one to bring this one back.", 403],
   changed: ["Your budgets changed somewhere else, so nothing was deleted. Check what would go, then try again.", 409],
+  plan: ["We couldn’t cancel your Premium plan, so nothing was deleted. Please try again in a few minutes.", 502],
 } as const;
 export type BudgetProblem = keyof typeof problems;
 export function budgetProblem(problem: BudgetProblem) {

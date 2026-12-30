@@ -42,9 +42,7 @@ export async function POST(
     const ready = await readyToRestore(accountId, user.id, backupData, body?.answer ?? {}, pickedTypes(body?.selectedTypes, backupData));
     if ('ask' in ready) return askFirst(ready.ask);
 
-    await restoreBackup(accountId, user.id, backupData, ready);
-
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, left: await restoreBackup(accountId, user.id, backupData, ready) });
   } catch (error: any) {
     if (error instanceof RestoreError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error restoring backup:', error);

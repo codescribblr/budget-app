@@ -245,10 +245,10 @@ describe("after a move", () => {
   it("says whether it can be undone, and why not, without touching it", async () => {
     mocks.rows.account_moves = [saved()];
     answers({ undo_account_move: { undone: true } });
-    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: [], later: false, twice: [] });
+    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: [], later: false, twice: [], short: [] });
     expect(mocks.rpc).toHaveBeenCalledWith("undo_account_move", { p_owner: "me", p_id: id, p_try: true });
     answers({ undo_account_move: { problem: "edited", edited: { transactions: { changed: { count: 2, names: [] } } } } });
-    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: ["2 transactions that moved were changed since."], later: false, twice: [] });
+    expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body).toEqual({ reasons: ["2 transactions that moved were changed since."], later: false, twice: [], short: [] });
     // These pass, or can be put right.
     for (const problem of [{ problem: "busy" }, { problem: "later" }, Object.assign(new Error("deadlock"), { code: "40P01" })]) {
       answers({ undo_account_move: problem });
@@ -264,12 +264,26 @@ describe("after a move", () => {
     mocks.rows.categories = [{ account_id: 1, name: "Repairs", is_archived: true }];
     answers({ undo_account_move: { undone: true } });
     const ask = async () => (await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body;
-    expect(await ask()).toEqual({ reasons: [], later: false, twice: ["Rental checking"] });
+    expect(await ask()).toEqual({ reasons: [], later: false, twice: ["Rental checking"], short: [] });
     mocks.rows.categories.push({ account_id: 1, name: "Repairs", is_archived: false });
     expect((await ask()).twice).toEqual(["Rental checking", "Repairs"]);
     // Once it can't be undone, or already was, there's nothing to warn about.
     answers({ undo_account_move: { problem: "busy" } });
     expect((await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.twice).toEqual([]);
+  });
+
+  it("says when an envelope would hold money that goes back", async () => {
+    const before = { available: 0 };
+    mocks.rows.account_moves = [saved({ result: { from: { id: 1, name: "Personal", before }, to: { id: 2, name: "Rentals", before } } })];
+    const short = async (from: [number, number], to: [number, number]) => {
+      const [a, b] = [from, to].map(([before, after]) => ({ before, after }));
+      answers({ undo_account_move: { undone: true, available: { from: a, to: b } } });
+      return (await read(await canUndo(new NextRequest("http://localhost/api"), at()))).body.short;
+    };
+    expect(await short([100, 100], [0, 0])).toEqual([]);
+    expect(await short([100, 100], [300, -200])).toEqual([{ name: "Rentals", by: 200 }]);
+    // It was already short, and the undo makes that no worse.
+    expect(await short([-50, -50], [-80, -20])).toEqual([]);
   });
 
   it("doesn't call what came back a second one when the undo finishes while it looks", async () => {

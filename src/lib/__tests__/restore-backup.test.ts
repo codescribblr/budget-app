@@ -85,8 +85,15 @@ describe("what somebody picked", () => {
     for (const nothing of [[], "accounts", {}]) expect(picked(nothing)).toEqual([400, "Pick at least one type of data to restore."]);
     expect(picked(["accounts", "passwords", 4])).toEqual([400, "Backups don’t have these types of data: passwords, 4."]);
     // Without its accounts, nobody could tell where a purchase was.
-    expect(picked(["transactions"], file({ included_types: ["transactions"], transactions: [{ id: 1 }], accounts: [] })))
+    expect(picked(["transactions"], file({ included_types: ["transactions", "transaction_splits"], transactions: [{ id: 1 }], accounts: [] })))
       .toEqual([400, "This backup is missing data that goes with what you picked: Bank Accounts, Credit Cards and Merchant Groups."]);
+  });
+  it("can't be purchases without their envelopes", () => {
+    const some = file({ included_types: ["accounts", "transactions"], transactions: [{ id: 1 }] }), no = [400, expect.stringContaining("transactions without the envelopes they were in")];
+    expect([picked(["transactions"], some), picked(undefined, some)]).toEqual([no, no]);
+    expect(picked(["accounts"], some)).toEqual(["accounts"]);
+    // An old backup doesn't say what's in it. It has everything.
+    expect(picked(undefined, file({ transactions: [{ id: 1 }] }))).toBeUndefined();
   });
 });
 
@@ -128,9 +135,12 @@ describe("when something goes wrong", () => {
     mocks.rpc.mockReturnValue({ data: null, error: { code: "23502", message: "null value" } });
     expect((await failure(restore())).message).toContain("nothing changed");
     expect(mocks.deleted).toEqual([mocks.calls[0].p_restore]);
-    mocks.insert.mockReturnValue({ error: { code: "57014", message: "timeout" } });
     mocks.calls = [];
-    expect((await failure(restore())).message).toContain("nothing changed");
+    // Somebody else had the budget all that time.
+    for (const code of ["57014", "55P03"]) {
+      mocks.insert.mockReturnValue({ error: { code, message: "timeout" } });
+      expect(await failure(restore())).toMatchObject({ status: 409, message: expect.stringContaining("Wait a minute") });
+    }
     // It never got to restoring half of it, also when the connection was lost before that.
     mocks.insert.mockReturnValue({ error: { code: "", message: "TypeError: fetch failed" } });
     expect((await failure(restore())).message).toContain("nothing changed");

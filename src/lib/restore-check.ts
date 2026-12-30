@@ -118,6 +118,9 @@ export function withoutMoved<T extends UserBackupData | AccountBackupData>(backu
   const links = backup.imported_transaction_links?.filter(stays);
   const stillLinked = new Set(links?.map(({ imported_transaction_id }) => imported_transaction_id));
 
+  const recurring = backup.recurring_transactions?.filter((item) => !onMoved(item.account_id, item.credit_card_id) && (item.account_id || item.credit_card_id || !gone.categories.has(item.category_id)));
+  const stillRecurs = new Set(recurring?.map(({ id }) => id));
+
   return {
     ...backup,
     accounts: keep(backup.accounts, "accounts"),
@@ -129,6 +132,10 @@ export function withoutMoved<T extends UserBackupData | AccountBackupData>(backu
     categories,
     category_monthly_funding: ofKept(backup.category_monthly_funding),
     category_balance_audit: ofKept(backup.category_balance_audit),
+    account_balance_audit: backup.account_balance_audit?.filter(({ account_id }) => !gone.accounts.has(account_id)),
+    credit_card_balance_audit: backup.credit_card_balance_audit?.filter(({ credit_card_id }) => !gone.credit_cards.has(credit_card_id)),
+    loan_balance_audit: backup.loan_balance_audit?.filter(({ loan_id }) => !gone.loans.has(loan_id)),
+    asset_value_audit: backup.asset_value_audit?.filter(({ asset_id }) => !gone.non_cash_assets.has(asset_id)),
     merchant_category_rules: ofKept(backup.merchant_category_rules),
     tag_rules: backup.tag_rules?.filter(({ rule_type, rule_value }) => rule_type !== "category" || !gone.categories.has(Number(rule_value))),
     transactions: backup.transactions?.filter(({ id }) => left.has(id)),
@@ -137,8 +144,8 @@ export function withoutMoved<T extends UserBackupData | AccountBackupData>(backu
     imported_transaction_links: links,
     imported_transactions: backup.imported_transactions?.filter(({ id }) => !linked.has(id) || stillLinked.has(id)),
     recurring_charges: backup.recurring_charges?.filter(({ payments }) => !payments.length || payments.some((id) => left.has(id))),
-    recurring_transactions: backup.recurring_transactions?.filter((item) => !onMoved(item.account_id, item.credit_card_id) && (item.account_id || item.credit_card_id || !gone.categories.has(item.category_id)))
-      .map((item) => ({ ...item, category_id: standIns.get(item.category_id) ?? unlessGone(item.category_id) })),
+    recurring_transaction_matches: backup.recurring_transaction_matches?.filter((match) => stays(match) && stillRecurs.has(match.recurring_transaction_id)),
+    recurring_transactions: recurring?.map((item) => ({ ...item, category_id: standIns.get(item.category_id) ?? unlessGone(item.category_id) })),
     automatic_import_setups: backup.automatic_import_setups?.flatMap((setup) => !leaving.has(setup.id) ? [setup] : stillFrom.has(setup.id) ? [archiveImportSource(setup)] : []),
     csv_import_templates: backup.csv_import_templates?.filter((layout) => !onMoved(layout.target_account_id, layout.target_credit_card_id)),
     // Somebody may have picked an envelope that left for something that's still waiting. They pick again, as after a move.
