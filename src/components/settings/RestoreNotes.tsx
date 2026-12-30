@@ -36,7 +36,7 @@ export function useRestoreNotes(check: RestoreCheck | null, plan: RestorePlan | 
     <div className="mb-4 space-y-3 text-sm text-foreground">
       {other && (
         <Note title={`This backup is from ${other.name}`}>
-          You’re in {here}. {adds ? `What you pick from ${other.name} is added to what’s here.` : `Restoring replaces what’s here with what was in ${other.name}.`}
+          You’re in {here}. {adds ? `What you pick from ${other.name} is added, and nothing that’s here changes. Where there can only be one, like a setting or a store’s name, yours stays.` : `Restoring replaces what’s here with what was in ${other.name}.`}
           {other.stays && addsMoney && ` ${other.name} is still one of your budgets, so ${adds ? 'it' : 'everything'} would count twice in your net worth.`}
         </Note>
       )}

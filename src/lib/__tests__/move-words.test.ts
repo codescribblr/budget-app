@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LooseEnd, MoveOptions, MovePreview, MoveResult } from "../account-moves";
-import { amountOf, goesAlong, goodToKnow, howMany, lookOver, looseName, looseReasons, ownWorth, shortWarnings, whySuggested } from "@/components/new-look/budgets/move/words";
+import { amountOf, goesAlong, goodToKnow, howMany, lookOver, looseName, looseReasons, ownWorth, shortAfterUndo, shortWarnings, whySuggested } from "@/components/new-look/budgets/move/words";
 import { movesThatShow, worthMoves } from "../net-worth-report";
 
 const sums = (available: number, netWorth: number) => ({ accounts: 0, assets: 0, cards: 0, loans: 0, envelopes: 0, available, netWorth }) as MoveResult["from"]["before"];
@@ -46,6 +46,10 @@ describe("what the page says about a move", () => {
     expect(shortWarnings(result({ from: { ...from, before: sums(-900, 0) } }))).toEqual([]);
     const to = { id: 2, name: "Rentals", before: sums(0, 0), after: sums(-80, 0) };
     expect(shortWarnings(result({ to }))).toEqual(["Rentals’ envelopes would hold $80.00 more than its accounts have. To fix that, keep an envelope in Personal, or move the account its money is in."]);
+  });
+
+  it("warns about money in an envelope that an undo takes the account of", () => {
+    expect(shortAfterUndo({ name: "Rentals", by: 200 })).toBe("Rentals’ envelopes will hold $200.00 more than its accounts have, because of money you set aside since the move. To fix that, take $200.00 out of its envelopes afterward.");
   });
 
   it("says when their own net worth changes, and which budget doesn't count", () => {

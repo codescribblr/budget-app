@@ -128,7 +128,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
   'POST /api/v1/backups/{id}/restore': {
     summary: 'Restore a backup',
     description:
-      'Destructive operation: replaces all data in the budget with the backup, or changes nothing when something goes wrong. Requires the X-Confirm-Action: restore-backup header. Answers 409 with a "check" when accounts have moved between budgets since the backup was made, or it is from another budget. Show the person what it says, then send the same request with their answer.',
+      'Destructive operation: replaces all data in the budget with the backup, or changes nothing when something goes wrong. Its "left" counts what couldn\'t go back, by type, because something it needs isn\'t in the budget anymore. Requires the X-Confirm-Action: restore-backup header. Answers 409 with a "check" when accounts have moved between budgets since the backup was made, or it is from another budget. Show the person what it says, then send the same request with their answer.',
     parameters: [
       {
         name: 'X-Confirm-Action',

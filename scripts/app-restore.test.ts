@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { BACKUP_DATA_TYPES, contentsOf, planRestore, type BackupDataType } from "../src/lib/backup-data-types";
+import { BACKUP_DATA_TYPES, contentsOf, filterBackupDataByTypes, getTypesPresentInBackup, planRestore, resolveBackupTypeSelection, type BackupDataType } from "../src/lib/backup-data-types";
 import { budgetThen, budgetNow, type Row, type Tables } from "./made-up-budget";
 
 // Restores made-up budgets through the app's own routes, against a real local database.
@@ -223,13 +223,18 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       columns = json("SELECT json_object_agg(t, c) FROM (SELECT table_name AS t, json_agg(column_name) AS c FROM information_schema.columns WHERE table_schema = 'public' GROUP BY 1) x");
     });
 
-    const types = Object.keys(budgetThen()).filter((table): table is BackupDataType => (BACKUP_DATA_TYPES as readonly string[]).includes(table));
-    it.each(types.map((type, n) => [type, n + 1] as const))("%s: what was changed or deleted since is back, and nothing else changes", async (type, n) => {
-      const then = numbered(budgetThen(), n), now = numbered(budgetNow(), n), [{ id: budget, owner_id: owner }] = then.budget_accounts;
+    /** The made-up budget once more, with somebody else who owns it. */
+    const open = (n: number, tables = budgetThen()) => {
+      const then = numbered(tables, n), [{ id: budget, owner_id: owner }] = then.budget_accounts;
       who.is = owner;
       sql(`SET session_replication_role = replica; INSERT INTO auth.users(id, email) VALUES ('${owner}', 'person-${n}@example.invalid'); INSERT INTO user_profiles(user_id, default_budget_id) VALUES ('${owner}', ${budget});
         INSERT INTO account_users(account_id, user_id, role, status) VALUES (${budget}, '${owner}', 'owner', 'active'); INSERT INTO user_subscriptions(user_id, tier, status) VALUES ('${owner}', 'premium', 'active')`);
       put(then, columns);
+      return { then, budget };
+    };
+    const types = Object.keys(budgetThen()).filter((table): table is BackupDataType => (BACKUP_DATA_TYPES as readonly string[]).includes(table));
+    it.each(types.map((type, n) => [type, n + 1] as const))("%s: what was changed or deleted since is back, and nothing else changes", async (type, n) => {
+      const now = numbered(budgetNow(), n), { then, budget } = open(n);
       const saved = everything(), backup = await save();
       expect(backup.account.id).toBe(budget);
       const since = (table: string) => [now[table].slice(0, then[table].length).filter((row, i) => JSON.stringify(row) !== JSON.stringify(then[table][i])), now[table].slice(then[table].length)];
@@ -252,6 +257,48 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       });
       // Every restore also saves what the budget is worth today.
       expect(wrong.filter(({ should, is }) => should || is?.snapshot_date !== new Date().toISOString().slice(0, 10))).toEqual([]);
+    });
+
+    it.each((["accounts", "categories", "transactions", "goals", "settings", "merchant_groups", "category_monthly_funding", "net_worth_snapshots", "recurring_charges"] as const).map((type, n) => [type, 101 + 2 * n] as const))("%s from another budget are added, and nothing that's here changes", async (type, n) => {
+      open(n);
+      const backup = await save(), tables = budgetThen();
+      // The same names with other amounts, as in two budgets of one person, and not made at the same moment.
+      for (const [table, column] of Object.entries({ accounts: "balance", categories: "current_balance", goals: "monthly_contribution", settings: "value", category_monthly_funding: "funded_amount", net_worth_snapshots: "net_worth", transactions: "total_amount" }))
+        tables[table] = tables[table].map((row) => ({ ...row, [column]: 777 }));
+      for (const [table, rows] of Object.entries(tables))
+        tables[table] = rows.map((row) => typeof row.created_at === "string" ? { ...row, created_at: new Date(Date.parse(row.created_at) + 40 * 86_400_000).toISOString() } : row);
+      open(n + 1, tables);
+      const { [type]: had, ...before } = everything(), asked = await chosen(backup, [type]);
+      expect(asked.status).toBe(409);
+      const response = await (await import("../src/app/api/backups/import/route")).POST(post({ backupData: backup, selectedTypes: [type], answer: { seen: (await asked.json()).seen } }));
+      expect([response.status, await response.json()]).toEqual([200, { success: true, left: {} }]);
+      const after = everything(), plain = (rows: Row[]) => rows.map(({ revision: _, updated_at: __, last_used: ___, ...row }) => JSON.stringify(row));
+      const gone = Object.entries({ [type]: had, ...before }).filter(([table]) => !["budget_resource_versions", "restore_parts", "global_merchant_patterns", "recurring_charge_budgets"].includes(table))
+        .flatMap(([table, rows]) => { const is = new Set(plain(after[table])); return plain(rows).filter((row) => !is.has(row)).map((row) => `${table} ${row}`); });
+      expect(gone).toEqual([]);
+      if (["accounts", "categories", "transactions", "goals"].includes(type)) expect(after[type].length).toBe(had.length + backup[type].length);
+    });
+
+    it("everything in a downloaded copy does the same as the backup, also when there was none of something", async () => {
+      open(201, { ...budgetThen(), loans: [], goals: [] });
+      const backup = await save(), present = getTypesPresentInBackup(backup as never), copy = filterBackupDataByTypes(backup as never, resolveBackupTypeSelection(present)) as unknown as Backup;
+      expect(planRestore(contentsOf(copy as never))).toEqual(planRestore(contentsOf(backup as never)));
+      // Purchases go in a file with their envelopes, so that they can come back.
+      const some = filterBackupDataByTypes(backup as never, resolveBackupTypeSelection(["transactions"], { limitTo: present })) as unknown as Backup;
+      expect(some.transaction_splits).toEqual(backup.transaction_splits);
+      expect((await chosen(some, ["transactions"])).status).toBe(200);
+      const without = await chosen({ ...some, included_types: some.included_types.filter((type: unknown) => type !== "transaction_splits"), transaction_splits: [] }, ["transactions"]);
+      expect([without.status, (await without.json()).error]).toEqual([400, expect.stringContaining("without the envelopes")]);
+    });
+
+    it("says what couldn't go back", async () => {
+      const { then } = open(202), backup = await save(), goal = then.goals.find((row) => row.linked_category_id)!;
+      const purchases = then.transaction_splits.filter((row) => row.category_id === goal.linked_category_id).map((row) => row.transaction_id);
+      sql(`DELETE FROM goals WHERE id = ${goal.id}; DELETE FROM categories WHERE id = ${goal.linked_category_id}`);
+      expect(await (await chosen(backup, ["goals"])).json()).toEqual({ success: true, left: { goals: 1 } });
+      expect(purchases.length).toBeGreaterThan(0);
+      expect((await (await chosen(backup, ["transactions"])).json()).left.transactions).toBe(new Set(purchases).size);
+      expect(await (await chosen(backup, ["categories", "goals", "transactions"])).json()).toEqual({ success: true, left: {} });
     });
   });
 });

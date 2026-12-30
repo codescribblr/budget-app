@@ -93,9 +93,7 @@ export async function POST(request: Request) {
     const ready = await readyToRestore(accountId, user.id, backupData, answer ?? {}, pickedTypes(selectedTypes, backupData));
     if ('ask' in ready) return askFirst(ready.ask);
 
-    await restoreBackup(accountId, user.id, backupData, ready);
-
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, left: await restoreBackup(accountId, user.id, backupData, ready) });
   } catch (error: any) {
     if (error instanceof RestoreError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error importing backup:', error);

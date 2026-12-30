@@ -103,7 +103,9 @@ class Budgets(whole.Lab):
         return self.ask(f"move_accounts('{who}', '{move_id(n)}', {start}, {end}, '{json.dumps(picks)}', '{check}', NULL, NULL)", after)
 
     def undo(self, n, only_try=False, who=OWNER, after=''):
-        return self.ask(f"undo_account_move('{who}', '{move_id(n)}', {only_try})", after)
+        says = self.ask(f"undo_account_move('{who}', '{move_id(n)}', {only_try})", after)
+        self.available = says.pop('available', None)
+        return says
 
     # Backups, by kind of record, the way the app makes them
 
@@ -322,6 +324,12 @@ def undoing(db):
     after = db.rows()
     assert db.undo(1, only_try=True) == {'undone': True} and db.undo(1, who=PARTNER) == {'problem': 'gone'}
     db.same(after, 'Only trying an undo changes nothing')
+    # Money that's set aside in a new envelope there, and the account it's in goes back.
+    assert db.undo(1, only_try=True) == {'undone': True}
+    usual = db.available
+    assert db.undo(1, only_try=True, after=f"INSERT INTO categories(user_id, account_id, name, current_balance) VALUES ('{OWNER}', {RENTALS}, 'New roof', 200)") == {'undone': True}
+    assert db.available == {'from': usual['from'], 'to': {side: amount - 200 for side, amount in usual['to'].items()}}, f'{db.available} instead of {usual}'
+    db.same(after, 'Asking what an undo would leave changes nothing')
     assert db.undo(1, after="UPDATE accounts SET balance = 501 WHERE id = 2; UPDATE transactions SET description = 'Edited' WHERE id = 4; DELETE FROM credit_cards WHERE id = 2") == {'problem': 'edited', 'edited': {
         'accounts': {'changed': {'count': 1, 'names': ['Oak checking']}}, 'transactions': {'changed': {'count': 1, 'names': ['Edited']}}, 'credit_cards': {'deleted': {'count': 1, 'names': ['Overpaid card']}}}}
     for change in (save_again(RENTALS, 2), 'UPDATE transaction_tags SET split_id = NULL WHERE split_id = 3'):
@@ -332,7 +340,7 @@ def undoing(db):
     # What somebody did since that's no reason to say no, and what's there after the undo.
     def and_then(change, look):
         says = db.sql(f"BEGIN; {change}; SELECT undo_account_move('{OWNER}', '{move_id(1)}'); {look}; ROLLBACK").splitlines()
-        assert json.loads(says[-2]) == {'undone': True}, says[-2]
+        assert json.loads(says[-2])['undone'], says[-2]
         return says[-1]
     def came_in(state, source):
         return f"""INSERT INTO queued_imports SELECT (jsonb_populate_record(q, jsonb_build_object('id', 99998, 'account_id', {RENTALS}, 'import_setup_id', {source}, 'hash', 'new', 'status', '{state}'))).* FROM queued_imports q WHERE hash = 'e'"""
@@ -524,7 +532,7 @@ def only_some(db, saved):
     def changed(before, after):
         return {(table, row.get('id')) for table, row in map(json.loads, before ^ after) if table != 'net_worth_snapshots'}  # Today's is always up to date.
     later = db.rows()
-    db.restore(saved, kinds=['categories'])
+    assert db.restore(saved, kinds=['categories'])['left'] == {}
     envelopes = db.rows()
     assert changed(later, envelopes) == {('categories', 2)}, changed(later, envelopes)
     db.restore(saved, kinds=['transactions', 'transaction_splits', 'transaction_tags'])
@@ -534,6 +542,22 @@ def only_some(db, saved):
     db.sql(f'DELETE FROM transactions WHERE id = {vet}; DELETE FROM categories WHERE id = {pets}')
     db.same(first, 'What was picked is what it was', {'plaid_items', 'transaction_category_evidence', 'global_merchant_patterns'})
     assert db.sql('SELECT mappings FROM plaid_items') == '[{"cursor": "now"}]', "a bank doesn't start over when nothing it sent is gone"
+
+    # The same names in another budget are other things. What's picked is added there, and nothing that's there changes.
+    db.sql(f"""INSERT INTO accounts(user_id, account_id, name, account_type, balance) SELECT user_id, {RENTALS}, name, account_type, 777 FROM accounts WHERE account_id = {PERSONAL} AND name NOT IN (SELECT name FROM accounts WHERE account_id = {RENTALS});
+      INSERT INTO categories(user_id, account_id, name, current_balance) SELECT user_id, {RENTALS}, name, 777 FROM categories WHERE account_id = {PERSONAL} AND name NOT IN (SELECT name FROM categories WHERE account_id = {RENTALS});
+      INSERT INTO settings(user_id, account_id, key, value) SELECT user_id, {RENTALS}, key, '777' FROM settings WHERE account_id = {PERSONAL} ON CONFLICT DO NOTHING;
+      UPDATE categories SET created_at = created_at + interval '1 day' WHERE account_id = {RENTALS}""")
+    there = db.rows()
+    for kind in ('transactions', 'accounts', 'categories', 'settings'):  # First while each name is there once.
+        count = f"SELECT count(*) FROM {kind} WHERE {'budget_account_id' if kind == 'transactions' else 'account_id'} = {RENTALS}"
+        had = int(db.sql(count))
+        left = db.restore(saved, kinds=[kind, 'transaction_splits', 'transaction_tags'] if kind == 'transactions' else [kind], into=RENTALS)['left']
+        # The tags aren't there, and neither is one of two envelopes with the same name.
+        assert left.keys() == ({'transaction_tags', 'transaction_splits'} if kind == 'transactions' else set()), f'{kind}: {left}'
+        gone = {line for line in there - db.rows() if json.loads(line)[0] != 'net_worth_snapshots'}
+        assert not gone, f'restoring {kind} from another budget changed ' + '\n'.join(sorted(gone)[:5])
+        assert kind == 'settings' or int(db.sql(count)) == had + len(saved[kind]), f'{kind} from another budget are added'
 
 
 def elsewhere(db, saved):
@@ -740,6 +764,8 @@ def main(labs):
     first = Budgets('made')
     labs.append(first)
     made_up(first)
+    open_to_all = first.sql("SELECT string_agg(relname, ', ') FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity AND relname <> '_migrations'")
+    assert not open_to_all, f'Everybody can read these: {open_to_all}'
     parts = [moves, undoing, restores, made_again]
     labs += [Budgets(part.__name__, first) for part in parts]
     with ThreadPoolExecutor() as pool:

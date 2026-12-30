@@ -25,8 +25,16 @@ export interface RestoreOptions {
   keepFrom?: string;
 }
 
+/** How many of each type couldn't go back to how they were, because something they need isn't here anymore. */
+export type LeftOut = Partial<Record<BackupDataType, number>>;
+
 /** What somebody picked to restore, going by their request. Nothing when they didn't say, and then it's everything. */
 export function pickedTypes(value: unknown, saved: UserBackupData): BackupDataType[] | undefined {
+  // The app doesn't make files like this anymore. A purchase would get its old total, and keep the envelopes it has now.
+  const picks = (type: BackupDataType) => Array.isArray(value) ? value.includes(type) : value === undefined || value === null;
+  if (saved.transactions?.length && picks("transactions") && !(saved.included_types?.includes("transaction_splits") ?? true)) {
+    throw new RestoreError("This file has transactions without the envelopes they were in, so those can’t be restored. Untick “Transactions”, then try again.", 400);
+  }
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value) || !value.length) throw new RestoreError("Pick at least one type of data to restore.", 400);
   const unknown = value.filter((type) => typeof type !== "string" || !isBackupDataType(type));
@@ -40,21 +48,22 @@ export function pickedTypes(value: unknown, saved: UserBackupData): BackupDataTy
 const notRecords: BackupDataType[] = ["plaid_connections", "income_settings", "pre_tax_deductions"];
 
 /**
- * Puts a backup's records back in a budget: everything in the plan, or nothing when something goes wrong. The restore is in migration 201,
- * which also checks that this person can edit the budget.
+ * Puts a backup's records back in a budget: everything in the plan, or nothing when something goes wrong. It answers with what couldn't go back.
+ * The restore is in migration 202, which also checks that this person can edit the budget.
  */
-export async function restoreBackup(budgetId: number, personId: string, saved: UserBackupData, { plan, leaveOut, keepFrom }: RestoreOptions = {}): Promise<void> {
+export async function restoreBackup(budgetId: number, personId: string, saved: UserBackupData, { plan, leaveOut, keepFrom }: RestoreOptions = {}): Promise<LeftOut> {
   const db = createServiceRoleClient();
   const whole: Backup = saved, backup = leaveOut ? withoutMoved(whole, leaveOut) : whole;
   const contents = contentsOf(whole), { mode, types: kinds } = plan ?? planRestore(contents);
 
   // A bank connection only works in the budget it was made in. When it can't be opened, that has to come out before anything changes.
   let banks: ReturnType<typeof openBackup> = null;
-  if (kinds.includes("plaid_connections") && whole.plaid_connections?.length && (!whole.account || whole.account.id === budgetId)) {
+  const connections = kinds.includes("plaid_connections") ? whole.plaid_connections?.length ?? 0 : 0, ours = !whole.account || whole.account.id === budgetId;
+  if (connections && ours) {
     const { data, error } = await db.from("budget_accounts").select("owner_id").eq("id", budgetId).single();
     if (error) throw notRestored(error);
     try {
-      banks = openBackup(budgetId, data.owner_id, whole.plaid_connections);
+      banks = openBackup(budgetId, data.owner_id, whole.plaid_connections!);
     } catch (error) {
       console.error("Couldn’t open a backup’s bank connections:", (error as Error).message);
       throw new RestoreError("We couldn’t open the bank connections in this backup, so nothing was restored. Untick “Plaid connections”, then try again.", 400);
@@ -64,7 +73,7 @@ export async function restoreBackup(budgetId: number, personId: string, saved: U
   const id = crypto.randomUUID();
   const parts = [...kinds, ...typesToFind({ mode, types: kinds }, contents.present)].filter((kind) => !notRecords.includes(kind)).flatMap((kind) =>
     inParts(recordsOf(backup, kind)).map((rows, part) => ({ restore_id: id, budget_account_id: budgetId, kind, part, rows })));
-  let now: { accounts: Record<string, number>; cards: Record<string, number> } | { problem: "busy" } | undefined, started = false;
+  let now: { accounts: Record<string, number>; cards: Record<string, number>; left?: LeftOut } | { problem: "busy" } | undefined, started = false;
   try {
     for (const some of chunkValues(parts, 4)) for (const { error } of await Promise.all(some.map((part) => db.from("restore_parts").insert(part)))) if (error) throw error;
     started = true;
@@ -80,9 +89,10 @@ export async function restoreBackup(budgetId: number, personId: string, saved: U
     // The restore empties these itself when it works.
     if (!now || "problem" in now) await db.from("restore_parts").delete().eq("restore_id", id);
   }
-  if ("problem" in now) throw new RestoreError("This budget is being updated right now, so nothing was restored. Wait a minute, then try again.", 409);
+  if ("problem" in now) throw busy();
 
-  if (!banks) return;
+  const left = { ...now.left, ...(connections && !ours && { plaid_connections: connections }) };
+  if (!banks) return left;
   const ids = (saved: Record<string, number>) => new Map(Object.entries(saved).map(([was, is]) => [Number(was), is]));
   try {
     await restorePlaid(budgetId, banks, ids(now.accounts), ids(now.cards));
@@ -90,12 +100,17 @@ export async function restoreBackup(budgetId: number, personId: string, saved: U
     console.error("Couldn’t restore a backup’s bank connections:", (error as Error).message);
     throw new RestoreError("Your backup is back, except for its bank connections. They start over, so transactions you already have may come in again for review. Restore it again to fix that.");
   }
+  return left;
 }
+
+const busy = () => new RestoreError("This budget is being updated right now, so nothing was restored. Wait a minute, then try again.", 409);
 
 /** Without the details, which can have somebody's records in them. */
 function notRestored({ code, message }: { code?: string; message?: string }, started = false): RestoreError {
   console.error("Couldn’t restore a backup:", code, message);
   if (code === "42501") return new RestoreError("Only somebody who can edit this budget can restore a backup, so nothing was restored.", 403);
+  // Something else had the budget for longer than one request may wait.
+  if (!started && (code === "57014" || code === "55P03")) return busy();
   // The database gives every refusal a code. Without one, its answer got lost on the way, and it may have gone through.
   return new RestoreError(code || !started ? "We couldn’t restore this backup, and nothing changed. Please try again."
     : "We lost the connection, so we can’t tell whether this backup was restored. Look over your budget, and if it wasn’t, restore it again.");

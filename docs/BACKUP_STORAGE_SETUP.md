@@ -24,7 +24,7 @@ Only the budget's owner, the same as the list of backups in `user_backups`. Migr
 
 ## Restoring
 
-`src/lib/restore-backup.ts` sends a backup's records to the database in parts, and `restore_backup` (migration 201) puts them back in one step. If anything goes wrong, nothing changes. A record that's still in the budget keeps its id. Adding a table to backups means adding it to `BACKUP_DATA_TYPES`, to the export in `backup-utils.ts` and to `backup_tables()` in a new migration.
+`src/lib/restore-backup.ts` sends a backup's records to the database in parts, and `restore_backup` (migration 202) puts them back in one step. If anything goes wrong, nothing changes. It answers with how many of each type couldn’t go back. A record that's still in the budget keeps its id. Adding a table to backups means adding it to `BACKUP_DATA_TYPES`, to the export in `backup-utils.ts` and to `backup_tables()` in a new migration.
 
 ## Migration Notes
 
