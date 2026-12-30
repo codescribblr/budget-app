@@ -553,11 +553,13 @@ def only_some(db, saved):
         count = f"SELECT count(*) FROM {kind} WHERE {'budget_account_id' if kind == 'transactions' else 'account_id'} = {RENTALS}"
         had = int(db.sql(count))
         left = db.restore(saved, kinds=[kind, 'transaction_splits', 'transaction_tags'] if kind == 'transactions' else [kind], into=RENTALS)['left']
-        # The tags aren't there, and neither is one of two envelopes with the same name.
-        assert left.keys() == ({'transaction_tags', 'transaction_splits'} if kind == 'transactions' else set()), f'{kind}: {left}'
+        # The tags aren't there. Two envelopes have the same name, so nobody can tell which one a purchase was in, and then it stays out.
+        assert left.keys() == ({'transaction_tags', 'transactions'} if kind == 'transactions' else set()), f'{kind}: {left}'
         gone = {line for line in there - db.rows() if json.loads(line)[0] != 'net_worth_snapshots'}
         assert not gone, f'restoring {kind} from another budget changed ' + '\n'.join(sorted(gone)[:5])
-        assert kind == 'settings' or int(db.sql(count)) == had + len(saved[kind]), f'{kind} from another budget are added'
+        # There's one of each built-in envelope.
+        once = int(db.sql(f"SELECT count(*) FROM categories a JOIN categories b ON b.name = a.name AND b.is_system WHERE a.is_system AND a.account_id = {PERSONAL} AND b.account_id = {RENTALS}")) if kind == 'categories' else 0
+        assert kind == 'settings' or int(db.sql(count)) == had + len(saved[kind]) - once - left.get(kind, 0), f'{kind} from another budget are added'
 
 
 def elsewhere(db, saved):

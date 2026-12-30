@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { BACKUP_DATA_TYPES, contentsOf, filterBackupDataByTypes, getTypesPresentInBackup, planRestore, resolveBackupTypeSelection, type BackupDataType } from "../src/lib/backup-data-types";
+import { BACKUP_DATA_TYPES, contentsOf, filterBackupDataByTypes, planRestore, type BackupDataType } from "../src/lib/backup-data-types";
 import { budgetThen, budgetNow, type Row, type Tables } from "./made-up-budget";
 
 // Restores made-up budgets through the app's own routes, against a real local database.
@@ -285,30 +285,58 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       if (["accounts", "categories", "transactions", "goals"].includes(type)) expect(after[type].length).toBe(had.length + backup[type].length);
     });
 
-    it("purchases from another budget have all of their envelopes or none, and restoring those as well completes them", async () => {
+    it("purchases from another budget come with all of their envelopes or stay out, and can still be added later", async () => {
       open(203);
       const backup = await save(), { budget_accounts, accounts, credit_cards, categories } = budgetThen();
       // Lunch was in this envelope and in one that isn't there.
       const { budget } = open(204, { budget_accounts, accounts, credit_cards, categories: categories.slice(0, 1) });
       const parts = () => json(`SELECT json_agg(json_build_array(description, (SELECT count(*) FROM transaction_splits s WHERE s.transaction_id = t.id), (SELECT count(*) FROM transaction_tags g WHERE g.transaction_id = t.id)) ORDER BY description, id) FROM transactions t WHERE budget_account_id = ${budget}`);
-      expect(await added(backup, ["transactions"])).toEqual({ transaction_splits: 3, transaction_tags: 1 });
-      expect(parts()).toEqual([["Coffee", 1, 0], ["Coffee", 0, 0], ["Lunch", 0, 0]]);
+      expect(await added(backup, ["transactions"])).toEqual({ transactions: 2, transaction_tags: 1 });
+      expect(parts()).toEqual([["Coffee", 1, 0]]);
       expect(await added(backup, ["transactions", "categories", "tags"])).toEqual({});
-      expect(parts()).toEqual([["Coffee", 1, 1], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
+      expect(parts()).toEqual([["Coffee", 1, 0], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
       expect(await added(backup, ["transactions"])).toEqual({});
-      expect(parts()).toEqual([["Coffee", 1, 1], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
+      expect(parts()).toEqual([["Coffee", 1, 0], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
+      // Without what they're about, these wouldn't show up.
+      const { budget: alone } = open(205, { budget_accounts });
+      backup.recurring_charges = [{ search_key: "coffee", name: "Coffee", kind: "subscription", status: "active", rhythm: "monthly", rhythm_sure: true, price: 5, expected_cents: 500, next_date: null, rule: null, because: null, choice: null, own: null, payments: [backup.transactions[0].id] }];
+      expect(await added(backup, ["recurring_charges", "merchant_mappings"])).toEqual({ recurring_charges: 1, merchant_mappings: 1 });
+      expect(sql(`SELECT (SELECT count(*) FROM recurring_charges WHERE budget_account_id = ${alone}), (SELECT count(*) FROM merchant_mappings WHERE account_id = ${alone})`)).toBe("0|0");
     });
 
-    it("everything in a downloaded copy does the same as the backup, also when there was none of something", async () => {
-      open(201, { ...budgetThen(), loans: [], goals: [] });
-      const backup = await save(), present = getTypesPresentInBackup(backup as never), copy = filterBackupDataByTypes(backup as never, resolveBackupTypeSelection(present)) as unknown as Backup;
-      expect(planRestore(contentsOf(copy as never))).toEqual(planRestore(contentsOf(backup as never)));
+    it("only adds what this budget can have more than one of", async () => {
+      const { categories, csv_import_templates, ...tables } = budgetThen(), named = (buffer: string) => open(buffer === "Buffer" ? 206 : 207, {
+        ...tables, csv_import_templates: csv_import_templates.map((row) => ({ ...row, target_account_id: null })),
+        categories: [...categories, ...[buffer, "Transfer"].map((name, i) => ({ ...categories[0], id: 1290 + i, name, is_system: true, is_buffer: !i }))].map((row, i) => ({ ...row, created_at: new Date(Date.UTC(2026, 3, buffer.length, i)).toISOString() })),
+      });
+      named("Buffer");
+      const backup = await save(), { budget } = named("Rainy days"), once = ["settings", "merchant_groups", "merchant_mappings", "category_monthly_funding", "csv_import_templates"];
+      // Somebody else here made these.
+      sql(`SET session_replication_role = replica; ${once.map((table) => `UPDATE ${table} SET user_id = '${EDITOR}' WHERE account_id = ${budget}`).join("; ")}`);
+      const { categories: had, ...before } = everything();
+      expect(await added(backup, once)).toEqual({});
+      expect(once.map((table) => everything()[table].length)).toEqual(once.map((table) => before[table].length));
+      expect(await added(backup, ["categories"])).toEqual({});
+      expect(everything().categories.length).toBe(had.length + categories.length);
+    });
+
+    it("a file with only some types adds to a budget, also when there was none of something", async () => {
+      open(201, { ...budgetThen(), loans: [], non_cash_assets: [], imported_transactions: [], imported_transaction_links: [], goals: [] });
+      const backup = await save(), file = (...picked: BackupDataType[]) => filterBackupDataByTypes(backup as never, picked) as unknown as Backup, mode = (copy: Backup) => planRestore(contentsOf(copy as never)).mode;
+      expect([mode(backup), mode(file(...BACKUP_DATA_TYPES)), mode(file("transactions")), mode(file("accounts", "credit_cards", "categories"))]).toEqual(["whole", "whole", "some", "some"]);
       // Purchases go in a file with their envelopes, so that they can come back.
-      const some = filterBackupDataByTypes(backup as never, resolveBackupTypeSelection(["transactions"], { limitTo: present })) as unknown as Backup;
+      const some = file("transactions");
       expect(some.transaction_splits).toEqual(backup.transaction_splits);
       expect((await chosen(some, ["transactions"])).status).toBe(200);
       const without = await chosen({ ...some, included_types: some.included_types.filter((type: unknown) => type !== "transaction_splits"), transaction_splits: [] }, ["transactions"]);
       expect([without.status, (await without.json()).error]).toEqual([400, expect.stringContaining("without the envelopes")]);
+    });
+
+    it("the oldest backups, which don't say which budget they're from, still put values back", async () => {
+      const { then } = open(208), { account: _, ...backup } = await save(), [{ id, current_balance }] = then.categories;
+      sql(`UPDATE categories SET current_balance = 777 WHERE id = ${id}`);
+      expect(await (await chosen({ ...backup, version: "1.0" } as unknown as Backup, ["categories"])).json()).toEqual({ success: true, left: {} });
+      expect(Number(sql(`SELECT current_balance FROM categories WHERE id = ${id}`))).toBe(current_balance);
     });
 
     it("says what couldn't go back", async () => {
@@ -319,6 +347,10 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       expect(purchases.length).toBeGreaterThan(0);
       expect((await (await chosen(backup, ["transactions"])).json()).left.transactions).toBe(new Set(purchases).size);
       expect(await (await chosen(backup, ["categories", "goals", "transactions"])).json()).toEqual({ success: true, left: {} });
+      // What these were about was already gone when the backup was made.
+      backup.tag_rules.push({ ...backup.tag_rules[0], id: 1, rule_type: "category", rule_value: "999999" });
+      backup.duplicate_group_reviews.push({ ...backup.duplicate_group_reviews[0], id: 1, transaction_ids: [999999] });
+      expect(await (await WAYS["a full restore"](backup)).json()).toEqual({ success: true, left: {} });
     });
   });
 });

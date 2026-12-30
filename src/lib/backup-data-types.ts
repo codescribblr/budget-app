@@ -593,19 +593,18 @@ export function isFullBackupSelection(
 }
 
 /**
- * Leaves only these types in a backup. The ones there are none of stay on the list of what's in it, because that's not the
- * same as leaving them out: with everything else picked, the file still puts the whole budget back.
+ * Leaves only these types in a backup, and what goes along with them. The file only says there were none of something when that was picked too.
+ * Otherwise it would look like a whole budget, and restoring it would take out what isn't in it.
  */
 export function filterBackupDataByTypes<T extends BackupPayload>(
   backupData: T,
   selectedTypes: BackupDataType[]
 ): T {
-  const was = backupData.included_types;
-  const leftOut = getTypesPresentInBackup(backupData).filter((type) => !selectedTypes.includes(type));
+  const kept = resolveBackupTypeSelection(selectedTypes);
   return {
     ...backupData,
-    ...Object.fromEntries(leftOut.map((type) => [type, []])),
-    included_types: BACKUP_DATA_TYPES.filter((type) => !leftOut.includes(type) && (was?.includes(type) ?? true)),
+    ...Object.fromEntries(BACKUP_DATA_TYPES.filter((type) => !kept.includes(type)).map((type) => [type, []])),
+    included_types: kept.filter((type) => backupData.included_types?.includes(type) ?? true),
   };
 }
 

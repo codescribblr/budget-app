@@ -8,8 +8,6 @@ import {
   BACKUP_DATA_TYPE_INFO,
   filterBackupDataByTypes,
   getTypesPresentInBackup,
-  isFullBackupSelection,
-  resolveBackupTypeSelection,
   validateImportSelection,
 } from './backup-data-types';
 import { backUpCharges, type ChargeBackup } from './recurring-charges/store';
@@ -487,6 +485,5 @@ export async function exportAccountData(options?: ExportOptions): Promise<Accoun
     };
   }
 
-  const resolvedTypes = resolveBackupTypeSelection(options.selectedTypes);
-  return filterBackupDataByTypes(fullBackup, resolvedTypes);
+  return filterBackupDataByTypes(fullBackup, options.selectedTypes);
 }

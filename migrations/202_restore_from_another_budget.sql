@@ -6,7 +6,7 @@
 --              same name got the other budget's numbers, although the page says
 --              that it's added. Now nothing that's here changes then. Where
 --              there can only be one, such as a setting, the one that's here
---              stays.
+--              stays. A purchase comes with all of its envelopes, or stays out.
 --
 --              When something couldn't go back, for example a goal whose
 --              envelope was deleted, nobody was told. Now the restore counts
@@ -32,6 +32,8 @@ DECLARE
   v_owner uuid;
   -- Whether the backup is from this budget, so its ids mean something here.
   v_same boolean;
+  -- Whether this only adds what's picked from another budget, so nothing that's here changes. The oldest backups don't say which budget they're from, and go back as this one's.
+  v_adding boolean;
   v_crossed jsonb;
   v_goals jsonb;
   v_charges jsonb;
@@ -56,6 +58,7 @@ BEGIN
   PERFORM 1 FROM public.plaid_items WHERE account_id = p_budget ORDER BY id FOR UPDATE;
   SELECT owner_id, coalesce(id = (p_file->>'id')::bigint AND created_at = (p_file->>'created_at')::timestamptz, false) INTO v_owner, v_same
     FROM public.budget_accounts WHERE id = p_budget AND deleted_at IS NULL FOR UPDATE;
+  v_adding := p_mode = 'some' AND NOT v_same AND p_file->>'id' IS NOT NULL;
   IF v_owner IS NULL OR NOT (v_owner = p_person OR EXISTS (SELECT 1 FROM public.account_users WHERE account_id = p_budget AND user_id = p_person AND status = 'active' AND role IN ('owner', 'editor'))) THEN
     RAISE EXCEPTION 'Only somebody who can edit this budget can restore it' USING ERRCODE = '42501';
   END IF;
@@ -134,6 +137,10 @@ BEGIN
       WHERE r.kind = k.kind AND r.data->>l.link IS NOT DISTINCT FROM p.was AND p.now_is::text IS DISTINCT FROM p.was;
     END LOOP;
 
+    -- A purchase that doesn't change, or that stays out, does that with its envelopes and tags.
+    IF k.kind IN ('transaction_splits', 'transaction_tags') AND 'transactions' = ANY (p_kinds) THEN
+      DELETE FROM pg_temp.restoring r USING pg_temp.restoring p WHERE r.kind = k.kind AND p.kind = 'transactions' AND p.data IS NULL AND p.was = r.data->>'transaction_id';
+    END IF;
     -- A tag on one part of a purchase stays out when that part does. Otherwise it would be on the whole purchase.
     IF k.kind = 'transaction_tags' AND 'transaction_splits' = ANY (p_kinds) THEN
       DELETE FROM pg_temp.restoring r WHERE r.kind = k.kind AND r.data->>'split_id' IS NOT NULL
@@ -155,25 +162,15 @@ BEGIN
           WHEN NOT v_same AND (l.in_backups OR l.parent_budget IS NOT NULL) THEN 'NULL::text'
           ELSE format('SELECT p.id::text FROM public.%I p WHERE p.id = d.was::%s', l.parent, l.parent_id) || CASE WHEN l.parent_budget IS NULL THEN '' ELSE format(' AND p.%I = $1', l.parent_budget) END END,
         k.kind, NOT l.parent = ANY (p_kinds) AND p_mode <> 'whole', CASE WHEN l.link LIKE '%credit\_card\_id' THEN replace(l.link, 'credit_card_id', 'account_id') ELSE replace(l.link, 'account_id', 'credit_card_id') END) USING p_budget;
-      -- A purchase that had an envelope that's gone can't go back to how it was. When it's still here, it stays as it is now.
+      -- A purchase that had an envelope that's gone can't go back to how it was. When it's still here, it stays as it is now. One from another budget
+      -- stays out, so that its envelopes always add up to its total. It can still be added once those envelopes are here too.
       IF k.kind = 'transaction_splits' AND l.link = 'category_id' AND p_mode = 'some' AND k.picked THEN
-        UPDATE pg_temp.restoring p SET data = NULL, lost = true FROM pg_temp.restoring r WHERE p.kind = 'transactions' AND p.here AND p.data IS NOT NULL AND r.kind = k.kind AND r.data->>l.link IS NULL AND r.data->>'transaction_id' = p.id;
-        -- One from another budget that's here already keeps the envelopes it has. A new one gets all of its envelopes or none, so that its total is right.
-        -- One without any gets them when it's restored again and they're here by then.
-        IF NOT v_same THEN
-          DELETE FROM pg_temp.restoring r USING pg_temp.restoring p WHERE r.kind = k.kind AND p.kind = 'transactions' AND p.here AND p.id = r.data->>'transaction_id'
-            AND EXISTS (SELECT 1 FROM public.transaction_splits s WHERE s.transaction_id = p.id::bigint);
-          UPDATE pg_temp.restoring SET data = data || '{"category_id": null}' WHERE kind = k.kind
-            AND data->>'transaction_id' IN (SELECT r.data->>'transaction_id' FROM pg_temp.restoring r WHERE r.kind = k.kind AND r.data->>'category_id' IS NULL);
-        END IF;
+        UPDATE pg_temp.restoring p SET data = NULL, lost = true FROM pg_temp.restoring r WHERE p.kind = 'transactions' AND (p.here OR v_adding) AND p.data IS NOT NULL AND r.kind = k.kind AND r.data->>l.link IS NULL AND r.data->>'transaction_id' = p.id;
+        DELETE FROM pg_temp.restoring r USING pg_temp.restoring p WHERE r.kind = k.kind AND p.kind = 'transactions' AND p.lost AND p.id = r.data->>'transaction_id';
+        UPDATE pg_temp.restoring SET id = NULL WHERE kind = 'transactions' AND lost AND NOT here;
       END IF;
       IF l.needed THEN UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND data->>l.link IS NULL; END IF;
     END LOOP;
-    IF k.kind IN ('transaction_splits', 'transaction_tags') AND 'transactions' = ANY (p_kinds) THEN
-      DELETE FROM pg_temp.restoring r WHERE r.kind = k.kind AND (SELECT p.data IS NULL AND (v_same OR p_mode <> 'some' OR CASE k.kind WHEN 'transaction_splits' THEN EXISTS (SELECT 1 FROM public.transaction_splits s WHERE s.transaction_id = p.id::bigint)
-          ELSE EXISTS (SELECT 1 FROM public.transaction_tags s WHERE s.transaction_id = p.id::bigint) END)
-        FROM pg_temp.restoring p WHERE p.kind = 'transactions' AND p.id = r.data->>'transaction_id' LIMIT 1);
-    END IF;
 
     -- Anybody can edit a file. So when it isn't the owner who restores this, somebody else's name only stays on what has that name here now.
     -- That can be here with another id, so where each person has their own, it's looked for before the name changes.
@@ -193,17 +190,24 @@ BEGIN
         UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND coalesce(data->>'linked_category_id', data->>'linked_account_id', data->>'linked_credit_card_id', data->>'linked_loan_id', data->>'linked_non_cash_asset_id') IS NULL;
       WHEN 'merchant_category_rules' THEN
         UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND coalesce(data->>'merchant_group_id', data->>'pattern') IS NULL;
+      WHEN 'merchant_mappings' THEN
+        IF v_adding THEN UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND data->>'merchant_group_id' IS NULL; END IF;
       -- The part it was on is gone, so it's on the whole purchase. When the purchase has that tag by now, that's enough.
       WHEN 'transaction_tags' THEN
         UPDATE pg_temp.restoring r SET data = NULL WHERE r.kind = k.kind AND NOT r.data ? 'split_id'
           AND EXISTS (SELECT 1 FROM public.transaction_tags t WHERE t.transaction_id = (r.data->>'transaction_id')::bigint AND t.tag_id = (r.data->>'tag_id')::bigint);
       -- In these, the database doesn't know that a number is a link.
+      -- When it isn't in the backup either, it was already gone then, so nothing is lost.
       WHEN 'tag_rules' THEN
+        UPDATE pg_temp.restoring r SET data = NULL WHERE r.kind = k.kind AND r.data->>'rule_type' = 'category' AND r.data->>'rule_value' ~ '^\d+$'
+          AND 'categories' = ANY (v_sent) AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring c WHERE c.kind = 'categories' AND c.was = r.data->>'rule_value');
         UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object('rule_value', CASE WHEN 'categories' = ANY (v_sent)
           THEN (SELECT c.id FROM pg_temp.restoring c WHERE c.kind = 'categories' AND c.was = r.data->>'rule_value') WHEN v_same THEN r.data->>'rule_value' END)
           WHERE r.kind = k.kind AND r.data->>'rule_type' = 'category' AND r.data->>'rule_value' ~ '^\d+$';
         UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND data->>'rule_type' = 'category' AND data->>'rule_value' IS NULL;
       WHEN 'duplicate_group_reviews' THEN
+        UPDATE pg_temp.restoring r SET data = NULL WHERE r.kind = k.kind AND 'transactions' = ANY (v_sent)
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(r.data->'transaction_ids') x(was) JOIN pg_temp.restoring t ON t.kind = 'transactions' AND t.was = x.was);
         UPDATE pg_temp.restoring r SET data = r.data || jsonb_build_object('transaction_ids', (SELECT coalesce(jsonb_agg(t.id::bigint ORDER BY t.id::bigint), '[]')
           FROM jsonb_array_elements_text(r.data->'transaction_ids') x(was) JOIN pg_temp.restoring t ON t.kind = 'transactions' AND t.was = x.was AND t.id IS NOT NULL)) WHERE r.kind = k.kind AND ('transactions' = ANY (v_sent) OR NOT v_same);
         UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND jsonb_array_length(data->'transaction_ids') = 0;
@@ -259,17 +263,23 @@ BEGIN
     END IF;
 
     -- A record can be here with another id: somebody made it again, or a restore used to give everything a new one. The surest signs go first.
-    -- In another budget's backup, the same name only says what a link is to. Two accounts named Checking are still two accounts.
+    -- In another budget's backup, the same name only says what a link is to. Two accounts named Checking are still two accounts. But there's one of each built-in
+    -- envelope, a bank's file has one layout, and what each person has of their own isn't added when somebody else here has it.
     IF p_mode <> 'whole' THEN
       FOR l IN SELECT x.* FROM (SELECT 1 AS turn, u.columns, u.about, true AS any FROM public.unique_keys(format('public.%I', k.kind)::regclass) u WHERE u.columns <> 'funding_category_id'
           UNION ALL SELECT 2, 't.created_at, ' || k.same, 't.created_at IS NOT NULL', true WHERE k.dated
           UNION ALL SELECT 3, k.same, 'true', k.alike = 'any' WHERE k.alike <> 'dated'
-          UNION ALL SELECT 4, 't.created_at', 't.created_at IS NOT NULL', false WHERE k.dated AND k.alike = 'one') x WHERE x.columns IS NOT NULL AND (x.any OR v_same OR p_mode = 'most' OR NOT k.picked) ORDER BY x.turn LOOP
+          UNION ALL SELECT 4, 't.created_at', 't.created_at IS NOT NULL', false WHERE k.dated AND k.alike = 'one'
+          UNION ALL SELECT 5, CASE k.kind WHEN 'categories' THEN 'CASE WHEN t.is_buffer THEN ''buffer'' ELSE lower(btrim(t.name)) END' WHEN 'csv_import_templates' THEN k.same END,
+            CASE k.kind WHEN 'categories' THEN 't.is_system OR t.is_buffer' ELSE 'true' END, true WHERE v_adding
+          UNION ALL SELECT 6, (SELECT string_agg(c, ', ' ORDER BY o) FROM unnest(string_to_array(u.columns, ', ')) WITH ORDINALITY y(c, o) WHERE c <> ALL (v_people)), u.about, true
+            FROM public.unique_keys(format('public.%I', k.kind)::regclass) u WHERE v_adding AND string_to_array(u.columns, ', ') && v_people) x
+        WHERE x.columns IS NOT NULL AND (x.any OR NOT v_adding OR NOT k.picked) ORDER BY x.turn LOOP
         EXIT WHEN NOT EXISTS (SELECT 1 FROM pg_temp.restoring WHERE kind = k.kind AND data IS NOT NULL AND NOT here);
         PERFORM public.find_restored(k.kind, l.columns, l.about, k.within, l.any, p_budget, p_person);
       END LOOP;
     END IF;
-    IF p_mode = 'some' AND NOT v_same THEN
+    IF v_adding THEN
       UPDATE pg_temp.restoring SET data = NULL WHERE kind = k.kind AND here;
     END IF;
     -- What's here keeps the name it has when it isn't the owner who restores this. Where each person has their own, the name already said which one it is.
@@ -304,7 +314,7 @@ BEGIN
                 FROM (SELECT id AS saved_id, data AS saved_data FROM pg_temp.restoring WHERE kind = %1$L AND data IS NOT NULL) r CROSS JOIN LATERAL jsonb_populate_record(NULL::public.%1$I, r.saved_data) t WHERE %3$s
               UNION ALL SELECT NULL, t.id::text, ROW(%2$s)::text FROM public.%1$I t WHERE %4$s AND %3$s AND NOT EXISTS (SELECT 1 FROM pg_temp.restoring r WHERE r.kind = %1$L AND r.id = t.id::text AND r.data IS NOT NULL AND (%5$L IS NULL OR r.data ? %5$L))) x
               GROUP BY key HAVING count(saved) > 0 AND count(stays) > 0)'
-            || CASE WHEN k.unique_name IS NULL AND v_same THEN 'DELETE FROM public.%1$I t USING pairs WHERE t.id = pairs.stays::%6$s'
+            || CASE WHEN k.unique_name IS NULL AND NOT v_adding THEN 'DELETE FROM public.%1$I t USING pairs WHERE t.id = pairs.stays::%6$s'
               WHEN k.unique_name IS NULL THEN 'UPDATE pg_temp.restoring r SET id = pairs.stays, data = NULL, here = true FROM pairs WHERE r.kind = %1$L AND r.id = pairs.saved'
               WHEN k.linked THEN 'UPDATE pg_temp.restoring r SET id = CASE WHEN r.here THEN r.id ELSE pairs.stays END, data = CASE WHEN r.here THEN r.data - %5$L END, here = true
                 FROM pairs WHERE r.kind = %1$L AND r.id = pairs.saved AND pairs.saved <> pairs.stays'
@@ -434,9 +444,11 @@ BEGIN
       by_key AS (SELECT s.n, h.id FROM (SELECT n, data->>'search_key' AS search_key, row_number() OVER (PARTITION BY data->>'search_key' ORDER BY n) AS place FROM saved WHERE n NOT IN (SELECT n FROM by_payments)) s
         JOIN (SELECT id, search_key, row_number() OVER (PARTITION BY search_key ORDER BY id) AS place FROM public.recurring_charges WHERE budget_account_id = p_budget AND id NOT IN (SELECT id FROM by_payments)) h USING (search_key, place))
     SELECT jsonb_agg(s.data || jsonb_build_object('id', coalesce(p.id, y.id)) ORDER BY s.n) INTO v_charges FROM saved s LEFT JOIN by_payments p USING (n) LEFT JOIN by_key y USING (n);
-    -- In another budget's backup, one that's here already stays as it is.
-    IF p_mode = 'some' AND NOT v_same THEN
-      SELECT coalesce(jsonb_agg(x), '[]') INTO v_charges FROM jsonb_array_elements(v_charges) x WHERE x->>'id' IS NULL
+    -- In another budget's backup, one that's here already stays as it is. One without any of its payments here wouldn't show up, so it stays out.
+    IF v_adding THEN
+      SELECT count(*) INTO v_changed FROM jsonb_array_elements(v_charges) x WHERE x->>'id' IS NULL AND x->'payments' = '[]';
+      IF v_changed > 0 THEN v_left := v_left || jsonb_build_object('recurring_charges', v_changed); END IF;
+      SELECT coalesce(jsonb_agg(x), '[]') INTO v_charges FROM jsonb_array_elements(v_charges) x WHERE x->>'id' IS NULL AND x->'payments' <> '[]'
         AND NOT EXISTS (SELECT 1 FROM public.recurring_charge_transactions p JOIN public.recurring_charges c ON c.id = p.charge_id WHERE c.budget_account_id = p_budget AND x->'payments' @> to_jsonb(p.transaction_id));
     END IF;
     -- The ones that were found since stay as they are. A payment is only on one, so what's on one that's put back leaves the other. One with nothing left goes,

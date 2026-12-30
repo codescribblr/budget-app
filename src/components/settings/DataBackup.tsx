@@ -49,7 +49,7 @@ import {
   BACKUP_DATA_TYPES,
   planRestore,
   RESTORED_TOGETHER,
-  resolveBackupTypeSelection,
+  isFullBackupSelection,
   type RestorePlan,
   typesThatStay,
 } from '@/lib/backup-data-types';
@@ -319,10 +319,9 @@ export default function DataBackup() {
       if (!response.ok) throw new Error('Failed to download backup');
 
       const backupData = await response.json();
-      const resolvedTypes = resolveBackupTypeSelection(downloadSelectedTypes, {
-        limitTo: downloadPreview?.contents.present,
-      });
-      const filteredBackup = filterBackupDataByTypes(backupData, resolvedTypes);
+      // With nothing left out, it's the backup itself. That one can put the whole budget back.
+      const everything = isFullBackupSelection(downloadSelectedTypes, downloadPreview?.contents.present);
+      const filteredBackup = everything ? backupData : filterBackupDataByTypes(backupData, downloadSelectedTypes);
 
       const blob = new Blob([JSON.stringify(filteredBackup, null, 2)], {
         type: 'application/json',
