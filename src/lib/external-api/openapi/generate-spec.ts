@@ -149,7 +149,7 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
                 required: ['seen'],
                 properties: {
                   seen: { type: 'string', description: 'The "seen" value from the 409, so an answer only covers what the person was shown.' },
-                  moved: { type: 'string', enum: ['leave', 'bring'], description: 'Needed when "check.elsewhere" lists anything. "leave" restores without it. "bring" brings it back here too, so it counts twice.' },
+                  moved: { type: 'string', enum: ['leave', 'bring'], description: 'Needed when "check.elsewhere" lists anything. "leave" restores without it. "bring" brings it back here too, so it counts twice, unless it has "deleted": true. Then the other budget was deleted and doesn\'t show it, so it\'s best to bring it back.' },
                 },
               },
             },

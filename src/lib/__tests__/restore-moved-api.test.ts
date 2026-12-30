@@ -168,7 +168,13 @@ describe("restoring a backup from before accounts moved", () => {
     mocks.rows.budget_accounts.push({ id: 4, owner_id: "me", name: "Cabin", deleted_at: "2026-10-09", account_users: [] });
     mocks.rows.accounts[0].account_id = 4;
     const asked = await read(await restore(send(), at));
-    expect(asked.body.check.elsewhere.map(({ budget }: { budget: string }) => budget)).toEqual(["Cabin (deleted)", "Rentals"]);
+    expect(asked.body.check.elsewhere).toEqual([{ ...gone[0], budget: "Cabin (deleted)", deleted: true }, gone[1]]);
+    // When all of it is in deleted budgets, they're told something else, so an answer from before that doesn't count.
+    mocks.rows.budget_accounts[1].deleted_at = "2026-10-09";
+    const again = await read(await restore(send({ answer: { seen: asked.body.seen, moved: "leave" } }), at));
+    expect([again.status, again.body.check.elsewhere.map(({ deleted }: { deleted?: boolean }) => deleted)]).toEqual([409, [true, true]]);
+    expect((await read(await restore(send({ answer: { seen: again.body.seen, moved: "bring" } }), at))).status).toBe(200);
+    mocks.rows.budget_accounts[1].deleted_at = null;
     // Gone for good, nothing has it anymore.
     mocks.rows.accounts.shift();
     expect((await read(await restore(send(), at))).body.check.elsewhere).toEqual([gone[1]]);

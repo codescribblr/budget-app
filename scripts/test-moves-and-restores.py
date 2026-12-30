@@ -3,7 +3,7 @@
 
 It has every table, trigger and permission the app has, and made-up records in two budgets of one person.
 """
-import importlib.util, itertools, json, subprocess, sys, uuid
+import importlib.util, itertools, json, re, subprocess, sys, uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.dont_write_bytecode = True
@@ -35,6 +35,20 @@ SELECT json_object_agg(t.relname, json_build_object(
   'links', (SELECT coalesce(json_object_agg(a.attname, p.relname), '{}') FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_class p ON p.oid = c.confrelid
     WHERE c.conrelid = t.oid AND c.contype = 'f' AND p.relnamespace = 'public'::regnamespace)))
 FROM pg_class t WHERE t.relnamespace = 'public'::regnamespace AND t.relkind = 'r'"""
+
+
+def without_where(code):
+    """The first UPDATE or DELETE in this code that has no WHERE. Supabase refuses one in every request, also inside a function, and a plain Postgres doesn't."""
+    code = re.sub(r'--[^\n]*', '', code)
+    for found in re.finditer(r'\b(DELETE\s+FROM|UPDATE\s+(?!SET\b)\S+(\s+(AS\s+)?\w+)?\s+SET)\b', code, re.I):
+        depth, rest = 0, ''
+        for letter in code[found.end():]:
+            depth += (letter == '(') - (letter == ')')
+            if depth < 0 or (letter == ';' and not depth):
+                break
+            rest += '' if depth else letter
+        if not re.search(r'\bWHERE\b', rest, re.I):
+            return code[found.start():found.end() + 60]
 
 
 def move_id(n):
@@ -413,6 +427,38 @@ def undoing(db):
     print('PASS: an undo puts everything back, in whatever order, also after a restore, and says no when something changed since')
 
 
+def there_and_back(db):
+    """Somebody tries a second budget, uses both, and wants the first one back the way it was. By then the move can't be undone."""
+    def shown():
+        """What somebody sees in Personal, without the number that each record has."""
+        return db.sql(f"""SELECT 'account', name, balance FROM accounts WHERE account_id = {PERSONAL} UNION ALL SELECT 'card', name, current_balance FROM credit_cards WHERE account_id = {PERSONAL}
+          UNION ALL SELECT 'loan', name, balance FROM loans WHERE account_id = {PERSONAL} UNION ALL SELECT 'asset', name, current_value FROM non_cash_assets WHERE account_id = {PERSONAL}
+          UNION ALL SELECT 'envelope', name, current_balance FROM categories WHERE account_id = {PERSONAL}
+          UNION ALL SELECT 'purchase', concat_ws(' ', t.date, t.description, a.name, c.name, (SELECT string_agg(e.name || ' ' || s.amount, ' + ' ORDER BY e.name, s.amount) FROM transaction_splits s JOIN categories e ON e.id = s.category_id WHERE s.transaction_id = t.id)), t.total_amount
+            FROM transactions t LEFT JOIN accounts a ON a.id = t.account_id LEFT JOIN credit_cards c ON c.id = t.credit_card_id WHERE t.budget_account_id = {PERSONAL} ORDER BY 1, 2, 3""")
+
+    def use_both():
+        for budget, account in ((PERSONAL, 1), (RENTALS, 2)):
+            db.add('transactions', user_id=OWNER, budget_account_id=budget, account_id=account, date='2026-04-01', description='Bought since', total_amount=3)
+        db.save()
+        db.sql("UPDATE accounts SET balance = balance - 3 WHERE id IN (1, 2); UPDATE categories SET name = name || ' now', current_balance = 1 WHERE id IN (2, 3); UPDATE transactions SET description = 'Edited' WHERE id IN (2, 3)")
+    saved, was = db.backup(), shown()
+    db.move(0)
+    use_both()
+    assert db.undo(0, only_try=True)['problem'] == 'edited'
+    # Moved back the usual way before the restore, everything still has its number, and with it what isn't in a backup.
+    db.move(1, start=RENTALS, end=PERSONAL)
+    db.restore(saved)
+    db.same_backup(saved, 'Moved back and then restored, a budget is what it was', {'net_worth_snapshots'})
+    # With the second budget deleted first, everything comes from the backup.
+    db.move(2)
+    use_both()
+    db.sql(f'UPDATE budget_accounts SET deleted_at = now() WHERE id = {RENTALS}')
+    assert db.restore(saved)['left'] == {}
+    assert shown() == was, f'{shown()}\ninstead of\n{was}'
+    print('PASS: once a second budget was tried and used, a restore makes the first one what it was, after moving back or after deleting the second one')
+
+
 def one_of_everything(db, person):
     """One more of everything a backup can hold, added by this person, with every link between them, and what only points at those."""
     n = next(db.numbers)
@@ -768,7 +814,10 @@ def main(labs):
     made_up(first)
     open_to_all = first.sql("SELECT string_agg(relname, ', ') FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity AND relname <> '_migrations'")
     assert not open_to_all, f'Everybody can read these: {open_to_all}'
-    parts = [moves, undoing, restores, made_again]
+    code = json.loads(first.sql("SELECT json_object_agg(oid::regprocedure, prosrc) FROM pg_proc WHERE pronamespace = 'public'::regnamespace"))
+    refused = {name: found for name, source in code.items() if (found := without_where(source))}
+    assert not refused, f'Supabase refuses an UPDATE or DELETE without a WHERE, so these fail there: {refused}'
+    parts = [moves, undoing, there_and_back, restores, made_again]
     labs += [Budgets(part.__name__, first) for part in parts]
     with ThreadPoolExecutor() as pool:
         for done in [pool.submit(part, db) for part, db in zip(parts, labs[1:])]:

@@ -18,8 +18,8 @@ export interface BackupRecord { type: MovableType; id: number; name: string }
 export interface BackupFacts { budget: { id: number; name: string } | null; made: string | null; records: BackupRecord[]; addresses: number[] }
 
 export interface RestoreCheck {
-  /** In the backup, and in another of the owner's budgets now. Its name is there when this person can open it. */
-  elsewhere: (BackupRecord & { budget: string | null })[];
+  /** In the backup, and in another of the owner's budgets now. Its name is there when this person can open it. When that budget is `deleted`, nobody sees them there. */
+  elsewhere: (BackupRecord & { budget: string | null; deleted?: boolean })[];
   /** Moved in here, and not in the backup. Restoring would delete them, and nothing else has them. */
   lost: BackupRecord[];
   /** The backup is from this budget instead. When `stays`, that one is still there, so everything would count twice. */
@@ -66,10 +66,13 @@ export function checkFor(check: RestoreCheck, { mode, types }: RestorePlan): Res
 
 export const needsAnswer = ({ elsewhere, lost, other }: RestoreCheck) => !!(elsewhere.length || lost.length || other);
 
+/** Leaving these out would mean that nobody sees them anymore. */
+export const onlyInDeleted = ({ elsewhere }: Pick<RestoreCheck, "elsewhere">) => elsewhere.length > 0 && elsewhere.every(({ deleted }) => deleted);
+
 /** The same whenever a person would be told the same, so an answer to something else doesn't count. */
 export function checkKey({ elsewhere, lost, other }: RestoreCheck): string {
   const ids = (records: BackupRecord[]) => records.map(({ type, id }) => `${type}:${id}`).sort().join(",");
-  return [ids(elsewhere), ids(lost), other ? `${other.name}${other.stays ? "+" : ""}` : ""].join("|");
+  return [ids(elsewhere) + (onlyInDeleted({ elsewhere }) ? " deleted" : ""), ids(lost), other ? `${other.name}${other.stays ? "+" : ""}` : ""].join("|");
 }
 
 /** Accounts and what they hold say more than envelopes do. */
