@@ -259,6 +259,14 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       expect(wrong.filter(({ should, is }) => should || is?.snapshot_date !== new Date().toISOString().slice(0, 10))).toEqual([]);
     });
 
+    /** Adds these from another budget's backup, the way somebody does who read the warning. */
+    const added = async (backup: Backup, picked: string[]) => {
+      const asked = await chosen(backup, picked);
+      expect(asked.status).toBe(409);
+      const response = await (await import("../src/app/api/backups/import/route")).POST(post({ backupData: backup, selectedTypes: picked, answer: { seen: (await asked.json()).seen } }));
+      expect(response.status).toBe(200);
+      return (await response.json()).left;
+    };
     it.each((["accounts", "categories", "transactions", "goals", "settings", "merchant_groups", "category_monthly_funding", "net_worth_snapshots", "recurring_charges"] as const).map((type, n) => [type, 101 + 2 * n] as const))("%s from another budget are added, and nothing that's here changes", async (type, n) => {
       open(n);
       const backup = await save(), tables = budgetThen();
@@ -268,15 +276,27 @@ describe.skipIf(!DATABASE)("restoring a budget inside the app", () => {
       for (const [table, rows] of Object.entries(tables))
         tables[table] = rows.map((row) => typeof row.created_at === "string" ? { ...row, created_at: new Date(Date.parse(row.created_at) + 40 * 86_400_000).toISOString() } : row);
       open(n + 1, tables);
-      const { [type]: had, ...before } = everything(), asked = await chosen(backup, [type]);
-      expect(asked.status).toBe(409);
-      const response = await (await import("../src/app/api/backups/import/route")).POST(post({ backupData: backup, selectedTypes: [type], answer: { seen: (await asked.json()).seen } }));
-      expect([response.status, await response.json()]).toEqual([200, { success: true, left: {} }]);
+      const { [type]: had, ...before } = everything();
+      expect(await added(backup, [type])).toEqual({});
       const after = everything(), plain = (rows: Row[]) => rows.map(({ revision: _, updated_at: __, last_used: ___, ...row }) => JSON.stringify(row));
       const gone = Object.entries({ [type]: had, ...before }).filter(([table]) => !["budget_resource_versions", "restore_parts", "global_merchant_patterns", "recurring_charge_budgets"].includes(table))
         .flatMap(([table, rows]) => { const is = new Set(plain(after[table])); return plain(rows).filter((row) => !is.has(row)).map((row) => `${table} ${row}`); });
       expect(gone).toEqual([]);
       if (["accounts", "categories", "transactions", "goals"].includes(type)) expect(after[type].length).toBe(had.length + backup[type].length);
+    });
+
+    it("purchases from another budget have all of their envelopes or none, and restoring those as well completes them", async () => {
+      open(203);
+      const backup = await save(), { budget_accounts, accounts, credit_cards, categories } = budgetThen();
+      // Lunch was in this envelope and in one that isn't there.
+      const { budget } = open(204, { budget_accounts, accounts, credit_cards, categories: categories.slice(0, 1) });
+      const parts = () => json(`SELECT json_agg(json_build_array(description, (SELECT count(*) FROM transaction_splits s WHERE s.transaction_id = t.id), (SELECT count(*) FROM transaction_tags g WHERE g.transaction_id = t.id)) ORDER BY description, id) FROM transactions t WHERE budget_account_id = ${budget}`);
+      expect(await added(backup, ["transactions"])).toEqual({ transaction_splits: 3, transaction_tags: 1 });
+      expect(parts()).toEqual([["Coffee", 1, 0], ["Coffee", 0, 0], ["Lunch", 0, 0]]);
+      expect(await added(backup, ["transactions", "categories", "tags"])).toEqual({});
+      expect(parts()).toEqual([["Coffee", 1, 1], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
+      expect(await added(backup, ["transactions"])).toEqual({});
+      expect(parts()).toEqual([["Coffee", 1, 1], ["Coffee", 1, 0], ["Lunch", 2, 1]]);
     });
 
     it("everything in a downloaded copy does the same as the backup, also when there was none of something", async () => {

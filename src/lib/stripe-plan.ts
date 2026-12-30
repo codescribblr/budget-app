@@ -43,6 +43,9 @@ export async function endPlanForGood(userId: string): Promise<boolean> {
   if (!customer) return true; // They never went to pay.
   try {
     const stripe = getStripe();
+    // A checkout that's still open in another tab could start a new plan afterward.
+    const { data: unfinished } = await stripe.checkout.sessions.list({ customer, status: 'open' });
+    await Promise.all(unfinished.map(({ id }) => stripe.checkout.sessions.expire(id)));
     const { data } = await stripe.subscriptions.list({ customer, limit: 100 });
     for (const { id } of data.filter(({ status }) => !OVER.includes(status))) {
       await stripe.subscriptions.cancel(id, { prorate: false, invoice_now: false }).catch((error) => {

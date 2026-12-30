@@ -158,11 +158,21 @@ BEGIN
       -- A purchase that had an envelope that's gone can't go back to how it was. When it's still here, it stays as it is now.
       IF k.kind = 'transaction_splits' AND l.link = 'category_id' AND p_mode = 'some' AND k.picked THEN
         UPDATE pg_temp.restoring p SET data = NULL, lost = true FROM pg_temp.restoring r WHERE p.kind = 'transactions' AND p.here AND p.data IS NOT NULL AND r.kind = k.kind AND r.data->>l.link IS NULL AND r.data->>'transaction_id' = p.id;
+        -- One from another budget that's here already keeps the envelopes it has. A new one gets all of its envelopes or none, so that its total is right.
+        -- One without any gets them when it's restored again and they're here by then.
+        IF NOT v_same THEN
+          DELETE FROM pg_temp.restoring r USING pg_temp.restoring p WHERE r.kind = k.kind AND p.kind = 'transactions' AND p.here AND p.id = r.data->>'transaction_id'
+            AND EXISTS (SELECT 1 FROM public.transaction_splits s WHERE s.transaction_id = p.id::bigint);
+          UPDATE pg_temp.restoring SET data = data || '{"category_id": null}' WHERE kind = k.kind
+            AND data->>'transaction_id' IN (SELECT r.data->>'transaction_id' FROM pg_temp.restoring r WHERE r.kind = k.kind AND r.data->>'category_id' IS NULL);
+        END IF;
       END IF;
       IF l.needed THEN UPDATE pg_temp.restoring SET data = NULL, lost = true WHERE kind = k.kind AND data->>l.link IS NULL; END IF;
     END LOOP;
     IF k.kind IN ('transaction_splits', 'transaction_tags') AND 'transactions' = ANY (p_kinds) THEN
-      DELETE FROM pg_temp.restoring r WHERE r.kind = k.kind AND (SELECT p.data IS NULL FROM pg_temp.restoring p WHERE p.kind = 'transactions' AND p.id = r.data->>'transaction_id' LIMIT 1);
+      DELETE FROM pg_temp.restoring r WHERE r.kind = k.kind AND (SELECT p.data IS NULL AND (v_same OR p_mode <> 'some' OR CASE k.kind WHEN 'transaction_splits' THEN EXISTS (SELECT 1 FROM public.transaction_splits s WHERE s.transaction_id = p.id::bigint)
+          ELSE EXISTS (SELECT 1 FROM public.transaction_tags s WHERE s.transaction_id = p.id::bigint) END)
+        FROM pg_temp.restoring p WHERE p.kind = 'transactions' AND p.id = r.data->>'transaction_id' LIMIT 1);
     END IF;
 
     -- Anybody can edit a file. So when it isn't the owner who restores this, somebody else's name only stays on what has that name here now.

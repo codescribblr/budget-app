@@ -32,7 +32,7 @@ import { budgetsChanged, clearBudgetAccountsCache, type DeletedEntry } from "@/l
 export default function AccountPage() {
   const router = useRouter();
   const { isOwner, isLoading: permissionsLoading } = useAccountPermissions();
-  const { hasPlan, loading: planLoading } = useSubscription();
+  const { planEnds, loading: planLoading } = useSubscription();
 
   const [showDeleteAccountDialog, setShowDeleteAccountDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -166,6 +166,8 @@ export default function AccountPage() {
 
   /** Looks again before saying what would go, because another tab or device may have deleted a budget since. */
   const askToDelete = async () => {
+    // The budget went already, and only the login is left to delete. The window still says that.
+    if (goingWithLogin.current) return setShowDeleteAccountDialog(true);
     setChecking(true);
     try {
       const response = await fetch("/api/budget-accounts");
@@ -416,7 +418,7 @@ export default function AccountPage() {
                     </p>
                     <p className="mb-2 font-semibold text-destructive">
                       This is your only budget, so your login will be deleted too.
-                      {hasPlan && " Your Premium plan ends right away, with no refund."}
+                      {planEnds && ` ${planEnds}`}
                     </p>
                     {alsoLosing.length > 0 && (
                       <p className="mb-2 font-semibold text-destructive">

@@ -802,11 +802,11 @@ function LeftOutList({ left }: { left: LeftOut }) {
     <div className="space-y-3">
       {types.length > 0 && (
         <>
-          <p>These couldn’t go back to how they were, because something they need isn’t in your budget anymore:</p>
+          <p>These couldn’t be restored, because something they need isn’t in this budget:</p>
           <ul className="list-disc space-y-1 pl-5">
             {types.map((type) => <li key={type}>{BACKUP_DATA_TYPE_INFO[type].label}: {left[type]!.toLocaleString('en-US')}</li>)}
           </ul>
-          <p>To bring them back, restore again and also pick what they need, like their envelopes.</p>
+          <p>To get them too, restore again and also pick what they need, such as {BACKUP_DATA_TYPE_INFO.categories.label}.</p>
         </>
       )}
       {!!left.plaid_connections && <p>Bank connections only work in the budget they were made in. To use one here, connect the bank again.</p>}

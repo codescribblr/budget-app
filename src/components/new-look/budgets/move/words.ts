@@ -62,9 +62,9 @@ export function shortWarnings({ from, to }: Pick<MoveResult, "from" | "to">): st
   ].filter((warning): warning is string => !!warning);
 }
 
-/** The same after an undo. That's money somebody set aside since the move, from an account that goes back. */
+/** The same after an undo, such as when somebody set money aside since the move, from an account that goes back. */
 export const shortAfterUndo = ({ name, by }: { name: string; by: number }) =>
-  `${whose(name)} envelopes will hold ${money(by)} more than its accounts have, because of money you set aside since the move. To fix that, take ${money(by)} out of its envelopes afterward.`;
+  `${whose(name)} envelopes will hold ${money(by)} more than its accounts have, because of what changed since the move. To fix that, take ${money(by)} out of its envelopes afterward.`;
 
 /** What happens to the person's own net worth, when only one of the two budgets counts in it. */
 export function ownWorth({ from, to, notes: { counts } }: Pick<MovePreview, "from" | "to" | "notes">): string | null {

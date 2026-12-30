@@ -49,7 +49,7 @@ describe("what the page says about a move", () => {
   });
 
   it("warns about money in an envelope that an undo takes the account of", () => {
-    expect(shortAfterUndo({ name: "Rentals", by: 200 })).toBe("Rentals’ envelopes will hold $200.00 more than its accounts have, because of money you set aside since the move. To fix that, take $200.00 out of its envelopes afterward.");
+    expect(shortAfterUndo({ name: "Rentals", by: 200 })).toBe("Rentals’ envelopes will hold $200.00 more than its accounts have, because of what changed since the move. To fix that, take $200.00 out of its envelopes afterward.");
   });
 
   it("says when their own net worth changes, and which budget doesn't count", () => {

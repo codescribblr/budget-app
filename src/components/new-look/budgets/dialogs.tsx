@@ -62,7 +62,7 @@ const count = (many: number, one: string, more = `${one}s`) => `${many.toLocaleS
 /** `deleted` is null until it's known. Somebody's only budget takes their login, and those with it, so it waits for that. */
 export function DeleteBudgetDialog({ budget, budgets, deleted, defaultId, isCurrent, onClose }: { budget: BudgetEntry; budgets: BudgetEntry[]; deleted: DeletedEntry[] | null; defaultId: number | null; isCurrent: boolean; onClose: () => void }) {
   const others = budgets.filter(({ accountId }) => accountId !== budget.accountId);
-  const { hasPlan, loading: planLoading } = useSubscription();
+  const { planEnds, loading: planLoading } = useSubscription();
   const isOnly = !others.length, wasDefault = budget.accountId === defaultId;
   // The name typed for "you can bring it back" never counts for "and your login, for good".
   const [entry, setEntry] = useState({ isOnly, text: "" });
@@ -121,7 +121,7 @@ export function DeleteBudgetDialog({ budget, budgets, deleted, defaultId, isCurr
           : <p role="status" aria-label="Counting what’s in this budget"><SkeletonLine width="80%" height={14} /></p>}
         {inside && inside !== "failed" && !!inside.netWorth && <p>Your net worth will go {inside.netWorth > 0 ? "down" : "up"} by {money(Math.abs(inside.netWorth))}.</p>}
         <p>Its bank connections, API keys, AI apps, imports and alerts stop right away.{!isOnly && " If you bring it back, you’ll need to set those up again."}</p>
-        {isOnly && hasPlan && <p><strong>Your Premium plan ends right away, with no refund.</strong></p>}
+        {isOnly && planEnds && <p><strong>{planEnds}</strong></p>}
       </div>
       {isOnly && (deleted
         ? deleted.length > 0 && (

@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 type Row = Record<string, unknown>;
 const at = vi.hoisted(() => ({ who: "owner", tab: undefined as string | undefined, cookie: undefined as string | undefined, down: "", tables: {} as Record<string, Record<string, unknown>[]>, rpc: [] as [string, Record<string, unknown>][], deletedLogins: [] as string[] }));
 /** Stripe, and everything that was canceled or deleted, in order. */
-const stripe = vi.hoisted(() => ({ get: vi.fn(), list: vi.fn(), cancel: vi.fn(), log: [] as string[] }));
+const stripe = vi.hoisted(() => ({ get: vi.fn(), list: vi.fn(), cancel: vi.fn(), checkouts: vi.fn(), log: [] as string[] }));
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 const revision = "0b0e1c2d-1111-4222-8333-444455556666";
 function fresh() {
@@ -87,7 +87,8 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.resetAllMocks();
   stripe.log.length = 0;
-  stripe.get.mockReturnValue({ subscriptions: { list: stripe.list, cancel: stripe.cancel } });
+  stripe.get.mockReturnValue({ subscriptions: { list: stripe.list, cancel: stripe.cancel }, checkout: { sessions: { list: stripe.checkouts, expire: async (id: string) => { stripe.log.push(`${id} expired`); } } } });
+  stripe.checkouts.mockResolvedValue({ data: [] });
   stripe.list.mockResolvedValue({ data: [{ id: "sub_1", status: "active" }] });
   stripe.cancel.mockImplementation(async (id: string) => { stripe.log.push(`${id} canceled`); });
 });
@@ -200,6 +201,14 @@ describe("the plan of somebody whose login goes", () => {
     expect(stripe.list).toHaveBeenCalledWith(expect.objectContaining({ customer: "cus_1" }));
     expect(stripe.cancel).toHaveBeenCalledExactlyOnceWith("sub_1", { prorate: false, invoice_now: false });
     expect(stripe.log).toEqual(["sub_1 canceled", "login deleted"]);
+  });
+
+  it("can't start from a checkout that's still open in another tab", async () => {
+    none();
+    stripe.checkouts.mockResolvedValue({ data: [{ id: "cs_1" }] });
+    expect((await removeLogin()).status).toBe(200);
+    expect(stripe.checkouts).toHaveBeenCalledWith({ customer: "cus_1", status: "open" });
+    expect(stripe.log).toEqual(["cs_1 expired", "sub_1 canceled", "login deleted"]);
   });
 
   it("is canceled before their only budget, which can be tried again when Stripe fails", async () => {
