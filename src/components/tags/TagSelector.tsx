@@ -230,7 +230,7 @@ export default function TagSelector({
               />
             </div>
           </div>
-          <div className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-7.5rem))] overflow-y-auto p-2">
+          <div className="nl-tag-options max-h-[min(300px,calc(var(--radix-popover-content-available-height)-7.5rem))] overflow-y-auto p-2">
             {loading ? (
               <div className="text-center py-4 text-muted-foreground">Loading tags...</div>
             ) : (

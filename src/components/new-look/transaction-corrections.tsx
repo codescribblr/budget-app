@@ -1,4 +1,5 @@
 "use client";
+import { revealPopupFeedback } from "@/components/new-look/use-popup-viewport";
 import { useRef, useState } from "react";
 import { ArrowRight, Check, CheckCircle2 } from "lucide-react";
 import {
@@ -599,7 +600,7 @@ export function TransactionCorrections({
           </div>
           <div className="nl-setup-footer">
             {error && (
-              <p className="nl-error" role="alert">
+              <p className="nl-error" role="alert" ref={revealPopupFeedback}>
                 {error}
               </p>
             )}
@@ -619,7 +620,7 @@ export function TransactionCorrections({
               </p>
             )}
             {discard ? (
-              <div className="nl-discard-prompt" role="alert">
+              <div className="nl-discard-prompt" role="alert" ref={revealPopupFeedback}>
                 <p>
                   {command.uncertain
                     ? "The save may have reached the server. Retry to confirm its outcome, or close and check it when you return."
@@ -629,6 +630,7 @@ export function TransactionCorrections({
                   <button
                     type="button"
                     className="nl-secondary"
+                    autoFocus
                     onClick={() => setDiscard(false)}
                   >
                     {command.uncertain ? "Keep checking" : "Keep editing"}

@@ -1,0 +1,199 @@
+/* Portals live outside .new-look. Keep the Classic UI's sizing intact.
+   Unlayered defaults beat the shared utility classes, but the specific
+   layouts (drawers, search and the planner sheet) keep their positioning. */
+:where(.nl-dialog, .nl-sheet) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+  transition-property: opacity, transform;
+}
+:where(.nl-dialog) {
+  max-height: calc(100dvh - 2rem);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+}
+.nl-sheet { max-height: 100dvh; }
+.nl-dialog :is(fieldset, .nl-form > *, .nl-form label, .nl-form input, .nl-form select, .nl-form textarea),
+.nl-sheet :is(fieldset, label, select) { min-width: 0; }
+.nl-dialog :is(.nl-form, .nl-form label:not(.nl-switch-label), .nl-correction-fields) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nl-dialog :is(.nl-form-actions, .nl-goal-detail-actions, .nl-mobile-discard > div),
+.nl-planner.planner-dialog .actions { flex-wrap: wrap; }
+.nl-dialog :is(.nl-form-actions, .nl-goal-detail-actions, .nl-mobile-discard) button {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+}
+.nl-dialog :is(.nl-switch-label, .nl-mobile-switch) { position: relative; }
+
+/* A tall heading, validation error or discard prompt can outgrow the space
+   around a flexible body. Keep at least one usable row and allow the parent
+   to scroll too. Position the body so hidden form controls scroll with it. */
+.nl-dialog :is(.nl-setup-scroll, .nl-goal-detail-scroll, .nl-money-scroll, .nl-import-body,
+  .nl-mobile-review-body, .nl-tx-detail-scroll),
+.nl-api-activity.nl-dialog > .overflow-y-auto,
+.nl-account-sync.nl-sheet .nl-account-sync-scroll {
+  position: relative;
+  min-height: 7rem;
+  min-width: 0;
+  scroll-padding-block: 12px;
+  overscroll-behavior: auto;
+}
+.nl-dialog .nl-setup-scroll:focus-visible,
+.nl-dialog .nl-mobile-review-body:focus-visible,
+.nl-dialog .nl-tx-detail-scroll:focus-visible,
+.nl-sheet .nl-account-sync-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.nl-dialog.nl-file-review { grid-template-rows: auto minmax(7rem, 1fr) auto; }
+/* Leave space for the tabs plus a usable section of the active panel. */
+.nl-dialog .nl-envelope-review { min-height: calc(7rem + 42px); }
+.nl-dialog .nl-tx-detail-footer > div { flex-wrap: wrap; }
+.nl-dialog .nl-tx-detail-split { flex-wrap: wrap; }
+.nl-dialog .nl-tx-detail-amount strong { font-size: clamp(26px, 8vw, 38px); }
+.nl-dialog .nl-mobile-review-footer .nl-error,
+.nl-dialog .nl-setup-footer .nl-error,
+.nl-account-sync.nl-sheet footer [role="alert"] {
+  max-height: 7rem;
+  overflow-y: auto;
+}
+.nl-account-sync.nl-sheet footer > div { flex-wrap: wrap; }
+.nl-account-sync.nl-sheet label.grid { grid-template-columns: minmax(0, 1fr); }
+
+/* Use the whole visible area when a keyboard covers part of the layout
+   viewport. Anchored sheets and search keep their own edge alignment. */
+:root[data-nl-keyboard] :is(.nl-dialog, .nl-sheet) {
+  top: calc(var(--nl-visible-top) + var(--nl-visible-height) / 2);
+  max-height: calc(var(--nl-visible-height) - 12px);
+}
+:root[data-nl-keyboard] :is(.nl-sheet, .nl-dialog.nl-tx-detail) {
+  top: var(--nl-visible-top);
+  bottom: auto;
+  height: var(--nl-visible-height);
+  max-height: var(--nl-visible-height);
+}
+@media (max-width: 767px) {
+  :root[data-nl-keyboard] .nl-dialog.nl-mobile-transaction-dialog {
+    top: var(--nl-visible-top);
+    bottom: auto;
+    height: var(--nl-visible-height);
+    max-height: var(--nl-visible-height);
+  }
+}
+@media (max-width: 700px), (max-height: 510px) {
+  :root[data-nl-keyboard] .nl-dialog.nl-income-dialog {
+    top: var(--nl-visible-top);
+    max-height: var(--nl-visible-height);
+  }
+}
+:root[data-nl-keyboard] .nl-search-dialog[data-slot="dialog-content"] {
+  top: calc(var(--nl-visible-top) + 6px);
+}
+:root[data-nl-keyboard] .nl-search { max-height: calc(var(--nl-visible-height) - 16px); }
+:root[data-nl-keyboard] .nl-planner.planner-dialog.mobile-panel {
+  --sheet-height: calc(var(--nl-visible-height) - 8px);
+  max-height: var(--sheet-height);
+}
+@media (max-width: 700px) {
+  :root[data-nl-keyboard] .nl-planner.planner-dialog.mobile-panel {
+    top: calc(var(--nl-visible-top) + 8px);
+    bottom: auto;
+  }
+}
+.nl-planner.planner-dialog:not(.mobile-panel) { scroll-padding-block: 72px 100px; }
+
+/* On short screens use one continuous scroll surface, including actions.
+   The inner sections must keep their natural height even in a flex column. */
+:root[data-nl-height] :is(.nl-setup-dialog > form, .nl-account-sync.nl-sheet > form,
+  .nl-dialog .nl-envelope-review, .nl-dialog .nl-setup-scroll, .nl-dialog .nl-money-scroll,
+  .nl-dialog .nl-goal-detail-scroll, .nl-dialog .nl-tx-detail-scroll, .nl-dialog .nl-import-body,
+  .nl-dialog .nl-mobile-review-body, .nl-dialog.nl-api-activity > .overflow-y-auto,
+  .nl-dialog.nl-file-review > .overflow-y-auto, .nl-sheet .nl-account-sync-scroll,
+  .nl-dialog .nl-setup-footer .nl-error, .nl-dialog .nl-mobile-review-footer .nl-error,
+  .nl-account-sync.nl-sheet footer [role="alert"], .nl-money-editor > .nl-error) {
+  flex: none;
+  overflow: visible;
+  min-height: 0;
+  max-height: none;
+}
+:root[data-nl-height] .nl-dialog.nl-file-review { grid-template-rows: none; }
+:root[data-nl-height] .nl-planner.planner-dialog { scroll-padding-block: 12px; }
+:root[data-nl-height] .nl-planner.planner-dialog :is(.dialog-title, .actions) { position: static; }
+:root[data-nl-height="tiny"] .nl-planner.planner-dialog.mobile-panel { overflow-y: auto; }
+:root[data-nl-height="tiny"] .nl-planner.mobile-panel :is(.info, .panelbody) {
+  flex: none;
+  overflow: visible;
+  height: auto;
+}
+
+/* Popovers can have far less room than the window, even on a tall screen. */
+.new-look-theme[data-slot="popover-content"] {
+  max-width: min(calc(100vw - 12px), var(--radix-popover-content-available-width, 100vw));
+  max-height: var(--radix-popover-content-available-height, calc(100dvh - 12px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.new-look-theme.nl-bell-panel { max-height: min(570px, var(--radix-popover-content-available-height)); }
+.nl-bell-panel .nl-bell-list { min-height: 60px; overscroll-behavior: auto; }
+.new-look-theme.nl-tx-filter-popover { display: flex; flex-direction: column; }
+.nl-tx-filter-popover > :not(.nl-tx-filter-options) { flex: none; }
+.nl-tx-filter-options { min-height: 48px; }
+.new-look-theme .nl-tag-options { min-height: 60px; }
+.new-look-theme.nl-envelope-picker-popover [data-slot="command"] { min-height: 108px; }
+.new-look-theme.nl-envelope-picker-popover [data-slot="command-list"] { min-height: 54px; }
+.new-look-theme[data-slot="dropdown-menu-sub-content"] {
+  max-height: var(--radix-dropdown-menu-content-available-height, 90dvh);
+  overflow-y: auto;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .nl-dialog.nl-setup-dialog { padding-top: 16px; gap: 12px; }
+  .nl-dialog.nl-setup-dialog > [data-slot="dialog-header"] { padding: 0 38px 0 16px; gap: 5px; }
+  .nl-setup-dialog [data-slot="dialog-title"] { font-size: 19px; padding-right: 0; }
+  .nl-dialog .nl-setup-fields { padding-inline: 16px; }
+  .nl-dialog .nl-setup-footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .nl-dialog .nl-setup-footer button { padding-inline: 10px; }
+  .nl-dialog.nl-corrections .nl-form-actions > .nl-primary:only-of-type,
+  .nl-dialog.nl-corrections .nl-form-actions > .nl-primary:nth-child(2) { flex: auto; }
+  .nl-account-sync.nl-sheet > header { padding: 16px 38px 12px 16px; }
+  .nl-account-sync.nl-sheet :is(.nl-account-sync-scroll, footer) { padding: 12px 16px; }
+  .nl-account-sync.nl-sheet footer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .nl-dialog.nl-tx-detail > .nl-eyebrow { padding: 16px 42px 10px 18px; }
+  .nl-dialog .nl-tx-detail-heading { padding: 4px 18px 14px; }
+  .nl-dialog .nl-tx-detail-heading [data-slot="dialog-title"] { font-size: 19px; }
+  .nl-dialog .nl-tx-detail-body { padding: 16px 18px; }
+  .nl-dialog .nl-tx-detail-footer { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); }
+  .nl-dialog .nl-tx-detail-pagination { margin-top: 12px; }
+  .nl-dialog.new-look .nl-form :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+  .nl-sheet.nl-account-sync select,
+  .new-look-theme[data-slot="popover-content"] input,
+  .nl-dialog .nl-correction-fields .nl-native-select select,
+  .new-look .ba-dialog .ba-compose textarea { font-size: 16px; }
+}
+
+/* These notices are fixed to the bottom of the page outside dialog portals. */
+body:has(.nl-shell) [data-install-prompt],
+.nl-version-card {
+  max-height: calc(var(--nl-visible-height, 100dvh) - 2rem);
+  overflow-y: auto;
+}
+
+/* The floating assistant is a native dialog with its own message list. */
+.ba-dialog .ba-chat { overflow-y: auto; }
+.ba-dialog .ba-stream { min-height: 7rem; overscroll-behavior: auto; }
+.ba-dialog .ba-allowances {
+  max-height: min(15rem, calc(var(--nl-visible-height, 100dvh) - 7rem));
+  overflow-y: auto;
+}
+:root[data-nl-keyboard] .ba-dialog {
+  inset-block: var(--nl-visible-top) auto;
+  margin-block: 0;
+  height: var(--nl-visible-height);
+}
+:root[data-nl-height] .ba-dialog .ba-compose { flex-shrink: 0; }
+:root[data-nl-height] .ba-dialog .ba-allowances { position: static; }

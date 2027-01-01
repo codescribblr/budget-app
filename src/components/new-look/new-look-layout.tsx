@@ -31,6 +31,7 @@ import { FloatingAssistant } from "./assistant/workspace";
 import { Tour } from "./tour/tour";
 import { hasTool, navigation } from "./navigation";
 import { QuickSearch } from "./search/quick-search";
+import { usePopupViewport } from "./use-popup-viewport";
 import "./new-look.css";
 import "./assistant/assistant.css";
 import "./planning.css";
@@ -40,8 +41,10 @@ import "./cash-accounts.css";
 import "./subscriptions/subscriptions.css";
 import "./search/search.css";
 import "./notifications/notifications.css";
+import "./popup-layout.css";
 
 export function NewLookLayout({ children }: { children: React.ReactNode }) {
+  usePopupViewport();
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
   const [feedback, setFeedback] = useState(false);

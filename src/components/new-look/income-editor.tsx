@@ -27,45 +27,6 @@ import {
 import { money, parseMoney } from "@/lib/new-look";
 import { useUnsavedChanges } from "./budget-context";
 
-// Some mobile browsers shrink only the visual viewport when the keyboard opens.
-// Follow that visible area without interfering with pinch zoom.
-function fitIncomeDialog(dialog: HTMLDivElement | null) {
-  const viewport = window.visualViewport;
-  if (!dialog || !viewport) return;
-  const fit = () => {
-    const keyboard =
-      viewport.scale === 1 && window.innerHeight - viewport.height > 60;
-    dialog.toggleAttribute("data-keyboard", keyboard);
-    dialog.toggleAttribute("data-short", keyboard && viewport.height <= 290);
-    if (!keyboard) {
-      dialog.style.removeProperty("--income-height");
-      dialog.style.removeProperty("--income-top");
-      return;
-    }
-    dialog.style.setProperty("--income-height", viewport.height + "px");
-    dialog.style.setProperty("--income-top", viewport.offsetTop + "px");
-  };
-  const resize = () => {
-    fit();
-    const focused = document.activeElement;
-    if (
-      viewport.scale === 1 &&
-      (focused instanceof HTMLInputElement ||
-        focused instanceof HTMLSelectElement) &&
-      dialog.contains(focused)
-    ) {
-      focused.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  };
-  fit();
-  viewport.addEventListener("resize", resize);
-  viewport.addEventListener("scroll", fit);
-  return () => {
-    viewport.removeEventListener("resize", resize);
-    viewport.removeEventListener("scroll", fit);
-  };
-}
-
 export function IncomeEditor({
   stream,
   assets,
@@ -234,7 +195,6 @@ export function IncomeEditor({
       }}
     >
       <DialogContent
-        ref={fitIncomeDialog}
         className="new-look nl-income-dialog sm:max-w-3xl"
         onOpenAutoFocus={(event) => {
           if (

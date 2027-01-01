@@ -120,31 +120,36 @@ export function TransactionReviewDetail({
       }}
     >
       <DialogContent className="nl-tx-detail sm:max-w-[510px] top-0 left-auto right-0 translate-x-0 translate-y-0">
-        <div className="nl-tx-detail-heading">
-          <p className="nl-eyebrow">Transaction</p>
-          <DialogTitle>
-            {transaction?.merchant_name ||
-              transaction?.description ||
-              "Transaction details"}
-          </DialogTitle>
-          <DialogDescription>
-            Review the purchase, its account, and where it belongs.
-          </DialogDescription>
-        </div>
-        {error && !transaction ? (
-          <div className="nl-tx-detail-body" role="alert">
-            <p>This transaction could not be loaded.</p>
-            <button
-              className="nl-secondary"
-              onClick={() => setAttempt((n) => n + 1)}
-            >
-              Try again
-            </button>
+        <p className="nl-eyebrow">Transaction</p>
+        <div
+          className="nl-tx-detail-scroll"
+          role="region"
+          aria-label="Transaction information"
+          tabIndex={0}
+        >
+          <div className="nl-tx-detail-heading">
+            <DialogTitle>
+              {transaction?.merchant_name ||
+                transaction?.description ||
+                "Transaction details"}
+            </DialogTitle>
+            <DialogDescription>
+              Review the purchase, its account, and where it belongs.
+            </DialogDescription>
           </div>
-        ) : !transaction ? (
-          <div className="nl-tx-detail-body"><SkeletonRegion label="Loading transaction details"><SkeletonLine width="55%" height={36} /><SkeletonRows count={4} /></SkeletonRegion></div>
-        ) : (
-          <>
+          {error && !transaction ? (
+            <div className="nl-tx-detail-body" role="alert">
+              <p>This transaction could not be loaded.</p>
+              <button
+                className="nl-secondary"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : !transaction ? (
+            <div className="nl-tx-detail-body"><SkeletonRegion label="Loading transaction details"><SkeletonLine width="55%" height={36} /><SkeletonRows count={4} /></SkeletonRegion></div>
+          ) : (
             <div className="nl-tx-detail-body">
               <div
                 className={`nl-tx-detail-amount ${transaction.transaction_type === "income" ? "nl-accent" : ""}`}
@@ -271,48 +276,50 @@ export function TransactionReviewDetail({
                 <ArrowUpRight size={15} />
               </button>
             </div>
-            <div className="nl-tx-detail-footer">
-              <div>
+          )}
+        </div>
+        {transaction && (
+          <div className="nl-tx-detail-footer">
+            <div>
+              <button
+                className="nl-primary"
+                disabled={!canEdit}
+                onClick={() => onEdit(transaction)}
+              >
+                <Pencil size={15} />
+                Edit transaction
+              </button>
+              <button
+                className="nl-tx-delete"
+                disabled={!canEdit}
+                aria-label="Delete transaction"
+                onClick={() => onDelete(transaction)}
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+            {index >= 0 && (
+              <div className="nl-tx-detail-pagination">
                 <button
-                  className="nl-primary"
-                  disabled={!canEdit}
-                  onClick={() => onEdit(transaction)}
+                  disabled={index === 0}
+                  onClick={() => onNavigate(transactions[index - 1].id)}
                 >
-                  <Pencil size={15} />
-                  Edit transaction
+                  <ChevronLeft size={16} />
+                  Previous
                 </button>
+                <span>
+                  {index + 1} of {transactions.length} on this page
+                </span>
                 <button
-                  className="nl-tx-delete"
-                  disabled={!canEdit}
-                  aria-label="Delete transaction"
-                  onClick={() => onDelete(transaction)}
+                  disabled={index === transactions.length - 1}
+                  onClick={() => onNavigate(transactions[index + 1].id)}
                 >
-                  <Trash2 size={17} />
+                  Next
+                  <ChevronRight size={16} />
                 </button>
               </div>
-              {index >= 0 && (
-                <div className="nl-tx-detail-pagination">
-                  <button
-                    disabled={index === 0}
-                    onClick={() => onNavigate(transactions[index - 1].id)}
-                  >
-                    <ChevronLeft size={16} />
-                    Previous
-                  </button>
-                  <span>
-                    {index + 1} of {transactions.length} on this page
-                  </span>
-                  <button
-                    disabled={index === transactions.length - 1}
-                    onClick={() => onNavigate(transactions[index + 1].id)}
-                  >
-                    Next
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </>
+            )}
+          </div>
         )}
         {technical && (
           <TransactionDetailDialog
