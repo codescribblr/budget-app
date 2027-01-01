@@ -44,9 +44,11 @@ export default function AdvancedFAQPage() {
                 </li>
               </ul>
               <p className="mt-2">
-                <strong>Should you use them?</strong> Only if you want to use Smart Allocation or
-                need help calculating how much to save for periodic expenses. Most users can skip
-                this feature and just use monthly amounts.
+                In the new look, choose an envelope and open <strong>Details</strong>.
+                With Category Types enabled, choose <strong>Spend each month</strong>,{' '}
+                <strong>Save for yearly costs</strong> or <strong>Build a reserve</strong>{' '}
+                under <strong>Purpose</strong>. See how the{' '}
+                <Link href="/help/features/envelopes#suggestions" className="underline">suggestions differ by purpose</Link>.
               </p>
             </>
           }

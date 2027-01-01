@@ -39,7 +39,8 @@ Help Center
 ├── Features
 │   ├── Dashboard
 │   ├── Accounts & Credit Cards
-│   ├── Budget Categories (Envelopes)
+│   ├── Envelopes and your monthly plan
+│   ├── Budget Categories (Classic)
 │   ├── Transactions
 │   ├── Money Movement
 │   ├── CSV Import
@@ -157,7 +158,11 @@ Help Center
 - How credit card balances are calculated
 - When to include/exclude accounts
 
-#### 2.3 Budget Categories (Envelopes)
+#### 2.3 Envelopes and your monthly plan
+
+[`/help/features/envelopes`](../src/app/(dashboard)/help/features/envelopes/page.tsx) covers the new look. It explains how to try a monthly amount, compare the total with projected income, read suggestions and cover a negative balance. The guide is in the Help Center, both navigation menus and both search indexes.
+
+#### Budget Categories (Classic)
 **Content:**
 - Creating categories
 - Setting monthly amounts

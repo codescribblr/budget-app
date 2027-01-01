@@ -39,6 +39,7 @@ const HELP_LINKS = {
   accounts: '/help/features/accounts',
   moneyMovement: '/help/features/money-movement',
   categories: '/help/features/categories',
+  envelopes: '/help/features/envelopes',
   goals: '/help/features/goals',
   loans: '/help/features/loans',
   quickStart: '/help/getting-started/quick-start',
@@ -308,7 +309,22 @@ export function buildUserSituationSummary(context: UserContext): string {
   return lines.join('\n');
 }
 
-export function getAppWorkflowDocumentation(): string {
+function envelopeGuide(): string {
+  const guide = HELP_LINKS.envelopes;
+  return `
+ENVELOPES IN THE NEW LOOK
+- Monthly Plan is now part of [Envelopes](/new/budget). Start there for monthly amounts, spending, or envelope details.
+- With edit access, change Monthly budget in the list or open an envelope. The summary updates as you edit and stays visible as you scroll. It compares the entire monthly budget with projected income. [Monthly budget](${guide}#monthly-budget)
+- In Overview, choose 3M, 6M or 1Y to compare completed months with the current draft. Open a month or use Activity for individual entries. Suggestions need spending history covering at least three full months for monthly expenses or a full year for yearly costs. Reserves show target progress. [Suggestions](${guide}#suggestions)
+- Choose “Use” with the suggested amount, if offered, to update the draft. In Details, edit the name, purpose, amounts, notes and funding priority where available. For “Save for yearly costs,” edit Yearly target for an exact annual amount. Change goal-linked contributions in Goals & buffer.
+- New envelope → Add to draft. Switching envelopes or tabs on this page keeps drafts. Choose Review changes → Save changes before leaving, or Discard to abandon edits. The assistant cannot see unsaved amounts or apply changes.
+- Saving a budget guides future funding. Use Allocate paycheck to fund envelopes. Under a negative Available amount, Cover opens Adjust. Enter the desired balance ($0 to cover it fully), review Available to save after, then choose Apply adjustment. Available to save can go below zero. Move uses another envelope instead. Activity shows past changes. These balance changes take effect when confirmed separately. Discarding budget edits cannot undo them. [Cover a shortfall](${guide}#cover)
+`.trim();
+}
+
+export function getAppWorkflowDocumentation(look: 'classic' | 'new' = 'classic'): string {
+  const modern = look === 'new';
+  const allocation = modern ? 'Allocate paycheck' : 'Money Movement';
   return `
 APP WORKFLOW GUIDE (use when recommending how to use this budgeting app):
 
@@ -318,22 +334,25 @@ KEY FEATURES AND HELP PAGES:
 - Quick Start: ${HELP_LINKS.quickStart}
 - First Budget Tutorial: ${HELP_LINKS.firstBudget}
 - Accounts & Credit Cards: ${HELP_LINKS.accounts}
-- Budget Categories (Monthly Expense, Accumulation, Target Balance): ${HELP_LINKS.categories}
-- Money Movement (allocate income to categories): ${HELP_LINKS.moneyMovement}
+${modern
+    ? '- Envelopes (Spend each month, Save for yearly costs, Build a reserve): ' + HELP_LINKS.envelopes
+    : '- Budget Categories (Monthly Expense, Accumulation, Target Balance): ' + HELP_LINKS.categories}
+- ${allocation} (allocate income to categories): ${HELP_LINKS.moneyMovement}
 - Income Buffer (smooth irregular income): ${HELP_LINKS.incomeBuffer}
 - Income Buffer Wizard: ${HELP_LINKS.incomeBufferWizard}
 - Irregular Income Tutorial: ${HELP_LINKS.irregularIncome}
 - Financial Goals (including debt-paydown goals): ${HELP_LINKS.goals}
 - Loans: ${HELP_LINKS.loans}
+${modern ? '\n' + envelopeGuide() + '\n' : ''}
 
 INCOME WORKFLOWS BY TYPE:
 
 1. REGULAR PAYCHECK (bi-weekly, semi-monthly, monthly):
-   - Configure income in Settings → Income (streams with pay frequency and tax rate)
-   - On payday: update checking account balance, then use Money Movement to allocate to categories
+   - Configure income in ${modern ? 'Income' : 'Settings → Income'} (streams with pay frequency and tax rate)
+   - On payday: update checking account balance, then use ${allocation} to allocate to categories
    - If paid more than once per month: enable Monthly Funding Tracking so categories aren't double-funded
    - Use category priorities (1=highest) so essentials get funded first when money is tight
-   - Optional: Smart Allocation automates distribution by priority
+   - ${modern ? "Use Suggest by priority when enabled, check Fund now, then choose Review allocation and confirm." : "With Smart Allocation, calculate a distribution by priority and review it before applying."}
 
 2. VARIABLE / IRREGULAR INCOME (freelance, commission, seasonal):
    - Recommended: Income Buffer method — save 1-2 months of expenses, then budget from the buffer each month
@@ -358,11 +377,11 @@ Category envelopes track in-month spending separately — do NOT conflate the tw
 1. SET UP CARDS: Add each credit card with credit limit and available credit. When importing
    or reconciling monthly, enter the **statement balance** from the bill — this anchors debt payoff tracking.
 
-2. CREATE PAYMENT CATEGORY: Add a Monthly Expense category like "Credit Card Payment" with a monthly
+2. CREATE PAYMENT CATEGORY: Add a ${modern ? '"Spend each month" envelope' : 'Monthly Expense category'} like "Credit Card Payment" with a monthly
    target = minimum payment + extra payoff amount. Set priority 5-6 (debt payments).
 
 3. MONTHLY ALLOCATION CYCLE:
-   - When income arrives: allocate to "Credit Card Payment" category via Money Movement FIRST (after essentials)
+   - When income arrives: allocate to "Credit Card Payment" category via ${allocation} FIRST (after essentials)
    - Record/import CC purchases as expense transactions on the card — these update category envelopes
    - CC statement balance / available credit are updated separately at reconcile time, not from each transaction
      (charges can take days to clear; most users import once per month)
@@ -382,7 +401,7 @@ Category envelopes track in-month spending separately — do NOT conflate the tw
 
 When recommending workflows:
 - Tailor to the user's ACTUAL income profile and debt situation (see User Situation Summary)
-- Give numbered steps using app feature names (Money Movement, categories, goals, etc.)
+- Give numbered steps using app feature names from this guide
 - Include relevant help page paths as markdown links, e.g. [Income Buffer guide](${HELP_LINKS.incomeBuffer})
 - Do NOT assume they pay credit cards in full monthly unless their data shows zero balances
 - If income is not configured, start with income setup before budgeting workflows
@@ -394,7 +413,7 @@ export function buildWorkflowPromptInstructions(): string {
 WORKFLOW RECOMMENDATION MODE:
 When the user asks about workflows, how to use the app, income setup, or paying down debt:
 1. Use the APP WORKFLOW GUIDE and User Situation Summary above — do not give generic budgeting advice divorced from this app's features
-2. Provide numbered, actionable steps referencing specific features (Money Movement, Income Buffer, debt-paydown goals, etc.)
+2. Provide numbered, actionable steps using the feature names and links in this guide
 3. Link to help documentation using relative paths in markdown, e.g. [tutorial](/help/tutorials/irregular-income)
 4. Adapt to their income type (regular vs irregular vs unconfigured) and debt status (CC balances, existing categories/goals)
 5. For credit card debt: assume they carry balances unless balances are zero; focus on payment categories, monthly allocation, and tracking payoff progress

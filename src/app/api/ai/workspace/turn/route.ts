@@ -61,7 +61,7 @@ Only set cadence for an explicitly requested weekly/monthly in-app review task; 
         query,
         context,
         history.map((m) => ({ role: m.role, content: m.content })),
-        format,
+        { look: "new", reportInstructions: format },
       );
       const parsed = assistantAnswer.safeParse(JSON.parse(result.response));
       if (!parsed.success)

@@ -303,6 +303,7 @@ export function Summary(props: TotalsProps) {
           ref={card}
           className={join("summary", diff !== null && diff < 0 && "excess")}
           aria-label="Monthly plan summary"
+          data-tour="envelope-summary"
         >
           <div className="stat">
             <div>

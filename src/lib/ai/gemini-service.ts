@@ -647,7 +647,7 @@ Only return the JSON object, no other text.`;
     query: string,
     context: UserContext,
     conversationHistory: ChatMessage[] = [],
-    reportInstructions?: string
+    { look, reportInstructions }: { look: 'classic' | 'new'; reportInstructions?: string } = { look: 'classic' }
   ): Promise<{
     response: string;
     tokensUsed: number;
@@ -829,7 +829,7 @@ RETIREMENT & NET WORTH CONTEXT (use when the user asks about retirement, forecas
 - Non-cash assets may be RMD-qualified (e.g. IRA/401k – subject to Required Minimum Distributions at 73+), and liquid vs illiquid (affects how quickly they can be used for income).
 `;
 
-    const workflowDocumentation = getAppWorkflowDocumentation();
+    const workflowDocumentation = getAppWorkflowDocumentation(look);
     const userSituationSummary = buildUserSituationSummary(context);
     const workflowInstructions = buildWorkflowPromptInstructions();
 

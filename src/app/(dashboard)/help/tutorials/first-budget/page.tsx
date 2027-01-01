@@ -95,20 +95,19 @@ export default function FirstBudgetTutorialPage() {
               title: 'Create Your Categories',
               content: (
                 <>
-                  <p>Now create categories for your spending:</p>
+                  <p>
+                    In the new look, open <Link href="/new/budget" className="underline">Envelopes</Link>.
+                  </p>
                   <ol className="list-decimal list-inside mt-2 space-y-1">
-                    <li>
-                      Go to the{' '}
-                      <Link href="/income" className="text-primary hover:underline">
-                        Income page
-                      </Link>
-                    </li>
-                    <li>Click "Add Category"</li>
-                    <li>Enter a category name (e.g., "Groceries")</li>
-                    <li>Set the monthly amount (how much you plan to spend)</li>
-                    <li>Click "Add Category"</li>
-                    <li>Repeat for all your categories</li>
+                    <li>Choose <strong>New envelope</strong>, enter a name and set a monthly budget.</li>
+                    <li>Choose <strong>Add to draft</strong>. Repeat for your other envelopes.</li>
+                    <li>Compare the total with projected income and adjust the amounts as needed.</li>
+                    <li>Choose <strong>Review changes</strong>, then <strong>Save changes</strong>.</li>
                   </ol>
+                  <p className="mt-2">
+                    In Classic, use <strong>Add Category</strong> on the Dashboard. See{' '}
+                    <Link href="/help/features/categories" className="underline">Budget Categories</Link>.
+                  </p>
                   <Callout type="info" title="Suggested categories">
                     Start with these essential categories: Rent/Mortgage, Utilities, Groceries,
                     Transportation, Insurance, Dining Out, Entertainment, Clothing, Personal
@@ -121,19 +120,14 @@ export default function FirstBudgetTutorialPage() {
               title: 'Allocate Your Current Money',
               content: (
                 <>
-                  <p>Assign your current money to categories:</p>
-                  <ol className="list-decimal list-inside mt-2 space-y-1">
-                    <li>
-                      Go to the{' '}
-                      <Link href="/money-movement" className="text-primary hover:underline">
-                        Money Movement page
-                      </Link>
-                    </li>
-                    <li>Look at "Available to Save" - this is your current unallocated money</li>
-                    <li>For each category, enter how much money to allocate</li>
-                    <li>Click "Allocate" for each category</li>
-                    <li>Continue until "Available to Save" is zero (or close to it)</li>
-                  </ol>
+                  <p>
+                    In <Link href="/new/payday" className="underline">Allocate paycheck</Link>,
+                    check Available to save and enter how much to put in each envelope.
+                    Choose <strong>Review allocation</strong> and confirm after checking
+                    the new balances. In Classic, use{' '}
+                    <Link href="/money-movement" className="underline">Money Movement</Link>{' '}
+                    to allocate money to categories.
+                  </p>
                   <Callout type="tip" title="Allocation strategy">
                     Allocate money based on what you need before your next paycheck. Bills due
                     soon should get priority. Don't worry about being perfect - you can adjust

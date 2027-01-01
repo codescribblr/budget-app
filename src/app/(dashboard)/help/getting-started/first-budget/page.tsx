@@ -17,7 +17,8 @@ export default function FirstBudgetPage() {
             <li>If income varies, use an average or conservative estimate</li>
           </ul>
           <p className="mt-2 text-xs">
-            <strong>Tip:</strong> Use the <Link href="/income" className="text-primary hover:underline">Income page</Link> to track your income sources.
+            Review your income sources in <Link href="/new/income" className="underline">Income</Link>{' '}
+            or <Link href="/income" className="underline">Classic Income</Link>.
           </p>
         </>
       ),
@@ -42,7 +43,12 @@ export default function FirstBudgetPage() {
         <>
           <p>Turn your expense list into budget categories.</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>Go to the Dashboard and click "Add Category"</li>
+            <li>
+              In the new look, choose <strong>New envelope</strong> in{' '}
+              <Link href="/new/budget" className="underline">Envelopes</Link>.
+              Enter a name and monthly amount, then choose <strong>Add to draft</strong>.
+              In Classic, choose <strong>Add Category</strong> on the Dashboard.
+            </li>
             <li>Create a category for each major expense type</li>
             <li>Group similar expenses together (e.g., "Utilities" instead of separate categories for electric, water, gas)</li>
             <li>Start with 10-15 categories - you can always add more later</li>
@@ -57,7 +63,11 @@ export default function FirstBudgetPage() {
       title: 'Set Monthly Amounts',
       content: (
         <>
-          <p>Decide how much to budget for each category per month.</p>
+          <p>
+            In the new look, try monthly amounts in <Link href="/new/budget" className="underline">Envelopes</Link>.
+            The total and the difference from projected income update as you type.
+            Choose <strong>Review changes</strong>, then <strong>Save changes</strong>.
+          </p>
           <ul className="list-disc list-inside mt-2 space-y-1">
             <li>For fixed expenses, use the actual amount</li>
             <li>For variable expenses, estimate based on past spending</li>
@@ -76,7 +86,10 @@ export default function FirstBudgetPage() {
         <>
           <p>Distribute the money you have right now into your categories.</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>Go to <Link href="/money-movement" className="text-primary hover:underline">Money Movement</Link></li>
+            <li>
+              Open <Link href="/new/payday" className="underline">Allocate paycheck</Link>{' '}
+              or, in Classic, <Link href="/money-movement" className="underline">Money Movement</Link>
+            </li>
             <li>Look at your "Available to Save" amount</li>
             <li>Allocate money to categories based on what you need to pay soon</li>
             <li>Prioritize upcoming bills and essential expenses first</li>
@@ -117,7 +130,7 @@ export default function FirstBudgetPage() {
           <p>Your first budget won't be perfect - and that's okay!</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
             <li>Track your spending throughout the month</li>
-            <li>If you overspend in one category, transfer money from another</li>
+            <li><Link href="/help/features/envelopes#cover" className="underline">Cover a negative balance</Link> from Available to save or another envelope</li>
             <li>Take notes on what worked and what didn't</li>
             <li>Adjust your monthly amounts for next month based on what you learned</li>
           </ul>

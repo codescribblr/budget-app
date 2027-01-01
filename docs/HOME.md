@@ -25,7 +25,7 @@ Someone who opens Jarback a few times a week, often on a phone, usually for one 
 | **Account balances** | The six used most. The rest are folded away. |
 | **Everything else** | Property, investments, vehicles and other assets, and loans, folded by kind with a total for each. |
 
-**Left out on purpose:** a form for "can I afford this?" (reading the line is faster), a layout people arrange themselves, and the monthly plan totals, which have their own page.
+Home keeps the list short. Open **All envelopes** to compare the monthly budget with projected income, try edits and review spending. The totals stay visible as you scroll through Envelopes.
 
 ## The status checks itself off
 

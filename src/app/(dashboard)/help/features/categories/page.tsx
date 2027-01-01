@@ -40,9 +40,16 @@ export default function CategoriesFeaturePage() {
       <div>
         <h1 className="text-3xl font-bold mb-2">Budget Categories (Envelopes)</h1>
         <p className="text-lg text-muted-foreground">
-          Create and manage your spending categories
+          Create and manage your spending categories in Classic
         </p>
       </div>
+
+      <Callout type="info" title="Using the new look?">
+        Open <Link href="/new/budget" className="underline">Envelopes</Link> to
+        change monthly amounts, see spending history and edit details together.
+        The <Link href="/help/features/envelopes" className="underline">Envelopes guide</Link>{' '}
+        explains suggestions, saving drafts and covering shortfalls.
+      </Callout>
 
       {/* Introduction */}
       <Card>
