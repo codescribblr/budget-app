@@ -38,7 +38,7 @@ export function TransactionFilter({
           <ChevronDown size={14} aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="nl-tx-filter-popover">
+      <PopoverContent align="start" collisionPadding={8} className="nl-tx-filter-popover">
         <div className="nl-tx-filter-title">
           <strong>{label}</strong>
           <button onClick={() => onChange([])} disabled={!values.length}>

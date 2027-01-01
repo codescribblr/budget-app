@@ -1,4 +1,5 @@
 "use client";
+import { revealPopupFeedback } from "@/components/new-look/use-popup-viewport";
 
 import { useEffect, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -407,7 +408,7 @@ function MoneyEditor({
           )
         )}
         {error && (
-          <p className="nl-error" role="alert">
+          <p className="nl-error" role="alert" ref={revealPopupFeedback}>
             {error}
           </p>
         )}

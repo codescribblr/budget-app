@@ -569,7 +569,7 @@ export default function ApiKeysSettings() {
       </AlertDialog>
 
       <Dialog open={!!logsTarget} onOpenChange={(open) => !open && setLogsTarget(null)}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
+        <DialogContent className="nl-api-activity max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle>API key activity</DialogTitle>
             <DialogDescription>

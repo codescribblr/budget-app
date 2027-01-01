@@ -1,4 +1,5 @@
 "use client";
+import { revealPopupFeedback } from "@/components/new-look/use-popup-viewport";
 import { useRef, useState, type ReactNode } from "react";
 import {
   Dialog,
@@ -52,7 +53,7 @@ export function SetupDialog({
     else onClose();
   }
   async function save() {
-    if (inFlight.current || !canEdit || saveDisabled) return;
+    if (inFlight.current || discard || !canEdit || saveDisabled) return;
     inFlight.current = true;
     setSaving(true);
     setError("");
@@ -89,6 +90,7 @@ export function SetupDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form
+          aria-busy={saving}
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -98,7 +100,12 @@ export function SetupDialog({
             setDiscard(false);
           }}
         >
-          <div className="nl-setup-scroll">
+          <div
+            className="nl-setup-scroll"
+            role="region"
+            aria-label={title}
+            tabIndex={0}
+          >
             <fieldset
               disabled={saving || !canEdit}
               className="nl-form nl-setup-fields"
@@ -108,7 +115,7 @@ export function SetupDialog({
           </div>
           <div className="nl-setup-footer">
             {error && (
-              <p role="alert" className="nl-error">
+              <p role="alert" className="nl-error" ref={revealPopupFeedback}>
                 {error}
               </p>
             )}
@@ -119,12 +126,17 @@ export function SetupDialog({
               </p>
             )}
             {discard ? (
-              <div className="nl-discard-prompt" role="alert">
+              <div
+                className="nl-discard-prompt"
+                role="alert"
+                ref={revealPopupFeedback}
+              >
                 <p>Discard your unsaved changes?</p>
                 <div className="nl-form-actions">
                   <button
                     type="button"
                     className="nl-secondary"
+                    autoFocus
                     onClick={() => setDiscard(false)}
                   >
                     Keep editing
@@ -163,6 +175,7 @@ export function SetupDialog({
                 )}
                 <button
                   type="submit"
+                  aria-busy={saving}
                   className={destructive ? "nl-danger" : "nl-primary"}
                   disabled={
                     saving ||

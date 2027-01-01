@@ -1,4 +1,5 @@
 "use client";
+import { revealPopupFeedback } from "@/components/new-look/use-popup-viewport";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -192,6 +193,7 @@ export default function MobileTransactionReview({
           <button
             className="nl-mobile-icon-action"
             aria-label="Close transaction review"
+            disabled={saving}
             onClick={close}
           >
             <X size={21} />
@@ -201,361 +203,366 @@ export default function MobileTransactionReview({
             transaction.
           </DialogDescription>
         </DialogHeader>
-        <fieldset
-          disabled={saving}
-          className="nl-mobile-review-body"
+        <div
           key={transaction.id}
+          className="nl-mobile-review-body"
+          role="region"
+          aria-label="Transaction details"
+          tabIndex={0}
         >
-          <div className="nl-mobile-transaction-heading">
-            <p>
-              {formatReviewDate(draft.date)} · {accountName}
-            </p>
-            <h2>{draft.merchant || draft.description}</h2>
-            <TransactionFlowAmount
-              amount={draft.amount}
-              transactionType={draft.transaction_type}
-              align="start"
-            />
-            <p className="nl-mobile-full-description">{draft.description}</p>
-          </div>
-          {duplicate && (
-            <div className="nl-notice">
-              <strong>
-                {transaction.duplicateType === "within-file"
-                  ? "This may repeat another row in this file."
-                  : "This matches a transaction already imported."}
-              </strong>
-              <p>It is left out by default to avoid counting it twice.</p>
-              <label className="nl-mobile-switch">
-                <OptionToggle
-                  checked={separate}
-                  onCheckedChange={(value) => {
-                    setSeparate(value);
-                    setDirty(true);
-                  }}
-                />
-                This is a separate transaction
-              </label>
-              {separate && (
-                <p>This will add another transaction to your budget.</p>
-              )}
-            </div>
-          )}
-          <CategorySuggestionPanel
-            reviewed={transaction.categoryReview?.state === "reviewed"}
-            suggestion={sameAccount ? suggestion : undefined}
-            onAI={dirty ? undefined : onAI}
-            aiBusy={aiBusy}
-            onPreference={dirty ? undefined : onPreference}
-            busy={saving}
-            onChoose={(candidate) => {
-              const next = {
-                ...draft,
-                splits: [
-                  {
-                    categoryId: candidate.categoryId,
-                    categoryName: candidate.categoryName,
-                    amount: draft.amount,
-                  },
-                ],
-              };
-              if (duplicate || dirty) change({ splits: next.splits });
-              else void finish(includeReviewedTransaction(next));
-            }}
-          />
-          <section
-            className="nl-mobile-envelope-choice"
-            aria-label="Transaction envelopes"
-          >
-            <div className="nl-mobile-section-heading">
-              <h3>
-                {draft.splits.length > 1
-                  ? "Split between envelopes"
-                  : "Which envelope?"}
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  change({
-                    splits: [
-                      ...draft.splits,
-                      {
-                        categoryId: 0,
-                        categoryName: "",
-                        amount: Math.max(0, remaining),
-                      },
-                    ],
-                  })
-                }
-              >
-                <Plus size={15} />
-                Split
-              </button>
-            </div>
-            {draft.splits.map((split, index) => (
-              <div className="nl-mobile-split" key={index}>
-                <button
-                  className="nl-mobile-category-button"
-                  aria-label={`Choose envelope${draft.splits.length > 1 ? ` for split ${index + 1}` : ""}`}
-                  aria-expanded={picker === index}
-                  onClick={() => {
-                    setPicker(picker === index ? null : index);
-                    setCategorySearch("");
-                  }}
-                >
-                  <span>
-                    {split.categoryName || "Choose an envelope"}
-                    {split.isAICategorized && (
-                      <small>AI suggestion · check before importing</small>
-                    )}
-                  </span>
-                  <ChevronRight size={18} />
-                </button>
-                {picker === index && (
-                  <div className="nl-mobile-category-picker">
-                    <input
-                      aria-label="Search envelopes"
-                      placeholder="Search envelopes…"
-                      value={categorySearch}
-                      onChange={(event) =>
-                        setCategorySearch(event.target.value)
-                      }
-                    />
-                    <label className="nl-mobile-switch">
-                      <OptionToggle
-                        checked={archived}
-                        onCheckedChange={setArchived}
-                      />
-                      Include archived envelopes
-                    </label>
-                    <div role="group" aria-label="Choose an envelope">
-                      {categoryChoices.map((category) => (
-                        <button
-                          key={category.id}
-                          type="button"
-                          aria-pressed={category.id === split.categoryId}
-                          onClick={() => {
-                            splitChange(index, {
-                              categoryId: category.id,
-                              categoryName: category.name,
-                            });
-                            setPicker(null);
-                          }}
-                        >
-                          <span>
-                            {category.name}
-                            {category.is_archived ? " (archived)" : ""}
-                          </span>
-                          {category.id === split.categoryId && (
-                            <Check size={16} />
-                          )}
-                        </button>
-                      ))}
-                      {!categoryChoices.length && <p>No matching envelopes.</p>}
-                    </div>
-                  </div>
-                )}
-                {draft.splits.length > 1 && (
-                  <div className="nl-mobile-split-amount">
-                    <label>
-                      Split {index + 1} amount
-                      <input
-                        aria-label={`Split ${index + 1} amount`}
-                        inputMode="decimal"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={split.amount || ""}
-                        onChange={(event) =>
-                          splitChange(index, {
-                            amount: Number(event.target.value),
-                          })
-                        }
-                      />
-                    </label>
-                    <button
-                      className="nl-mobile-icon-action"
-                      aria-label={`Remove split ${index + 1}`}
-                      onClick={() => {
-                        const { tag_ids, splits } = removePart(tagging, index);
-                        change({
-                          tag_ids,
-                          splits:
-                            splits.length === 1
-                              ? [{ ...splits[0], amount: draft.amount }]
-                              : splits,
-                        });
-                        setPicker(null);
-                      }}
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                )}
-                {tagsEnabled && draft.splits.length > 1 && (
-                  <TagSelector
-                    compact
-                    list={tagList}
-                    label={`Tags for split ${index + 1}`}
-                    placeholder="Tag this split"
-                    selectedTagIds={split.tag_ids ?? []}
-                    onChange={(ids) => change(tagPart(tagging, index, ids))}
-                  />
-                )}
-              </div>
-            ))}
-            {draft.splits.length > 1 && (
-              <p className={remaining !== 0 ? "nl-negative" : "nl-accent"}>
-                {remaining === 0
-                  ? "The split amounts match the total."
-                  : `${formatCurrency(Math.abs(remaining))} ${remaining > 0 ? "left to assign" : "over the transaction total"}`}
+          <fieldset disabled={saving}>
+            <div className="nl-mobile-transaction-heading">
+              <p>
+                {formatReviewDate(draft.date)} · {accountName}
               </p>
-            )}
-          </section>
-          <details className="nl-mobile-edit-details">
-            <summary>
-              Edit transaction details <SlidersHorizontal size={16} />
-            </summary>
-            <div className="nl-form">
-              <label>
-                Merchant
-                <input
-                  value={draft.merchant}
-                  onChange={(event) => change({ merchant: event.target.value })}
-                />
-              </label>
-              <label>
-                Bank description
-                <textarea
-                  rows={3}
-                  value={draft.description}
-                  onChange={(event) =>
-                    change({ description: event.target.value })
-                  }
-                />
-              </label>
-              <div className="nl-mobile-field-pair">
-                <label>
-                  Date
-                  <input
-                    type="date"
-                    value={draft.date}
-                    onChange={(event) => change({ date: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Amount
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
-                    value={draft.amount || ""}
-                    onChange={(event) => {
-                      const amount = Number(event.target.value);
-                      change({
-                        amount,
-                        splits:
-                          edits.splits.length === 1
-                            ? [{ ...edits.splits[0], amount }]
-                            : edits.splits,
-                      });
+              <h2>{draft.merchant || draft.description}</h2>
+              <TransactionFlowAmount
+                amount={draft.amount}
+                transactionType={draft.transaction_type}
+                align="start"
+              />
+              <p className="nl-mobile-full-description">{draft.description}</p>
+            </div>
+            {duplicate && (
+              <div className="nl-notice">
+                <strong>
+                  {transaction.duplicateType === "within-file"
+                    ? "This may repeat another row in this file."
+                    : "This matches a transaction already imported."}
+                </strong>
+                <p>It is left out by default to avoid counting it twice.</p>
+                <label className="nl-mobile-switch">
+                  <OptionToggle
+                    checked={separate}
+                    onCheckedChange={(value) => {
+                      setSeparate(value);
+                      setDirty(true);
                     }}
                   />
+                  This is a separate transaction
                 </label>
+                {separate && (
+                  <p>This will add another transaction to your budget.</p>
+                )}
               </div>
-              <label>
-                Type
-                <NativeSelect
-                  value={draft.transaction_type}
-                  onChange={(event) =>
+            )}
+            <CategorySuggestionPanel
+              reviewed={transaction.categoryReview?.state === "reviewed"}
+              suggestion={sameAccount ? suggestion : undefined}
+              onAI={dirty ? undefined : onAI}
+              aiBusy={aiBusy}
+              onPreference={dirty ? undefined : onPreference}
+              busy={saving}
+              onChoose={(candidate) => {
+                const next = {
+                  ...draft,
+                  splits: [
+                    {
+                      categoryId: candidate.categoryId,
+                      categoryName: candidate.categoryName,
+                      amount: draft.amount,
+                    },
+                  ],
+                };
+                if (duplicate || dirty) change({ splits: next.splits });
+                else void finish(includeReviewedTransaction(next));
+              }}
+            />
+            <section
+              className="nl-mobile-envelope-choice"
+              aria-label="Transaction envelopes"
+            >
+              <div className="nl-mobile-section-heading">
+                <h3>
+                  {draft.splits.length > 1
+                    ? "Split between envelopes"
+                    : "Which envelope?"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
                     change({
-                      transaction_type: event.target.value as
-                        | "income"
-                        | "expense",
+                      splits: [
+                        ...draft.splits,
+                        {
+                          categoryId: 0,
+                          categoryName: "",
+                          amount: Math.max(0, remaining),
+                        },
+                      ],
                     })
                   }
                 >
-                  <option value="expense">Money out</option>
-                  <option value="income">Money in / refund</option>
-                </NativeSelect>
-              </label>
-              <label>
-                Account or card
-                <NativeSelect
-                  value={accountValue}
-                  onChange={(event) => {
-                    const [type, id] = event.target.value.split("-");
-                    change({
-                      account_id: type === "account" ? Number(id) : null,
-                      credit_card_id: type === "card" ? Number(id) : null,
-                    });
-                  }}
-                >
-                  <option value="none">No account assigned</option>
-                  <optgroup label="Accounts">
-                    {accounts.map((account) => (
-                      <option key={account.id} value={`account-${account.id}`}>
-                        {account.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Credit cards">
-                    {cards.map((card) => (
-                      <option key={card.id} value={`card-${card.id}`}>
-                        {card.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                </NativeSelect>
-              </label>
-              <label className="nl-mobile-switch">
-                <OptionToggle
-                  checked={!!draft.is_historical}
-                  onCheckedChange={(value) => change({ is_historical: value })}
-                />
-                Historical transaction
-              </label>
-              <small>
-                Historical transactions appear in reports without changing
-                current envelope balances.
-              </small>
-              {tagsEnabled && (
-                <TagSelector
-                  selectedTagIds={draft.tag_ids ?? []}
-                  onChange={(ids) => change(tagWhole(tagging, ids))}
-                  list={tagList}
-                  label={
-                    draft.splits.length > 1
-                      ? "Tags for the whole transaction"
-                      : "Tags"
-                  }
-                  transactionDescription={draft.description}
-                  categoryIds={draft.splits
-                    .map((split) => split.categoryId)
-                    .filter(Boolean)}
-                />
+                  <Plus size={15} />
+                  Split
+                </button>
+              </div>
+              {draft.splits.map((split, index) => (
+                <div className="nl-mobile-split" key={index}>
+                  <button
+                    className="nl-mobile-category-button"
+                    aria-label={`Choose envelope${draft.splits.length > 1 ? ` for split ${index + 1}` : ""}`}
+                    aria-expanded={picker === index}
+                    onClick={() => {
+                      setPicker(picker === index ? null : index);
+                      setCategorySearch("");
+                    }}
+                  >
+                    <span>
+                      {split.categoryName || "Choose an envelope"}
+                      {split.isAICategorized && (
+                        <small>AI suggestion · check before importing</small>
+                      )}
+                    </span>
+                    <ChevronRight size={18} />
+                  </button>
+                  {picker === index && (
+                    <div className="nl-mobile-category-picker">
+                      <input
+                        aria-label="Search envelopes"
+                        placeholder="Search envelopes…"
+                        value={categorySearch}
+                        onChange={(event) =>
+                          setCategorySearch(event.target.value)
+                        }
+                      />
+                      <label className="nl-mobile-switch">
+                        <OptionToggle
+                          checked={archived}
+                          onCheckedChange={setArchived}
+                        />
+                        Include archived envelopes
+                      </label>
+                      <div role="group" aria-label="Choose an envelope">
+                        {categoryChoices.map((category) => (
+                          <button
+                            key={category.id}
+                            type="button"
+                            aria-pressed={category.id === split.categoryId}
+                            onClick={() => {
+                              splitChange(index, {
+                                categoryId: category.id,
+                                categoryName: category.name,
+                              });
+                              setPicker(null);
+                            }}
+                          >
+                            <span>
+                              {category.name}
+                              {category.is_archived ? " (archived)" : ""}
+                            </span>
+                            {category.id === split.categoryId && (
+                              <Check size={16} />
+                            )}
+                          </button>
+                        ))}
+                        {!categoryChoices.length && <p>No matching envelopes.</p>}
+                      </div>
+                    </div>
+                  )}
+                  {draft.splits.length > 1 && (
+                    <div className="nl-mobile-split-amount">
+                      <label>
+                        Split {index + 1} amount
+                        <input
+                          aria-label={`Split ${index + 1} amount`}
+                          inputMode="decimal"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={split.amount || ""}
+                          onChange={(event) =>
+                            splitChange(index, {
+                              amount: Number(event.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <button
+                        className="nl-mobile-icon-action"
+                        aria-label={`Remove split ${index + 1}`}
+                        onClick={() => {
+                          const { tag_ids, splits } = removePart(tagging, index);
+                          change({
+                            tag_ids,
+                            splits:
+                              splits.length === 1
+                                ? [{ ...splits[0], amount: draft.amount }]
+                                : splits,
+                          });
+                          setPicker(null);
+                        }}
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
+                  )}
+                  {tagsEnabled && draft.splits.length > 1 && (
+                    <TagSelector
+                      compact
+                      list={tagList}
+                      label={`Tags for split ${index + 1}`}
+                      placeholder="Tag this split"
+                      selectedTagIds={split.tag_ids ?? []}
+                      onChange={(ids) => change(tagPart(tagging, index, ids))}
+                    />
+                  )}
+                </div>
+              ))}
+              {draft.splits.length > 1 && (
+                <p className={remaining !== 0 ? "nl-negative" : "nl-accent"}>
+                  {remaining === 0
+                    ? "The split amounts match the total."
+                    : `${formatCurrency(Math.abs(remaining))} ${remaining > 0 ? "left to assign" : "over the transaction total"}`}
+                </p>
               )}
-            </div>
-          </details>
-          {draft.is_historical && (
-            <p className="nl-footnote">
-              Historical · won’t change your current envelope balances.
-            </p>
-          )}
-        </fieldset>
+            </section>
+            <details className="nl-mobile-edit-details">
+              <summary>
+                Edit transaction details <SlidersHorizontal size={16} />
+              </summary>
+              <div className="nl-form">
+                <label>
+                  Merchant
+                  <input
+                    value={draft.merchant}
+                    onChange={(event) => change({ merchant: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Bank description
+                  <textarea
+                    rows={3}
+                    value={draft.description}
+                    onChange={(event) =>
+                      change({ description: event.target.value })
+                    }
+                  />
+                </label>
+                <div className="nl-mobile-field-pair">
+                  <label>
+                    Date
+                    <input
+                      type="date"
+                      value={draft.date}
+                      onChange={(event) => change({ date: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Amount
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      value={draft.amount || ""}
+                      onChange={(event) => {
+                        const amount = Number(event.target.value);
+                        change({
+                          amount,
+                          splits:
+                            edits.splits.length === 1
+                              ? [{ ...edits.splits[0], amount }]
+                              : edits.splits,
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Type
+                  <NativeSelect
+                    value={draft.transaction_type}
+                    onChange={(event) =>
+                      change({
+                        transaction_type: event.target.value as
+                          | "income"
+                          | "expense",
+                      })
+                    }
+                  >
+                    <option value="expense">Money out</option>
+                    <option value="income">Money in / refund</option>
+                  </NativeSelect>
+                </label>
+                <label>
+                  Account or card
+                  <NativeSelect
+                    value={accountValue}
+                    onChange={(event) => {
+                      const [type, id] = event.target.value.split("-");
+                      change({
+                        account_id: type === "account" ? Number(id) : null,
+                        credit_card_id: type === "card" ? Number(id) : null,
+                      });
+                    }}
+                  >
+                    <option value="none">No account assigned</option>
+                    <optgroup label="Accounts">
+                      {accounts.map((account) => (
+                        <option key={account.id} value={`account-${account.id}`}>
+                          {account.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Credit cards">
+                      {cards.map((card) => (
+                        <option key={card.id} value={`card-${card.id}`}>
+                          {card.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </NativeSelect>
+                </label>
+                <label className="nl-mobile-switch">
+                  <OptionToggle
+                    checked={!!draft.is_historical}
+                    onCheckedChange={(value) => change({ is_historical: value })}
+                  />
+                  Historical transaction
+                </label>
+                <small>
+                  Historical transactions appear in reports without changing
+                  current envelope balances.
+                </small>
+                {tagsEnabled && (
+                  <TagSelector
+                    selectedTagIds={draft.tag_ids ?? []}
+                    onChange={(ids) => change(tagWhole(tagging, ids))}
+                    list={tagList}
+                    label={
+                      draft.splits.length > 1
+                        ? "Tags for the whole transaction"
+                        : "Tags"
+                    }
+                    transactionDescription={draft.description}
+                    categoryIds={draft.splits
+                      .map((split) => split.categoryId)
+                      .filter(Boolean)}
+                  />
+                )}
+              </div>
+            </details>
+            {draft.is_historical && (
+              <p className="nl-footnote">
+                Historical · won’t change your current envelope balances.
+              </p>
+            )}
+          </fieldset>
+        </div>
         <div className="nl-mobile-review-footer">
           {error && (
-            <p className="nl-error" role="alert">
+            <p className="nl-error" role="alert" ref={revealPopupFeedback}>
               {error}
             </p>
           )}
           {discarding ? (
-            <div className="nl-mobile-discard" role="alert">
+            <div className="nl-mobile-discard" role="alert" ref={revealPopupFeedback}>
               <p>Discard your changes to this transaction?</p>
               <div>
                 <button
                   className="nl-secondary"
+                  autoFocus
                   onClick={() => setDiscarding(false)}
                 >
                   Keep editing
@@ -613,6 +620,7 @@ export default function MobileTransactionReview({
                 </button>
                 <button
                   className="nl-primary"
+                  aria-busy={saving}
                   disabled={saving || (duplicate && !separate)}
                   onClick={include}
                 >

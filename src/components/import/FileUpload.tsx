@@ -296,7 +296,7 @@ export default function FileUpload({
       />
 
       <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !busy) close(); }}>
-        <DialogContent className="grid max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
+        <DialogContent className="nl-file-review grid max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{mustMatch ? 'Choose the account' : 'Check your import'}</DialogTitle>
             <DialogDescription>
