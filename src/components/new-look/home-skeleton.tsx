@@ -178,16 +178,16 @@ export function HomeSkeletonContent({ showNetWorth = false, showGoals = false }:
               <HomeWorthSkeleton />
             </section>
           )}
+          <section className="nl-panel nl-home-accounts">
+            <h2>Account balances</h2>
+            <HomeRowsSkeleton label="Loading included balances" accounts />
+          </section>
           {showGoals && (
             <section className="nl-panel nl-home-goals">
               <h2 className="nl-icon-heading"><Target size={20} /> Goals</h2>
               <HomeGoalsSkeleton />
             </section>
           )}
-          <section className="nl-panel nl-home-accounts">
-            <h2>Account balances</h2>
-            <HomeRowsSkeleton label="Loading included balances" accounts />
-          </section>
         </div>
       </div>
     </div>

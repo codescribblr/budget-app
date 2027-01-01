@@ -132,7 +132,6 @@ function HomeContent() {
         </div>
         <div className="nl-home-column">
           <HomeNetWorth />
-          <HomeGoals />
           <HomeAccounts
             accounts={data.accounts}
             cards={data.cards}
@@ -140,6 +139,7 @@ function HomeContent() {
             loading={!activity.data && !activity.error}
           />
           <HomeOwned />
+          <HomeGoals />
         </div>
       </div>
     </>

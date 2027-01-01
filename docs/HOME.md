@@ -23,9 +23,9 @@ Someone who opens Jarback a few times a week, often on a phone, usually for one 
 | **Your envelopes** | One line each: balance, what it gets each month, and what's coming up. Search finds the rest. |
 | **What stands out** | Up to three things in their own numbers that are different from usual, each with a link to act on it. Not there when nothing is. |
 | **Net worth** | The total and the change over 30 days. |
-| **Goals** | The ones that are past due, falling behind or due soon. Otherwise, the one due next. |
 | **Account balances** | The six used most. The rest are folded away. |
 | **Everything else** | Property, investments, vehicles and other assets, and loans, folded by kind with a total for each. |
+| **Goals** | The ones that are past due, falling behind or due soon. Otherwise, the one due next. |
 
 The rules for **What stands out** and **Goals** are in [their own note](HOME_INSIGHTS.md).
 

@@ -52,7 +52,7 @@ AI comes in one step later: the Assistant offers the top observation as a starte
 
 ## Goals
 
-Shown with Premium and Goals turned on, when there's at least one goal in progress. The rules are in [`home-goals.ts`](../src/lib/home-goals.ts).
+Shown with Premium and Goals turned on, when there's at least one goal in progress. It's the last card, because goals aren't what people open their budget to check. The rules are in [`home-goals.ts`](../src/lib/home-goals.ts).
 
 Up to three goals that need a look, in this order:
 
