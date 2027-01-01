@@ -16,7 +16,6 @@ import {
   ListOrdered,
   Mail,
   Mails,
-  Palmtree,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -81,9 +80,7 @@ export const morePages: readonly Destination[] = [
 ];
 
 /** Tools the new look doesn't have yet. These open in the classic look. */
-export const classicPages: readonly Destination[] = [
-  { href: "/reports/retirement-planning", label: "Retirement forecast", icon: Palmtree, keywords: "planning social security rmd future", needs: ["retirement_planning"] },
-];
+export const classicPages: readonly Destination[] = [];
 
 /** Each opens a form that's ready to fill in. Only somebody who can edit the budget sees them. */
 export const quickActions: readonly (Destination & { /** Offered before anything is typed. */ first?: boolean })[] = [

@@ -7,6 +7,7 @@ import {
   Home,
   Landmark,
   Mail,
+  Palmtree,
   ReceiptText,
   Repeat,
   Scale,
@@ -58,6 +59,7 @@ export const navigationGroups: readonly DestinationGroup[] = [
     { href: "/new/income", label: "Income", icon: Banknote, keywords: "pay salary paycheck sources taxes" },
     { href: "/new/payday", label: "Allocate paycheck", icon: Wallet, keywords: "payday money movement fund envelopes assign distribute" },
     { href: "/new/goals", label: "Goals & buffer", icon: Target, keywords: "savings debt payoff targets income", needs: ["goals", "income_buffer"] },
+    { href: "/new/retirement", label: "Retirement", icon: Palmtree, keywords: "planning forecast social security rmd future", needs: ["retirement_planning"] },
   ] },
   { label: "Insights", links: [
     { href: "/new/reports", label: "Reports", icon: ChartNoAxesCombined, keywords: "spending review charts category merchants analysis" },

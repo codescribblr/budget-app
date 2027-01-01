@@ -109,9 +109,9 @@ The bell and preferences are covered. Full inbox, unread/archive views, detail p
 
 ### N10 — Retirement projections
 
-**Status: backlog; separate design pass.**
+**Status: built.**
 
-Current net worth and history are covered. Retirement timing, forecast assumptions, timeline events, and investment distributions remain in classic. These need an understandable planning workflow with assumptions and uncertainty visible, rather than a copy of the existing long form.
+`/new/retirement` answers when someone could retire, whether the money would last, and what would change that most. It works from the budgets that count and the plan saved in classic, and both pages read and write the same plan. [RETIREMENT.md](RETIREMENT.md) has the design, the rules with their sources, and the assumptions. Classic keeps its own calculation, so the two can give different answers for the same plan.
 
 ### N11 — Property valuation workflows
 

@@ -43,6 +43,7 @@ import "./holdings.css";
 import "./subscriptions/subscriptions.css";
 import "./tags/tags.css";
 import "./search/search.css";
+import "./retirement/retirement.css";
 import "./notifications/notifications.css";
 import "./popup-layout.css";
 

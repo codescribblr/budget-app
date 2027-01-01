@@ -132,7 +132,18 @@ function NetWorthContent() {
           </button>
         </div>
       ) : (
-        <WorthAcrossBudgets data={data} />
+        <>
+          <WorthAcrossBudgets data={data} />
+          <div className="nl-position-guidance">
+            <div>
+              <h2>Could this carry you through retirement?</h2>
+              <p>See when you could stop working, and what would change that most.</p>
+            </div>
+            <Link className="nl-secondary" href="/new/retirement">
+              See your retirement estimate <ArrowRight size={15} />
+            </Link>
+          </div>
+        </>
       )}
     </div>
   );

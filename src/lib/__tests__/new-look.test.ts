@@ -43,6 +43,8 @@ describe("interface navigation", () => {
     );
     expect(interfaceRoute("/new/imports/abc", "classic")).toBe("/imports/abc");
     expect(interfaceRoute("/settings", "new")).toBe("/new/settings");
+    expect(interfaceRoute("/reports/retirement-planning", "new")).toBe("/new/retirement");
+    expect(interfaceRoute("/new/retirement", "classic")).toBe("/reports/retirement-planning");
     expect(interfaceRoute("/transactions/duplicates", "new")).toBe("/new/transactions/duplicates");
     for (const [classic, modern] of [["/tags", "/new/tags"], ["/tags/rules", "/new/tags/rules"]]) {
       expect(interfaceRoute(classic, "new")).toBe(modern);
