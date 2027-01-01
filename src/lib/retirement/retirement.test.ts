@@ -257,6 +257,10 @@ describe("the answers", () => {
     expect([lasts({ saving: 800 + save! }), lasts({ saving: 800 + save! - 10 })]).toEqual([true, false]);
     expect([lasts({ spending: 4_200 - spend! }), lasts({ spending: 4_200 - spend! + 10 })]).toEqual([true, false]);
   });
+  it("doesn't suggest living on less than half", () => {
+    const empty = { ...nothing, birthYear: 1990 };
+    expect(waysToClose(empty, { ...still, retirementAge: 67, throughAge: 95, spending: 3_000 }).spend).toBeNull();
+  });
   it("ranks by years until they could retire, then how long it lasts, then dollars, and never lists one that does nothing", () => {
     const found = levers(facts, plan, outlook(facts, plan));
     const kinds = found.map(({ effect }) => effect.kind), order = ["retire", "lasts", "left"];

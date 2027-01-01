@@ -24,7 +24,7 @@ export function Controls({ facts, plan, saved, change }: { facts: RetirementFact
       />}
       <Dollars
         label={retired ? "Spend each month" : "Spend each month then"} value={Math.round(plan.spending ?? fromBudget)} onChange={(spending) => change({ spending })}
-        hint={plan.spending === null ? "From your envelopes, without goals. Loan payments are added until they end." : `Your envelopes come to ${about(fromBudget)}. Loan payments are added until they end.`}
+        hint={fromBudget < 1 ? "In today’s prices. Loan payments are added until they end." : plan.spending === null ? "From your envelopes, without goals. Loan payments are added until they end." : `Your envelopes come to ${about(fromBudget)}. Loan payments are added until they end.`}
         reset={plan.spending !== null && fromBudget > 0 ? { label: "Use my envelopes", to: () => change({ spending: null }) } : undefined}
       />
       {!retired && (

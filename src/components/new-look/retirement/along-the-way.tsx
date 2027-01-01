@@ -100,7 +100,7 @@ export function EventDialog({ event, plan, facts, change, onClose }: { event: Li
       </div>
       {draft.type === "expense_change" && <p className="nl-setup-help">This is for everything you’d spend in a year, with any loan payments you’d still have. It only matters after you retire, and prices keep rising from there.</p>}
       <label>Name (optional)
-        <input value={draft.name} onChange={(change) => set({ name: change.target.value })} maxLength={80} placeholder={draft.type === "one_time_expense" ? "Wedding" : draft.type === "expense_change" ? "Move somewhere cheaper" : "Inheritance"} />
+        <input value={draft.name} onChange={(change) => set({ name: change.target.value })} maxLength={80} placeholder={{ windfall: "Inheritance", one_time_expense: "Wedding", liquidation: "Move somewhere smaller", expense_change: "Move somewhere cheaper" }[draft.type]} />
       </label>
     </SetupDialog>
   );

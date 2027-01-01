@@ -72,11 +72,11 @@ Retire at 67, plan through 95, prices up 3%, pay up 3%, investments without thei
 - An investment recorded at 0% growth uses the general rate. New assets start at 0, so a 0 almost always means nobody set it.
 - An account named like a 401(k) or traditional IRA counts as pre-tax even if it wasn't marked.
 - Retirement deductions in a paycheck and retirement goals count as saving.
-- An income source that's a pension or Social Security keeps going after retirement.
+- An income source that's a pension or Social Security keeps going after retirement and rises with prices. The page says that's an assumption for a pension. Social Security that's already in the budget isn't estimated again, and the possible cut from 2033 applies to it too.
 
 ## Saved plans
 
-Plans stay in `forecast_settings`, one per person, in the same JSON that classic reads. No migration is needed. Saving uses the existing revision check (`save_personal_preferences`), so a change on another device is never overwritten silently. That function replaces the saved plan with what it gets, so the page’s endpoint always sends the whole plan with the change in it.
+Plans stay in `forecast_settings`, one per person, in the same JSON that classic reads. No migration is needed. Saving uses the existing revision check (`save_personal_preferences`), so a change on another device is never overwritten silently. That function replaces the saved plan with what it gets, so the page's endpoint always sends the whole plan with the change in it.
 
 Keys only the new page uses, which classic keeps and ignores: `retirement_monthly_spending`, `retirement_monthly_saving`, `social_security_amount`, `social_security_reduced`, `investment_growth_rate`, `cash_growth_rate`, `retirement_tax_rate`, `excluded_asset_ids`, `save_paid_off_loans`.
 

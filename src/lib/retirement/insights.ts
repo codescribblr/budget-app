@@ -53,7 +53,8 @@ export function waysToClose(facts: RetirementFacts, plan: RetirementPlan, shift 
   return {
     later: retired ? null : earliestAge(facts, plan, shift),
     save: retired ? null : smallest(Math.max(2_000, facts.workPay), (amount) => lasts({ saving: saving + amount })),
-    spend: smallest(Math.floor(spending / 10) * 10, (amount) => lasts({ spending: Math.max(0, spending - amount) })),
+    // Nobody can plan on living on less than half of what they spend.
+    spend: smallest(Math.floor(spending / 20) * 10, (amount) => lasts({ spending: Math.max(0, spending - amount) })),
   };
 }
 

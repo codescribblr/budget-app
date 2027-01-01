@@ -44,7 +44,7 @@ export function MissingBasics({ page, year, onSaved }: { page: RetirementPage; y
         onSaved({ plan: plan.settings, planRevision: plan.revision });
       }
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(failure instanceof TypeError ? "We couldn’t reach Jarback. Check your connection and try again." : (failure as Error).message);
     } finally {
       busy.current = false;
       setSaving(false);

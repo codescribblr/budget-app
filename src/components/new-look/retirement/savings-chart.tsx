@@ -23,7 +23,11 @@ export function SavingsChart({ now, before, plan }: { now: Outlook; before: Outl
   // Strong growth for decades would flatten everything else, so the band is cut off well above the line.
   const highest = Math.max(...rows.map(({ range }) => range[1]), before ? Math.max(...rows.map(({ saved }) => saved ?? 0)) : 0);
   const step = evenStep(Math.max(1_000, Math.min(highest, top * 2)) / 4), ceiling = step * 4;
-  const summary = `Your savings start at ${roughly(first.expected)} and ${now.expected.runsOut === null ? `are about ${roughly(last.expected)} at ${last.age}` : `run out around ${now.expected.runsOut}`} if investments grow as expected.`;
+  const runsOut = now.expected.runsOut;
+  /** Two labels this close would print on top of each other, so each moves to its own side. */
+  const close = runsOut !== null && retires !== undefined && runsOut - retires < (last.age - first.age) * 0.15;
+  const label = (value: string, dx: number) => ({ value, position: "top" as const, fill: "var(--foreground)", fontSize: 11, dx: close ? dx : 0 });
+  const summary = `Your savings start at ${roughly(first.expected)} and ${runsOut === null ? `are about ${roughly(last.expected)} at ${last.age}` : `run out around ${runsOut}`} if investments grow as expected.`;
   return (
     <section className="nl-panel nl-retire-chart" aria-labelledby="retire-chart-title">
       <h2 id="retire-chart-title">Your savings as you get older</h2>
@@ -34,15 +38,15 @@ export function SavingsChart({ now, before, plan }: { now: Outlook; before: Outl
       </ul>
       <div className="nl-retire-plot" role="img" aria-label={`${summary} Every year is in the table below.`}>
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: 24, right: 12, bottom: 4, left: 0 }}>
+          <ComposedChart data={rows} margin={{ top: 24, right: 24, bottom: 4, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
             <XAxis dataKey="age" type="number" domain={["dataMin", "dataMax"]} tickLine={false} axisLine={false} minTickGap={28} allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
             <YAxis width={56} tickLine={false} axisLine={false} domain={[0, ceiling]} ticks={[0, 1, 2, 3, 4].map((at) => at * step)} allowDataOverflow tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={compact} />
             <Area dataKey="range" type="monotone" stroke="none" fill="var(--chart-1)" fillOpacity={0.18} isAnimationActive={false} activeDot={false} />
             {before && <Line dataKey="saved" type="monotone" stroke="var(--muted-foreground)" strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={false} isAnimationActive={false} />}
             <Line dataKey="expected" type="monotone" stroke="var(--chart-1)" strokeWidth={2.5} dot={false} isAnimationActive={false} activeDot={{ r: 5, fill: "var(--chart-1)", stroke: "var(--card)", strokeWidth: 2 }} />
-            {retires !== undefined && retires > first.age && <ReferenceLine x={retires} stroke="var(--muted-foreground)" strokeDasharray="2 4" label={{ value: "Retire", position: "top", fill: "var(--foreground)", fontSize: 11 }} />}
-            {now.expected.runsOut !== null && <ReferenceLine x={now.expected.runsOut} stroke="var(--nl-negative)" strokeDasharray="2 4" label={{ value: "Runs out", position: "top", fill: "var(--foreground)", fontSize: 11 }} />}
+            {retires !== undefined && retires > first.age && <ReferenceLine x={retires} stroke="var(--muted-foreground)" strokeDasharray="2 4" label={label("Retire", -20)} />}
+            {runsOut !== null && <ReferenceLine x={runsOut} stroke="var(--nl-negative)" strokeDasharray="2 4" label={label("Runs out", 26)} />}
             <Tooltip content={({ active, payload }) => {
               const row = payload?.[0]?.payload as (typeof rows)[number] | undefined;
               return active && row ? (
