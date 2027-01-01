@@ -378,8 +378,9 @@ export default function CategoryDetailPage({ categoryId }: { categoryId: string 
     try {
       const res = await fetch(`/api/categories/${category.id}`, { method: 'DELETE' });
       if (!res.ok) {
-        const msg = await handleApiError(res, 'Failed to delete category');
-        throw new Error(msg || 'Failed to delete category');
+        // Shows the server's reason.
+        await handleApiError(res, 'Failed to delete category');
+        return;
       }
       toast.success('Category deleted');
       router.push('/categories');
@@ -674,7 +675,7 @@ export default function CategoryDetailPage({ categoryId }: { categoryId: string 
           <AlertDialogHeader>
             <AlertDialogTitle>Delete category?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete “{category.name}”. If this category is used by existing transactions, consider archiving instead.
+              This will permanently delete “{category.name}”. A category with money or transactions can’t be deleted. Archive it instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

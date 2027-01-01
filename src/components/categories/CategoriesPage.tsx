@@ -53,6 +53,7 @@ import { useFeature } from '@/contexts/FeatureContext';
 import { useShiftClickSelection } from '@/hooks/useShiftClickSelection';
 import { toast } from 'sonner';
 import { handleApiError } from '@/lib/api-error-handler';
+import { deleteCategories, explainRefused } from '@/lib/delete-categories';
 import {
   DndContext,
   closestCenter,
@@ -448,7 +449,11 @@ export default function CategoriesPage() {
     // Keep selection aligned with current filtered set
     if (!bulkMode) return;
     const visibleIds = new Set(filteredCategories.map((c) => c.id));
-    setSelectedIds((cur) => new Set(Array.from(cur).filter((id) => visibleIds.has(id))));
+    // Keep the same set when nothing dropped out. The filtered list is new on every render, so a new set would loop.
+    setSelectedIds((cur) => {
+      const kept = Array.from(cur).filter((id) => visibleIds.has(id));
+      return kept.length === cur.size ? cur : new Set(kept);
+    });
   }, [bulkMode, filteredCategories]);
 
   const clearSelection = () => setSelectedIds(new Set());
@@ -507,29 +512,24 @@ export default function CategoriesPage() {
   };
 
   const bulkDelete = async () => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
+    const selected = categories.filter((c) => selectedIds.has(c.id));
+    if (selected.length === 0) return;
     setBulkDeleteDialogOpen(false);
     const prev = categories;
     setCategories((cur) => cur.filter((c) => !selectedIds.has(c.id)));
 
-    try {
-      // Delete sequentially to keep server load reasonable
-      for (const id of ids) {
-        const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
-        if (!res.ok) {
-          const msg = await handleApiError(res, 'Failed to delete category');
-          throw new Error(msg || 'Failed to delete category');
-        }
-      }
-      toast.success('Categories deleted');
+    const { deleted, refused } = await deleteCategories(selected);
+    const count = (n: number) => `${n} ${n === 1 ? 'category' : 'categories'}`;
+    if (deleted.size > 0) toast.success(`${count(deleted.size)} deleted`);
+    if (refused.length === 0) {
       clearSelection();
       setBulkMode(false);
-    } catch (e) {
-      console.error(e);
-      setCategories(prev);
-      toast.error('Failed to delete one or more categories');
+      return;
     }
+    // Put back only what is still there, and keep it selected so it can be archived instead.
+    setCategories(prev.filter((c) => !deleted.has(c.id)));
+    setSelectedIds(new Set(refused.map((c) => c.id)));
+    toast.error(`${count(refused.length)} not deleted`, { description: explainRefused(refused), duration: 10000 });
   };
 
   const startEdit = (category: Category) => {
@@ -648,8 +648,10 @@ export default function CategoriesPage() {
     try {
       const res = await fetch(`/api/categories/${categoryToDelete.id}`, { method: 'DELETE' });
       if (!res.ok) {
-        const msg = await handleApiError(res, 'Failed to delete category');
-        throw new Error(msg || 'Failed to delete category');
+        // Shows the server's reason.
+        await handleApiError(res, 'Failed to delete category');
+        setCategories(prev);
+        return;
       }
       toast.success('Category deleted');
     } catch (e) {
@@ -1476,7 +1478,7 @@ export default function CategoriesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete category?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete “{categoryToDelete?.name}”. If this category is used by existing transactions, consider archiving instead.
+              This will permanently delete “{categoryToDelete?.name}”. A category with money or transactions can’t be deleted. Archive it instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1520,7 +1522,7 @@ export default function CategoriesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete selected categories?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete {selectedIds.size} category{selectedIds.size === 1 ? '' : 'ies'}. If any are used by existing transactions, consider archiving instead.
+              This will permanently delete {selectedIds.size} {selectedIds.size === 1 ? 'category' : 'categories'}. Any with money or transactions will be kept. Archive those instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

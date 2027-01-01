@@ -1696,7 +1696,7 @@ export default function CategoryList({ categories, summary, onUpdate, onUpdateSu
               <div>
                 Are you sure you want to delete <strong>"{categoryToDelete?.name}"</strong>?
                 <div className="mt-2 text-sm text-muted-foreground">
-                  This will also delete all transactions associated with this category.
+                  A category with money or transactions can’t be deleted. Archive it from the Categories page instead.
                 </div>
                 <div className="mt-2 text-destructive font-semibold">
                   This action cannot be undone.

@@ -336,20 +336,6 @@ export async function updateCategory(
   return category as Category;
 }
 
-export async function deleteCategory(id: number): Promise<void> {
-  const { supabase } = await getAuthenticatedUser();
-  const accountId = await getActiveAccountId();
-  if (!accountId) throw new Error('No budget is open');
-
-  const { error } = await supabase
-    .from('categories')
-    .delete()
-    .eq('id', id)
-    .eq('account_id', accountId);
-
-  if (error) throw error;
-}
-
 export async function setCategoriesArchived(
   categoryIds: number[],
   is_archived: boolean
