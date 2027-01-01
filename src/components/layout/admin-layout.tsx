@@ -1,17 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AdminSidebar, adminTitle } from "./admin-sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { NotificationProvider } from "@/components/new-look/notifications/provider";
 import { NotificationBell } from "@/components/new-look/notifications/bell";
+import { BudgetSwitcher } from "@/components/new-look/budgets/switcher";
 import "@/components/new-look/new-look.css";
 import "@/components/new-look/notifications/notifications.css";
+import "@/components/new-look/popup-layout.css";
 import "@/components/admin/reports/admin.css";
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -64,9 +65,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               <header className="nl-topbar">
                 <button ref={opener} className="nl-menu-toggle" aria-label="Open navigation" aria-controls="admin-nav"
                   aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={21} /></button>
+                <BudgetSwitcher admin compact="phone" />
                 <span className="nl-breadcrumb"><b>Jarback Admin</b><span>/</span>{title}</span>
                 <div className="nl-top-actions">
-                  <Link href="/new" className="ar-budget"><ArrowLeft size={15} />Back to budget</Link>
                   <NotificationBell />
                   <ThemeToggle />
                 </div>

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard, Store, Settings, Shield, Bell, MessageSquare, Link2, Users,
-  BookOpen, Sparkles, KeyRound, ChartNoAxesCombined, TestTube, ArrowLeft, X, Lightbulb,
+  LayoutDashboard, Store, Settings, Bell, MessageSquare, Link2, Users,
+  BookOpen, Sparkles, KeyRound, ChartNoAxesCombined, TestTube, X, Lightbulb,
 } from "lucide-react";
+import { BudgetSwitcher } from "@/components/new-look/budgets/switcher";
 import { UserMenu } from "./user-menu";
 
 const groups = [
@@ -42,7 +43,7 @@ export function AdminSidebar({ close }: { close: () => void }) {
   const title = adminTitle(usePathname());
   return <>
     <div className="nl-brand">
-      <Link href="/admin" onClick={close}><Shield size={19} /> Jarback Admin</Link>
+      <BudgetSwitcher admin onNavigate={close} />
       <button className="nl-mobile-close" aria-label="Close navigation" onClick={close}><X size={20} /></button>
     </div>
     {groups.map(group => <div key={group.label}>
@@ -57,7 +58,6 @@ export function AdminSidebar({ close }: { close: () => void }) {
       </nav>
     </div>)}
     <div className="nl-sidebar-bottom">
-      <Link href="/new"><ArrowLeft size={17} /> Back to budget</Link>
       <UserMenu />
     </div>
   </>;
