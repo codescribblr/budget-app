@@ -20,6 +20,8 @@ export function BudgetFreshness() {
   // report. The coordinator's successful check is the relevant timestamp;
   // an old, still-valid individual GET must not pin it to the initial load.
   const checked = lastUpdated;
+  // Help is mostly words, and this would push them down just as somebody reaches for one.
+  if (/^\/new\/help(\/|$)/.test(path)) return null;
   // Nothing to be up to date with yet.
   if (!data && worksWithoutBudget(path)) return null;
   return (

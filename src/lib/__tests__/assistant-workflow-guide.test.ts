@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAppWorkflowDocumentation } from "../ai/workflow-guide";
+import { buildWorkflowPromptInstructions, getAppWorkflowDocumentation } from "../ai/workflow-guide";
 
 describe("assistant envelope guidance", () => {
   it("points the new workspace to Envelopes and distinguishes drafts from balance changes", () => {
@@ -8,8 +8,12 @@ describe("assistant envelope guidance", () => {
     expect(guide).not.toContain("/new/plan");
     expect(guide).not.toContain("/help/features/categories");
     for (const section of ["monthly-budget", "suggestions", "cover"]) {
-      expect(guide).toContain(`/help/features/envelopes#${section}`);
+      expect(guide).toContain(`/new/help/plan-your-month#${section}`);
     }
+    // It names the new articles only, and never the wizards that setup replaced.
+    expect(guide.match(/(?<!\/new)\/help\//g)).toBeNull();
+    expect(guide).not.toMatch(/wizard/i);
+    expect(buildWorkflowPromptInstructions("new")).toContain("/new/help/irregular-income");
     expect(guide).toContain("Review changes → Save changes");
     expect(guide).toContain("Allocate paycheck");
     expect(guide).toContain("Discarding budget edits cannot undo them");
@@ -22,5 +26,6 @@ describe("assistant envelope guidance", () => {
     expect(guide).toContain("Money Movement");
     expect(guide).not.toContain("/new/budget");
     expect(guide).not.toContain("/help/features/envelopes");
+    expect(guide).not.toContain("/new/help");
   });
 });

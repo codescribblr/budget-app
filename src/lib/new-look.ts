@@ -1,3 +1,4 @@
+import { classicHelpPath, newHelpPath } from "@/lib/help/moved";
 import type { Category, DashboardSummary } from "@/lib/types";
 
 export const INTERFACE_COOKIE = "budget-interface";
@@ -36,6 +37,8 @@ export const isNotificationPath = (path: string) => /^\/notifications(?:\/\d+)?\
 export function interfaceRoute(pathname: string, target: "new" | "classic", fallback = target === "new" ? "/new" : "/dashboard") {
   if (target === "new" && isNotificationPath(pathname)) return `/new${pathname}`;
   if (target === "classic" && pathname.startsWith("/new/") && isNotificationPath(pathname.slice(4))) return pathname.slice(4);
+  const help = target === "new" ? newHelpPath(pathname) : classicHelpPath(pathname);
+  if (help) return help;
   if (target === "new" && /^\/(accounts|credit-cards)\/\d+$/.test(pathname)) return `/new${pathname}`;
   if (target === "classic" && /^\/new\/(accounts|credit-cards)\/\d+$/.test(pathname)) return pathname.slice(4);
   if (target === "new" && /^\/pending-checks\/\d+$/.test(pathname)) return "/new/pending-checks";
@@ -77,7 +80,7 @@ export function currentInterfacePath(path: string, modern: boolean) {
   if (!modern) return path;
   if (isNotificationPath(base) || base === "/settings" || base.startsWith("/settings/") || base === "/imports" || base.startsWith("/imports/")) return `/new${path}`;
   if (base === "/dashboard") return path.replace("/dashboard", "/new");
-  return path;
+  return newHelpPath(path) ?? path;
 }
 
 export function localDate(date = new Date()) {
