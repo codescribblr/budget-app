@@ -9,6 +9,7 @@ export function useBudgets() {
   const [data, setData] = useState<BudgetAccountsData | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
+    setFailed(false);
     fetchBudgetAccounts().then((next) => { setData(next); setFailed(false); }, () => setFailed(true));
   }, []);
   useEffect(() => {

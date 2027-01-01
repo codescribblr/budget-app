@@ -1,16 +1,14 @@
 .ar-shell .nl-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.ar-shell .nl-brand a, .ar-inline, .ar-budget, .ar-button, .ar-filters label {
+.ar-inline, .ar-button, .ar-filters label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.ar-shell .nl-brand a { padding: 4px 10px; font-size: 17px; font-weight: 700; letter-spacing: -.6px; color: var(--primary); flex: 1; }
 .ar-shell .nl-sidebar nav { gap: 2px; margin-bottom: 20px; }
 .ar-shell .nl-sidebar nav a { padding: 8px 10px; font-size: 13px; gap: 9px; }
 .ar-shell .nl-sidebar nav a svg { flex: none; }
 .ar-shell .nl-sidebar-bottom { padding-top: 0; }
 .ar-shell .nl-nav-label { margin-bottom: 7px; }
-.ar-budget { font-size: 13px; color: var(--primary); font-weight: 600; padding: 8px; }
 .ar-reports .nl-page-heading { align-items: center; flex-wrap: wrap; margin-bottom: 14px; gap: 12px; }
 .ar-reports .nl-page-heading h1 { margin: 2px 0; }
 .ar-panel > h1 { font-size: 26px; font-weight: 700; letter-spacing: -.8px; }
@@ -25,7 +23,7 @@
 .ar-button:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
 .ar-tabs { flex-wrap: wrap; overflow: visible; margin-bottom: 16px; }
 .ar-tabs a { color: var(--muted-foreground); padding: 10px 16px; font-weight: 500; border-bottom: 2px solid transparent; }
-.ar-tabs a:hover, .ar-next a:hover, .ar-budget:hover { background: var(--muted); }
+.ar-tabs a:hover, .ar-next a:hover { background: var(--muted); }
 .ar-tabs a.active { color: var(--primary); border-color: var(--primary); font-weight: 650; }
 .ar-stack, .ar-grid, .ar-cards, .ar-bars { display: grid; gap: 18px; grid-template-columns: minmax(0,1fr); }
 .ar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

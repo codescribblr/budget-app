@@ -1,7 +1,9 @@
 .nl-budget-swatch { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; color: #fff; font-size: 15px; font-weight: 650; line-height: 1; }
 .nl-budget-swatch[data-small="true"] { width: 24px; height: 24px; border-radius: 6px; font-size: 12px; }
 
-.nl-budget-switcher { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 7px 8px; border-radius: 8px; text-align: left; color: var(--foreground); }
+.nl-budget-switcher { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 7px 12px 7px 8px; border-radius: 8px; text-align: left; color: var(--foreground); }
+.nl-budget-switcher .nl-budget-placeholder { color: var(--muted-foreground); background: var(--muted); }
+.nl-budget-switcher .nl-budget-admin { color: var(--primary-foreground); background: var(--primary); }
 .nl-budget-switcher:hover, .nl-budget-switcher[data-state="open"] { background: var(--muted); }
 .nl-budget-switcher > svg { flex: none; margin-left: auto; color: var(--muted-foreground); }
 .nl-budget-switcher-name { display: grid; gap: 3px; min-width: 0; }

@@ -13,6 +13,7 @@ describe("the same section in another budget", () => {
     ["/new/subscriptions/0b0e1c2d-1111-4222-8333-444455556666", "/new/subscriptions"], ["/new/imports/preview", "/new/imports"], ["/new/assistant/reports/2", "/new/assistant"],
     ["/new/settings/account/move", "/new/settings/account/move"], ["/new/settings/account/move/0b0e1c2d-1111-4222-8333-444455556666", "/new/settings/account/move/0b0e1c2d-1111-4222-8333-444455556666"],
     ["/new/unavailable", "/new"], ["/new/setup", "/new"], ["/notifications/3", "/new"],
+    ["/admin", "/new"], ["/admin/users/123", "/new"], ["/admin/settings", "/new"],
   ])("%s goes to %s", (from, to) => expect(sameSection(from)).toBe(to));
 });
 
