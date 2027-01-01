@@ -22,6 +22,8 @@ const routes = [
   ["/new/imports", "/imports"],
   ["/new/transactions", "/transactions"],
   ["/new/reports", "/reports"],
+  ["/new/tags", "/tags"],
+  ["/new/tags/rules", "/tags/rules"],
   ["/new/payday", "/money-movement"],
   ["/new/plan", "/categories"],
   ["/new/income", "/income"],
@@ -66,6 +68,9 @@ export function interfaceRoute(pathname: string, target: "new" | "classic", fall
   if (target === "new" && pathname === "/credit-cards") return "/new/accounts";
   // One way only. The old list sends a budget that moved right back here.
   if (target === "new" && /^\/recurring-transactions(\/|$)/.test(pathname)) return "/new/subscriptions";
+  if (target === "new" && pathname === "/reports/tags") return "/new/tags";
+  // Comparing tags, and a page for each one, are only in the new look.
+  if (target === "classic" && pathname.startsWith("/new/tags/")) return "/tags";
   return fallback;
 }
 

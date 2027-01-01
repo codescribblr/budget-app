@@ -12,7 +12,7 @@ Each group answers one question.
 | Everyday | What did I spend, and what's left? | Envelopes, Transactions, Import & review, Subscriptions |
 | What you have and owe | What's it all worth right now? | Accounts, Loans, Investments & assets |
 | Planning | Where should my money go next? | Income, Allocate paycheck, Goals & buffer, Retirement |
-| Insights | What does it all add up to? | Reports, Net worth, Assistant |
+| Insights | What does it all add up to? | Reports, Net worth, Tags, Assistant |
 
 - **Allocate paycheck sits after Income**, not in Everyday. It's a payday job, and income is what it hands out. Without premium tools it also keeps Planning from being a group of one.
 - **Notifications isn't in the menu.** The bell is on every page at every size, shows the unread count, and links to the full inbox. Search still finds the inbox.

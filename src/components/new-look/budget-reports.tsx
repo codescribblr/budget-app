@@ -72,12 +72,6 @@ function BudgetReportsContent({ params }: { params: URLSearchParams }) {
           Review envelopes <ArrowRight size={15} />
         </Link>
       </div>
-      <details className="nl-more-tools">
-        <summary>More reports</summary>
-        <div>
-          <Link href="/reports/tags">Tag reports (classic) ↗</Link>
-        </div>
-      </details>
     </div>
   );
 }

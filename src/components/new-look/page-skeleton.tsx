@@ -24,6 +24,8 @@ import {
   SubscriptionMessageSkeleton,
   SubscriptionsSkeleton,
 } from "./subscriptions/skeleton";
+import { Back } from "./tags/parts";
+import { CompareTagsSkeleton, TagDetailSkeleton, TagRulesSkeleton, TagsSkeleton } from "./tags/skeleton";
 
 export type SkeletonView =
   | "notifications"
@@ -43,6 +45,10 @@ export type SkeletonView =
   | "subscription-detail"
   | "subscription-alerts"
   | "subscription-message"
+  | "tags"
+  | "tag-detail"
+  | "tag-comparison"
+  | "tag-rules"
   | "imports"
   | "import-review"
   | "import-mapping"
@@ -133,6 +139,10 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Everyone in this budget picks their own. You’ll get one message a day at most, however many things there are.",
   ],
   "subscription-message": ["Just for you", "Choose what you hear about", ""],
+  tags: ["What it was for", "Tags", "See what a trip, project or event really cost, no matter which envelopes paid for it."],
+  "tag-detail": ["Tag", "Details", ""],
+  "tag-comparison": ["Tags", "Compare tags", "Put two to four next to each other, like this year’s trip and last year’s."],
+  "tag-rules": ["Tags", "Automatic tagging", "When you add or import a transaction without picking a tag, these rules pick for you."],
   imports: [
     "Import & review",
     "Import transactions",
@@ -225,6 +235,7 @@ export function skeletonViewForPath(path: string): SkeletonView {
       : detail
         ? "subscription-detail"
         : "subscriptions";
+  if (area === "tags") return detail === "compare" ? "tag-comparison" : detail === "rules" ? "tag-rules" : detail ? "tag-detail" : "tags";
   if (area === "imports")
     return detail === "map-columns"
       ? "import-mapping"
@@ -540,6 +551,14 @@ function ViewContent({
       return <SubscriptionAlertsSkeleton />;
     case "subscription-message":
       return <SubscriptionMessageSkeleton />;
+    case "tags":
+      return <TagsSkeleton />;
+    case "tag-detail":
+      return <TagDetailSkeleton />;
+    case "tag-comparison":
+      return <CompareTagsSkeleton />;
+    case "tag-rules":
+      return <TagRulesSkeleton />;
     case "imports":
       return (
         <>
@@ -790,6 +809,7 @@ export function PageSkeleton({
     kind === "envelope-detail" ||
     kind === "holding-detail" ||
     kind === "subscription-detail" ||
+    kind === "tag-detail" ||
     cashDetail;
   return (
     <SkeletonRegion
@@ -799,6 +819,7 @@ export function PageSkeleton({
       {heading && (cashDetail || kind === "pending-checks") && (
         <SkeletonToolbar />
       )}
+      {heading && kind.startsWith("tag-") && <Back />}
       {heading && cashDetail && (
         <div className="nl-cash-back">
           <SkeletonLine width={120} height={18} />

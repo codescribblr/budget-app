@@ -40,7 +40,7 @@ export const account: HelpArticle[] = [
     ],
     more: [
       { title: "The numbers look too low", text: "Transactions waiting in [Import & review](/new/imports) aren’t in your reports yet. Refunds also lower your spending." },
-      { title: "What did a trip or project cost?", text: "Give its transactions the same tag, then pick that tag in the filters on [Transactions](/new/transactions). The total is at the top." },
+      { title: "What did a trip or project cost?", text: "Give its transactions the same tag, then open that tag in [Tags](/new/tags). You’ll see the cost, the dates and which envelopes paid." },
     ],
     related: ["plan-your-month", "assistant", "loans-and-property"],
     pages: ["/new/reports", "/new/reports/net-worth"],

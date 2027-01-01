@@ -12,6 +12,7 @@ import {
   Repeat,
   Scale,
   Sparkles,
+  Tag,
   Target,
   Wallet,
   type LucideIcon,
@@ -63,6 +64,7 @@ export const navigationGroups: readonly DestinationGroup[] = [
   { label: "Insights", links: [
     { href: "/new/reports", label: "Reports", icon: ChartNoAxesCombined, keywords: "spending review charts category merchants analysis" },
     { href: "/new/reports/net-worth", label: "Net worth", icon: Scale, keywords: "assets debts history total", needs: ["retirement_planning"] },
+    { href: "/new/tags", label: "Tags", icon: Tag, keywords: "labels trips vacations projects events cost reports manage rename merge delete", needs: ["tags"] },
     { href: "/new/assistant", label: "Assistant", icon: Sparkles, keywords: "ai chat ask questions", needs: ["ai_chat"] },
   ] },
 ];
