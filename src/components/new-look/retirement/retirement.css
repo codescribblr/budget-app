@@ -1,0 +1,144 @@
+.nl-retirement { min-width: 0; display: grid; gap: 24px; }
+.nl-retirement > .nl-page-heading { margin-bottom: 4px; }
+.nl-retirement > :is(.nl-notice, .nl-footnote) { margin: 0; }
+.nl-retirement :is(h2, h3) { scroll-margin-top: 80px; }
+.nl-retire-link { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.nl-retirement :is(.nl-retire-checks, .nl-retire-facts, .nl-retire-holdings, .nl-setup-help) a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+
+.nl-retirement .nl-panel > :is(p, .nl-setup-help):not(.nl-eyebrow) { margin: 0; }
+.nl-retirement .nl-panel > h2 + p:not(.nl-eyebrow) { margin: 0 0 14px; }
+
+/* The answer */
+.nl-retire-answer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card); }
+.nl-retire-answer > div { padding: 30px 32px; display: grid; align-content: start; gap: 10px; min-width: 0; }
+.nl-retire-answer > :only-child { grid-column: 1 / -1; }
+.nl-retire-range { background: linear-gradient(115deg, var(--secondary), var(--card) 130%); }
+.nl-retire-answer .nl-eyebrow { margin: 0; }
+.nl-retire-answer p:not(.nl-eyebrow, .nl-retire-headline, .nl-retire-badge, .nl-retire-gap-title) { color: var(--muted-foreground); max-width: 62ch; }
+.nl-retire-headline { font-size: clamp(30px, 3.6vw, 44px); line-height: 1.15; letter-spacing: -1.4px; font-weight: 650; text-wrap: balance; }
+.nl-retire-answer .nl-retire-was { font-size: 13px; }
+.nl-retire-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 650; letter-spacing: -.4px; line-height: 1.5; }
+.nl-retire-standing[data-standing="on-track"] .nl-retire-badge > svg { color: var(--primary); }
+.nl-retire-standing[data-standing="tight"] .nl-retire-badge > svg { color: var(--nl-warning); }
+.nl-retire-standing[data-standing="short"] .nl-retire-badge > svg { color: var(--nl-negative); }
+.nl-retire-gap-title { font-weight: 600; margin-top: 6px; }
+.nl-retire-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Worth a look */
+.nl-retire-checks { padding-block: 18px; }
+.nl-retire-checks ul { list-style: none; margin: 0; padding: 0; }
+.nl-retire-checks li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 24px; padding: 10px 0; font-size: 13px; }
+.nl-retire-checks li + li { border-top: 1px solid var(--border); }
+.nl-retire-checks li > p { max-width: 76ch; }
+.nl-retire-checks li > :is(a, button) { flex: none; }
+.nl-retire-checks > .nl-retire-link { font-size: 13px; margin-top: 8px; }
+
+/* Try a change, beside what it does */
+.nl-retire-try { display: grid; grid-template-columns: minmax(290px, 360px) minmax(0, 1fr); gap: 24px; }
+.nl-retire-controls { display: grid; align-content: start; gap: 18px; }
+.nl-retire-control { display: grid; gap: 6px; min-width: 0; }
+.nl-retire-control-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 13px; font-weight: 550; }
+.nl-retire-control-top > output { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.nl-retire-dollars { position: relative; flex: none; }
+.nl-retire-dollars > span { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); }
+.new-look .nl-retire-dollars > input { width: 112px; padding-left: 24px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nl-retire-slide { display: flex; align-items: center; gap: 10px; }
+.nl-retire-slide > button { flex: none; }
+.new-look .nl-retire-control input[type="range"] { flex: 1; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--primary); cursor: pointer; }
+
+/* The chart */
+.nl-retire-chart { min-width: 0; display: flex; flex-direction: column; }
+.nl-retire-key { display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted-foreground); }
+.nl-retire-key li { display: inline-flex; align-items: center; gap: 7px; }
+.nl-retire-key i { width: 20px; flex: none; }
+.nl-retire-key .is-line { border-top: 3px solid var(--chart-1); }
+.nl-retire-key .is-band { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--chart-1) 24%, transparent); }
+.nl-retire-key .is-saved { border-top: 2px dashed var(--muted-foreground); }
+.nl-retire-plot { flex: 1 0 340px; min-width: 0; margin: 10px 0 6px; }
+.nl-retire-chart .nl-worth-tooltip small { color: var(--muted-foreground); }
+.nl-retire-table { margin-top: 14px; }
+.nl-retire-table > summary, .nl-retire-how > summary { cursor: pointer; font-size: 13px; padding-block: 6px; }
+.nl-retire-table th > span { font-weight: 400; color: var(--muted-foreground); }
+
+/* What would change the answer, and where the money comes from */
+.nl-retire-levers > div, .nl-retire-stages > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; margin-top: 14px; }
+.nl-retire-levers > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.nl-retire-levers ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.nl-retire-levers li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 13px 0; }
+.nl-retire-levers li + li { border-top: 1px solid var(--border); }
+.nl-retire-levers li strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.nl-retire-levers li p { font-size: 12px; color: var(--muted-foreground); margin-top: 2px; }
+.nl-retire-levers li > span { font-size: 13px; font-weight: 600; text-align: right; }
+.nl-retire-levers .is-good { color: var(--primary); }
+.nl-retire-levers .is-bad { color: var(--nl-negative); }
+.nl-retire-stages > div > .nl-panel { display: grid; align-content: start; gap: 12px; }
+.nl-retire-month { font-size: 25px; font-weight: 650; letter-spacing: -.7px; font-variant-numeric: tabular-nums; color: var(--foreground) !important; }
+.nl-retire-month small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
+.nl-retire-stages dl { display: grid; gap: 12px; margin: 0; }
+.nl-retire-stages dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: 13px; }
+.nl-retire-stages dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nl-retire-stages dl i { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+.nl-retire-stages dl b { display: block; height: 100%; border-radius: inherit; background: var(--chart-1); }
+.nl-retirement .nl-retire-short { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 600; color: var(--nl-negative); }
+
+/* Along the way */
+.nl-retire-events > .nl-section-title { margin-bottom: 6px; }
+.nl-retire-events > p { margin-block: 6px 0; }
+.nl-retire-events ul { list-style: none; margin: 0; padding: 0; }
+.nl-retire-events li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 10px 0; font-size: 13px; }
+.nl-retire-events li + li { border-top: 1px solid var(--border); }
+.nl-retire-events small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.nl-retire-events li > :is(span, strong) { overflow-wrap: anywhere; }
+.nl-retire-events li > strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nl-retire-events li[data-past="true"] > :not(.nl-retire-event-actions) { color: var(--muted-foreground); }
+.nl-retire-event-actions { display: flex; }
+
+/* What it's based on */
+.nl-retire-basis, .nl-retire-basics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.nl-retire-basis h3 { margin: 22px 0 4px; }
+.nl-retire-facts { margin: 0; }
+.nl-retire-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; padding: 10px 0; font-size: 13px; border-top: 1px solid var(--border); }
+.nl-retire-facts > div:first-child { border-top: 0; }
+.nl-retire-facts :is(dt, dd) { min-width: 0; margin: 0; }
+.nl-retire-facts small, .nl-retire-holdings small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.nl-retire-facts dd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 12px; text-align: right; flex: 0 1 auto; }
+.nl-retire-facts dd > strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nl-retire-facts dd > span { color: var(--muted-foreground); }
+.nl-retire-holdings { list-style: none; margin: 0; padding: 0; }
+.nl-retire-holdings li { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 8px 0; font-size: 13px; }
+.nl-retire-holdings li + li { border-top: 1px solid var(--border); }
+.nl-retire-holdings li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nl-retire-holdings li > strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nl-retire-how { margin-top: 16px; font-size: 13px; }
+.nl-retire-how p { color: var(--muted-foreground); margin: 8px 0; line-height: 1.6; }
+.nl-retire-more { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; }
+.nl-retire-basics fieldset { min-width: 0; }
+
+/* Saving */
+.nl-retirement > .nl-savebar { margin-top: 0; }
+
+@media (max-width: 1100px) {
+  .nl-retire-try, .nl-retire-basis { grid-template-columns: minmax(0, 1fr); }
+  .nl-retire-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px 32px; }
+  .nl-retire-controls > h2 { grid-column: 1 / -1; margin: 0; }
+}
+@media (max-width: 760px) {
+  .nl-retirement { gap: 18px; }
+  .nl-retire-answer, .nl-retire-basics { grid-template-columns: minmax(0, 1fr); }
+  .nl-retire-answer > div { padding: 22px 20px; }
+  .nl-retire-standing { border-top: 1px solid var(--border); }
+  .nl-retirement .nl-panel { padding: 18px; }
+  .nl-retire-plot { flex-basis: 250px; margin-inline: -8px; }
+  .nl-retire-checks li { display: grid; }
+  .nl-retire-checks li > :is(a, button), .nl-retire-checks > .nl-retire-link, .nl-retire-facts dd > a { padding-block: 6px; }
+  .nl-retire-levers li { grid-template-columns: minmax(0, 1fr) auto; }
+  .nl-retire-levers li > span { grid-row: 2; text-align: left; }
+  .nl-retire-levers li > button { grid-row: 1 / 3; grid-column: 2; }
+  .nl-retire-events li { grid-template-columns: minmax(0, 1fr) auto; }
+  .nl-retire-events li > .nl-retire-when { display: flex; align-items: baseline; gap: 8px; }
+  .nl-retire-events li > strong { grid-row: 2; grid-column: 2; text-align: right; }
+  .nl-retire-events li > span:nth-child(2) { grid-row: 2; }
+  .nl-retire-event-actions { grid-row: 1; grid-column: 2; justify-self: end; margin-right: -12px; }
+  .new-look .nl-retire-control input:not([type="range"]) { font-size: 16px; }
+  .nl-retire-dollars > span { font-size: 16px; }
+}

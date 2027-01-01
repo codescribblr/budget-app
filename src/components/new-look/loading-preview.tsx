@@ -36,6 +36,7 @@ const views = [
   ["/new/assistant/reports/1", "Private report"],
   ["/new/reports", "Reports"],
   ["/new/reports/net-worth", "Net worth"],
+  ["/new/retirement", "Retirement"],
   ["/new/settings/account", "Manage budgets"],
   ["/new/settings/account/move", "Move accounts"],
   ["/new/settings/account/move/1", "A finished move"],

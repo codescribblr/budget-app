@@ -33,9 +33,11 @@ export interface Projection {
 interface Pool { value: number; growth: number; pretax: boolean }
 
 export const currentAge = ({ year, birthYear }: RetirementFacts) => year - birthYear;
+/** Social Security that's already part of the budget's income, so it isn't estimated again. */
+export const isCollecting = (facts: RetirementFacts) => facts.lasting.some(({ socialSecurity }) => socialSecurity);
 /** A year of Social Security at full retirement age, in today's dollars, before any cut. */
 export const fullSocialSecurity = (facts: RetirementFacts, plan: RetirementPlan) =>
-  facts.lasting.some(({ socialSecurity }) => socialSecurity) ? 0 : plan.socialSecurityAmount ?? estimateSocialSecurity(facts.workGross, plan.retirementAge);
+  isCollecting(facts) ? 0 : plan.socialSecurityAmount ?? estimateSocialSecurity(facts.workGross, plan.retirementAge);
 export const claimAge = (plan: RetirementPlan) => Math.min(LATEST_CLAIM, Math.max(plan.socialSecurityAge, plan.retirementAge));
 
 const shareIn = (level: RetirementPlan["socialSecurity"], year: number) =>
@@ -92,7 +94,9 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
     }
     fresh.value += sum("windfall");
 
-    const lasting = facts.lasting.filter(({ assetId }) => assetId === null || !sold.has(assetId)).reduce((sum, { monthly }) => sum + monthly * 12, 0) * prices;
+    const ongoing = (benefits: boolean) => facts.lasting.filter(({ assetId, socialSecurity }) => socialSecurity === benefits && (assetId === null || !sold.has(assetId))).reduce((sum, { monthly }) => sum + monthly * 12, 0) * prices;
+    // A cut would reach people who already collect. The other levels are about a benefit that's still to come.
+    const collected = ongoing(true) * (plan.socialSecurity === "reduced" ? shareIn("reduced", year) : 1), lasting = ongoing(false) + collected;
     const gone = facts.lasting.filter(({ assetId }) => assetId !== null && sold.has(assetId)).reduce((sum, { monthly }) => sum + monthly * 12, 0) * prices;
     const socialSecurity = age >= claims ? benefit * atClaim * shareIn(plan.socialSecurity, year) * prices : 0;
     const socialSecurityTax = (socialSecurity * TAXABLE_SOCIAL_SECURITY * plan.tax) / 100;
@@ -153,7 +157,7 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
     }
     points.push({
       year, age, retired, savings: today(savings), living: retired ? today(living) : 0, loans: retired ? today(loanPayments) : 0, oneTime: today(oneTime),
-      socialSecurity: retired ? today(socialSecurity) : 0, otherIncome: retired ? today(lasting) + plan.otherIncome : 0, fromSavings: today(drawn), tax: today(tax), saved: today(saved), unmet: today(unmet),
+      socialSecurity: retired ? today(socialSecurity + collected) : 0, otherIncome: retired ? today(lasting - collected) + plan.otherIncome : 0, fromSavings: today(drawn), tax: today(tax), saved: today(saved), unmet: today(unmet),
     });
   }
   const left = Math.max(0, cash + total(false) + total(true)) / (1 + plan.inflation / 100) ** years;

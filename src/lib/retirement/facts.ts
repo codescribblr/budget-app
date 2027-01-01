@@ -10,6 +10,7 @@ export interface RetirementBudget extends ForecastBudget {
 
 export interface Holding {
   id: number;
+  budgetId: number;
   name: string;
   value: number;
   /** Null when nobody set one. */
@@ -22,6 +23,7 @@ export interface Holding {
 }
 export interface Debt {
   id: number;
+  budgetId: number;
   name: string;
   balance: number;
   rate: number;
@@ -65,12 +67,12 @@ const SOCIAL_SECURITY = /\b(social security|ssa)\b/i;
 
 const amount = (value: unknown) => Number(value) || 0;
 
-function holding(asset: NonCashAsset): Holding {
+function holding(asset: NonCashAsset, budgetId: number): Holding {
   const invested = asset.asset_type === "investment" || asset.asset_type === "cryptocurrency";
   const byName = invested && !asset.is_rmd_qualified && PRETAX.test(asset.name) && !ROTH.test(asset.name);
   const growth = amount(asset.estimated_return_percentage);
   return {
-    id: asset.id, name: asset.name, value: amount(asset.current_value),
+    id: asset.id, budgetId, name: asset.name, value: amount(asset.current_value),
     // New assets start at 0%, so an investment that says 0 is one nobody set.
     growth: invested && growth === 0 ? null : growth,
     kind: asset.is_rmd_qualified || byName ? "pretax" : invested || asset.is_liquid ? "regular" : "kept",
@@ -95,11 +97,11 @@ export function retirementFacts(budgets: RetirementBudget[], birthYear: number, 
     year, birthYear,
     cash: all.accounts.filter(({ include_in_totals }) => include_in_totals === true).reduce((sum, { balance }) => sum + amount(balance), 0),
     cards: all.creditCards.reduce((sum, { current_balance }) => sum + amount(current_balance), 0),
-    holdings: all.assets.map(holding),
-    debts: all.loans.filter(({ include_in_net_worth, balance }) => include_in_net_worth === true && amount(balance) > 0).map((loan): Debt => {
+    holdings: budgets.flatMap(({ id, assets }) => assets.map((asset) => holding(asset, id))),
+    debts: budgets.flatMap(({ id, loans }) => loans.map((loan) => ({ loan, budgetId: id }))).filter(({ loan }) => loan.include_in_net_worth === true && amount(loan.balance) > 0).map(({ loan, budgetId }): Debt => {
       const ends = loan.maturity_date ? Number(loan.maturity_date.slice(0, 4)) : null;
       return {
-        id: loan.id, name: loan.name, balance: amount(loan.balance), rate: amount(loan.interest_rate), payment: amount(loan.minimum_payment) || null,
+        id: loan.id, budgetId, name: loan.name, balance: amount(loan.balance), rate: amount(loan.interest_rate), payment: amount(loan.minimum_payment) || null,
         ends: ends && ends >= year ? ends : null, assetId: loan.linked_non_cash_asset_id ?? null,
       };
     }),

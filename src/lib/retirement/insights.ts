@@ -1,6 +1,6 @@
 import { budgetSaving, budgetSpending, leftOver, payoff, type RetirementFacts } from "./facts";
 import type { RetirementPlan } from "./plan";
-import { currentAge, fullSocialSecurity, project, type Projection, type YearPoint } from "./project";
+import { isCollecting, currentAge, fullSocialSecurity, project, type Projection, type YearPoint } from "./project";
 import { LATEST_CLAIM } from "./rules";
 
 /** Points a year taken off, or added to, every growth rate. */
@@ -14,7 +14,7 @@ export interface Outlook {
   cautious: Projection;
   better: Projection;
   standing: Standing;
-  /** The youngest age that lasts in each case. Null when nothing up to 80 does, or they've already retired. */
+  /** The youngest age that lasts in each case. Null when nothing up to 80 does. All of it is null without a job to retire from. */
   earliest: { expected: number | null; cautious: number | null } | null;
 }
 
@@ -31,7 +31,7 @@ export function outlook(facts: RetirementFacts, plan: RetirementPlan): Outlook {
   return {
     expected, cautious, better,
     standing: expected.runsOut !== null ? "short" : cautious.runsOut !== null ? "tight" : "on-track",
-    earliest: isRetired(facts, plan) ? null : { expected: earliestAge(facts, plan), cautious: earliestAge(facts, plan, -MARKET_SWING) },
+    earliest: isRetired(facts, plan) && facts.workPay < 1 ? null : { expected: earliestAge(facts, plan), cautious: earliestAge(facts, plan, -MARKET_SWING) },
   };
 }
 
@@ -78,6 +78,10 @@ export type Effect =
 
 const round = (amount: number, to: number) => Math.round(amount / to) * to;
 
+/** Years matter more than dollars, and when they could retire matters most. */
+const weight = ({ kind }: Effect) => ({ retire: 2, lasts: 1, left: 0 })[kind];
+const size = (effect: Effect) => Math.abs(effect.kind === "left" ? effect.amount : effect.years);
+
 /** What would change the answer most on these numbers, biggest first. Each is measured on its own, against this plan. */
 export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected, earliest }: Pick<Outlook, "expected" | "earliest">): Lever[] {
   const retired = isRetired(facts, plan), retires = facts.birthYear + plan.retirementAge;
@@ -104,12 +108,12 @@ export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected,
   const property = facts.holdings.filter(({ id, kind, property }) => property && kind === "kept" && !plan.excluded.includes(id) && !plan.events.some(({ type, assetId }) => type === "liquidation" && assetId === id))
     .sort((a, b) => b.value - a.value)[0];
   if (property) add("sell", property.value, { events: [...plan.events, { id: `event-sale-${property.id}`, type: "liquidation", year: Math.max(retires, facts.year), assetId: property.id }] }, true, property.name);
-  if (benefit && plan.socialSecurity === "full") add("benefit-cut", 78, { socialSecurity: "reduced" }, false);
+  if (plan.socialSecurity === "full" ? benefit || isCollecting(facts) : isCollecting(facts) && plan.socialSecurity !== "reduced") add("benefit-cut", 78, { socialSecurity: "reduced" }, false);
   add("prices", 1, { inflation: plan.inflation + 1 }, false);
   add("longer", 5, { throughAge: plan.throughAge + 5 }, false);
 
   const end = (projection: Projection, through: number) => projection.runsOut ?? through + 1;
-  return tries.map((lever) => {
+  return tries.flatMap((lever) => {
     const next = { ...plan, ...lever.change }, after = project(facts, next);
     let effect: Effect | null = null;
     if (earliest?.expected && lever.id !== "later") {
@@ -117,12 +121,16 @@ export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected,
       const years = earliest.expected - (age ?? LATEST_RETIREMENT + 1);
       if (years) effect = { kind: "retire", years };
     }
-    if (!effect && lever.id !== "longer" && (expected.runsOut !== null || after.runsOut !== null)) {
-      const years = end(after, next.throughAge) - end(expected, plan.throughAge);
+    if (!effect && (expected.runsOut !== null || after.runsOut !== null)) {
+      const years = end(after, next.throughAge) - end(expected, lever.id === "longer" && after.runsOut !== null && expected.runsOut === null ? next.throughAge : plan.throughAge);
       if (years) effect = { kind: "lasts", years, always: after.runsOut === null || expected.runsOut === null };
     }
-    return { lever: { ...lever, effect: effect ?? { kind: "left" as const, amount: round(after.margin - expected.margin, 1_000) } }, size: Math.abs(after.margin - expected.margin) };
-  }).filter(({ size, lever }) => size >= 500 && (lever.effect.kind !== "left" || lever.effect.amount !== 0)).sort((a, b) => b.size - a.size).map(({ lever }) => lever);
+    // Money that's still growing looks better the longer somebody lives, which isn't worth saying.
+    if (!effect && lever.id === "longer") return [];
+    const left = after.margin - expected.margin;
+    effect ??= { kind: "left", amount: round(left, 1_000) };
+    return size(effect) ? [{ lever: { ...lever, effect }, left: Math.abs(left) }] : [];
+  }).sort((a, b) => weight(b.lever.effect) - weight(a.lever.effect) || size(b.lever.effect) - size(a.lever.effect) || b.left - a.left).map(({ lever }) => lever);
 }
 
 export interface Stage { point: YearPoint; why: "retired" | "social-security" | "loans" | "later" }
@@ -140,18 +148,19 @@ export function stages({ points }: Projection): Stage[] {
   return found.sort((a, b) => a.point.age - b.point.age);
 }
 
+/** Enough of a record to link to it. */
+export interface Named { id: number; budgetId: number; name: string }
 export type Check =
   | { id: "no-savings" | "no-pay" | "insurance" }
   | { id: "over-budget" | "still-working"; amount: number }
-  | { id: "no-growth" | "by-name"; items: { id: number; name: string }[] }
-  | { id: "no-payment"; items: { id: number; name: string }[] }
+  | { id: "no-growth" | "by-name" | "no-payment"; items: Named[] }
   | { id: "spending"; planned: number; actual: number; months: number };
 
 /** What's missing or looks off, most important first. */
 export function checks(facts: RetirementFacts, plan: RetirementPlan, spending: { monthly: number; months: number } | null): Check[] {
   const found: Check[] = [];
   const retired = isRetired(facts, plan);
-  const named = (items: { id: number; name: string }[]) => items.map(({ id, name }) => ({ id, name }));
+  const named = (items: Named[]) => items.map(({ id, budgetId, name }) => ({ id, budgetId, name }));
   if (!facts.holdings.some(({ kind, value }) => kind !== "kept" && value > 0)) found.push({ id: "no-savings" });
   if (!retired && facts.workGross <= 0 && plan.socialSecurityAmount === null && plan.socialSecurity !== "none" && !facts.lasting.some(({ socialSecurity }) => socialSecurity)) found.push({ id: "no-pay" });
   if (retired && facts.workPay > 1) found.push({ id: "still-working", amount: facts.workPay });

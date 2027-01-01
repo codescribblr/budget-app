@@ -6,6 +6,7 @@ import {
   Inbox,
   Landmark,
   Mail,
+  Palmtree,
   ReceiptText,
   Repeat,
   Sparkles,
@@ -40,6 +41,7 @@ export const navigation: readonly Destination[] = [
   { href: "/new/income", label: "Income", icon: Banknote, keywords: "pay salary paycheck sources taxes" },
   { href: "/new/payday", label: "Allocate paycheck", icon: Wallet, keywords: "payday money movement fund envelopes assign distribute" },
   { href: "/new/goals", label: "Goals & buffer", icon: Target, keywords: "savings debt payoff targets income", needs: ["goals", "income_buffer"] },
+  { href: "/new/retirement", label: "Retirement", icon: Palmtree, keywords: "planning forecast social security rmd future", needs: ["retirement_planning"] },
   { href: "/new/notifications", label: "Notifications", icon: Inbox, keywords: "all notifications inbox alerts messages archived unread reminders" },
   { href: "/new/assistant", label: "Assistant", icon: Sparkles, keywords: "ai chat ask questions", needs: ["ai_chat"] },
 ];

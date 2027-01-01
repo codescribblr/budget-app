@@ -101,6 +101,7 @@ function NetWorthContent() {
         <Link href="/new/reports/net-worth" aria-current="page">
           Net worth
         </Link>
+        <Link href="/new/retirement">Retirement</Link>
       </nav>
       {features.loading ? (
         <PageSkeleton heading={false} variant="report" />

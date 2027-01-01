@@ -3,7 +3,7 @@ import type { IncomeStream, Loan, NonCashAsset } from "../types";
 import { budgetSaving, budgetSpending, loanPayments, payoff, retirementFacts, type Debt, type RetirementBudget, type RetirementFacts } from "./facts";
 import { checks, earliestAge, levers, outlook, stages, waysToClose } from "./insights";
 import { changedKeys, planSettings, readPlan, settingsProblem, STARTING_PLAN, type LifeEvent, type RetirementPlan } from "./plan";
-import { fullSocialSecurity, project } from "./project";
+import { currentAge, fullSocialSecurity, project } from "./project";
 import { claimingShare, estimateSocialSecurity, requiredWithdrawal, requiredWithdrawalAge } from "./rules";
 
 /** Nobody in particular: 50 in 2027, and nothing grows unless a test says so. */
@@ -11,10 +11,10 @@ const nothing: RetirementFacts = {
   year: 2027, birthYear: 1977, cash: 0, cards: 0, holdings: [], debts: [], lasting: [], workPay: 0, workGross: 0, takeHome: 0, budget: 0, goalFunding: 0, paycheckSaving: 0, goalSaving: 0,
 };
 const still: RetirementPlan = { ...STARTING_PLAN, growth: 0, cashGrowth: 0, inflation: 0, raises: 0, tax: 0, socialSecurity: "none" };
-const regular = (value: number, more = {}) => ({ id: 1, name: "Brokerage", value, growth: 0, kind: "regular" as const, byName: false, property: false, ...more });
+const regular = (value: number, more = {}) => ({ id: 1, budgetId: 1, name: "Brokerage", value, growth: 0, kind: "regular" as const, byName: false, property: false, ...more });
 const pretax = (value: number, more = {}) => regular(value, { id: 2, name: "401(k)", kind: "pretax", ...more });
 const house = (value: number, more = {}) => regular(value, { id: 3, name: "Lake house", kind: "kept", property: true, ...more });
-const debt = (more: Partial<Debt> = {}): Debt => ({ id: 9, name: "Car", balance: 12_000, rate: 0, payment: 500, ends: null, assetId: null, ...more });
+const debt = (more: Partial<Debt> = {}): Debt => ({ id: 9, budgetId: 1, name: "Car", balance: 12_000, rate: 0, payment: 500, ends: null, assetId: null, ...more });
 const event = (more: Partial<LifeEvent>): LifeEvent => ({ id: "e", type: "windfall", year: 2030, ...more });
 const at = (facts: RetirementFacts, plan: RetirementPlan, age: number) => project(facts, plan).points.find((point) => point.age === age)!;
 
@@ -196,7 +196,7 @@ describe("loans", () => {
 });
 
 const stream = (more: Partial<IncomeStream> = {}) => ({ id: 1, name: "Acme", annual_income: 96_000, tax_rate: 0.2, pay_frequency: "monthly", include_extra_paychecks: false, include_in_budget: true, pre_tax_deduction_items: [], ...more }) as unknown as IncomeStream;
-const asset = (more: Partial<NonCashAsset> = {}) => ({ id: 1, name: "Brokerage", asset_type: "investment", current_value: 1_000, estimated_return_percentage: 5, is_rmd_qualified: false, is_liquid: true, ...more }) as NonCashAsset;
+const asset = (more: Partial<NonCashAsset> = {}) => ({ id: 1, budgetId: 1, name: "Brokerage", asset_type: "investment", current_value: 1_000, estimated_return_percentage: 5, is_rmd_qualified: false, is_liquid: true, ...more }) as NonCashAsset;
 const budget = (more: Partial<RetirementBudget> = {}): RetirementBudget => ({ id: 1, name: "Home", accounts: [], assets: [], loans: [], creditCards: [], categories: [], incomeStreams: [], goals: [], settings: {}, ...more });
 
 describe("what the budget knows", () => {
@@ -257,11 +257,15 @@ describe("the answers", () => {
     expect([lasts({ saving: 800 + save! }), lasts({ saving: 800 + save! - 10 })]).toEqual([true, false]);
     expect([lasts({ spending: 4_200 - spend! }), lasts({ spending: 4_200 - spend! + 10 })]).toEqual([true, false]);
   });
-  it("ranks changes by what they really do, and never lists one that does nothing", () => {
+  it("ranks by years until they could retire, then how long it lasts, then dollars, and never lists one that does nothing", () => {
     const found = levers(facts, plan, outlook(facts, plan));
-    const size = found.map(({ change }) => Math.abs(project(facts, { ...plan, ...change }).margin - project(facts, plan).margin));
-    expect(size).toEqual([...size].sort((a, b) => b - a));
-    expect(size.every((amount) => amount > 0)).toBe(true);
+    const kinds = found.map(({ effect }) => effect.kind), order = ["retire", "lasts", "left"];
+    expect(kinds).toEqual([...kinds].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+    for (const kind of order) {
+      const sizes = found.filter(({ effect }) => effect.kind === kind).map(({ effect }) => Math.abs(effect.kind === "left" ? effect.amount : effect.years));
+      expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
+      expect(sizes).not.toContain(0);
+    }
     expect(found.find(({ id }) => id === "leftover")).toMatchObject({ amount: 600, theirs: true, change: { saving: 1_400 } });
     expect(found.find(({ id }) => id === "loan")).toMatchObject({ amount: 400, name: "Car" });
     expect(found.find(({ id }) => id === "sell")).toMatchObject({ name: "Lake house" });
@@ -270,12 +274,34 @@ describe("the answers", () => {
       expect([theirs, effect.kind === "left" ? effect.amount < 0 : effect.years < 0]).toEqual([false, true]);
     }
   });
+  it("leaves out living longer when the money would still last", () => {
+    const rich = { ...facts, cash: 9_000_000 };
+    expect(levers(rich, plan, outlook(rich, plan)).map(({ id }) => id)).not.toContain("longer");
+    // Enough for the plan, but not for five more years.
+    const tight = { ...nothing, birthYear: 1957, cash: 260_000 }, through = { ...still, retirementAge: 65, throughAge: 95, spending: 800 };
+    expect(project(tight, through).runsOut).toBeNull();
+    expect(levers(tight, through, outlook(tight, through)).find(({ id }) => id === "longer")?.effect).toEqual({ kind: "lasts", years: -4, always: true });
+  });
   it("doesn't tell somebody who's retired to save or work longer", () => {
-    const done = { ...facts, birthYear: 1955 };
+    const done = { ...facts, birthYear: 1955, workPay: 0 };
     const ids = levers(done, plan, outlook(done, plan)).map(({ id }) => id);
     expect(outlook(done, plan).earliest).toBeNull();
     for (const id of ["save", "leftover", "later", "loan", "claim"]) expect(ids).not.toContain(id);
     expect(waysToClose(done, plan)).toMatchObject({ later: null, save: null });
+  });
+  it("still says when somebody with a job could retire while they try stopping now", () => {
+    const now = { ...plan, retirementAge: currentAge(facts) };
+    expect(outlook(facts, now).earliest).toEqual(outlook(facts, plan).earliest);
+  });
+  it("cuts Social Security that's already coming in, and nothing else", () => {
+    const collecting = { ...nothing, birthYear: 1955, cash: 500_000, lasting: [{ name: "Social Security", monthly: 2_000, assetId: null, socialSecurity: true }, { name: "Pension", monthly: 1_000, assetId: null, socialSecurity: false }] };
+    const retired = { ...still, retirementAge: 65, throughAge: 90, spending: 4_000 };
+    const at = (level: RetirementPlan["socialSecurity"], year: number) => project(collecting, { ...retired, socialSecurity: level }).points.find((point) => point.year === year)!;
+    expect([at("full", 2040).socialSecurity, at("full", 2040).otherIncome]).toEqual([24_000, 12_000]);
+    expect([at("reduced", 2032).socialSecurity, at("reduced", 2033).socialSecurity, at("reduced", 2033).otherIncome].map(Math.round)).toEqual([24_000, 18_720, 12_000]);
+    // "None" is how somebody in classic keeps it from being counted twice.
+    expect(at("none", 2040).socialSecurity).toBe(24_000);
+    expect(levers(collecting, { ...retired, socialSecurity: "full" }, outlook(collecting, { ...retired, socialSecurity: "full" })).find(({ id }) => id === "benefit-cut")?.effect.kind).toBeDefined();
   });
   it("shows the months that look different", () => {
     const early = project({ ...facts, debts: [debt({ balance: 60_000, payment: 300 })] }, { ...plan, retirementAge: 62, socialSecurityAge: 67 });
