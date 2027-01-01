@@ -161,6 +161,7 @@ function Planner() {
     [range, setRange] = useState<HistoryRange>(12),
     [table, setTable] = useState(false),
     [month, setMonth] = useState(12);
+  // Refunds come off spending, as they do in Reports, unless somebody turns that off.
   const [creditView, adjust] = useState<Record<number, boolean>>({});
   const [dialog, setDialog] = useState<"new" | "review" | "discard" | null>(
     null,
@@ -213,6 +214,10 @@ function Planner() {
     const id = Number(review);
     const query = new URLSearchParams(params.toString());
     query.delete("review");
+    // A report's suggestion opens on the same months it was worked out from.
+    const months = Number(query.get("months"));
+    if (months === 3 || months === 6 || months === 12) setRange(months);
+    query.delete("months");
     query.delete("filter");
     query.delete("envelope");
     query.delete("tab");
@@ -262,7 +267,7 @@ function Planner() {
             },
             history.data.envelopes[r.id],
             range,
-            !!creditView[r.id],
+            creditView[r.id] ?? true,
           )
         : null;
       return { ...r, available, funded: funding.get(r.id) ?? 0, analysis };
@@ -769,7 +774,7 @@ function Planner() {
             }}
             row={active}
             toggleCredits={() =>
-              adjust({ ...creditView, [active.id]: !creditView[active.id] })
+              adjust({ ...creditView, [active.id]: !(creditView[active.id] ?? true) })
             }
             close={() => show(false)}
             canCycle={

@@ -34,11 +34,12 @@ export const account: HelpArticle[] = [
     action: { label: "Open Reports", href: "/new/reports" },
     steps: [
       { title: "Choose the dates", text: "[Reports](/new/reports) starts with this month. Pick last month for a complete picture." },
-      { title: "Compare with your plan", text: "[Monthly plan check](/new/reports?view=plan) shows which envelopes usually run over." },
+      { title: "Compare with your plan", text: "[Plan check](/new/reports?view=plan) shows how often envelopes go over, and suggests amounts to change." },
+      { title: "See what’s changing", text: "[Trends](/new/reports?view=trends) shows what’s costing more or less than it used to. Trends and Plan check are part of **Advanced Reporting**, which needs Premium." },
       { title: "See everything you own and owe", text: "[Net worth](/new/reports/net-worth) adds up your accounts, property and debts. It’s part of the **Retirement Planning** tool, which needs Premium." },
     ],
     more: [
-      { title: "The numbers look too low", text: "Transactions waiting in [Import & review](/new/imports) aren’t in your reports yet." },
+      { title: "The numbers look too low", text: "Transactions waiting in [Import & review](/new/imports) aren’t in your reports yet. Refunds also lower your spending." },
       { title: "What did a trip or project cost?", text: "Give its transactions the same tag, then pick that tag in the filters on [Transactions](/new/transactions). The total is at the top." },
     ],
     related: ["plan-your-month", "assistant", "loans-and-property"],

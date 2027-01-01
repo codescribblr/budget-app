@@ -198,16 +198,18 @@ export const HELP_CONTENT = {
     description: 'Advanced Reporting provides insights into your budgeting patterns and financial health.',
     sections: [
       {
-        title: 'Review your monthly plan',
+        title: 'Questions it answers',
         content: (
           <>
-            <p>
-              In the new look, open <strong>Reports</strong> and choose <strong>Monthly plan check</strong>.
-              It compares three full months of spending with today’s saved budgets for everyday envelopes.
-            </p>
+            <p>In the new look, open <strong>Reports</strong>:</p>
+            <ul className="list-disc list-inside space-y-1 mt-2">
+              <li><strong>Spending review</strong> shows if this month is running ahead of your usual pace.</li>
+              <li><strong>Trends</strong> shows which envelopes and merchants cost more or less than before, and why.</li>
+              <li><strong>Plan check</strong> counts how often you go over plan and suggests amounts to change.</li>
+              <li><strong>One envelope</strong> shows where its money goes, what’s typical, and what stands out.</li>
+            </ul>
             <p className="mt-2">
-              To try a different budget for one envelope, choose <strong>Review envelope</strong>.
-              You can review 3, 6 or 12 months in <strong>Envelopes</strong> even with Advanced Reporting turned off.
+              You can review 3, 6 or 12 months of one envelope in <strong>Envelopes</strong> even with Advanced Reporting turned off.
             </p>
           </>
         ),
