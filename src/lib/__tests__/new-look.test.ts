@@ -44,6 +44,12 @@ describe("interface navigation", () => {
     expect(interfaceRoute("/new/imports/abc", "classic")).toBe("/imports/abc");
     expect(interfaceRoute("/settings", "new")).toBe("/new/settings");
     expect(interfaceRoute("/transactions/duplicates", "new")).toBe("/new/transactions/duplicates");
+    for (const [classic, modern] of [["/tags", "/new/tags"], ["/tags/rules", "/new/tags/rules"]]) {
+      expect(interfaceRoute(classic, "new")).toBe(modern);
+      expect(interfaceRoute(modern, "classic")).toBe(classic);
+    }
+    expect(interfaceRoute("/reports/tags", "new")).toBe("/new/tags");
+    for (const page of ["/new/tags/12", "/new/tags/compare"]) expect(interfaceRoute(page, "classic")).toBe("/tags");
     expect(interfaceRoute("/new/transactions/duplicates", "classic")).toBe("/transactions/duplicates");
     for (const section of ["features", "dashboard", "account", "collaborators", "profile", "password", "notifications", "subscription", "automatic-imports", "import-templates", "duplicates", "merchants", "backup", "integrations", "ai-agents", "ai-activity", "api-keys"]) {
       expect(interfaceRoute(`/settings/${section}`, "new")).toBe(`/new/settings/${section}`);

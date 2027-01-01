@@ -573,7 +573,6 @@ function BudgetReportsContent() {
       <details className="nl-more-tools">
         <summary>More reports</summary>
         <div>
-          <Link href="/reports/tags">Tag reports (classic) ↗</Link>
           <Link href="/reports/retirement-planning">
             Retirement forecast (classic) ↗
           </Link>

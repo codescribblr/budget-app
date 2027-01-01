@@ -21,6 +21,7 @@ import {
   Tags,
   TrendingUp,
   Umbrella,
+  WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { helpPages } from "@/lib/help-pages";
@@ -69,6 +70,8 @@ export const morePages: readonly Destination[] = [
   { href: "/new/transactions/duplicates", label: "Find duplicates", icon: Copy, keywords: "duplicate transactions cleanup merge" },
   { href: "/new/imports/history", label: "Bring over your history", icon: History, keywords: "import another app ynab mint monarch everydollar goodbudget quicken switch" },
   { href: "/new/subscriptions/alerts", label: "Subscription alerts", icon: Bell, keywords: "bills reminders price increase email", needs: ["recurring_transactions"] },
+  { href: "/new/tags/compare", label: "Compare tags", icon: Tags, keywords: "trips projects side by side difference report", needs: ["tags"] },
+  { href: "/new/tags/rules", label: "Automatic tagging", icon: WandSparkles, keywords: "tag rules add tags automatically", needs: ["tags"] },
   { href: "/new/settings/account/move", label: "Move accounts to another budget", icon: ArrowLeftRight, keywords: "transfer split second budget" },
   { href: "/new/settings", label: "Settings", icon: Settings, keywords: "preferences options" },
   { href: "/help", label: "Help & guides", icon: CircleHelp, keywords: "support faq tutorials center" },
@@ -76,8 +79,6 @@ export const morePages: readonly Destination[] = [
 
 /** Tools the new look doesn't have yet. These open in the classic look. */
 export const classicPages: readonly Destination[] = [
-  { href: "/tags", label: "Manage tags", icon: Tag, keywords: "labels rename delete", needs: ["tags"] },
-  { href: "/reports/tags", label: "Tag reports", icon: Tags, keywords: "spending by tag trips projects", needs: ["tags"] },
   { href: "/reports/trends", label: "Trends", icon: TrendingUp, keywords: "reports analytics spending over time", needs: ["advanced_reporting"] },
   { href: "/reports/retirement-planning", label: "Retirement forecast", icon: Palmtree, keywords: "planning social security rmd future", needs: ["retirement_planning"] },
 ];
@@ -91,6 +92,7 @@ export const quickActions: readonly (Destination & { /** Offered before anything
   { href: "/new/accounts/manage?action=card", label: "Add credit card", icon: CreditCard, keywords: "new create account" },
   { href: "/new/pending-checks?action=new", label: "Add pending check or deposit", icon: ClockArrowUp, keywords: "new create item" },
   { href: "/new/income?action=new", label: "Add income source", icon: Plus, keywords: "new create pay salary job" },
+  { href: "/new/tags?action=new", label: "Add tag", icon: Tag, keywords: "new create label trip project", needs: ["tags"] },
   { href: "/new/loans?action=new", label: "Add loan", icon: Landmark, keywords: "new create debt mortgage", needs: ["loans"] },
   { href: "/new/investments?action=new", label: "Add investment or asset", icon: House, keywords: "new create property house vehicle car", needs: ["non_cash_assets"] },
 ];

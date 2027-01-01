@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barLabel, busiestStretch, compareTags, costOf, costOverTime, dateSpan, entriesFor, previewMerge, within, type TaggedTransaction } from "../tag-costs";
+import { barLabel, busiestStretch, compareTags, costOf, costOverTime, dateBefore, dateSpan, entriesFor, mainDifference, previewMerge, within, withoutTag, type TaggedTransaction } from "../tag-costs";
 
 const [BEACH, KIDS, CABIN] = [1, 2, 3];
 const [TRAVEL, DINING, GAS] = [10, 11, 12];
@@ -67,6 +67,32 @@ describe("several tags together", () => {
   });
   it("still counts a shared refund", () => {
     expect(compareTags([buy("2026-06-14", [BEACH, KIDS], [[GAS, 30]], { transaction_type: "income" })], [BEACH, KIDS]).shared).toEqual({ cents: -3000, count: 1 });
+  });
+});
+
+describe("what makes two tags differ", () => {
+  const trip = (...splits: Split[]) => costOf([buy("2026-06-12", [BEACH], splits)], [BEACH]);
+  it("names the envelope behind most of it, whichever cost more", () => {
+    const [far, near] = [trip([TRAVEL, 900], [DINING, 200]), trip([TRAVEL, 300], [DINING, 190])];
+    expect(mainDifference(far, near)).toEqual({ id: TRAVEL, cents: 60000 });
+    expect(mainDifference(near, far)).toEqual({ id: TRAVEL, cents: -60000 });
+  });
+  it("says nothing when no envelope stands out, or they cost the same", () => {
+    expect(mainDifference(trip([TRAVEL, 200], [DINING, 200], [GAS, 200]), trip([TRAVEL, 100], [DINING, 100], [GAS, 100]))).toBeNull();
+    expect(mainDifference(trip([TRAVEL, 100]), trip([DINING, 100]))).toBeNull();
+  });
+});
+
+describe("what a tag may have missed", () => {
+  it("lists spending without it, and leaves out refunds and money that only moved", () => {
+    const TRANSFER = 90;
+    const snack = buy("2026-06-13", [KIDS], [[DINING, 5]]);
+    const moved = buy("2026-06-13", [], [[TRANSFER, 500]]);
+    const unsorted = buy("2026-06-13", [], [], { total_amount: 12 });
+    expect(withoutTag([...all, snack, moved, unsorted], BEACH, new Set([TRANSFER]))).toEqual([snack, unsorted]);
+  });
+  it("counts days back across months", () => {
+    expect(dateBefore("2026-03-01", 1)).toBe("2026-02-28");
   });
 });
 

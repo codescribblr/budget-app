@@ -169,3 +169,23 @@ export function barLabel(key: string, unit: "day" | "month" | "year") {
   if (unit === "day") return format(key, { month: "short", day: "numeric" });
   return unit === "month" ? format(`${key}-01`, { month: "short", year: "numeric" }) : key;
 }
+
+export const dateBefore = (date: string, days: number) => new Date(Date.parse(date) - days * 86_400_000).toISOString().slice(0, 10);
+
+/** Spending that doesn't have a tag yet. Money that only moved between your own accounts isn't spending. */
+export function withoutTag<T extends TaggedTransaction>(transactions: T[], id: number, notSpending: Set<number>): T[] {
+  return transactions.filter((transaction) =>
+    transaction.transaction_type === "expense" &&
+    !allTags(transaction).some((tag) => tag.id === id) &&
+    !(transaction.splits.length && transaction.splits.every(({ category_id }) => notSpending.has(category_id))));
+}
+
+/** The envelope behind most of the difference between two tags, when one envelope is. */
+export function mainDifference(a: TagCost, b: TagCost): { id: number | null; cents: number } | null {
+  const difference = a.cost - b.cost;
+  const by = new Map<number | null, number>();
+  for (const { id, cents } of a.envelopes) addTo(by, id, cents);
+  for (const { id, cents } of b.envelopes) addTo(by, id, -cents);
+  const [most] = listed(by).sort((x, y) => (y.cents - x.cents) * Math.sign(difference));
+  return most && most.cents * 2 * Math.sign(difference) > Math.abs(difference) ? most : null;
+}

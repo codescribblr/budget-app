@@ -248,7 +248,7 @@ function useEntries({ goals, loans, assets, tags, charges }: SearchLists, onFeed
     ...(assets.rows ?? []).map((row): SearchEntry => ({ id: `asset:${row.id}`, group: "account", label: row.name, keywords: row.address ?? "", icon: accountIcons[row.asset_type] ?? accountIcons.other, detail: money(row.current_value), href: `/new/investments/${row.id}` })),
     ...(goals.rows ?? []).map((row): SearchEntry => ({ id: `goal:${row.id}`, group: "goal", label: row.name, icon: Target, detail: `${Math.round(row.progress_percentage || 0)}% there`, href: `/new/goals?goal=${row.id}` })),
     ...(charges.rows ?? []).map((row): SearchEntry => ({ id: `subscription:${row.key}`, group: "subscription", label: row.name, icon: Repeat, detail: money(row.expectedCents / 100), href: `/new/subscriptions/${encodeURIComponent(row.key)}` })),
-    ...(tags.rows ?? []).map((row): SearchEntry => ({ id: `tag:${row.id}`, group: "tag", label: row.name, icon: TagIcon, href: `/new/transactions?tags=${row.id}` })),
+    ...(tags.rows ?? []).map((row): SearchEntry => ({ id: `tag:${row.id}`, group: "tag", label: row.name, icon: TagIcon, href: `/new/tags/${row.id}` })),
   ], [data, loans.rows, assets.rows, goals.rows, charges.rows, tags.rows]);
 
   const isOwner = current?.isOwner;

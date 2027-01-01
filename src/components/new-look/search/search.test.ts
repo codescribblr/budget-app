@@ -51,6 +51,7 @@ describe("what search knows about", () => {
     ["money movement", "/new/payday"], ["credit cards", "/new/accounts"], ["non-cash assets", "/new/investments"], ["import queue", "/new/imports"],
     ["dashboard layout", "/new/settings/dashboard"], ["collaborators", "/new/settings/collaborators"], ["merchant", "/new/settings/merchants"],
     ["backup & restore", "/new/settings/backup"], ["delete budget", "/new/settings/account"], ["csv templates", "/new/settings/import-templates"],
+    ["manage tags", "/new/tags"], ["tag reports", "/new/tags"], ["tag rules", "/new/tags/rules"],
   ])("still finds what the classic look calls %s", (query, href) => expect(anywhere(query)).toContain(href));
 });
 
