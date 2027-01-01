@@ -6,11 +6,11 @@ import { PageHeading } from "./common";
 
 export function GuidedImports() {
   return (
-    <>
+    <div className="nl-imports">
       <PageHeading
         eyebrow="Import & review"
-        title="Bring your spending into focus"
-        description="Upload files from your bank or card, then review transactions before importing."
+        title="Import transactions"
+        description="Review each batch before adding transactions to your budget."
       >
         <Link className="nl-secondary" href="/new/transactions">
           View transactions →
@@ -27,6 +27,6 @@ export function GuidedImports() {
           Automatic import settings →
         </Link>
       </p>
-    </>
+    </div>
   );
 }

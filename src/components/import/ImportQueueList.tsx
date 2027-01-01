@@ -1,7 +1,7 @@
 'use client';
 import { ContentLoading } from "@/components/new-look/page-skeleton";
 import { freshFetch as fetch } from "@/lib/view-freshness";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useResourceVersion } from "@/components/new-look/use-resource-version";
 import { useImportPaths } from './use-import-paths';
 
@@ -54,15 +54,19 @@ export interface QueuedImportBatch {
 
 interface ImportQueueListProps {
   refreshKey?: number;
+  onLoaded?: (batchCount: number) => void;
+  onUpload?: () => void;
 }
 
-export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
+export default function ImportQueueList({ refreshKey = 0, onLoaded, onUpload }: ImportQueueListProps) {
   const { importPath } = useImportPaths();
-  const modern = usePathname().startsWith("/new");
   const resourceVersion = useResourceVersion("imports");
   const { isEditor, isLoading: permissionsLoading } = useAccountPermissions();
   const [batches, setBatches] = useState<QueuedImportBatch[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A new upload invalidates a previously empty result. Keep actual batches
+  // visible during a refresh, but never flash “No queued imports” after a save.
+  const [loadedKey, setLoadedKey] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [batchToDelete, setBatchToDelete] = useState<QueuedImportBatch | null>(null);
@@ -76,6 +80,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
 
   const fetchBatches = useCallback(async () => {
     request.current?.abort();
+    setRefreshing(true);
     const controller = new AbortController(); request.current = controller;
 
     try {
@@ -83,20 +88,24 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
       if (!response.ok) throw new Error('Failed to fetch batches');
       const data = await response.json();
       if (controller.signal.aborted) return;
-      setLoadError(false); setBatches(data.batches || []);
+      if (!Array.isArray(data?.batches)) throw new Error('Invalid import queue');
+      setLoadError(false);
+      setBatches(data.batches);
+      onLoaded?.(data.batches.length);
     } catch (error) {
       if (!controller.signal.aborted) setLoadError(true);
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoadedKey(refreshKey);
+        setRefreshing(false);
+      }
     }
-  }, []);
+  }, [onLoaded, refreshKey]);
 
   useEffect(() => {
-    if (!permissionsLoading) {
-      fetchBatches();
-    }
+    if (!permissionsLoading && isEditor) void fetchBatches();
     return () => request.current?.abort();
-  }, [permissionsLoading, fetchBatches, refreshKey, resourceVersion]);
+  }, [permissionsLoading, isEditor, fetchBatches, resourceVersion]);
 
   const handleReviewBatch = (batchId: string) => {
     sessionStorage.setItem('queuedBatchId', batchId);
@@ -193,10 +202,18 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     });
   };
 
-  const queueHeader = (
+  const pendingChecks = batches.filter(canRunPendingChecks).length;
+  const canCheck = isEditor && !permissionsLoading && pendingChecks > 0;
+  const queueHeader = (!onUpload || canCheck) && (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold">Queued imports</h2>
-      {isEditor && !permissionsLoading && batches.some(canRunPendingChecks) && (
+      {onUpload ? (
+        <span className="text-sm text-muted-foreground">
+          {pendingChecks} {pendingChecks === 1 ? 'batch' : 'batches'} to check
+        </span>
+      ) : (
+        <h2 className="text-lg font-semibold">Queued imports</h2>
+      )}
+      {canCheck && (
         <Button variant="outline" disabled={!!processing}
           onClick={() => startChecks(batches, true)}>
           <ListChecks aria-hidden="true" /> Run all checks
@@ -205,7 +222,7 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     </div>
   );
 
-  if (permissionsLoading || loading) {
+  if (permissionsLoading || (isEditor && !batches.length && loadedKey !== refreshKey)) {
     return (
       <>{queueHeader}<ContentLoading label="Loading queued imports"><div className="flex justify-center py-8"><LoadingSpinner /></div></ContentLoading></>
     );
@@ -229,14 +246,25 @@ export default function ImportQueueList({ refreshKey }: ImportQueueListProps) {
     <>
       {queueHeader}
       {checkSummary && <p role="status" className="mb-3 text-sm">{checkSummary}</p>}
-      {loadError && <div role="alert" className="nl-notice">Imports could not refresh. Previously loaded batches are retained. <button type="button" onClick={()=>void fetchBatches()}>Try again</button></div>}
-      {batches.length === 0 ? (
+      {refreshing && !loadError && batches.length > 0 && (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">Updating queued imports…</p>
+      )}
+      {loadError && (
+        <div role="alert" className="nl-notice">
+          {batches.length ? 'Couldn’t refresh imports. Showing the last available batches.' : 'Couldn’t load queued imports.'}{' '}
+          <Button size="sm" variant="outline" disabled={refreshing} aria-busy={refreshing} onClick={() => void fetchBatches()}>
+            {refreshing ? 'Retrying…' : 'Try again'}
+          </Button>
+        </div>
+      )}
+      {batches.length === 0 && !loadError ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">No queued imports</CardTitle>
             <CardDescription>
-              Upload a file above or wait for automatic imports. New transactions will appear here
-              for review.
+              {onUpload ? (
+                <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={onUpload}>Upload a file</button>
+              ) : 'Upload a file above'} or wait for automatic imports. New transactions will appear here for review.
             </CardDescription>
           </CardHeader>
         </Card>

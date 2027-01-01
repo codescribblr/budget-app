@@ -120,8 +120,8 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   "subscription-message": ["Just for you", "Choose what you hear about", ""],
   imports: [
     "Import & review",
-    "Bring your spending into focus",
-    "Upload files from your bank or card, then review transactions before importing.",
+    "Import transactions",
+    "Review each batch before adding transactions to your budget.",
   ],
   "import-review": ["Import & review", "Review transactions", ""],
   "import-mapping": ["Import & review", "Map CSV Columns", ""],
@@ -514,16 +514,11 @@ function ViewContent({
     case "imports":
       return (
         <>
-          <Panel title="Upload transactions">
-            <div className="nl-skeleton-dropzone">
-              <SkeletonLine width={36} height={36} />
-              <SkeletonLine width="min(280px, 85%)" />
-              <SkeletonLine width={140} height={36} />
-            </div>
-          </Panel>
-          <Panel title="Queued imports">
-            <SkeletonRows count={3} />
-          </Panel>
+          <div className="nl-tabs nl-import-tabs">
+            <span>Upload</span>
+            <span>Queued imports</span>
+          </div>
+          <SkeletonRows count={3} label="Loading queued imports" />
         </>
       );
     case "import-review":

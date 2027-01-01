@@ -89,7 +89,7 @@ export default function CSVImportFeaturePage() {
               },
               {
                 title: 'Upload your files',
-                content: 'Click “Choose files” and pick what you downloaded. You can add several at once.',
+                content: 'In the new interface, select Upload. Click “Choose files” and pick what you downloaded. You can add several at once.',
               },
               {
                 title: 'Check what we read',
@@ -104,8 +104,8 @@ export default function CSVImportFeaturePage() {
                 title: 'Review and categorize',
                 content: (
                   <>
-                    Transactions appear in the queued imports list below the upload area. Click Review on a batch to
-                    categorize transactions and exclude any you don't want to import (like transfers or duplicates)
+                    A single upload opens for review. For multiple uploads, go to Queued imports and click
+                    Review on a batch. Choose envelopes and exclude any transfers or duplicates you don’t want to import.
                   </>
                 ),
               },
@@ -330,7 +330,7 @@ export default function CSVImportFeaturePage() {
             <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
               <div className="font-medium text-sm min-w-[180px]">Review in Queue</div>
               <div className="text-sm text-muted-foreground">
-                On the Import page, find your batch in the queued imports list below the upload area
+                Open Queued imports and find your batch.
               </div>
             </div>
             <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">

@@ -1,15 +1,24 @@
 'use client';
 import { useImportPaths } from './use-import-paths';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import * as Tabs from '@radix-ui/react-tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import FileUpload from './FileUpload';
+import FileUpload, { type UploadResult } from './FileUpload';
 import TransactionPreview from './TransactionPreview';
 import ImportQueueList from './ImportQueueList';
 import type { ParsedTransaction } from '@/lib/import-types';
 import { useAccountPermissions } from '@/hooks/use-account-permissions';
+
+type ImportTab = 'upload' | 'queue';
+
+// The queue contains both new batches and those already being reviewed.
+// Only the first result can set the default, and a prior choice always wins.
+export function tabAfterQueueLoad(current: ImportTab | null, batchCount: number): ImportTab {
+  return current ?? (batchCount > 0 ? 'queue' : 'upload');
+}
 
 export default function ImportTransactionsPage() {
   const router = useRouter();
@@ -17,7 +26,16 @@ export default function ImportTransactionsPage() {
   const { isEditor, isLoading: permissionsLoading } = useAccountPermissions();
   const [parsedTransactions, setParsedTransactions] = useState<ParsedTransaction[]>([]);
   const [fileName, setFileName] = useState<string>('');
+  const modern = usePathname().startsWith('/new/');
   const [queueRefreshKey, setQueueRefreshKey] = useState(0);
+  const [tab, setTab] = useState<ImportTab | null>(null);
+  const [batchCount, setBatchCount] = useState<number | null>(null);
+
+  const queueLoaded = useCallback((count: number) => {
+    setBatchCount(count);
+    setTab(current => tabAfterQueueLoad(current, count));
+  }, []);
+  const showUpload = useCallback(() => setTab('upload'), []);
 
   useEffect(() => {
     const storedTransactions = sessionStorage.getItem('parsedTransactions');
@@ -63,8 +81,9 @@ export default function ImportTransactionsPage() {
     router.push(transactionsPath);
   };
 
-  const handleBatchQueued = () => {
-    setQueueRefreshKey((k) => k + 1);
+  const handleBatchQueued = (result: UploadResult) => {
+    setQueueRefreshKey(k => k + 1);
+    if (result === 'multiple') setTab('queue');
   };
 
   if (parsedTransactions.length > 0) {
@@ -89,34 +108,66 @@ export default function ImportTransactionsPage() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <Card>
+  const active = tab ?? (!permissionsLoading && !isEditor ? 'upload' : 'queue');
+  const upload = (
+    <Card>
+      {!modern && (
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Upload transactions</CardTitle>
         </CardHeader>
-        <CardContent className="pt-0">
-          {!isEditor && !permissionsLoading ? (
-            <div className="p-3 bg-yellow-50 theme-surface-warning dark:bg-yellow-950 border border-yellow-200 theme-border-warning dark:border-yellow-800 rounded-md">
-              <p className="text-sm text-yellow-800 theme-text-warning dark:text-yellow-200">
-                You can only view this budget. Only budget owners and editors can import transactions.
-              </p>
-            </div>
-          ) : (
-            <FileUpload
-              onFileUploaded={handleFileUploaded}
-              disabled={!isEditor || permissionsLoading}
-              checkingAccess={permissionsLoading}
-              compact
-              onBatchQueued={handleBatchQueued}
-            />
-          )}
-        </CardContent>
-      </Card>
+      )}
+      <CardContent className="pt-0">
+        {!isEditor && !permissionsLoading ? (
+          <div className="p-3 bg-yellow-50 theme-surface-warning dark:bg-yellow-950 border border-yellow-200 theme-border-warning dark:border-yellow-800 rounded-md">
+            <p className="text-sm text-yellow-800 theme-text-warning dark:text-yellow-200">
+              You can only view this budget. Only budget owners and editors can import transactions.
+            </p>
+          </div>
+        ) : (
+          <FileUpload
+            onFileUploaded={handleFileUploaded}
+            disabled={!isEditor || permissionsLoading}
+            checkingAccess={permissionsLoading}
+            active={!modern || active === 'upload'}
+            compact
+            onBatchQueued={handleBatchQueued}
+            onFilesDropped={modern ? showUpload : undefined}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
 
-      <div>
-        <ImportQueueList refreshKey={queueRefreshKey} />
+  if (!modern) {
+    return (
+      <div className="space-y-6">
+        {upload}
+        <div><ImportQueueList refreshKey={queueRefreshKey} /></div>
       </div>
-    </div>
+    );
+  }
+
+  return (
+    <Tabs.Root value={active} onValueChange={value => setTab(value === 'upload' ? 'upload' : 'queue')}>
+      <Tabs.List className="nl-tabs nl-import-tabs" aria-label="Transaction imports">
+        <Tabs.Trigger value="upload">Upload</Tabs.Trigger>
+        {/* Clicking the provisional queue during loading is an explicit choice too. */}
+        <Tabs.Trigger value="queue" onClick={() => setTab('queue')}>
+          Queued imports
+          {isEditor && batchCount !== null && (
+            <span className="nl-tag">
+              {batchCount}<span className="sr-only">{batchCount === 1 ? ' batch' : ' batches'}</span>
+            </span>
+          )}
+        </Tabs.Trigger>
+      </Tabs.List>
+      {/* Preserve file choices and the live queue across tab changes. */}
+      <Tabs.Content value="upload" forceMount hidden={active !== 'upload'}>
+        {upload}
+      </Tabs.Content>
+      <Tabs.Content value="queue" forceMount hidden={active !== 'queue'}>
+        <ImportQueueList refreshKey={queueRefreshKey} onLoaded={queueLoaded} onUpload={showUpload} />
+      </Tabs.Content>
+    </Tabs.Root>
   );
 }

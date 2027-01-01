@@ -36,13 +36,17 @@ import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 import RowIssues, { importCount } from './RowIssues';
 
+export type UploadResult = 'partial' | 'single' | 'multiple';
+
 interface FileUploadProps {
   onFileUploaded: (transactions: ParsedTransaction[], fileName: string) => void;
   disabled?: boolean;
   /** Access is still being checked, so "read-only" would be a guess. */
   checkingAccess?: boolean;
   compact?: boolean;
-  onBatchQueued?: () => void;
+  onBatchQueued?: (result: UploadResult) => void;
+  active?: boolean;
+  onFilesDropped?: () => void;
 }
 
 /** One account from an uploaded file, with everything the person has told us about it. */
@@ -70,6 +74,8 @@ export default function FileUpload({
   checkingAccess = false,
   compact = false,
   onBatchQueued,
+  active = true,
+  onFilesDropped,
 }: FileUploadProps) {
   const router = useRouter();
   const { importPath } = useImportPaths();
@@ -229,19 +235,20 @@ export default function FileUpload({
       }
     } catch (error) {
       console.error('Error saving import:', error);
-      if (saved) { setItems(remaining); onBatchQueued?.(); }
+      if (saved) { setItems(remaining); onBatchQueued?.('partial'); }
       setSaveError(`${error instanceof Error ? error.message : 'We couldn’t save this import.'}${saved ? ` ${saved} already saved.` : ''}`);
       setWorking(null);
       return;
     }
-    onBatchQueued?.();
     if (saved === 1 && !several) {
+      onBatchQueued?.('single');
       sessionStorage.setItem('queuedBatchId', last);
       router.push(importPath(`/${encodeURIComponent(last)}`));
       return;
     }
     setWorking(null); close();
-    toast.success(`${saved} imports are ready to review below.`);
+    onBatchQueued?.('multiple');
+    toast.success(`${saved} ${saved === 1 ? 'import is' : 'imports are'} ready to review.`);
   };
 
   // Drag and drop handlers
@@ -261,7 +268,9 @@ export default function FileUpload({
       stop(e);
       setIsDragging(false);
       dragCounterRef.current = 0;
-      void handleFiles([...(e.dataTransfer?.files ?? [])]);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (files.length) onFilesDropped?.();
+      void handleFiles(files);
     };
     document.addEventListener('dragenter', handleDragEnter);
     document.addEventListener('dragleave', handleDragLeave);
@@ -273,7 +282,7 @@ export default function FileUpload({
       document.removeEventListener('dragover', stop);
       document.removeEventListener('drop', handleDrop);
     };
-  }, [handleFiles]);
+  }, [handleFiles, onFilesDropped]);
 
   const several = items.length > 1;
   const counts = items.map((item, index) => readings[index].ready ? importCount(readings[index].transactions.length, readings[index].issues, item.fixes) : 0);
@@ -295,7 +304,7 @@ export default function FileUpload({
         className="hidden"
       />
 
-      <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !busy) close(); }}>
+      <Dialog open={active && items.length > 0} onOpenChange={(open) => { if (!open && !busy) close(); }}>
         <DialogContent className="nl-file-review grid max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{mustMatch ? 'Choose the account' : 'Check your import'}</DialogTitle>

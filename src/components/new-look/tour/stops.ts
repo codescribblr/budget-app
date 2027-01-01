@@ -53,7 +53,7 @@ const show: TourStop[] = [
   { id: "record", path: "/new/transactions", target: "add-transaction", title: "Record what you spend",
     body: () => "Each time you buy something, add it here and pick an envelope. The money comes out of that envelope right away. Your bank balance is separate: you update it under Accounts." },
   { id: "import", path: "/new/transactions", target: "import", title: "Or bring it in from your bank",
-    body: () => "Download a file from your bank and import it. Jarback learns which envelope each store belongs to, so it gets quicker each time." },
+    body: () => "Choose Upload to add a bank file. If you have batches waiting, Queued imports opens first so you can review them." },
   { id: "payday", path: "/new/payday", target: "fund", title: "What to do on payday",
     body: ({ result, today }) => `${result?.nextPayday && result.nextPayday >= today ? `On ${longDate(result.nextPayday)}, come` : "When you’re paid, come"} here. First record your pay so your balance is right, then fill what you’ll need before your next payday. Then fill the rest.` },
   { id: "caught-up", path: "/new", target: "caught-up", title: "Are you caught up?",
