@@ -89,6 +89,11 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
       { name: 'month', in: 'query', schema: { type: 'string' }, description: 'YYYY-MM' },
     ],
   },
+  'DELETE /api/v1/categories/{id}': {
+    summary: 'Delete an unused envelope',
+    description:
+      'Answers 400 `validation_error` and deletes nothing when the envelope has money or transactions, or belongs to a goal or the income buffer. To retire one that has been used, move its money first, then set `is_archived` to true with PATCH /api/v1/categories/{id}.',
+  },
   'GET /api/v1/goals/{id}/progress': {
     summary: 'Goal progress',
     description: 'Progress metrics for a savings or debt payoff goal.',
