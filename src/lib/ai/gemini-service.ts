@@ -831,7 +831,7 @@ RETIREMENT & NET WORTH CONTEXT (use when the user asks about retirement, forecas
 
     const workflowDocumentation = getAppWorkflowDocumentation(look);
     const userSituationSummary = buildUserSituationSummary(context);
-    const workflowInstructions = buildWorkflowPromptInstructions();
+    const workflowInstructions = buildWorkflowPromptInstructions(look);
 
     const prompt = `You are a helpful financial assistant for a budgeting app. You have access to the user's detailed financial data.
 

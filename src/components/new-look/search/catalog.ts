@@ -12,6 +12,7 @@ import {
   Landmark,
   ListOrdered,
   Mail,
+  MessageSquare,
   Palmtree,
   Plus,
   Scale,
@@ -23,7 +24,7 @@ import {
   Umbrella,
   type LucideIcon,
 } from "lucide-react";
-import { helpPages } from "@/lib/help-pages";
+import { helpArticles } from "@/lib/help/articles";
 import type { Destination } from "../navigation";
 import { settingsHref, settingsSections } from "../settings/catalog";
 
@@ -71,7 +72,8 @@ export const morePages: readonly Destination[] = [
   { href: "/new/subscriptions/alerts", label: "Subscription alerts", icon: Bell, keywords: "bills reminders price increase email", needs: ["recurring_transactions"] },
   { href: "/new/settings/account/move", label: "Move accounts to another budget", icon: ArrowLeftRight, keywords: "transfer split second budget" },
   { href: "/new/settings", label: "Settings", icon: Settings, keywords: "preferences options" },
-  { href: "/help", label: "Help & guides", icon: CircleHelp, keywords: "support faq tutorials center" },
+  { href: "/new/help", label: "Help & guides", icon: CircleHelp, keywords: "support faq tutorials center how to" },
+  { href: "/new/help/contact", label: "Send us a message", icon: MessageSquare, keywords: "contact support help person email report bug request feature" },
 ];
 
 /** Tools the new look doesn't have yet. These open in the classic look. */
@@ -108,6 +110,6 @@ export const settingEntries: readonly SearchEntry[] = settingsSections
   .filter(({ id }) => id !== "duplicates")
   .map(({ id, title, description, keywords, icon }) => ({ id: `setting:${id}`, group: "setting", label: title, icon, keywords: `${keywords} ${description}`, href: settingsHref(id) }));
 
-export const helpEntries: readonly SearchEntry[] = helpPages.map(({ title, href, category, keywords }) => ({
-  id: `help:${href}`, group: "help", label: title, icon: CircleHelp, keywords: keywords.join(" "), detail: category, href,
+export const helpEntries: readonly SearchEntry[] = helpArticles.map(({ slug, title, words }) => ({
+  id: `help:${slug}`, group: "help", label: title, icon: CircleHelp, keywords: words, href: `/new/help/${slug}`,
 }));

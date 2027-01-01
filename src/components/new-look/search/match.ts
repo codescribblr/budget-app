@@ -1,9 +1,9 @@
 import type { SearchEntry, SearchGroup } from "./catalog";
 import { searchGroups } from "./catalog";
+import { helpScore } from "@/lib/help/search";
+import { wordsOf } from "@/lib/words";
 
-/** Plain lowercase words, so “Café” is found by “cafe” and “Mom’s” by “moms”. */
-export const wordsOf = (text: string) =>
-  text.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export { wordsOf };
 
 /** Every word typed has to fit. Its name counts for more than the other words it goes by. Zero means it doesn't match. */
 export function scoreEntry({ label, keywords = "", alias }: Pick<SearchEntry, "label" | "keywords" | "alias">, typed: string[]): number {
@@ -33,7 +33,8 @@ export function findEntries(entries: readonly SearchEntry[], query: string) {
   if (!typed.length) return [];
   const found = new Map<SearchGroup, { entry: SearchEntry; score: number }[]>();
   for (const entry of entries) {
-    const score = scoreEntry(entry, typed);
+    // Help also answers a whole question, after anything that fits every word.
+    const score = scoreEntry(entry, typed) || (entry.group === "help" ? helpScore(entry.href!, query) / 1000 : 0);
     if (score) found.set(entry.group, [...(found.get(entry.group) ?? []), { entry, score }]);
   }
   return order

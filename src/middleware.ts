@@ -140,12 +140,17 @@ async function handleRequest(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl
   const modern = request.cookies.get(INTERFACE_COOKIE)?.value === 'new'
   const openNewNotifications = modern && (isNotificationPath(pathname) || pathname === '/settings/notifications')
+  const openNewHelp = modern && (pathname === '/help' || pathname.startsWith('/help/'))
   const taggedAction = searchParams.get(NOTIFICATION_MARKER) === '1' && isNotificationAction(pathname)
   let destination: URL | undefined
-  if ((openNewNotifications || taggedAction) && ['GET', 'HEAD'].includes(request.method) && request.headers.get('sec-fetch-dest') !== 'empty') {
+  if ((openNewNotifications || openNewHelp || taggedAction) && ['GET', 'HEAD'].includes(request.method) && request.headers.get('sec-fetch-dest') !== 'empty') {
     destination = publicRequestUrl(request)
     if (taggedAction) destination.searchParams.delete(NOTIFICATION_MARKER)
-    if (modern) destination.pathname = interfaceRoute(pathname, 'new')
+    if (modern) {
+      const [page, section] = interfaceRoute(pathname, 'new').split('#')
+      destination.pathname = page
+      if (section) destination.hash = section
+    }
   }
 
   // Redirect to login if accessing protected route without authentication

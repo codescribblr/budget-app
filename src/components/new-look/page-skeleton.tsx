@@ -14,6 +14,7 @@ import {
 } from "./skeleton-sections";
 import { InboxRowsSkeleton, MessageSkeleton } from "./notifications/skeleton";
 import { ChooseSkeleton, MovedSkeleton } from "./budgets/move/skeleton";
+import { HelpSkeleton } from "./help/skeleton";
 import { settingsSections } from "./settings/catalog";
 import {
   SubscriptionAlertsSkeleton,
@@ -57,6 +58,9 @@ export type SkeletonView =
   | "net-worth"
   | "move-accounts"
   | "account-move"
+  | "help"
+  | "help-article"
+  | "help-contact"
   | "settings";
 const headings: Record<SkeletonView, [string, string, string]> = {
   notifications: ["All budgets", "Notifications", "Review alerts and reminders from all your budgets."],
@@ -169,6 +173,9 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   ],
   "move-accounts": ["Settings · your login", "Move accounts", "Pick what belongs in another budget. It moves with its whole history, so nothing gets counted twice."],
   "account-move": ["Settings · your login", "A move", ""],
+  help: ["", "Help", ""],
+  "help-article": ["", "Help", ""],
+  "help-contact": ["", "Send us a message", ""],
   settings: [
     "Your workspace",
     "A budget that fits you",
@@ -180,6 +187,7 @@ export function skeletonViewForPath(path: string): SkeletonView {
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
   if (area === "notifications") return detail ? "notification-detail" : "notifications";
+  if (area === "help") return detail === "contact" ? "help-contact" : detail ? "help-article" : "help";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "plan") return "envelopes";
   if (area === "budget")
@@ -729,6 +737,8 @@ export function PageSkeleton({
   const sectionId = kind === "settings" ? route.split("/")[3] : undefined;
   const section = settingsSections.find((item) => item.id === sectionId);
   const [eyebrow, title, description] = headings[kind];
+  if (kind === "help" || kind === "help-article" || kind === "help-contact")
+    return <SkeletonRegion label="Loading help"><HelpSkeleton view={kind} /></SkeletonRegion>;
   const cashDetail = kind === "cash-detail" || kind === "card-detail";
   const dynamicTitle =
     kind === "envelope-detail" ||

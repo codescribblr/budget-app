@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { helpArticle } from "@/lib/help/articles";
 import { hasTool, navigation } from "../navigation";
 import { actionEntry, classicEntry, classicPages, helpEntries, morePages, pageEntry, quickActions, settingEntries, tourAction, type SearchEntry } from "./catalog";
 import { findEntries, scoreEntry, wordsOf } from "./match";
@@ -28,7 +29,8 @@ describe("what search knows about", () => {
     expect(pages.filter((page) => !listed.has(page) && !left.includes(page))).toEqual([]);
   });
   it("only leads to pages that exist", () => {
-    expect(everything.map(({ href }) => path(href!)).filter((href) => !existsSync(join(app, href, "page.tsx")))).toEqual([]);
+    const article = /^\/new\/help\/(?!contact$)([^/]+)$/;
+    expect(everything.map(({ href }) => path(href!)).filter((href) => !(article.test(href) ? helpArticle(article.exec(href)![1]) : existsSync(join(app, href, "page.tsx"))))).toEqual([]);
   });
   it("never uses the same id twice", () => {
     const ids = everything.map(({ id }) => id);
@@ -39,12 +41,10 @@ describe("what search knows about", () => {
     expect(anywhere("budget targets")).toContain("/new/budget");
     expect(everything.some(({ href }) => href === "/new/plan")).toBe(false);
   });
-  it.each(["monthly plan", "cover shortfall", "spending history", "review changes", "edit purpose and details"])(
-    "finds the Envelopes guide for %s",
-    (query) => {
-      expect(anywhere(query)).toContain("/help/features/envelopes");
-    },
-  );
+  it.each([
+    ["monthly plan", "plan-your-month"], ["spending history", "plan-your-month"], ["review changes", "plan-your-month"],
+    ["cover shortfall", "overspent"], ["edit purpose and details", "envelopes"], ["my balance looks wrong", "balance-looks-wrong"], ["what do I do when I get paid", "got-paid"],
+  ])("finds the help article for %s", (query, slug) => expect(anywhere(query)).toContain(`/new/help/${slug}`));
   it.each([
     ["inbox", "/new/notifications"], ["all notifications", "/new/notifications"],
     ["dashboard", "/new"], ["categories", "/new/budget"], ["recurring", "/new/subscriptions"], ["bills", "/new/subscriptions"],

@@ -1,0 +1,110 @@
+.nl-help { display: grid; gap: 30px; max-width: 980px; margin-inline: auto; }
+.nl-help :is(h1, h2, h3, p, li, dt, dd) { overflow-wrap: anywhere; }
+.nl-help h1 { font-size: 29px; line-height: 1.2; font-weight: 700; letter-spacing: -.8px; text-wrap: balance; }
+.nl-help-back { display: inline-flex; align-items: center; gap: 7px; justify-self: start; color: var(--muted-foreground); font-size: 13px; }
+.nl-help-back:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.nl-help-back + h1 { margin-top: -12px; }
+
+/* Search */
+.nl-help-search { position: relative; margin-top: -10px; }
+.nl-help-search > svg { position: absolute; left: 17px; top: 50%; translate: 0 -50%; color: var(--muted-foreground); pointer-events: none; }
+.new-look .nl-help .nl-help-search input { width: 100%; height: 54px; padding: 0 54px 0 48px; border-radius: 10px; font-size: 16px; }
+.nl-help-search input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.nl-help-search button { position: absolute; right: 7px; top: 7px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 7px; color: var(--muted-foreground); cursor: pointer; }
+.nl-help-search button:hover { background: var(--muted); color: var(--foreground); }
+.nl-help-search-blank { display: flex; align-items: center; height: 54px; padding-left: 48px; border: 1px solid var(--input); border-radius: 10px; background: var(--card); }
+#help-results { display: grid; gap: 30px; }
+.nl-help-none { padding: 28px 24px; border: 1px dashed var(--input); border-radius: 10px; }
+.nl-help-none p { margin-top: 6px; color: var(--muted-foreground); }
+
+/* Lists of articles */
+.nl-help section > h2 { margin-bottom: 12px; }
+.nl-help-links { border: 1px solid var(--border); border-radius: 10px; background: var(--card); overflow: clip; }
+.nl-help-links > li + li { border-top: 1px solid var(--border); }
+.nl-help-links a { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 13px 16px; }
+.nl-help-links a:hover { background: var(--muted); }
+.new-look .nl-help-links a:focus-visible { outline-offset: -3px; border-radius: 9px; }
+.nl-help-links a > span { min-width: 0; }
+.nl-help-links strong { display: block; font-weight: 600; }
+.nl-help-links small { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 13px; }
+.nl-help-links svg { flex: none; color: var(--muted-foreground); }
+.nl-help-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 24px; align-items: start; }
+.nl-help-groups h2 { margin-bottom: 2px !important; }
+.nl-help-groups section > p { margin-bottom: 12px; color: var(--muted-foreground); font-size: 13px; }
+
+/* What needs attention in this budget */
+.nl-help-now ul { border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.nl-help-now li { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; }
+.nl-help-now li + li { border-top: 1px solid var(--border); }
+.nl-help-now li > div:first-child { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.nl-help-now strong { font-weight: 600; }
+.nl-help-now small { color: var(--muted-foreground); font-size: 13px; }
+.nl-help-now-links { flex: none; display: flex; align-items: center; gap: 16px; }
+.nl-help-now-links > a:first-child { color: var(--primary); font-size: 13px; font-weight: 550; text-decoration: underline; text-underline-offset: 3px; padding-block: 9px; }
+
+/* One article */
+.nl-help-article, .nl-help-contact { max-width: 720px; }
+.nl-help article { display: grid; gap: 26px; justify-items: start; margin-top: -12px; }
+.nl-help article > * { max-width: 100%; }
+.nl-help article > :is(section, dl) { width: 100%; }
+.nl-help-answer { font-size: 17px; line-height: 1.6; margin-top: -12px; }
+.nl-help :is(article, .nl-help-email, .nl-help-helpful) :is(p, dd) a:not(.nl-primary, .nl-secondary) { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.nl-help article strong { font-weight: 650; }
+.nl-help-note { width: 100%; padding: 12px 15px; border-radius: 8px; background: var(--nl-warning-background); color: var(--nl-warning); }
+.nl-help article .nl-help-note a { color: inherit; font-weight: 600; }
+.nl-help-steps { counter-reset: step; display: grid; gap: 20px; }
+.nl-help-steps > li { counter-increment: step; position: relative; padding-left: 44px; min-height: 30px; }
+.nl-help-steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: var(--secondary); color: var(--secondary-foreground); font-size: 13px; font-weight: 700; }
+.nl-help-steps h3, .nl-help-more dt { font-size: 15px; font-weight: 650; }
+.nl-help-steps p, .nl-help-more dd { margin-top: 3px; line-height: 1.6; }
+.nl-help-more { border-top: 1px solid var(--border); }
+.nl-help-more > div { padding: 15px 0; border-bottom: 1px solid var(--border); }
+.nl-help-more > div:last-child:not([data-here]) { border-bottom: 0; }
+.nl-help-more > div[data-here] { margin-inline: -14px; padding-inline: 14px; background: var(--accent); border-radius: 8px; }
+
+/* The reader's own numbers */
+.nl-help-numbers { padding: 18px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.nl-help-numbers h2 { font-size: 15px; }
+.nl-help-sum > div { display: flex; justify-content: space-between; gap: 20px; padding: 6px 0; }
+.nl-help-sum > div:last-child { margin-top: 5px; padding-top: 11px; border-top: 1px solid var(--border); font-weight: 650; }
+.nl-help-sum dd, .nl-help-rows > li > strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nl-help-rows { margin-top: 10px; }
+.nl-help-rows > li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.nl-help-rows > li > span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
+.nl-help .nl-help-rows a { color: var(--foreground); font-weight: 550; text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; }
+.nl-help-rows em { padding: 1px 8px; border-radius: 999px; background: var(--nl-warning-background); color: var(--nl-warning); font-size: 12px; font-style: normal; font-weight: 600; }
+
+/* Did it help, and who to ask */
+.nl-help-helpful { padding-top: 24px; border-top: 1px solid var(--border); }
+.nl-help-helpful h2 { font-size: 15px; }
+.nl-help-helpful > div, .nl-help-helpful form > div { display: flex; align-items: center; gap: 12px; }
+.nl-help-helpful > div > button { min-width: 74px; }
+.nl-help-helpful form { display: grid; gap: 9px; }
+.nl-help-helpful .nl-error { margin-top: 12px; }
+.nl-help-ask { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; padding: 20px 22px; border-radius: 10px; background: var(--secondary); }
+.nl-help-ask > div:first-child { flex: 1 1 260px; min-width: 0; }
+.nl-help .nl-help-ask h2 { margin-bottom: 3px; }
+.nl-help-ask-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Write to us */
+.nl-help-contact { gap: 22px; }
+.nl-help-contact .nl-help-answer { margin-top: -10px; }
+.new-look .nl-help-contact textarea { min-height: 150px; font-size: 16px; }
+.nl-help-email { color: var(--muted-foreground); }
+.nl-help-sent { display: grid; gap: 12px; padding: 34px 28px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.new-look .nl-help-sent h1:focus { outline: none; }
+.nl-help-sent > div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+
+@media (max-width: 800px) {
+  .nl-help-groups { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .nl-help { gap: 26px; }
+  .nl-help h1 { font-size: 25px; }
+  .nl-help-answer { font-size: 16px; }
+  .nl-help-now li { flex-direction: column; align-items: stretch; }
+  .nl-help-now-links { justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+  .nl-help-ask-actions { width: 100%; }
+  .nl-help-ask-actions > * { flex: 1 1 auto; min-height: 44px; }
+  .nl-help article > .nl-primary { width: 100%; min-height: 46px; }
+}

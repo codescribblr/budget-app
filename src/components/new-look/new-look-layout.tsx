@@ -22,6 +22,7 @@ import { NotificationBell } from "./notifications/bell";
 import { InterfaceSwitch } from "./interface-switch";
 import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
+import { helpFrom } from "@/lib/help/moved";
 import { UNAVAILABLE } from "@/lib/tab-budget";
 import { MoveNotice } from "./budgets/move/running";
 import { BudgetSwitcher } from "./budgets/switcher";
@@ -180,7 +181,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   <Compass size={17} />
                   Take the tour
                 </Link>
-                <Link href="/help">
+                <Link href={helpFrom(pathname)} aria-current={pathname.startsWith("/new/help") ? "page" : undefined} onClick={() => setMenu(false)}>
                   <CircleHelp size={17} />
                   Help & guides
                 </Link>
@@ -214,6 +215,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                     <b className="nl-breadcrumb-budget">{current?.accountName ?? "Your budget"}</b> <span>/</span>{" "}
                     {pathname.startsWith("/new/settings")
                       ? "Settings"
+                      : pathname.startsWith("/new/help") ? "Help"
                       : activeLink?.label || (pathname === UNAVAILABLE ? "Your budgets" : "New look")}
                     {pathname.endsWith("/manage") ? " / Setup" : ""}
                   </span>

@@ -10,9 +10,9 @@ const KEY = "tab-budget";
 const LIST = "/api/budget-accounts";
 /** Where a tab goes when its budget can't be opened. */
 export const UNAVAILABLE = "/new/unavailable";
-/** Creating a budget and reading personal notifications only require a login. */
+/** Creating a budget, reading personal notifications and getting help only require a login. */
 export const worksWithoutBudget = (page: string) => page === UNAVAILABLE || page === "/new/settings/account" ||
-  page === "/new/settings/notifications" || /^\/new\/notifications(?:\/\d+)?$/.test(page);
+  page === "/new/settings/notifications" || /^\/new\/notifications(?:\/\d+)?$/.test(page) || /^\/new\/help(?:\/|$)/.test(page);
 
 let held: string | null = null;
 
