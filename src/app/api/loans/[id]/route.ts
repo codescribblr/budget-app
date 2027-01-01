@@ -138,6 +138,20 @@ export async function DELETE(
 
     const guarded = await guardedDelete(request, "loans", loanId);
     if (guarded) return guarded;
+    // The database would delete the goal along with its loan. save_guarded_record refuses the same way.
+    const { supabase } = await getAuthenticatedUser();
+    const { data: goals, error: goalError } = await supabase
+      .from('goals')
+      .select('id')
+      .eq('linked_loan_id', loanId)
+      .limit(1);
+    if (goalError) throw goalError;
+    if (goals?.length) {
+      return NextResponse.json(
+        { error: 'A goal still follows this loan. Set its balance to $0 to keep both, or remove the goal first.' },
+        { status: 400 }
+      );
+    }
     await deleteLoan(loanId);
     return NextResponse.json({ success: true });
   } catch (error) {

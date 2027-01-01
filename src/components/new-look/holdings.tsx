@@ -16,19 +16,28 @@ import {
   Target,
   RefreshCw,
   Building2,
+  Check,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFeatures } from "@/contexts/FeatureContext";
-import type { GoalWithDetails, Loan, NonCashAsset } from "@/lib/types";
+import type {
+  GoalWithDetails,
+  IncomeStream,
+  Loan,
+  NonCashAsset,
+} from "@/lib/types";
 import { cents, money } from "@/lib/new-look";
 import { getAssetTypeLabel } from "@/lib/non-cash-asset-types";
 import {
+  assetStanding,
   holdingEndpoint,
   holdingValue,
+  isPaidOff,
   loanReduction,
   paymentDay,
   recordedDate,
+  yearAhead,
   type Holding,
   type HoldingKind,
 } from "@/lib/long-term-planning";
@@ -37,8 +46,11 @@ import { PageHeading, ReadOnlyNotice } from "./common";
 import { AccountNavigation } from "./account-navigation";
 import { AccountTypeIcon } from "./account-type-icon";
 import { HoldingEditor } from "./holding-editor";
-import { AssetRemoval } from "./asset-removal";
+import { AssetIncome } from "./asset-income";
+import { HoldingRemoval } from "./holding-removal";
 import { HoldingHistory } from "./holding-history";
+import { LoanPayoff } from "./loan-payoff";
+import { VehicleDetails } from "./vehicle-details";
 import { NativeSelect } from "./native-select";
 
 export function GuidedHoldings({
@@ -96,11 +108,15 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
   const features = useFeatures();
   const params = useSearchParams();
   const router = useRouter();
-  const [removing, setRemoving] = useState<NonCashAsset | null>(null);
+  const [finishing, setFinishing] = useState<{
+    how: "remove" | "payoff";
+    record: Holding;
+  } | null>(null);
   const [items, setItems] = useState<Holding[]>([]),
     [assets, setAssets] = useState<NonCashAsset[]>([]),
     [loans, setLoans] = useState<Loan[]>([]),
-    [goals, setGoals] = useState<GoalWithDetails[]>([]);
+    [goals, setGoals] = useState<GoalWithDetails[]>([]),
+    [income, setIncome] = useState<IncomeStream[] | null>([]);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [relatedError, setRelatedError] = useState(false),
@@ -129,6 +145,9 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
         : kind === "investments" && loanEnabled
           ? budgetRequest<Loan[]>("/api/loans")
           : Promise.resolve([]),
+      kind === "investments" && id
+        ? budgetRequest<IncomeStream[]>("/api/income-streams")
+        : Promise.resolve([]),
     ]);
     if (token !== generation.current) return;
     const primary = result[0];
@@ -157,14 +176,21 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
           ? (other.value as Loan[])
           : [],
       );
+    // Income is for reading only here, so a failure never stops an edit.
+    const earned = result[3];
+    setIncome(
+      earned.status === "fulfilled" && Array.isArray(earned.value)
+        ? earned.value
+        : null,
+    );
     setRelatedError(
       result
-        .slice(1)
+        .slice(1, 3)
         .some((r) => r.status === "rejected" || !Array.isArray(r.value)),
     );
     setLoading(false);
     setRevision((r) => r + 1);
-  }, [kind, goalsEnabled, loanEnabled, assetEnabled]);
+  }, [kind, id, goalsEnabled, loanEnabled, assetEnabled]);
   useEffect(() => {
     void load();
     return () => {
@@ -231,6 +257,10 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
         ? g.linked_loan_id === item.id
         : g.linked_non_cash_asset_id === item.id,
     );
+  const financedAsset = (item: Holding) =>
+    "balance" in item
+      ? assets.find((a) => a.id === item.linked_non_cash_asset_id)
+      : undefined;
   const matching = items.filter(
     (i) =>
       i.name.toLowerCase().includes(search.toLowerCase()) &&
@@ -323,9 +353,9 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
               canEdit={canEdit && !selected.recordMissing}
               goalsEnabled={goalsEnabled}
               loansEnabled={loanEnabled}
-              onRemove={() => {
-                if ("current_value" in selected) setRemoving(selected);
-              }}
+              income={income}
+              onRetry={() => void load()}
+              onFinish={(how) => setFinishing({ how, record: selected })}
               relatedError={relatedError}
               revision={revision}
               onAction={setAction}
@@ -473,7 +503,7 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
                   {loan ? (
                     <>
                       <option value="active">Active loans</option>
-                      <option value="paid">Zero balance</option>
+                      <option value="paid">Paid off</option>
                     </>
                   ) : (
                     Array.from(new Set(assets.map((a) => a.asset_type))).map(
@@ -515,7 +545,9 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
                           {"balance" in item
                             ? [
                                 item.institution,
-                                paymentDay(item.payment_due_date),
+                                isPaidOff(item)
+                                  ? "Paid off"
+                                  : paymentDay(item.payment_due_date),
                               ]
                                 .filter(Boolean)
                                 .join(" · ")
@@ -625,19 +657,31 @@ function HoldingsContent({ kind, id }: { kind: HoldingKind; id?: number }) {
           )}
         </>
       )}
-      {removing && (
-        <AssetRemoval
-          original={removing}
-          latest={assets.find((asset) => asset.id === removing.id)}
-          goals={goals.filter(
-            (goal) => goal.linked_non_cash_asset_id === removing.id,
-          )}
-          onClose={() => setRemoving(null)}
+      {finishing?.how === "remove" && (
+        <HoldingRemoval
+          original={finishing.record}
+          latest={items.find((item) => item.id === finishing.record.id)}
+          goals={goalsFor(finishing.record)}
+          linkedAsset={financedAsset(finishing.record)}
+          loans={loans}
+          onPaidOff={() => setFinishing({ ...finishing, how: "payoff" })}
+          onClose={() => setFinishing(null)}
           onRefresh={load}
           onRemoved={() => {
-            setRemoving(null);
-            router.replace("/new/investments");
+            setFinishing(null);
+            router.replace(listPath);
           }}
+        />
+      )}
+      {finishing?.how === "payoff" && "balance" in finishing.record && (
+        <LoanPayoff
+          original={finishing.record}
+          latest={loans.find((item) => item.id === finishing.record.id)}
+          goals={goalsFor(finishing.record)}
+          linkedAsset={financedAsset(finishing.record)}
+          loans={loans}
+          onClose={() => setFinishing(null)}
+          onRefresh={load}
         />
       )}
       {editing && !loading && (
@@ -690,7 +734,9 @@ function HoldingDetail({
   canEdit,
   goalsEnabled,
   loansEnabled,
-  onRemove,
+  income,
+  onFinish,
+  onRetry,
   relatedError,
   revision,
   onAction,
@@ -703,7 +749,10 @@ function HoldingDetail({
   canEdit: boolean;
   goalsEnabled: boolean;
   loansEnabled: boolean;
-  onRemove: () => void;
+  /** Null when income couldn't load. */
+  income: IncomeStream[] | null;
+  onFinish: (how: "remove" | "payoff") => void;
+  onRetry: () => void;
   relatedError: boolean;
   revision: number;
   onAction: (action: string) => void;
@@ -714,15 +763,15 @@ function HoldingDetail({
   const linkedAsset = loan
     ? assets.find((a) => a.id === loan.linked_non_cash_asset_id)
     : null;
-  const securedLoans = asset
-    ? loans.filter((l) => l.linked_non_cash_asset_id === asset.id)
-    : [];
+  const standing = asset ? assetStanding(asset, loans) : null;
+  const securedLoans = standing?.loans ?? [];
   const property = asset?.asset_type === "real_estate";
+  const vehicle = asset?.asset_type === "vehicle";
+  const paidOff = !!loan && isPaidOff(loan);
   const canCreateGoal =
-    goalsEnabled && (loan || asset?.asset_type === "investment");
-  const linkedDebt =
-    securedLoans.reduce((sum, loan) => sum + cents(Number(loan.balance)), 0) /
-    100;
+    goalsEnabled &&
+    ((loan && !paidOff) || asset?.asset_type === "investment");
+  const outlook = asset ? yearAhead(asset) : null;
   return (
     <>
       <header className="nl-detail-heading">
@@ -753,10 +802,16 @@ function HoldingDetail({
           </p>
           <strong className="nl-position-total">
             {money(holdingValue(item))}
+            {paidOff && (
+              <span className="nl-tag nl-holding-paid">
+                <Check size={13} />
+                Paid off
+              </span>
+            )}
           </strong>
           <p>Record updated {recordedDate(item.updated_at)}</p>
           <button
-            className="nl-primary"
+            className={paidOff ? "nl-secondary" : "nl-primary"}
             disabled={!canEdit}
             onClick={() => onAction("balance")}
           >
@@ -769,13 +824,18 @@ function HoldingDetail({
               <div>
                 <span>Minimum monthly payment</span>
                 <strong>
-                  {loan.minimum_payment == null
-                    ? "Not set"
-                    : money(Number(loan.minimum_payment))}
+                  {paidOff
+                    ? "Nothing due"
+                    : loan.minimum_payment == null
+                      ? "Not set"
+                      : money(Number(loan.minimum_payment))}
                 </strong>
                 <small>
-                  {paymentDay(loan.payment_due_date)} · schedule only, not
-                  payment status
+                  {paidOff
+                    ? loan.minimum_payment
+                      ? `It was ${money(Number(loan.minimum_payment))} a month.`
+                      : "This loan is at $0."
+                    : `${paymentDay(loan.payment_due_date)} · schedule only, not payment status`}
                 </small>
               </div>
               <div>
@@ -800,23 +860,21 @@ function HoldingDetail({
                 <strong>Tracked separately</strong>
                 <small>This value is outside your spendable budget.</small>
               </div>
-              <div>
-                <span>
-                  {asset?.asset_type === "real_estate"
-                    ? "Property valuation"
-                    : "What changes the value?"}
-                </span>
-                <strong>
-                  {asset?.asset_type === "real_estate"
-                    ? "Your estimate of today’s value"
-                    : "Money in, money out, markets"}
-                </strong>
-                <small>
-                  {asset?.asset_type === "real_estate"
-                    ? "Review RentCast estimates below or enter your own value."
-                    : "The recorded balance alone cannot separate these."}
-                </small>
-              </div>
+              {outlook && (
+                <div>
+                  <span>
+                    {asset?.asset_type === "investment"
+                      ? "Expected yearly return"
+                      : "Expected yearly change"}
+                  </span>
+                  <strong>{outlook.rate ? outlook.label : "None set"}</strong>
+                  <small>
+                    {outlook.rate
+                      ? `About ${money(outlook.value)} a year from now. This is your own assumption.`
+                      : "Set an assumed yearly change in Edit details to see a year ahead."}
+                  </small>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -826,6 +884,16 @@ function HoldingDetail({
           asset={asset}
           canEdit={canEdit}
           onManual={() => onAction("balance")}
+        />
+      )}
+      {asset && vehicle && (
+        <VehicleDetails
+          asset={asset}
+          loans={loans}
+          loansEnabled={loansEnabled}
+          relatedError={relatedError}
+          canEdit={canEdit}
+          onEdit={() => onAction("edit")}
         />
       )}
       {reduction && (
@@ -895,9 +963,11 @@ function HoldingDetail({
                         aside
                       </strong>
                       <p>
-                        {loan
-                          ? "Envelope cash is ready for a future payment. It does not reduce your debt until the lender records it."
-                          : "Envelope cash is set aside for a future contribution. It is separate from this asset’s recorded value."}
+                        {paidOff
+                          ? "This loan is paid off, so you can move this money to something else."
+                          : loan
+                            ? "Envelope cash is ready for a future payment. It does not reduce your debt until the lender records it."
+                            : "Envelope cash is set aside for a future contribution. It is separate from this asset’s recorded value."}
                       </p>
                     </>
                   )}
@@ -954,20 +1024,14 @@ function HoldingDetail({
                         {!loansEnabled
                           ? "Tracking is off"
                           : securedLoans.length
-                            ? money(linkedDebt)
+                            ? money(standing!.owed)
                             : "None linked"}
                       </dd>
                     </div>
                     {securedLoans.length > 0 && (
                       <div className="nl-equity-total">
                         <dt>Recorded equity</dt>
-                        <dd>
-                          {money(
-                            (cents(Number(asset.current_value)) -
-                              cents(linkedDebt)) /
-                              100,
-                          )}
-                        </dd>
+                        <dd>{money(standing!.equity)}</dd>
                       </div>
                     )}
                   </>
@@ -1006,6 +1070,9 @@ function HoldingDetail({
               </Link>
             </section>
           )}
+          {asset && (
+            <AssetIncome asset={asset} streams={income} onRetry={onRetry} />
+          )}
           {linkedAsset && (
             <section className="nl-panel">
               <h2>What this loan finances</h2>
@@ -1017,7 +1084,7 @@ function HoldingDetail({
               </p>
             </section>
           )}
-          {asset && !property && securedLoans.length > 0 && (
+          {asset && !property && !vehicle && securedLoans.length > 0 && (
             <section className="nl-panel">
               <h2>Debt linked to this asset</h2>
               {securedLoans.map((l) => (
@@ -1027,41 +1094,64 @@ function HoldingDetail({
                   {money(Number(l.balance))} owed
                 </p>
               ))}
-              <strong>
-                {money(
-                  (cents(Number(asset.current_value)) -
-                    securedLoans.reduce(
-                      (s, l) => s + cents(Number(l.balance)),
-                      0,
-                    )) /
-                    100,
-                )}{" "}
-                recorded equity
-              </strong>
+              <strong>{money(standing!.equity)} recorded equity</strong>
               <p>
                 Asset value minus the linked loans shown here. Sale costs and
                 taxes are not included.
               </p>
             </section>
           )}
-          <section className="nl-position-note">
-            <h3>
-              {loan
-                ? "After making a payment"
-                : asset?.asset_type === "investment"
-                  ? "When you move money into an investment"
-                  : "Keep your valuation useful"}
-            </h3>
-            <p>
-              {loan
-                ? "Import the payment into its envelope, then update this balance from your lender. Part of a payment may cover interest, so it usually does not reduce the debt by the full payment amount."
-                : asset?.asset_type === "investment"
-                  ? "Your imported contribution records the money leaving your budget. Update the investment value separately when you check the account. Adding or changing this asset does not move envelope money."
-                  : "Use a current estimate when you review this asset. Its value helps describe your financial position, but it is not money available to fund envelopes. Record purchases, sale proceeds, and related expenses separately when they affect your budget."}
-            </p>
-            <Link href="/new/imports">Import & review →</Link>
-          </section>
-          {asset ? (
+          {loan && (
+            <section className="nl-panel nl-loan-finish">
+              <h2>
+                {paidOff ? "This loan is finished" : "Finished with this loan?"}
+              </h2>
+              <p>
+                {paidOff
+                  ? "It stays here as a record of what you paid off. It no longer counts toward your debt or your monthly minimums."
+                  : "When your lender shows $0, mark it paid off. It stays here with its history."}
+              </p>
+              {!paidOff && (
+                <button
+                  className="nl-secondary"
+                  disabled={!canEdit || relatedError}
+                  onClick={() => onFinish("payoff")}
+                >
+                  <Check size={15} />I paid it off
+                </button>
+              )}
+              <button
+                className="nl-text-button nl-negative nl-asset-remove"
+                disabled={!canEdit || relatedError}
+                onClick={() => onFinish("remove")}
+              >
+                <Trash2 size={14} />
+                {paidOff
+                  ? "Remove it permanently"
+                  : "Added by mistake? Remove it permanently"}
+              </button>
+            </section>
+          )}
+          {!paidOff && (
+            <section className="nl-position-note">
+              <h3>
+                {loan
+                  ? "After making a payment"
+                  : asset?.asset_type === "investment"
+                    ? "When you move money into an investment"
+                    : "Keep your valuation useful"}
+              </h3>
+              <p>
+                {loan
+                  ? "Import the payment into its envelope, then update this balance from your lender. Part of a payment may cover interest, so it usually does not reduce the debt by the full payment amount."
+                  : asset?.asset_type === "investment"
+                    ? "Your imported contribution records the money leaving your budget. Update the investment value separately when you check the account. Adding or changing this asset does not move envelope money."
+                    : "Use a current estimate when you review this asset. Its value helps describe your financial position, but it is not money available to fund envelopes. Record purchases, sale proceeds, and related expenses separately when they affect your budget."}
+              </p>
+              <Link href="/new/imports">Import & review →</Link>
+            </section>
+          )}
+          {asset && (
             <details className="nl-editor-details">
               <summary>Manage this asset</summary>
               <p>
@@ -1071,25 +1161,11 @@ function HoldingDetail({
               <button
                 className="nl-text-button nl-negative nl-asset-remove"
                 disabled={!canEdit || relatedError}
-                onClick={onRemove}
+                onClick={() => onFinish("remove")}
               >
                 <Trash2 size={14} />
                 Remove asset permanently
               </button>
-              {asset.asset_type === "vehicle" && (
-                <Link href={`/non-cash-assets/${asset.id}`}>
-                  Edit VIN (classic) ↗
-                </Link>
-              )}
-            </details>
-          ) : (
-            <details className="nl-more-tools">
-              <summary>More loan tools</summary>
-              <div>
-                <Link href="/dashboard">
-                  Loan removal (classic dashboard) ↗
-                </Link>
-              </div>
             </details>
           )}
         </aside>
