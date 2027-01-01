@@ -1,0 +1,49 @@
+.ar-link-builder { container-type: inline-size; min-width: 0; }
+.ar-link-builder .ar-link-fields {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.6fr) repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-block: 18px;
+}
+.ar-link-builder .ar-link-fields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.ar-link-builder :is(select, input, textarea) {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--input);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 400;
+  padding: 9px 11px;
+}
+.ar-link-builder .nl-native-select > select { padding-inline-end: 36px; cursor: pointer; }
+.ar-link-builder .ar-link-preview { display: flex; align-items: center; gap: 12px; }
+.ar-link-builder .ar-link-preview textarea {
+  field-sizing: content;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  background: var(--muted);
+  font: 13px/1.55 var(--font-geist-mono, monospace);
+}
+.ar-link-builder .ar-button { display: inline-flex; flex: none; gap: 8px; align-items: center; justify-content: center; min-height: 42px; }
+.ar-link-builder [role="status"]:not(:empty) { margin-top: 8px; font-size: 13px; }
+.ar-link-builder [role="alert"] { margin-bottom: 12px; }
+@container (max-width: 870px) {
+  .ar-link-builder .ar-link-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ar-link-builder .ar-link-fields label:first-child { grid-column: 1 / -1; }
+}
+@container (max-width: 640px) {
+  .ar-link-builder .ar-link-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ar-link-builder .ar-link-preview { flex-direction: column; align-items: stretch; }
+  .ar-link-builder .ar-link-preview textarea { min-height: 92px; }
+  .ar-link-builder .ar-link-fields :is(select, input) { font-size: 16px; }
+}
+@container (max-width: 340px) {
+  .ar-link-builder .ar-link-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .ar-link-builder .ar-link-fields .nl-native-select[data-dropdown="true"] > select { appearance: auto; padding-inline-end: 12px; }
+  .ar-link-builder .nl-native-select > svg { display: none; }
+}

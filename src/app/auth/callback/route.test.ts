@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-const mocks = vi.hoisted(() => ({ server: vi.fn(), service: vi.fn(), signOut: vi.fn(), create: vi.fn() }));
+const mocks = vi.hoisted(() => ({ server: vi.fn(), service: vi.fn(), signOut: vi.fn(), create: vi.fn(), visit: vi.fn(), email: vi.fn() }));
+vi.mock('@/lib/growth/visit-server', () => ({ scheduleVisitConfirmation: mocks.visit }));
+vi.mock('@/lib/notifications/signup-email', () => ({ scheduleSignupEmail: mocks.email }));
 vi.mock('@supabase/ssr', () => ({ createServerClient: mocks.server }));
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: mocks.service }));
 vi.mock('@/lib/budgets', () => ({ BUDGET_NAME_MAX: 60, createBudget: mocks.create }));
@@ -43,6 +45,8 @@ describe('authentication callback redirects', () => {
     const response = await GET(new NextRequest(`http://127.0.0.1:3000/auth/callback${query}`, { headers: { 'x-forwarded-host': 'attacker.example' } }));
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com' + path);
+    expect(mocks.email).toHaveBeenCalledExactlyOnceWith(callbackUser.id);
+    expect(mocks.visit).toHaveBeenCalledExactlyOnceWith(expect.any(NextRequest), callbackUser.id);
     for (const [name, value] of [['sb-test-auth-token.0', 'synthetic-first'], ['sb-test-auth-token.1', 'synthetic-second']]) {
       expect(response.cookies.get(name)).toMatchObject({ name, value, secure: true, httpOnly: true, path: '/', sameSite: 'lax' });
     }
@@ -66,6 +70,7 @@ describe('authentication callback redirects', () => {
     callbackUser.identities = [{ provider: 'google' }];
     const response = await GET(new NextRequest('http://127.0.0.1:3000/auth/callback?code=fixture&next=%2Fnew%2Fsettings%2Fautomatic-imports'));
     expect(response.headers.get('location')).toBe('https://jarback.com/new/settings/automatic-imports');
+    expect(mocks.visit).toHaveBeenCalledExactlyOnceWith(expect.any(NextRequest), callbackUser.id);
     expect(response.cookies.get('sb-test-auth-token.0')?.value).toBe('synthetic-first');
   });
   it('keeps failed authentication on the public origin', async () => {
@@ -80,6 +85,8 @@ describe('authentication callback redirects', () => {
     callbackUser={id:'google-operator',email:'operator@example.test',email_confirmed_at:'2026-11-09',identities:[{provider:'google'}]};
     const response=await GET(new NextRequest('http://127.0.0.1:3000/auth/callback?code=fixture&plan=premium&next=%2Finvite%2Ffixture'));
     expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com/auth/google-check');
+    expect(mocks.visit).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
     expect(response.cookies.get('sb-test-auth-token.0')?.value).toBe('synthetic-first');
     expect(response.cookies.get('active_account_id')).toBeUndefined();
     expect(mocks.service).not.toHaveBeenCalled();

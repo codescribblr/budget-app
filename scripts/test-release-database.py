@@ -886,7 +886,8 @@ print('PASS: each person chooses what counts for them, for budgets they can open
 own,env=env,{**env,'PGDATABASE':'budget_release_test_everything'}
 subprocess.run(['psql','-X','-q','-v','ON_ERROR_STOP=1','-c','DROP DATABASE IF EXISTS budget_release_test_everything','-c','CREATE DATABASE budget_release_test_everything'],check=True,env=own)
 sql("""CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions; CREATE SCHEMA realtime; CREATE EXTENSION "uuid-ossp"; CREATE EXTENSION pgcrypto SCHEMA extensions; CREATE PUBLICATION supabase_realtime;
-CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,created_at timestamptz DEFAULT now(),last_sign_in_at timestamptz);
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,created_at timestamptz DEFAULT now(),last_sign_in_at timestamptz,
+ email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.who',true),'')::uuid $$; CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_user::text $$;
 CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner uuid);
 CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(name,'/') $$;
@@ -908,6 +909,7 @@ FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_attribute a ON 
 WHERE c.contype='f' AND c.confrelid='auth.users'::regclass AND t.relnamespace='public'::regnamespace"""))
 undecided={f'{table}.{column}' for table,column,fate in names if fate=='c'}^set("""budget_accounts.owner_id account_users.user_id user_subscriptions.user_id user_profiles.user_id api_keys.created_by agent_codes.user_id ai_conversations.user_id ai_insights_cache.user_id ai_usage_tracking.user_id
  ai_categorization_history.user_id user_ai_preferences.user_id notifications.user_id admin_notification_recipients.user_id user_notification_preferences.user_id push_subscriptions.user_id forecast_settings.user_id usage_events.user_id
+ signup_email_outbox.user_id campaign_visits.user_id admin_plan_changes.user_id
  interface_feedback.user_id budget_checkins.user_id budget_counting.user_id envelope_pins.user_id recurring_charge_messages.user_id recurring_charge_alerts.user_id recurring_charge_preferences.user_id account_moves.owner_id""".split())
 assert not undecided, f'does {undecided} go with the person?'
 # History shows who made a change, so it can't say the owner did.
@@ -962,6 +964,11 @@ add('notifications',notification_type_id='proof',user_id=partner);add('user_noti
 add('admin_notifications',id=1,target_type='user');add('admin_notification_recipients',admin_notification_id=1,user_id=partner)
 add('usage_events',version='proof1',device='phone',event='open',page='/new',**about);add('interface_feedback',page_path='/new',kind='problem',**here);add('budget_checkins',cadence='weekly',**here);add('budget_counting',**here);add('envelope_pins',user_id=partner,category_id=1)
 add('recurring_charges',id=1,budget_account_id=1,kind='bill',status='active',rhythm='monthly',price='fixed');add('recurring_charge_preferences',charge_id=1,user_id=partner);add('recurring_charge_messages',id=1,**about);add('recurring_charge_alerts',charge_id=1,message_id=1,type='upcoming',user_id=partner)
+# Private reports and queued mail belong to the login, not the shared budget.
+add('signup_email_outbox',user_id=partner)
+add('campaign_visits',user_id=partner,signup_started_at='2026-01-05',landing_page='/signup',source='google',medium='cpc',campaign='launch')
+add('admin_plan_changes',user_id=partner,change='activated')
+add('signup_email_recipient',user_id=partner)
 # Accounts the partner moved into their own budget.
 add('account_moves',owner_id=partner,from_budget=3,to_budget=3)
 # Names that already clear themselves.

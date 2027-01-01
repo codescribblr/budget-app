@@ -51,7 +51,9 @@ GRANT supabase_storage_admin, supabase_realtime_admin TO {OWNER};
 
 CREATE SCHEMA extensions; CREATE EXTENSION "uuid-ossp" SCHEMA extensions; CREATE EXTENSION pgcrypto SCHEMA extensions;
 CREATE SCHEMA auth AUTHORIZATION supabase_auth_admin;
-CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb, created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz);
+CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb,
+  created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz, email_confirmed_at timestamptz,
+  deleted_at timestamptz, banned_until timestamptz);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_user::text $$;
 ALTER TABLE auth.users OWNER TO supabase_auth_admin; ALTER TABLE auth.users ENABLE ROW LEVEL SECURITY;
@@ -169,6 +171,7 @@ CHOSEN = {
     'account_checks': {'result': 'skip'}, 'agent_clients': {'redirect_uris': ['https://app.invalid/']}, 'ai_reports': {'next_review': '2026-01-05'},
     'global_merchant_pattern_rejections': {'rejected_suggested_display_name': 'Made up'}, 'usage_events': {'event': 'opened'},
     'goals': {'goal_type': 'envelope', 'purpose': 'purchase', 'linked_category_id': 1},
+    'campaign_visits': {'user_id': PERSON, 'signup_started_at': '2026-01-05', 'campaign': 'spring'},
 }
 FILL = r"""
 DO $fill$ DECLARE t record; c record; made jsonb; choice text; BEGIN
@@ -279,9 +282,12 @@ def round_trips(lab, workflow, good):
     print('PASS: a restore over a newer release takes away what it added and brings back what it changed, inside the app and out')
 
     lab.as_owner("SELECT budget_ops.set_write_freeze(false, 'Restore rehearsal is over')")
+    # The made-up admin has opted in. Verify both signup triggers still work under the auth role.
+    lab.sql(f"UPDATE auth.users SET email_confirmed_at = now() WHERE id = '{PERSON}'")
     lab.sql("SET ROLE supabase_auth_admin; INSERT INTO auth.users(id) VALUES ('00000000-0000-4000-8000-000000000003')")
     assert lab.sql("SELECT is_admin FROM user_profiles WHERE user_id = '00000000-0000-4000-8000-000000000003'") == 'f'
-    print('PASS: a new login still gets a profile after a restore')
+    assert lab.sql("SELECT count(*) FROM signup_email_outbox WHERE user_id = '00000000-0000-4000-8000-000000000003' AND sent_at IS NULL") == '1'
+    print('PASS: a new login still gets a profile and queues one admin alert after a restore')
 
 
 def failures(lab, workflow, good):
@@ -326,7 +332,8 @@ END $$;
 # What's about a person, so it goes with their login.
 ABOUT_A_PERSON = {'account_invitations', 'account_moves', 'account_users', 'admin_api_keys', 'admin_notification_recipients', 'agent_codes', 'ai_categorization_history', 'ai_conversations', 'ai_insights_cache',
     'ai_usage_tracking', 'api_keys', 'budget_checkins', 'budget_counting', 'envelope_pins', 'forecast_settings', 'interface_feedback', 'notifications', 'push_subscriptions', 'recurring_charge_alerts',
-    'recurring_charge_messages', 'recurring_charge_preferences', 'user_ai_preferences', 'user_notification_preferences', 'user_profiles', 'user_subscriptions'}
+    'recurring_charge_messages', 'recurring_charge_preferences', 'user_ai_preferences', 'user_notification_preferences', 'user_profiles', 'user_subscriptions',
+    'admin_plan_changes', 'campaign_visits', 'signup_email_outbox'}
 
 # What goes along with their keys, chats and moves.
 GOES_ALONG = {'account_move_rows', 'agent_tokens', 'ai_reports', 'api_key_idempotency'}

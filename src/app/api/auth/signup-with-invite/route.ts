@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { createClient } from '@/lib/supabase/client';
+import { scheduleVisitConfirmation } from '@/lib/growth/visit-server';
+import { scheduleSignupEmail } from '@/lib/notifications/signup-email';
 
 /**
  * POST /api/auth/signup-with-invite
@@ -96,6 +97,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    scheduleSignupEmail(newUser.user.id);
+    scheduleVisitConfirmation(request, newUser.user.id);
     // User created successfully with email confirmed
     // Client will sign them in using signInWithPassword
     return NextResponse.json({
