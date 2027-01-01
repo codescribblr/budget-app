@@ -32,6 +32,8 @@ const pageNames: Record<string, string> = {
   "/new/settings/account/move": "Move accounts",
   "/new/settings/account/move/[id]": "A finished move",
   "/new/unavailable": "A budget they can’t open",
+  "/new/help/[article]": "One help article",
+  "/new/help/contact": "Send us a message",
   "/dashboard": "Home (classic)",
   other: "Anything else",
 };

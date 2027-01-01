@@ -242,14 +242,12 @@ export function BudgetScope({ children }: { children: React.ReactNode }) {
   const { data } = useBudget();
   // The pages for somebody with no budget load what they show by themselves.
   const needsBudget = !worksWithoutBudget(usePathname());
+  const budget = data && `${data.userId}:${data.identity.activeAccountId}`;
+  const [scope, setScope] = useState({ budget, key: 0 });
+  // Another budget starts the page over. The first one to load doesn't, because somebody could already be typing.
+  if (budget && budget !== scope.budget) setScope({ budget, key: scope.key + (scope.budget ? 1 : 0) });
   if (!data && needsBudget) return <DataBoundary>{null}</DataBoundary>;
-  return (
-    <Fragment
-      key={data ? `${data.userId}:${data.identity.activeAccountId}` : "loading"}
-    >
-      {children}
-    </Fragment>
-  );
+  return <Fragment key={scope.key}>{children}</Fragment>;
 }
 
 export function DataBoundary({

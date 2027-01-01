@@ -129,9 +129,9 @@ Follow-up validation: 18 focused tests, TypeScript, isolated production build, a
 
 ### N12 — First-time setup and help
 
-**Status: backlog; required before making the new interface the default.**
+**Status: help is in local review; first-time setup is at `/new/setup`.**
 
-The shared first-login wizard still runs, but parts of setup and help use classic concepts/routes. Rework onboarding, budget/buffer setup guidance, and contextual help around the new workflow. New users should understand balances versus imported transactions versus envelope funding.
+Help opens at `/new/help` and is written around what somebody is trying to do. Design, pages and how to write an article: [Help in the new interface](NEW_LOOK_HELP.md). The classic budget and income buffer wizards aren't coming over: setup and the buffer tools in Goals replace them.
 
 ## Small routing fixes
 

@@ -22,6 +22,7 @@ import { NotificationBell } from "./notifications/bell";
 import { InterfaceSwitch } from "./interface-switch";
 import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
+import { helpFrom } from "@/lib/help/moved";
 import { UNAVAILABLE } from "@/lib/tab-budget";
 import { MoveNotice } from "./budgets/move/running";
 import { BudgetSwitcher } from "./budgets/switcher";
@@ -83,6 +84,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
   const activeLink = findDestination(groups.flatMap(({ links }) => links), pathname);
   const pageName = pathname.startsWith("/new/settings") ? "Settings"
     : pathname.startsWith("/new/notifications") ? "Notifications"
+    : pathname.startsWith("/new/help") ? "Help"
     : pathname === UNAVAILABLE ? "Your budgets"
     : findDestination(navigation, pathname)?.label ?? "New look";
   return (
@@ -187,7 +189,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   <Compass size={17} />
                   Take the tour
                 </Link>
-                <Link href="/help">
+                <Link href={helpFrom(pathname)} aria-current={pathname.startsWith("/new/help") ? "page" : undefined} onClick={() => setMenu(false)}>
                   <CircleHelp size={17} />
                   Help & guides
                 </Link>

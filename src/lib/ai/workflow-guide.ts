@@ -1,3 +1,4 @@
+import { newHelpPath } from '@/lib/help/moved';
 import type { UserContext } from './types';
 import { getCreditCardBalanceOwed, getCreditCardStatementBalance } from '@/lib/credit-card-balance';
 
@@ -45,6 +46,14 @@ const HELP_LINKS = {
   quickStart: '/help/getting-started/quick-start',
   firstBudget: '/help/tutorials/first-budget',
 } as const;
+
+type Look = 'classic' | 'new';
+type HelpLinks = Record<keyof typeof HELP_LINKS, string>;
+/** The new interface has its own articles for the same things. */
+const NEW_HELP_LINKS = Object.fromEntries(
+  Object.entries(HELP_LINKS).map(([name, path]) => [name, newHelpPath(path)]),
+) as HelpLinks;
+const helpLinks = (look: Look): HelpLinks => (look === 'new' ? NEW_HELP_LINKS : HELP_LINKS);
 
 function sumCreditCardDebt(context: UserContext): number {
   return (context.creditCards || []).reduce(
@@ -310,7 +319,7 @@ export function buildUserSituationSummary(context: UserContext): string {
 }
 
 function envelopeGuide(): string {
-  const guide = HELP_LINKS.envelopes;
+  const guide = NEW_HELP_LINKS.envelopes;
   return `
 ENVELOPES IN THE NEW LOOK
 - Monthly Plan is now part of [Envelopes](/new/budget). Start there for monthly amounts, spending, or envelope details.
@@ -322,8 +331,9 @@ ENVELOPES IN THE NEW LOOK
 `.trim();
 }
 
-export function getAppWorkflowDocumentation(look: 'classic' | 'new' = 'classic'): string {
+export function getAppWorkflowDocumentation(look: Look = 'classic'): string {
   const modern = look === 'new';
+  const links = helpLinks(look);
   const allocation = modern ? 'Allocate paycheck' : 'Money Movement';
   return `
 APP WORKFLOW GUIDE (use when recommending how to use this budgeting app):
@@ -331,18 +341,18 @@ APP WORKFLOW GUIDE (use when recommending how to use this budgeting app):
 This is an envelope budgeting app. Money lives in bank accounts (locations) and is allocated to categories (envelopes) before spending.
 
 KEY FEATURES AND HELP PAGES:
-- Quick Start: ${HELP_LINKS.quickStart}
-- First Budget Tutorial: ${HELP_LINKS.firstBudget}
-- Accounts & Credit Cards: ${HELP_LINKS.accounts}
+- Quick Start: ${links.quickStart}
+${modern ? '- Set up a budget by answering questions: /new/setup (only for an empty budget)' : '- First Budget Tutorial: ' + links.firstBudget}
+- Accounts & Credit Cards: ${links.accounts}
 ${modern
-    ? '- Envelopes (Spend each month, Save for yearly costs, Build a reserve): ' + HELP_LINKS.envelopes
-    : '- Budget Categories (Monthly Expense, Accumulation, Target Balance): ' + HELP_LINKS.categories}
-- ${allocation} (allocate income to categories): ${HELP_LINKS.moneyMovement}
-- Income Buffer (smooth irregular income): ${HELP_LINKS.incomeBuffer}
-- Income Buffer Wizard: ${HELP_LINKS.incomeBufferWizard}
-- Irregular Income Tutorial: ${HELP_LINKS.irregularIncome}
-- Financial Goals (including debt-paydown goals): ${HELP_LINKS.goals}
-- Loans: ${HELP_LINKS.loans}
+    ? '- Envelopes (Spend each month, Save for yearly costs, Build a reserve): ' + links.envelopes
+    : '- Budget Categories (Monthly Expense, Accumulation, Target Balance): ' + links.categories}
+- ${allocation} (allocate income to categories): ${links.moneyMovement}
+- Income Buffer (smooth irregular income): ${links.incomeBuffer}
+${modern ? '- Add to or use the income buffer: /new/goals#income-buffer' : `- Income Buffer Wizard: ${links.incomeBufferWizard}
+- Irregular Income Tutorial: ${links.irregularIncome}`}
+- Financial Goals (including debt-paydown goals): ${links.goals}
+- Loans: ${links.loans}
 ${modern ? '\n' + envelopeGuide() + '\n' : ''}
 
 INCOME WORKFLOWS BY TYPE:
@@ -358,7 +368,7 @@ INCOME WORKFLOWS BY TYPE:
    - Recommended: Income Buffer method — save 1-2 months of expenses, then budget from the buffer each month
    - High-income months: add extra to Income Buffer; start of month: fund all categories from buffer
    - Alternative: Conservative budgeting — budget only for lowest expected monthly income
-   - See ${HELP_LINKS.irregularIncome} and ${HELP_LINKS.incomeBuffer}
+   - See ${modern ? links.irregularIncome : `${links.irregularIncome} and ${links.incomeBuffer}`}
 
 3. MULTIPLE INCOME STREAMS:
    - Set up each stream separately in Income settings (different pay frequencies and tax rates)
@@ -402,19 +412,19 @@ Category envelopes track in-month spending separately — do NOT conflate the tw
 When recommending workflows:
 - Tailor to the user's ACTUAL income profile and debt situation (see User Situation Summary)
 - Give numbered steps using app feature names from this guide
-- Include relevant help page paths as markdown links, e.g. [Income Buffer guide](${HELP_LINKS.incomeBuffer})
+- Include relevant help page paths as markdown links, e.g. [Income Buffer guide](${links.incomeBuffer})
 - Do NOT assume they pay credit cards in full monthly unless their data shows zero balances
 - If income is not configured, start with income setup before budgeting workflows
 `.trim();
 }
 
-export function buildWorkflowPromptInstructions(): string {
+export function buildWorkflowPromptInstructions(look: Look = 'classic'): string {
   return `
 WORKFLOW RECOMMENDATION MODE:
 When the user asks about workflows, how to use the app, income setup, or paying down debt:
 1. Use the APP WORKFLOW GUIDE and User Situation Summary above — do not give generic budgeting advice divorced from this app's features
 2. Provide numbered, actionable steps using the feature names and links in this guide
-3. Link to help documentation using relative paths in markdown, e.g. [tutorial](/help/tutorials/irregular-income)
+3. Link to help documentation using relative paths in markdown, e.g. [guide](${helpLinks(look).irregularIncome})
 4. Adapt to their income type (regular vs irregular vs unconfigured) and debt status (CC balances, existing categories/goals)
 5. For credit card debt: assume they carry balances unless balances are zero; focus on payment categories, monthly allocation, and tracking payoff progress
 `.trim();

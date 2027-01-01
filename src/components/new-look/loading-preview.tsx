@@ -47,6 +47,9 @@ const views = [
   ["/new/notifications", "Notification inbox"],
   ["/new/notifications/1", "Notification detail"],
   ["/new/settings/notifications", "Notification settings"],
+  ["/new/help", "Help"],
+  ["/new/help/got-paid", "A help article"],
+  ["/new/help/contact", "Send us a message"],
   ["/new/settings/subscription", "Subscription settings"],
   ["/new/settings/import-templates", "Import templates"],
 ];
