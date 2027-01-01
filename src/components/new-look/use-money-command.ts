@@ -5,8 +5,12 @@ import {
   recordMoneyCommand,
 } from "@/lib/pending-money-command";
 import { useRef, useState } from "react";
-import { budgetRequest } from "@/lib/budget-request";
+import { BudgetRequestError, budgetRequest } from "@/lib/budget-request";
 import { isMoneyCommandRejected } from "@/lib/money-command-errors";
+
+/** It never left this page, so nothing changed and there's nothing to check. */
+const notSent = (message: string) =>
+  new BudgetRequestError(message, 400, "NOT_SENT");
 
 /** An uncertain request is retried only explicitly, with the identical operation
  * ID and payload. A committed command returns its receipt without moving again. */
@@ -26,9 +30,9 @@ export function useMoneyCommand(budgetId: number | undefined) {
     method = "POST",
   ): Promise<T> {
     if (!budgetId || busy.current)
-      throw new Error("Wait for the current change to finish.");
+      throw notSent("Wait for the current change to finish.");
     if (!pending.current && pendingMoneyCommand(scope))
-      throw new Error(
+      throw notSent(
         "A previous money change needs to be checked. Reload this page to check its outcome before saving again.",
       );
     const command = pending.current ?? {
@@ -41,7 +45,7 @@ export function useMoneyCommand(budgetId: number | undefined) {
       },
     };
     if (command.body.expectedBudgetId !== budgetId)
-      throw new Error("The active budget changed. Reload before saving.");
+      throw notSent("The active budget changed. Reload before saving.");
     recordMoneyCommand(scope, {
       operationId: command.body.operationId as string,
       path: location.pathname,

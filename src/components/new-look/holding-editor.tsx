@@ -12,6 +12,7 @@ import {
 } from "@/lib/long-term-planning";
 import type { NonCashAsset } from "@/lib/types";
 import { money, parseMoney } from "@/lib/new-look";
+import { checkVin } from "@/lib/vin";
 import { SetupDialog } from "./setup-dialog";
 import { NativeSelect } from "./native-select";
 import { AlreadyInAnotherBudget } from "./lookalikes";
@@ -137,9 +138,14 @@ export function HoldingEditor({
             ? "Loan balances track debt separately from your everyday budget. Record loan payments in the appropriate envelope when you import spending."
             : draft.type === "real_estate"
               ? "Use your estimate of the property’s current value. You can review RentCast estimates and property details on its page after saving."
-              : "A value change can include contributions, withdrawals, and market changes. It is not a measure of investment return."}
+              : draft.type === "vehicle"
+                ? "Use what it would sell for today. Most vehicles lose value each year, so check it now and then."
+                : "A value change can include contributions, withdrawals, and market changes. It is not a measure of investment return."}
         </p>
       </div>
+      {!balanceOnly && !loan && draft.type === "vehicle" && (
+        <VinField value={draft.vin} onChange={(vin) => change("vin", vin)} />
+      )}
       {!balanceOnly && loan && (
         <>
           <div className="nl-form-grid">
@@ -246,5 +252,49 @@ export function HoldingEditor({
         </details>
       )}
     </SetupDialog>
+  );
+}
+function VinField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { vin, error, warning, year } = checkVin(value);
+  // Say nothing about a half-typed number until it's full length or the person leaves the field.
+  const [left, setLeft] = useState(!!value);
+  const ready = left || (vin?.length ?? 0) >= 17;
+  const problem = ready ? error : undefined;
+  return (
+    <div className="nl-vin-field">
+      <label>
+        VIN (optional)
+        <input
+          value={value}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          aria-describedby="vin-note"
+          aria-invalid={!!problem}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => setLeft(true)}
+        />
+      </label>
+      <p
+        id="vin-note"
+        role="status"
+        className="nl-field-note"
+        data-problem={problem ? "" : undefined}
+      >
+        {problem ||
+          (ready && warning) ||
+          (year
+            ? `Looks right. ${year} model year.`
+            : vin && !error && !warning
+              ? "Looks right."
+              : "17 letters and numbers, on your registration, your insurance card, or the driver’s side of the dashboard.")}
+      </p>
+    </div>
   );
 }

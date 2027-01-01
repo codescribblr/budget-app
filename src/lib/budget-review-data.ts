@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPages } from "./supabase/fetch-all-pages";
 import { resolveMerchantDisplayName } from "./merchant-grouping";
+import { getUserSubscription, isPremiumUser } from "./subscription-utils";
 import type { ReportTransaction } from "./budget-review";
 
 export interface BudgetReviewRow extends ReportTransaction {
@@ -8,6 +9,21 @@ export interface BudgetReviewRow extends ReportTransaction {
   merchant_name: string;
   account_id: number | null;
   credit_card_id: number | null;
+}
+
+/** Premium, with the feature turned on for this budget. */
+export async function hasAdvancedReporting(supabase: SupabaseClient, accountId: number) {
+  const [subscription, flag] = await Promise.all([
+    getUserSubscription(accountId),
+    supabase
+      .from("user_feature_flags")
+      .select("enabled")
+      .eq("account_id", accountId)
+      .eq("feature_name", "advanced_reporting")
+      .maybeSingle(),
+  ]);
+  if (flag.error) throw flag.error;
+  return isPremiumUser(subscription) && flag.data?.enabled === true;
 }
 
 export async function loadBudgetReviewRows(
@@ -21,7 +37,7 @@ export async function loadBudgetReviewRows(
       const { data, error } = await supabase
         .from("categories")
         .select(
-          "id,name,monthly_amount,current_balance,is_system,is_buffer,is_archived,is_goal,category_type",
+          "id,name,monthly_amount,current_balance,is_system,is_buffer,is_archived,is_goal,category_type,created_at,annual_target,target_balance",
         )
         .eq("account_id", accountId)
         .order("id", { ascending: true })

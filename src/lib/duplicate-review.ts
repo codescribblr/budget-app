@@ -1,8 +1,9 @@
 import type { SplitInput } from "./types";
 
-/** Evidence used only by the finder. Raw bank references never leave the server. */
+/** What a bank or a file said about an entry. Raw bank references never leave the server. */
 export type ImportEvidence = {
   hash: string;
+  import_date?: string | null;
   merchant?: string | null;
   source_identifier: string | null;
   originalRow: Record<string, unknown> | null;
@@ -35,28 +36,21 @@ export type ScanEntry = ReviewEntry & {
   credit_card_id: number | null;
   merchant_group_id: number | null;
   merchant_override_id: number | null;
+  /** The budget keeps this envelope itself, such as Transfer. Its money isn't spending. */
+  system?: boolean;
   imports: ImportEvidence[];
 };
-export type DuplicatePair = {
-  entries: [ReviewEntry, ReviewEntry];
-  reason: string;
-  strength: "Strong match" | "Possible match";
-  suggestedId: number | null;
-};
-export type DuplicateScan = {
-  scanned: number;
-  unassigned: number;
-  pairs: DuplicatePair[];
-};
 
-/** One entry's envelopes, each with the tags that either entry has on that part. */
-export function splitsWithBothTags(entry: ReviewEntry, other: ReviewEntry) {
-  const left = [...(other.splits ?? [])];
+/** One entry's envelopes, each with the tags that any of the entries has on that part. */
+export function splitsWithEveryTag(entry: ReviewEntry, entries: ReviewEntry[]) {
+  const others = entries.filter((other) => other !== entry).map((other) => [...(other.splits ?? [])]);
   return (entry.splits ?? []).map(({ category_id, amount, tag_ids = [] }) => {
-    const at = left.findIndex(
-      (s) => s.category_id === category_id && s.amount === amount,
-    );
-    const same = at < 0 ? [] : (left.splice(at, 1)[0].tag_ids ?? []);
+    const same = others.flatMap((left) => {
+      const at = left.findIndex(
+        (s) => s.category_id === category_id && s.amount === amount,
+      );
+      return at < 0 ? [] : (left.splice(at, 1)[0].tag_ids ?? []);
+    });
     return { category_id, amount, tag_ids: [...new Set([...tag_ids, ...same])] };
   });
 }
@@ -74,7 +68,7 @@ function words(description: string) {
       .match(/[\p{L}\p{N}]+/gu) ?? []
   ).filter((word) => !genericWords.has(word));
 }
-function evidence(t: ScanEntry) {
+export function evidence(t: ScanEntry) {
   const label = words(t.description);
   const references = new Map<string, Set<string>>();
   const batches = new Set<string>();
@@ -130,18 +124,18 @@ function evidence(t: ScanEntry) {
     pending,
   };
 }
-type Evidence = ReturnType<typeof evidence>;
-function intersects(a: Set<string>, b: Set<string>) {
+export type Evidence = ReturnType<typeof evidence>;
+export function intersects(a: Set<string>, b: Set<string>) {
   return [...a].some((x) => b.has(x));
 }
-function compare(a: Evidence, b: Evidence) {
-  const days = b.day - a.day;
-  let sharedRef = false;
+/** Whether the bank or the person already said these are the same, or are two. */
+export function alreadyKnown(a: Evidence, b: Evidence): "same" | "two" | null {
+  let same = false;
   for (const [key, values] of a.references) {
     const other = b.references.get(key);
     if (!other) continue;
-    if (intersects(values, other)) sharedRef = true;
-    else if (key === "plaid" || (!a.pending && !b.pending)) return;
+    if (intersects(values, other)) same = true;
+    else if (key === "plaid" || (!a.pending && !b.pending)) return "two";
   }
   // A user can explicitly import a row as a separate purchase.
   if (
@@ -155,27 +149,42 @@ function compare(a: Evidence, b: Evidence) {
         ),
     )
   )
-    return;
-  const sameLabel = !!a.label && a.label === b.label;
-  const sameMerchant =
-    intersects(a.merchantLabels, b.merchantLabels) ||
-    a.merchantLabels.has(b.label) ||
-    b.merchantLabels.has(a.label) ||
-    (a.t.merchant_override_id &&
-      a.t.merchant_override_id === b.t.merchant_override_id) ||
-    (!a.t.merchant_override_id &&
-      !b.t.merchant_override_id &&
-      a.t.merchant_group_id &&
-      a.t.merchant_group_id === b.t.merchant_group_id);
+    return "two";
+  return same ? "same" : null;
+}
+export const sameLabel = (a: Evidence, b: Evidence) =>
+  !!a.label && a.label === b.label;
+export const sameMerchant = (a: Evidence, b: Evidence) =>
+  intersects(a.merchantLabels, b.merchantLabels) ||
+  a.merchantLabels.has(b.label) ||
+  b.merchantLabels.has(a.label) ||
+  (!!a.t.merchant_override_id &&
+    a.t.merchant_override_id === b.t.merchant_override_id) ||
+  (!a.t.merchant_override_id &&
+    !b.t.merchant_override_id &&
+    !!a.t.merchant_group_id &&
+    a.t.merchant_group_id === b.t.merchant_group_id);
+export function overWeekend(a: Evidence, b: Evidence) {
+  return Array.from({ length: b.day - a.day }, (_, i) =>
+    new Date((a.day + i + 1) * 86400000).getUTCDay(),
+  ).some((d) => d === 0 || d === 6);
+}
+
+/** An import that is waiting, next to an entry of the same account that is already there. */
+function compare(a: Evidence, b: Evidence) {
+  const days = b.day - a.day;
+  const known = alreadyKnown(a, b);
+  if (known === "two") return;
+  const label = sameLabel(a, b);
   const authDay = days > 0 && b.authorized.has(a.t.date);
   const pendingCleared =
     (a.pending && !b.pending) || (days === 0 && b.pending && !a.pending);
-  if (sharedRef)
+  if (known)
     return {
       score: 4,
       reason: "Both imports carry the same bank transaction reference.",
     };
-  if (!sameLabel && !sameMerchant) return;
+  if (!label && !sameMerchant(a, b)) return;
   if (authDay)
     return {
       score: 3,
@@ -188,7 +197,7 @@ function compare(a: Evidence, b: Evidence) {
       reason:
         "One entry is marked pending and the other has a matching merchant and amount.",
     };
-  if (!sameLabel || intersects(a.batches, b.batches) || a.pending !== b.pending)
+  if (!label || intersects(a.batches, b.batches) || a.pending !== b.pending)
     return;
   if (days === 0)
     return {
@@ -199,22 +208,20 @@ function compare(a: Evidence, b: Evidence) {
   // a detailed matching label. Only extend beyond one day across a weekend.
   if (!a.batches.size || !b.batches.size || a.label.split(" ").length < 2)
     return;
-  const crossesWeekend = Array.from({ length: days }, (_, i) =>
-    new Date((a.day + i + 1) * 86400000).getUTCDay(),
-  ).some((d) => d === 0 || d === 6);
-  if (days === 1 || crossesWeekend)
+  if (days === 1 || overWeekend(a, b))
     return {
       score: 1,
       reason:
         "Separate imports have the same detailed description across a possible settlement delay.",
     };
 }
-function publicEntry(t: ScanEntry): ReviewEntry {
+export function publicEntry(t: ScanEntry): ReviewEntry {
   const {
     account_id,
     credit_card_id,
     merchant_group_id,
     merchant_override_id,
+    system,
     imports,
     ...entry
   } = t;
@@ -228,97 +235,9 @@ function matchBucket(row: ScanEntry) {
     Math.round(row.total_amount * 100),
   ].join(":");
 }
-export function scanDuplicates(
-  rows: ScanEntry[],
-  reviews: number[][],
-): DuplicateScan {
-  const ignored = new Map<number, Set<number>>();
-  for (const ids of reviews)
-    for (const id of ids) {
-      const set = ignored.get(id) ?? new Set<number>();
-      for (const other of ids) set.add(other);
-      ignored.set(id, set);
-    }
-  let unassigned = 0;
-  const buckets = new Map<string, Evidence[]>();
-  for (const row of rows) {
-    if ((row.account_id == null) === (row.credit_card_id == null)) {
-      unassigned++;
-      continue;
-    }
-    const key = matchBucket(row);
-    if (!buckets.has(key)) buckets.set(key, []);
-    const e = evidence(row);
-    if (Number.isInteger(e.day)) buckets.get(key)!.push(e);
-  }
-  const candidates: {
-    a: Evidence;
-    b: Evidence;
-    score: number;
-    reason: string;
-  }[] = [];
-  const best = new Map<number, { score: number; count: number }>();
-  for (const bucket of buckets.values()) {
-    bucket.sort((a, b) => a.day - b.day || a.t.id - b.t.id);
-    for (let i = 0; i < bucket.length; i++) {
-      const a = bucket[i];
-      for (
-        let j = i + 1;
-        j < bucket.length && bucket[j].day - a.day <= 5;
-        j++
-      ) {
-        const b = bucket[j];
-        if (ignored.get(a.t.id)?.has(b.t.id)) continue;
-        const match = compare(a, b);
-        if (!match) continue;
-        candidates.push({ a, b, ...match });
-        for (const { t } of [a, b]) {
-          const old = best.get(t.id);
-          if (!old || match.score > old.score)
-            best.set(t.id, { score: match.score, count: 1 });
-          else if (match.score === old.score) old.count++;
-        }
-      }
-    }
-  }
-  const used = new Set<number>();
-  const pairs: DuplicatePair[] = [];
-  for (const { a, b, score, reason } of candidates.sort(
-    (x, y) =>
-      y.score - x.score ||
-      y.b.day - x.b.day ||
-      x.a.t.id - y.a.t.id ||
-      x.b.t.id - y.b.t.id,
-  )) {
-    if (
-      [a, b].some(
-        ({ t }) =>
-          used.has(t.id) ||
-          (score < 4 &&
-            (best.get(t.id)!.score > score || best.get(t.id)!.count > 1)),
-      )
-    )
-      continue;
-    used.add(a.t.id);
-    used.add(b.t.id);
-    pairs.push({
-      entries: [publicEntry(a.t), publicEntry(b.t)],
-      reason,
-      strength: score >= 3 ? "Strong match" : "Possible match",
-      suggestedId:
-        a.pending !== b.pending
-          ? (a.pending ? b : a).t.id
-          : b.authorized.has(a.t.date) && a.day !== b.day
-            ? b.t.id
-            : null,
-    });
-  }
-  return { scanned: rows.length, unassigned, pairs };
-}
-
 export type QueuedMatch = {
   entry: ReviewEntry;
-  strength: DuplicatePair["strength"];
+  strength: "Strong match" | "Possible match";
   reason: string;
 };
 export type QueuedMatches = Record<

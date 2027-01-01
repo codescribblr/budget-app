@@ -46,6 +46,9 @@ export function interfaceRoute(pathname: string, target: "new" | "classic", fall
   if (target === "classic" && /^\/new\/(loans|investments)\/\d+$/.test(pathname)) return pathname.replace("/new/loans/", "/loans/").replace("/new/investments/", "/non-cash-assets/");
   if (target === "new" && /^\/categories\/\d+$/.test(pathname)) return pathname.replace("/categories/", "/new/budget/");
   if (target === "classic" && /^\/new\/budget\/\d+$/.test(pathname)) return pathname.replace("/new/budget/", "/categories/");
+  if (target === "new" && pathname === "/reports/trends") return "/new/reports?view=trends";
+  if (target === "new" && pathname === "/reports/categories") return "/new/reports?view=envelope";
+  if (target === "new" && /^\/reports\/categories\/\d+$/.test(pathname)) return `/new/reports?view=envelope&categoryId=${pathname.split("/").pop()}`;
   if (target === "new" && pathname === "/income-buffer") return "/new/goals#income-buffer";
   if (target === "new" && /^\/goals\/\d+$/.test(pathname)) return `/new/goals?goal=${pathname.split("/").pop()}`;
   if (target === "classic" && pathname === "/new/accounts/manage") return "/accounts";

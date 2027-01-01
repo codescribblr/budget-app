@@ -329,6 +329,36 @@
 .nl-settings-empty > svg {
   color: var(--primary);
 }
+.nl-always-ask > ul {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-always-ask li + li {
+  border-top: 1px solid var(--border);
+}
+.nl-always-ask li > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding-block: 11px;
+  cursor: pointer;
+}
+.nl-always-ask strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.nl-always-ask small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.nl-always-ask-empty {
+  margin-top: 12px;
+}
 .nl-template-list article {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 36px;

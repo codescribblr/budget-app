@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Category, TransactionWithSplits } from "./types";
+import { allTags } from "./split-tags";
 
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const date = z
@@ -20,6 +21,9 @@ export const correctionPatchSchema = z
     credit_card_id: id.nullable().optional(),
     transaction_type: z.enum(["expense", "income"]).optional(),
     is_historical: z.boolean().optional(),
+    // null takes the envelope away.
+    category_id: id.nullable().optional(),
+    add_tag_ids: z.array(id).min(1).max(100).optional(),
   })
   .strict()
   .refine(
@@ -63,8 +67,36 @@ export type CorrectionRecord = Pick<
   | "transaction_type"
   | "is_historical"
   | "splits"
+  | "tags"
 >;
-export type CorrectionResult = { updated: number; transactionIds: number[] };
+export type CorrectionResult = {
+  updated: number;
+  transactionIds: number[];
+  records: { id: number; revision: string }[];
+};
+
+type Parts = { category_id: number; amount: number }[];
+
+/** What correct_transactions saves as the parts. One envelope takes the whole
+ * amount, but parts with their own tags stay apart so each tag keeps its amount. */
+function correctedParts(
+  record: CorrectionRecord,
+  category: number | null | undefined,
+): Parts {
+  if (category === undefined) return record.splits;
+  if (category === null) return [];
+  return record.splits.some((split) => split.tags?.length)
+    ? record.splits.map(({ amount }) => ({ category_id: category, amount }))
+    : [{ category_id: category, amount: record.total_amount }];
+}
+
+/** Several envelopes that a change of envelope would make into one. */
+export const combinesSplits = (
+  record: CorrectionRecord,
+  patch: TransactionCorrection,
+) =>
+  patch.category_id !== undefined &&
+  new Set(record.splits.map((split) => split.category_id)).size > 1;
 
 export function correctionChanges(
   record: CorrectionRecord,
@@ -72,12 +104,28 @@ export function correctionChanges(
 ) {
   return Object.entries(patch)
     .filter(([key, value]) => {
+      if (key === "category_id") {
+        const parts = correctedParts(record, patch.category_id);
+        return (
+          parts.length !== record.splits.length ||
+          parts.some((p, i) => p.category_id !== record.splits[i].category_id)
+        );
+      }
+      if (key === "add_tag_ids") {
+        const whole = new Set(record.tags?.map((tag) => tag.id));
+        return patch.add_tag_ids!.some((tag) => !whole.has(tag));
+      }
       const previous = record[key as keyof CorrectionRecord];
       return (previous ?? null) !== value;
     })
     .map(([field, after]) => ({
       field,
-      before: record[field as keyof CorrectionRecord] ?? null,
+      before:
+        field === "category_id"
+          ? record.splits.map((split) => split.category_id)
+          : field === "add_tag_ids"
+            ? allTags(record).map((tag) => tag.id)
+            : (record[field as keyof CorrectionRecord] ?? null),
       after,
     }));
 }
@@ -90,24 +138,33 @@ export function correctionImpact(
   categories: Pick<Category, "id" | "name" | "is_system">[],
 ) {
   const deltas = new Map<number, number>();
-  for (const record of records) {
-    const next = { ...record, ...patch };
-    const sign = (
-      t: Pick<CorrectionRecord, "is_historical" | "transaction_type">,
-    ) => (t.is_historical ? 0 : t.transaction_type === "income" ? 1 : -1);
-    for (const split of record.splits) {
-      const category = categories.find((c) => c.id === split.category_id);
+  const known = new Map(categories.map((c) => [c.id, c]));
+  const apply = (
+    parts: Parts,
+    t: Pick<CorrectionRecord, "is_historical" | "transaction_type">,
+    direction: 1 | -1,
+  ) => {
+    if (t.is_historical) return;
+    const sign = (t.transaction_type === "income" ? 1 : -1) * direction;
+    for (const part of parts) {
+      const category = known.get(part.category_id);
       if (!category || category.is_system) continue;
-      const delta =
-        Math.round(Number(split.amount) * 100) * (sign(next) - sign(record));
-      deltas.set(category.id, (deltas.get(category.id) ?? 0) + delta);
+      deltas.set(
+        category.id,
+        (deltas.get(category.id) ?? 0) +
+          Math.round(Number(part.amount) * 100) * sign,
+      );
     }
+  };
+  for (const record of records) {
+    apply(record.splits, record, -1);
+    apply(correctedParts(record, patch.category_id), { ...record, ...patch }, 1);
   }
   return [...deltas]
     .filter(([, cents]) => cents !== 0)
     .map(([id, cents]) => ({
       id,
-      name: categories.find((c) => c.id === id)!.name,
+      name: known.get(id)!.name,
       amount: cents / 100,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

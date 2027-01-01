@@ -1,0 +1,152 @@
+/* Reports share the panels, hero and meters in planning.css, which may load before or after this.
+   A rule that changes one of those names both classes, so the order doesn't matter. */
+.new-look .nl-report-tabs :is(a,span) { white-space:nowrap; }
+.new-look .nl-report-tabs>span { padding:9px 15px; border-radius:9px; color:var(--muted-foreground); font-weight:600; }
+.new-look .nl-report-link { padding:0; border:0; background:none; color:var(--primary); font-weight:600; cursor:pointer; }
+.new-look .nl-report-link:hover { text-decoration:underline; text-underline-offset:3px; }
+/* Grid gaps don't absorb margins the way the real page's blocks do. */
+.new-look .nl-page-skeleton .nl-report-controls { margin:0 0 -4px; }
+.new-look .nl-page-skeleton:has(.nl-report-controls) .nl-review-hero { margin-top:0; }
+.new-look .nl-report-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+.new-look .nl-report-gaps ul { margin:6px 0 10px; padding-left:18px; list-style:disc; }
+.new-look .nl-report-gaps li { margin:3px 0; }
+.new-look .nl-report-gaps summary { cursor:pointer; margin-bottom:8px; }
+.new-look .nl-report-gaps>a { display:inline-flex; align-items:center; gap:6px; color:var(--primary); font-weight:600; }
+
+/* The answer on the left, the months behind it on the right. */
+.new-look .nl-review-hero.nl-report-answer { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); align-items:center; }
+.new-look .nl-report-headline { font-size:25px; line-height:1.3; letter-spacing:-.5px; margin:12px 0; text-wrap:balance; }
+.new-look .nl-budget-reports .nl-panel { margin-bottom:24px; }
+.new-look .nl-budget-reports .nl-panel h2 { margin:0; }
+.new-look .nl-budget-reports .nl-section-title>a { flex:none; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+
+.new-look .nl-bars { min-width:0; }
+.new-look .nl-review-hero .nl-bars-readout { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; min-height:44px; max-width:none; margin:0 0 14px; font-size:13px; color:var(--foreground); }
+.new-look .nl-bars-readout a { margin-left:auto; font-size:12px; }
+.new-look .nl-bars-plot { position:relative; height:220px; padding-left:46px; margin-bottom:38px; }
+.new-look .nl-bars-tick { position:absolute; left:0; right:0; padding-right:calc(100% - 38px); border-bottom:1px solid var(--border); font-size:11px; line-height:1; color:var(--muted-foreground); text-align:right; }
+.new-look .nl-bars-months { position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); height:100%; }
+.new-look .nl-bars-months>button { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:0; padding:0 1px; border:0; border-radius:4px; background:none; cursor:pointer; }
+.new-look .nl-bars-months>button:hover { background:color-mix(in srgb,var(--muted-foreground) 8%,transparent); }
+.new-look .nl-bars-months>button[aria-pressed="true"] { background:color-mix(in srgb,var(--muted-foreground) 13%,transparent); }
+.new-look .nl-bars-bar { display:block; width:100%; max-width:24px; min-height:2px; border-radius:4px 4px 0 0; background:var(--bar); }
+.new-look .nl-bars-months>button[data-tone="missing"] .nl-bars-bar { height:100%; border:1px dashed color-mix(in srgb,var(--muted-foreground) 50%,transparent); border-bottom:0; background:none; }
+.new-look .nl-bars-label { position:absolute; top:calc(100% + 7px); left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:2px; font-size:11px; line-height:1.1; color:var(--muted-foreground); white-space:nowrap; }
+.new-look .nl-bars-label small { font-size:10px; }
+.new-look .nl-bars-narrow { display:none; }
+.new-look .nl-bars-plan { position:absolute; left:0; right:0; border-top:2px dashed var(--foreground); pointer-events:none; }
+
+/* One color means one thing in every chart here, and a label always says it too. */
+.new-look [data-tone] { --bar:color-mix(in srgb,var(--muted-foreground) 62%,var(--card)); }
+.new-look [data-tone="main"] { --bar:var(--chart-1); }
+.new-look [data-tone="over"] { --bar:var(--chart-2); }
+.new-look .nl-review-hero:has(.nl-bars-legend [data-tone="compare"]) [data-tone="quiet"] { --bar:color-mix(in srgb,var(--muted-foreground) 26%,var(--card)); }
+.new-look [data-tone="current"] .nl-bars-bar,.new-look .nl-bars-legend i[data-tone="current"] { border:2px solid var(--chart-1); border-bottom:0; background:transparent; }
+.new-look .nl-bars-legend { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0; padding:0; list-style:none; font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-bars-legend li { display:inline-flex; align-items:center; gap:7px; }
+.new-look .nl-bars-legend i { flex:none; width:11px; height:11px; border-radius:3px; background:var(--bar); }
+.new-look .nl-bars-legend i[data-tone="current"] { border-bottom:2px solid var(--chart-1); }
+.new-look .nl-bars-legend i[data-tone="plan"] { width:18px; height:0; border-radius:0; border-top:2px dashed var(--foreground); background:none; }
+.new-look .nl-bars-legend i[data-tone="now"] { width:18px; height:3px; background:var(--primary); }
+.new-look .nl-bars-legend i[data-tone="usual"] { width:18px; height:0; border-radius:0; border-top:2px dashed var(--muted-foreground); background:none; }
+.new-look .nl-bars-legend i[data-tone="range"] { width:18px; background:color-mix(in srgb,var(--muted-foreground) 20%,transparent); }
+.new-look .nl-bars-legend i[data-tone="missing"] { border:1px dashed var(--muted-foreground); background:none; }
+
+.new-look .nl-pace { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(250px,1fr); gap:8px 40px; }
+.new-look .nl-pace-alone { grid-template-columns:minmax(0,1fr); }
+.new-look .nl-pace>.nl-footnote { grid-column:1/-1; margin:10px 0 0; }
+.new-look .nl-pace-chart { height:250px; margin:14px 0 12px; }
+.new-look .nl-pace-lists { display:grid; align-content:start; gap:24px; }
+.new-look .nl-pace-lists ul { margin:4px 0 0; padding:0; list-style:none; }
+.new-look .nl-pace-lists li { display:grid; gap:3px; padding:11px 0; border-bottom:1px solid var(--border); }
+.new-look .nl-pace-lists li:last-child { border-bottom:0; }
+.new-look .nl-pace-lists li>div { display:flex; justify-content:space-between; gap:14px; }
+.new-look .nl-pace-lists li>div>a { min-width:0; overflow-wrap:anywhere; font-weight:600; color:var(--foreground); }
+.new-look .nl-pace-lists li strong { flex:none; font-variant-numeric:tabular-nums; }
+.new-look .nl-pace-lists small { font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-pace-lists small a { color:var(--primary); font-weight:600; }
+.new-look .nl-report-tip { display:grid; gap:4px; padding:10px 13px; border:1px solid var(--border); border-radius:9px; background:var(--popover); color:var(--popover-foreground); font-size:12px; box-shadow:0 4px 14px rgb(0 0 0 / .1); }
+.new-look .nl-report-tip span { display:flex; justify-content:space-between; gap:18px; color:var(--muted-foreground); }
+.new-look .nl-report-tip b { color:var(--popover-foreground); font-variant-numeric:tabular-nums; }
+
+.new-look :is(.nl-trend-list,.nl-trend-once,.nl-plan-list,.nl-envelope-choices,.nl-budget-reports .nl-panel) ul { list-style:none; }
+.new-look :is(.nl-trend-list,.nl-trend-once,.nl-plan-list,.nl-envelope-choices) ul { margin:0; padding:0; }
+.new-look .nl-trend-list>ul>li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 24px; padding:15px 0; border-top:1px solid var(--border); }
+.new-look .nl-trend-name { min-width:0; }
+.new-look .nl-trend-name>a { font-size:15px; font-weight:600; color:var(--foreground); overflow-wrap:anywhere; }
+.new-look .nl-trend-name .nl-tag { margin-left:8px; }
+.new-look .nl-trend-name small,.new-look .nl-trend-change small { display:block; margin-top:4px; font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-trend-change { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.new-look .nl-trend-change strong { font-size:16px; }
+.new-look .nl-trend-list .nl-meter { grid-column:1/-1; height:4px; }
+.new-look .nl-trend-list>.nl-report-link { margin-top:14px; }
+.new-look .nl-trend-once li a,.new-look .nl-standouts a { display:flex; align-items:center; gap:14px; padding:13px 0; border-top:1px solid var(--border); color:var(--foreground); }
+.new-look :is(.nl-trend-once,.nl-standouts) a>span { flex:1; min-width:0; }
+.new-look :is(.nl-trend-once,.nl-standouts) a>strong { font-variant-numeric:tabular-nums; }
+.new-look :is(.nl-trend-once,.nl-standouts) small { display:block; margin-top:3px; font-size:12px; color:var(--muted-foreground); }
+
+.new-look .nl-panel.nl-plan-list>p { margin:6px 0 14px; }
+.new-look .nl-plan-key.nl-bars-legend { margin-bottom:12px; }
+.new-look .nl-plan-list li:not(.nl-plan-key li) { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(150px,auto) auto; align-items:center; gap:10px 28px; padding:17px 0; border-top:1px solid var(--border); }
+.new-look .nl-plan-name a { font-size:15px; font-weight:600; color:var(--foreground); }
+.new-look .nl-plan-name small,.new-look .nl-plan-amount small { display:block; margin-top:4px; font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-plan-amount { text-align:right; font-variant-numeric:tabular-nums; }
+.new-look .nl-plan-list h3 { margin:22px 0 10px; }
+.new-look .nl-plan-months { display:flex; gap:3px; }
+.new-look .nl-plan-months i { width:11px; height:20px; border-radius:3px; background:color-mix(in srgb,var(--muted-foreground) 32%,var(--card)); }
+.new-look .nl-plan-months i[data-state="over"] { background:var(--chart-2); }
+.new-look .nl-plan-months i[data-state="missing"] { border:1px dashed var(--muted-foreground); background:none; }
+.new-look .nl-plan-key i[data-tone="quiet"] { background:color-mix(in srgb,var(--muted-foreground) 32%,var(--card)); }
+.new-look .nl-plan-list details { border-top:1px solid var(--border); }
+.new-look .nl-plan-list summary { padding:16px 0 4px; cursor:pointer; font-weight:600; }
+.new-look .nl-plan-list details ul { margin:12px 0 0; padding:0; }
+.new-look .nl-year-line { display:grid; gap:9px; padding:16px 0; border-top:1px solid var(--border); }
+.new-look .nl-year-line>div:first-child { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 18px; }
+.new-look .nl-year-line a { font-size:15px; font-weight:600; color:var(--foreground); }
+.new-look .nl-year-line :is(span,small) { color:var(--muted-foreground); }
+.new-look .nl-year-line strong { color:var(--foreground); font-variant-numeric:tabular-nums; }
+.new-look .nl-year-line small { font-size:12px; }
+.new-look .nl-year-line .nl-meter[data-over]>span { background:var(--chart-2); }
+
+.new-look .nl-envelope-plan { margin:18px 0; padding:16px 18px; border-radius:12px; background:var(--muted); }
+.new-look .nl-review-hero .nl-envelope-plan p { margin:0; }
+.new-look .nl-envelope-plan strong { color:var(--foreground); }
+.new-look .nl-review-hero .nl-envelope-plan .nl-secondary { margin-top:12px; color:var(--foreground); }
+.new-look .nl-envelope-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:start; gap:24px; }
+.new-look .nl-envelope-choices li a { display:grid; grid-template-columns:minmax(120px,1fr) minmax(0,1.3fr) 84px 16px; align-items:center; gap:18px; padding:13px 0; border-top:1px solid var(--border); color:var(--foreground); font-weight:600; }
+.new-look .nl-envelope-choices li strong { text-align:right; font-variant-numeric:tabular-nums; }
+.new-look .nl-envelope-choices .nl-tag { margin-left:8px; font-weight:400; }
+.new-look :is(.nl-merchant-shares,.nl-standouts) { margin:0; padding:0; }
+.new-look .nl-merchant-shares a { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 18px; padding:12px 0; border-top:1px solid var(--border); color:var(--foreground); }
+.new-look .nl-merchant-shares a>strong { font-variant-numeric:tabular-nums; }
+.new-look .nl-merchant-shares .nl-tag { margin-left:8px; }
+.new-look .nl-merchant-shares small { display:block; margin-top:3px; font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-merchant-shares .nl-meter { grid-column:1/-1; height:4px; }
+.new-look .nl-purchase-facts { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:14px 0 0; }
+.new-look .nl-purchase-facts dt { font-size:12px; color:var(--muted-foreground); }
+.new-look .nl-purchase-facts dd { margin:4px 0 0; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+.new-look .nl-purchase-facts dd a { color:var(--foreground); text-decoration:underline; text-decoration-color:var(--border); text-underline-offset:4px; }
+.new-look .nl-purchase-facts small { display:block; margin-top:4px; font-size:12px; font-weight:400; color:var(--muted-foreground); }
+
+@media(max-width:1060px) {
+  .new-look :is(.nl-review-hero.nl-report-answer,.nl-pace,.nl-envelope-grid) { grid-template-columns:minmax(0,1fr); }
+  .new-look .nl-plan-list li:not(.nl-plan-key li) { grid-template-columns:minmax(0,1fr) auto; }
+  .new-look .nl-plan-list li>.nl-secondary { justify-self:end; }
+}
+@media(max-width:760px) {
+  .new-look .nl-report-headline { font-size:21px; }
+  .new-look .nl-report-controls>.nl-segmented { flex:1 0 100%; }
+  .new-look .nl-report-controls>.nl-segmented button { flex:1; justify-content:center; }
+  .new-look .nl-bars-plot { height:180px; padding-left:40px; }
+  .new-look .nl-bars-tick { padding-right:calc(100% - 33px); }
+  .new-look .nl-bars-wide { display:none; }
+  .new-look .nl-bars-narrow { display:grid; }
+  .new-look .nl-trend-list>ul>li { gap:8px 14px; }
+  .new-look :is(.nl-plan-name,.nl-plan-list li>.nl-plan-months) { grid-column:1/-1; }
+  .new-look .nl-plan-amount { text-align:left; }
+  .new-look .nl-envelope-choices li a { grid-template-columns:minmax(0,1fr) auto 16px; gap:8px 12px; }
+  .new-look .nl-envelope-choices li .nl-meter { grid-column:1/-1; grid-row:2; }
+}
+@media(forced-colors:active) {
+  .new-look :is(.nl-bars-bar,.nl-bars-legend i,.nl-plan-months i,.nl-meter>span) { forced-color-adjust:none; }
+}

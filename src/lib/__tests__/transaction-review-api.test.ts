@@ -148,4 +148,39 @@ describe("transaction review endpoint", () => {
         .status,
     ).toBe(401);
   });
+  it("sorts every match by the merchant it shows, not one page of them", async () => {
+    const global = (display_name: string, status = "active") => ({ display_name, status });
+    const rows = [
+      // What somebody chose, then the shared name, then the budget's own, then the bank's.
+      { id: 1, date: "2026-10-01", description: "ZZZ 1", merchant_override: global("Blue Door") },
+      { id: 2, date: "2026-10-02", description: "AAA 2", merchant_groups: { display_name: "aaa", global_merchants: global("Zebra Gas") } },
+      { id: 3, date: "2026-10-03", description: "AAA 3", merchant_groups: { display_name: "corner shop", global_merchants: global("Aardvark", "draft") } },
+      { id: 4, date: "2026-10-04", description: "ACORN NURSERY" },
+      { id: 5, date: "2026-10-05", description: "ZZZ 5", merchant_override: global("blue door") },
+    ].map((row) => ({ total_amount: 1, transaction_type: "expense", splits: [], ...row }));
+    const asked: number[][] = [];
+    const from = () => {
+      let fields = "", ids: number[] | null = null;
+      const answer = () => ({ data: rows.filter((r) => !ids || ids.includes(r.id)), count: rows.length, error: null });
+      const q: any = new Proxy({}, {
+        get: (_, method: string) =>
+          method === "then"
+            ? (done: (value: unknown) => void) => done(answer())
+            : (...args: any[]) => {
+                if (method === "select") fields = args[0];
+                if (method === "in" && args[0] === "id" && fields.startsWith("*")) asked.push((ids = args[1]));
+                return q;
+              },
+      });
+      return q;
+    };
+    mock.auth.mockResolvedValue({ supabase: { from } });
+    const page = async (n: number) =>
+      (await (await GET(new NextRequest(`http://localhost/api/transactions/review?sort=merchant&pageSize=25&page=${n}`))).json());
+    const first = await page(1);
+    expect(first.transactions.map((t: { id: number }) => t.id)).toEqual([4, 5, 1, 3, 2]);
+    expect(first.summary.count).toBe(5);
+    expect(asked[0]).toEqual([4, 5, 1, 3, 2]);
+    expect((await page(2)).transactions).toEqual([]);
+  });
 });

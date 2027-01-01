@@ -35,6 +35,7 @@ beforeEach(() => {
       updated: 1,
       transactionIds: [1],
       categoryIds: [2],
+      records: [{ id: 1, revision: "saved" }],
     },
     error: null,
   });
@@ -44,7 +45,12 @@ describe("atomic bulk correction route", () => {
     const value = body();
     const response = await POST(request(value));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ updated: 1, transactionIds: [1] });
+    expect(await response.json()).toEqual({
+      updated: 1,
+      transactionIds: [1],
+      // So an Undo right after this knows which version it's undoing.
+      records: [{ id: 1, revision: "saved" }],
+    });
     expect(mock.rpc).toHaveBeenCalledWith("correct_transactions", {
       p_budget_id: 27,
       p_operation_id: value.operationId,

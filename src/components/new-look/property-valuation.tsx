@@ -13,6 +13,7 @@ import {
   type RentCastValuePreference,
 } from "@/lib/integrations/rentcast/types";
 import { money, cents } from "@/lib/new-look";
+import { propertyFacts } from "@/lib/property-facts";
 import { Switch } from "@/components/ui/switch";
 import { useBudgetResource } from "./use-budget-resource";
 import { budgetRequest, useBudget } from "./budget-context";
@@ -55,6 +56,7 @@ export function PropertyValuation({
     value?: number;
   } | null>(null);
   const valuation = resource.data?.valuation;
+  const facts = propertyFacts(valuation?.subject_property, asset);
   const integration = resource.data?.integration;
   const active = asset.rentcast_enabled && integration?.is_enabled;
   const changed =
@@ -166,12 +168,26 @@ export function PropertyValuation({
               {valuation.subject_property?.formattedAddress && (
                 <p className="nl-muted">
                   Estimate for{" "}
-                  {String(valuation.subject_property.formattedAddress)}
-                  {valuation.subject_property.yearBuilt
-                    ? ` · built ${String(valuation.subject_property.yearBuilt)}`
-                    : ""}
-                  . Check that this is the property you intend to value.
+                  {String(valuation.subject_property.formattedAddress)}. Check that this is the property you intend to value.
                 </p>
+              )}
+              {facts.length > 0 && (
+                <>
+                  <h3 className="nl-property-facts-title">
+                    What RentCast has on file
+                  </h3>
+                  <dl className="nl-property-facts">
+                    {facts.map((fact) => (
+                      <div key={fact.label}>
+                        <dt>{fact.label}</dt>
+                        <dd>
+                          {fact.value}
+                          {fact.note && <small>{fact.note}</small>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </>
               )}
               <div className="nl-property-values">
                 {choices.map(([pref, label]) => {

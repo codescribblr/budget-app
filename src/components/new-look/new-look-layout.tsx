@@ -39,6 +39,7 @@ import "./planning.css";
 import "./envelope-planner/planner.css";
 import "./housekeeping.css";
 import "./cash-accounts.css";
+import "./holdings.css";
 import "./subscriptions/subscriptions.css";
 import "./tags/tags.css";
 import "./search/search.css";
