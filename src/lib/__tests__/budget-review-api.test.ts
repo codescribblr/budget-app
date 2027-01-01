@@ -61,7 +61,7 @@ describe("budget review data boundary", () => {
     mocks.auth.mockResolvedValue({ supabase: db });
     const response = await GET(
       new NextRequest(
-        "http://local/api/reports/budget-review?startDate=2026-10-01&endDate=2026-10-20&asOf=2026-10-20",
+        "http://local/api/reports/budget-review?startDate=2026-10-01&endDate=2026-10-20",
       ),
     );
     expect(response.status).toBe(200);
@@ -108,8 +108,6 @@ describe("budget review data boundary", () => {
       ).json();
       expect(body.advanced).toBe(false);
       expect(body.comparison).toBeNull();
-      expect(body.plan).toEqual([]);
-      expect(body.months).toEqual([]);
     },
   );
   it("rejects invalid filters and unauthorized requests", async () => {

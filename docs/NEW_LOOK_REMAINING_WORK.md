@@ -87,9 +87,9 @@ Done when users can maintain their tags and review the complete cost of a tagged
 
 ### N07 — Longer-term spending analysis
 
-**Status: backlog.**
+**Status: built.** See `docs/NEW_LOOK_SPENDING_ANALYSIS.md`.
 
-Spending review, three-month plan comparison, and six-month envelope history already exist. Consider longer periods, category/merchant trends, and spending pace. Lead with useful questions such as what is getting more expensive and whether a budget needs changing; evaluate each classic chart rather than porting all of them.
+Reports answers four questions: whether this month is running ahead of usual, what's getting more or less expensive, how often spending goes over plan, and where one envelope's money goes. Each classic chart was kept, rethought or dropped on its own merits, and the design note says why.
 
 Done when users can investigate meaningful changes across time and act from the report, with clear period and data-completeness labels.
 
