@@ -43,6 +43,8 @@ describe("interface navigation", () => {
     );
     expect(interfaceRoute("/new/imports/abc", "classic")).toBe("/imports/abc");
     expect(interfaceRoute("/settings", "new")).toBe("/new/settings");
+    expect(interfaceRoute("/reports/retirement-planning", "new")).toBe("/new/retirement");
+    expect(interfaceRoute("/new/retirement", "classic")).toBe("/reports/retirement-planning");
     expect(interfaceRoute("/transactions/duplicates", "new")).toBe("/new/transactions/duplicates");
     expect(interfaceRoute("/new/transactions/duplicates", "classic")).toBe("/transactions/duplicates");
     for (const section of ["features", "dashboard", "account", "collaborators", "profile", "password", "notifications", "subscription", "automatic-imports", "import-templates", "duplicates", "merchants", "backup", "integrations", "ai-agents", "ai-activity", "api-keys"]) {
@@ -50,6 +52,9 @@ describe("interface navigation", () => {
       expect(interfaceRoute(`/new/settings/${section}`, "classic")).toBe(`/settings/${section}`);
     }
     expect(interfaceRoute("/new/settings", "classic")).toBe("/settings");
+    expect(interfaceRoute("/reports/trends", "new")).toBe("/new/reports?view=trends");
+    expect(interfaceRoute("/reports/categories", "new")).toBe("/new/reports?view=envelope");
+    expect(interfaceRoute("/reports/categories/12", "new")).toBe("/new/reports?view=envelope&categoryId=12");
   });
 });
 describe("money entry", () => {

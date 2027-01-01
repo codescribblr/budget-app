@@ -14,6 +14,8 @@ import {
 } from "./skeleton-sections";
 import { InboxRowsSkeleton, MessageSkeleton } from "./notifications/skeleton";
 import { ChooseSkeleton, MovedSkeleton } from "./budgets/move/skeleton";
+import { readView, reportTabs } from "./reports/navigation";
+import { EnvelopeSkeleton, PlanSkeleton, SpendingSkeleton, TrendsSkeleton } from "./reports/skeletons";
 import { settingsSections } from "./settings/catalog";
 import {
   SubscriptionAlertsSkeleton,
@@ -53,11 +55,20 @@ export type SkeletonView =
   | "assistant"
   | "assistant-report"
   | "reports"
+  | "past-report"
+  | "trends-report"
   | "plan-report"
+  | "envelope-report"
   | "net-worth"
+  | "retirement"
   | "move-accounts"
   | "account-move"
   | "settings";
+const reportHeading: [string, string, string] = [
+  "Reports · understand your budget",
+  "See what deserves your attention",
+  "Follow the money, notice what changed, and make a plan that fits real life.",
+];
 const headings: Record<SkeletonView, [string, string, string]> = {
   notifications: ["All budgets", "Notifications", "Review alerts and reminders from all your budgets."],
   "notification-detail": ["", "Notification", ""],
@@ -152,16 +163,16 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Track investments and other assets separately from the cash you use for everyday budgeting.",
   ],
   "holding-detail": ["Your accounts", "Account details", ""],
-  reports: [
-    "Reports · understand your budget",
-    "See what deserves your attention",
-    "Follow the money, notice what changed, and make a plan that fits real life.",
+  retirement: [
+    "Looking ahead",
+    "Retirement",
+    "When you could stop working, whether your money would last, and what would change that.",
   ],
-  "plan-report": [
-    "Reports · understand your budget",
-    "See what deserves your attention",
-    "Follow the money, notice what changed, and make a plan that fits real life.",
-  ],
+  reports: reportHeading,
+  "past-report": reportHeading,
+  "trends-report": reportHeading,
+  "plan-report": reportHeading,
+  "envelope-report": reportHeading,
   "net-worth": [
     "Reports · the bigger picture",
     "Your net worth",
@@ -176,7 +187,8 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   ],
 };
 export function skeletonViewForPath(path: string): SkeletonView {
-  const [, , area, detail, deeper] = path.split("/");
+  const [pathname, query] = path.split("?");
+  const [, , area, detail, deeper] = pathname.split("/");
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
   if (area === "notifications") return detail ? "notification-detail" : "notifications";
@@ -214,10 +226,14 @@ export function skeletonViewForPath(path: string): SkeletonView {
         ? "import-review"
         : "imports";
   if (area === "reports")
-    return detail === "net-worth" ? "net-worth" : "reports";
+    return detail === "net-worth" ? "net-worth" : reportSkeleton(new URLSearchParams(query));
   if (area === "loans" || area === "investments")
     return detail ? "holding-detail" : area;
   return area && area in headings ? (area as SkeletonView) : "envelopes";
+}
+function reportSkeleton(query: URLSearchParams): SkeletonView {
+  const view = readView(query.get("view"));
+  return view === "spending" ? "reports" : `${view}-report`;
 }
 function Panel({ title, children }: { title?: string; children: ReactNode }) {
   return (
@@ -663,31 +679,56 @@ function ViewContent({
         </>
       );
     case "reports":
-      return (
-        <>
-          <Hero label="Recorded spending" split />
-          <div className="nl-skeleton-split">
-            <SkeletonChart title="Where your money went" />
-            <Panel title="Your envelopes">
-              <SkeletonRows count={4} />
-            </Panel>
-          </div>
-        </>
-      );
+      return <SpendingSkeleton />;
+    case "past-report":
+      return <SpendingSkeleton pace={false} />;
+    case "trends-report":
+      return <TrendsSkeleton />;
     case "plan-report":
+      return <PlanSkeleton />;
+    case "envelope-report":
+      return <EnvelopeSkeleton />;
+    case "retirement":
       return (
-        <>
-          <SkeletonSummary
-            labels={["Monthly budget", "Funded this month", "Money left"]}
-          />
-          <Panel>
-            <SkeletonRows
-              kind="envelopes"
-              count={5}
-              label="Loading monthly plan comparison"
-            />
-          </Panel>
-        </>
+        <div className="nl-retirement">
+          <section className="nl-retire-answer">
+            <div className="nl-retire-range">
+              <p className="nl-eyebrow">You could retire</p>
+              <SkeletonLine width="70%" height={42} />
+              <SkeletonLine width="95%" />
+            </div>
+            <div className="nl-retire-standing">
+              <p className="nl-eyebrow">Your plan</p>
+              <SkeletonLine width={130} height={26} />
+              <SkeletonLine width="90%" />
+              <SkeletonLine width="60%" />
+            </div>
+          </section>
+          <div className="nl-retire-try">
+            <section className="nl-panel nl-retire-controls">
+              <h2>Try a change</h2>
+              {["Retire at", "Spend each month then", "Save each month until then", "Start Social Security at"].map((label) => (
+                <div className="nl-retire-control" key={label}>
+                  <div className="nl-retire-control-top"><span>{label}</span><SkeletonLine width={64} height={24} /></div>
+                  <SkeletonLine height={8} />
+                  <SkeletonLine width="75%" height={10} />
+                </div>
+              ))}
+            </section>
+            <SkeletonChart title="Your savings as you get older" />
+          </div>
+          <section className="nl-retire-levers">
+            <h2>What would change your answer most</h2>
+            <div>
+              {["Things you can do", "Things you can’t control"].map((label) => (
+                <section className="nl-panel nl-skeleton-copy" key={label}>
+                  <h3>{label}</h3>
+                  {[0, 1, 2].map((row) => <SkeletonLine key={row} height={38} />)}
+                </section>
+              ))}
+            </div>
+          </section>
+        </div>
       );
     case "net-worth":
       return (
@@ -771,6 +812,11 @@ export function PageSkeleton({
             )}
           </div>
           {kind !== "move-accounts" && <SkeletonLine width={134} height={40} />}
+        </div>
+      )}
+      {heading && (kind === "reports" || kind === "net-worth" || kind.endsWith("-report")) && kind !== "assistant-report" && (
+        <div className="nl-account-nav nl-report-tabs">
+          {reportTabs.map(({ view: tab, label }) => <span key={tab} aria-current={tab === (kind === "reports" ? "spending" : kind.replace("-report", "")) ? "page" : undefined}>{label}</span>)}
         </div>
       )}
       {heading && kind === "settings" && section ? (

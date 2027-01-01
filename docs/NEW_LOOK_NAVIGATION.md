@@ -11,7 +11,7 @@ Each group answers one question.
 | (no heading) | How am I doing? | Home |
 | Everyday | What did I spend, and what's left? | Envelopes, Transactions, Import & review, Subscriptions |
 | What you have and owe | What's it all worth right now? | Accounts, Loans, Investments & assets |
-| Planning | Where should my money go next? | Income, Allocate paycheck, Goals & buffer |
+| Planning | Where should my money go next? | Income, Allocate paycheck, Goals & buffer, Retirement |
 | Insights | What does it all add up to? | Reports, Net worth, Assistant |
 
 - **Allocate paycheck sits after Income**, not in Everyday. It's a payday job, and income is what it hands out. Without premium tools it also keeps Planning from being a group of one.

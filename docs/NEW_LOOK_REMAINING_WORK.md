@@ -87,9 +87,9 @@ Done when users can maintain their tags and review the complete cost of a tagged
 
 ### N07 — Longer-term spending analysis
 
-**Status: backlog.**
+**Status: built.** See `docs/NEW_LOOK_SPENDING_ANALYSIS.md`.
 
-Spending review, three-month plan comparison, and six-month envelope history already exist. Consider longer periods, category/merchant trends, and spending pace. Lead with useful questions such as what is getting more expensive and whether a budget needs changing; evaluate each classic chart rather than porting all of them.
+Reports answers four questions: whether this month is running ahead of usual, what's getting more or less expensive, how often spending goes over plan, and where one envelope's money goes. Each classic chart was kept, rethought or dropped on its own merits, and the design note says why.
 
 Done when users can investigate meaningful changes across time and act from the report, with clear period and data-completeness labels.
 
@@ -109,9 +109,9 @@ The bell and preferences are covered. Full inbox, unread/archive views, detail p
 
 ### N10 — Retirement projections
 
-**Status: backlog; separate design pass.**
+**Status: built.**
 
-Current net worth and history are covered. Retirement timing, forecast assumptions, timeline events, and investment distributions remain in classic. These need an understandable planning workflow with assumptions and uncertainty visible, rather than a copy of the existing long form.
+`/new/retirement` answers when someone could retire, whether the money would last, and what would change that most. It works from the budgets that count and the plan saved in classic, and both pages read and write the same plan. [RETIREMENT.md](RETIREMENT.md) has the design, the rules with their sources, and the assumptions. Classic keeps its own calculation, so the two can give different answers for the same plan.
 
 ### N11 — Property valuation workflows
 

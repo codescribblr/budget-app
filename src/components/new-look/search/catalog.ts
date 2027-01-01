@@ -3,6 +3,7 @@ import {
   Bell,
   ChartLine,
   CircleHelp,
+  ClipboardCheck,
   ClockArrowUp,
   Compass,
   Copy,
@@ -14,7 +15,7 @@ import {
   Landmark,
   ListOrdered,
   Mail,
-  Palmtree,
+  Mails,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -63,7 +64,9 @@ export const morePages: readonly Destination[] = [
   { href: "/new/accounts/manage", label: "Manage accounts", icon: Landmark, keywords: "account setup add edit bank credit cards include" },
   { href: "/new/pending-checks", label: "Pending checks & deposits", icon: ClockArrowUp, keywords: "outstanding uncleared" },
   { href: "/new/goals#income-buffer", label: "Income buffer", icon: Umbrella, keywords: "irregular variable income smooth", needs: ["income_buffer"] },
-  { href: "/new/reports?view=plan", label: "Plan vs. spending", icon: TrendingUp, keywords: "report compare monthly average budget" },
+  { href: "/new/reports?view=trends", label: "Spending trends", icon: TrendingUp, keywords: "reports analytics spending over time more expensive increase compare year merchants", needs: ["advanced_reporting"] },
+  { href: "/new/reports?view=plan", label: "Plan check", icon: ClipboardCheck, keywords: "report plan vs. spending over budget compare monthly average suggestions", needs: ["advanced_reporting"] },
+  { href: "/new/reports?view=envelope", label: "Envelope spending report", icon: Mails, keywords: "category report typical merchant breakdown average largest purchase", needs: ["advanced_reporting"] },
   { href: "/new/transactions/duplicates", label: "Find duplicates", icon: Copy, keywords: "duplicate transactions cleanup merge" },
   { href: "/new/imports/history", label: "Bring over your history", icon: History, keywords: "import another app ynab mint monarch everydollar goodbudget quicken switch" },
   { href: "/new/subscriptions/alerts", label: "Subscription alerts", icon: Bell, keywords: "bills reminders price increase email", needs: ["recurring_transactions"] },
@@ -77,8 +80,6 @@ export const morePages: readonly Destination[] = [
 export const classicPages: readonly Destination[] = [
   { href: "/tags", label: "Manage tags", icon: Tag, keywords: "labels rename delete", needs: ["tags"] },
   { href: "/reports/tags", label: "Tag reports", icon: Tags, keywords: "spending by tag trips projects", needs: ["tags"] },
-  { href: "/reports/trends", label: "Trends", icon: TrendingUp, keywords: "reports analytics spending over time", needs: ["advanced_reporting"] },
-  { href: "/reports/retirement-planning", label: "Retirement forecast", icon: Palmtree, keywords: "planning social security rmd future", needs: ["retirement_planning"] },
 ];
 
 /** Each opens a form that's ready to fill in. Only somebody who can edit the budget sees them. */

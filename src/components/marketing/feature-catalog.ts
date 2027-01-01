@@ -44,7 +44,7 @@ export const catalog: Group[] = [
     features: [
       ["Spending reports", "Compare time periods, see spending by envelope or merchant and open the purchases behind a total. Tag reports are also available in the classic view.", "both"],
       ["The next thing to do", "In the new interface, the home page shows what needs you next, like purchases to review or an envelope to cover. When nothing’s left, it says you’re caught up.", "both"],
-      ["Advanced reporting", "Monthly plan check compares three full months of spending across everyday envelopes with your saved budgets. In Classic, Category Reports shows year-to-date spending and trends.", "premium"],
+      ["Advanced reporting", "See which envelopes and merchants are getting more expensive, whether this month is running ahead of usual, and how often you go over plan, with amounts to change.", "premium"],
       ["Budget assistant", "Ask questions like “What changed in my grocery spending last month?” Explore your own budget data and save reports to revisit. Usage limits apply.", "premium"],
     ],
   },

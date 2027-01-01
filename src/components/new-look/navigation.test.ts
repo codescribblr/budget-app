@@ -17,7 +17,7 @@ describe("the main menu", () => {
     ["/new/imports/a-batch", "Import & review"], ["/new/subscriptions/alerts/4", "Subscriptions"],
     ["/new/accounts/3", "Accounts"], ["/new/credit-cards/3", "Accounts"], ["/new/pending-checks", "Accounts"],
     ["/new/loans/3", "Loans"], ["/new/investments/3", "Investments & assets"],
-    ["/new/reports", "Reports"], ["/new/reports/net-worth", "Net worth"], ["/new/assistant/reports/9", "Assistant"],
+    ["/new/retirement", "Retirement"], ["/new/reports", "Reports"], ["/new/reports/net-worth", "Net worth"], ["/new/assistant/reports/9", "Assistant"],
   ])("knows %s belongs to %s", (pathname, expected) => expect(label(pathname)).toBe(expected));
   it("doesn't guess for a page that isn't in the menu", () => {
     for (const pathname of ["/new/notifications", "/new/settings/profile", "/new/budgets", "/newer"]) expect(label(pathname)).toBeUndefined();

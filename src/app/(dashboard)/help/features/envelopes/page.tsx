@@ -130,9 +130,9 @@ export default function EnvelopesHelpPage() {
             In <strong>Overview</strong>, choose <strong>3M</strong>,{" "}
             <strong>6M</strong> or <strong>1Y</strong> to compare complete
             months of spending with your current draft. Choose a month in the
-            chart or table to see its transactions. If there were refunds, try{" "}
-            <strong>Subtract credits</strong> to see how they change the
-            comparison.
+            chart or table to see its transactions. Refunds are taken off
+            spending. Clear <strong>Subtract credits</strong> to compare
+            purchases alone.
           </p>
           <p>
             For everyday spending, Jarback looks for at least three complete

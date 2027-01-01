@@ -172,7 +172,7 @@ describe("report meaning and money accuracy", () => {
       null,
       [],
     );
-    expect(result.merchants).toEqual([
+    expect(result.merchants).toMatchObject([
       { name: "Override store", expenses: 50, count: 1, groupId: null },
       { name: "Shop", expenses: 30, count: 1, groupId: 5 },
     ]);
@@ -216,27 +216,35 @@ describe("report meaning and money accuracy", () => {
       count: 1,
       previousCount: 1,
     });
-    expect(result.plan[0]).toMatchObject({
-      averageExpenses: 600,
-      monthlyBudget: 600,
-      monthsWithSpending: 3,
-    });
     expect(result.months.map((m) => m.expenses)).toEqual([300, 600, 900]);
   });
-  it("does not suggest monthly spending targets for reserves, yearly costs or goals", () => {
+  it("tells refunds from pay, transfers and money with no envelope", () => {
     const result = summarizeBudgetReview(
       [
-        row(1, "2026-09-12", 200, [
-          { category_id: 3, amount: 100 },
-          { category_id: 4, amount: 100 },
-        ]),
+        row(1, "2026-10-12", 90, [{ category_id: 1, amount: 90 }]),
+        row(2, "2026-10-13", 30, [{ category_id: 1, amount: 25 }], true),
+        row(3, "2026-10-14", 1000, [{ category_id: 2, amount: 1000 }], true),
+        row(4, "2026-09-14", 12, [{ category_id: 1, amount: 12 }], true),
       ],
       categories,
       period,
       prior,
-      months,
+      [],
+      true,
     );
-    expect(result.plan).toEqual([]);
+    expect(result.totals).toMatchObject({
+      expenses: 90,
+      incoming: 1030,
+      refunds: 25,
+      previousRefunds: 12,
+    });
+    expect(result.categories.map((c) => [c.name, c.refunds])).toEqual([
+      ["Food", 25],
+      ["No envelope", 0],
+      ["Transfers", 0],
+    ]);
+    expect(result.categories[0].previousRefunds).toBe(12);
+    expect(result.merchants).toMatchObject([{ expenses: 90, refunds: 25 }]);
   });
   it("keeps cent accuracy and does not net refunds against expenses", () => {
     const result = summarizeBudgetReview(
