@@ -123,6 +123,8 @@ function isHeldToBudget({ method, table, params, rows }: Sent) {
   if (SHARED.has(table)) return method === "GET";
   // It closes the one action this request opened, and can name no other.
   if (table === "finish_agent_action") return true;
+  // A retirement plan is a person's and not a budget's, so it's held to whoever made the key.
+  if (table === "forecast_settings") return method === "POST" ? rows.every((row) => row.user_id === context.createdBy) : params.get("user_id") === `eq.${context.createdBy}`;
   if (method === "POST") return rows.every((row) => (BANK_ROWS.includes(table) ? row.budget_account_id : row.p_budget ?? row.budget_account_id ?? row.account_id) === BUDGET);
   // A function that only reads takes the budget as an argument.
   if (params.get("p_budget") === String(BUDGET)) return true;

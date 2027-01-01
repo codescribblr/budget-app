@@ -824,7 +824,7 @@ export const OPENAPI_COMPONENT_SCHEMAS: Record<string, Record<string, unknown>> 
   RetirementForecastSettings: {
     type: 'object',
     additionalProperties: true,
-    description: 'Retirement forecast settings keyed by setting name (values may be strings or parsed JSON)',
+    description: 'The saved retirement plan of the person who created the API key, keyed by setting name. Empty when they have not saved one.',
   },
   CreateTransactionRequest: {
     type: 'object',

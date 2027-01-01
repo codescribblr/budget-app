@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { forecastSettingsProblem } from '@/lib/forecast-settings';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 
 interface ForecastSettings {
@@ -103,122 +104,9 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Validate key settings
-    if (newSettings.forecast_age !== undefined) {
-      if (typeof newSettings.forecast_age !== 'number' || newSettings.forecast_age < 1 || newSettings.forecast_age > 150) {
-        return NextResponse.json(
-          { error: 'Forecast age must be between 1 and 150' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.income_growth_rate !== undefined) {
-      if (typeof newSettings.income_growth_rate !== 'number' || newSettings.income_growth_rate < 0 || newSettings.income_growth_rate > 100) {
-        return NextResponse.json(
-          { error: 'Income growth rate must be between 0 and 100' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.savings_rate !== undefined) {
-      if (typeof newSettings.savings_rate !== 'number' || newSettings.savings_rate < 0 || newSettings.savings_rate > 100) {
-        return NextResponse.json(
-          { error: 'Savings rate must be between 0 and 100' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.retirement_savings_rate !== undefined) {
-      if (typeof newSettings.retirement_savings_rate !== 'number' || newSettings.retirement_savings_rate < 0 || newSettings.retirement_savings_rate > 100) {
-        return NextResponse.json(
-          { error: 'Retirement savings rate must be between 0 and 100' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.retirement_age !== undefined) {
-      if (typeof newSettings.retirement_age !== 'number' || newSettings.retirement_age < 1 || newSettings.retirement_age > 100) {
-        return NextResponse.json(
-          { error: 'Retirement age must be between 1 and 100' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.social_security_start_age !== undefined) {
-      if (typeof newSettings.social_security_start_age !== 'number' || newSettings.social_security_start_age < 62 || newSettings.social_security_start_age > 70) {
-        return NextResponse.json(
-          { error: 'Social Security start age must be between 62 and 70' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.social_security_benefit_level !== undefined) {
-      if (!['full', 'half', 'none'].includes(newSettings.social_security_benefit_level)) {
-        return NextResponse.json(
-          { error: 'Social security benefit level must be full, half, or none' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.other_retirement_income !== undefined) {
-      if (typeof newSettings.other_retirement_income !== 'number' || newSettings.other_retirement_income < 0) {
-        return NextResponse.json(
-          { error: 'Other retirement income must be a positive number' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.inflation_rate !== undefined) {
-      if (typeof newSettings.inflation_rate !== 'number' || newSettings.inflation_rate < 0 || newSettings.inflation_rate > 50) {
-        return NextResponse.json(
-          { error: 'Inflation rate must be between 0 and 50' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.distribution_amount !== undefined) {
-      if (typeof newSettings.distribution_amount !== 'number' || newSettings.distribution_amount < 0) {
-        return NextResponse.json(
-          { error: 'Distribution amount must be a positive number' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.distribution_increase_rate !== undefined) {
-      if (typeof newSettings.distribution_increase_rate !== 'number' || newSettings.distribution_increase_rate < 0 || newSettings.distribution_increase_rate > 50) {
-        return NextResponse.json(
-          { error: 'Distribution increase rate must be between 0 and 50' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.distribution_type !== undefined) {
-      if (!['amount', 'percentage'].includes(newSettings.distribution_type)) {
-        return NextResponse.json(
-          { error: 'Distribution type must be "amount" or "percentage"' },
-          { status: 400 }
-        );
-      }
-    }
-
-    if (newSettings.rmd_age !== undefined) {
-      if (typeof newSettings.rmd_age !== 'number' || newSettings.rmd_age < 70 || newSettings.rmd_age > 75) {
-        return NextResponse.json(
-          { error: 'RMD age must be between 70 and 75' },
-          { status: 400 }
-        );
-      }
+    const problem = forecastSettingsProblem(newSettings);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
 
     // Get existing settings to merge
