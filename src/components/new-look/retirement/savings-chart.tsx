@@ -12,7 +12,7 @@ function evenStep(rough: number) {
   return ([1, 2, 2.5, 5].find((by) => by * unit >= rough) ?? 10) * unit;
 }
 
-/** One line for what to expect, a band for how far off it could be, and a dashed line for the saved plan while they try something. */
+/** One line for what to expect, a band for how far off it could be, and a dashed line for how it was before they tried something. */
 export function SavingsChart({ now, before, plan }: { now: Outlook; before: Outlook | null; plan: RetirementPlan }) {
   const rows = now.expected.points.map((point, at) => ({
     age: point.age, year: point.year, expected: point.savings, range: [now.cautious.points[at].savings, now.better.points[at].savings] as [number, number],
@@ -34,7 +34,7 @@ export function SavingsChart({ now, before, plan }: { now: Outlook; before: Outl
       <ul className="nl-retire-key">
         <li><i className="is-line" aria-hidden="true" /> As expected</li>
         <li><i className="is-band" aria-hidden="true" /> {MARKET_SWING} points a year slower or faster</li>
-        {before && <li><i className="is-saved" aria-hidden="true" /> Your saved plan</li>}
+        {before && <li><i className="is-saved" aria-hidden="true" /> Before your changes</li>}
       </ul>
       <div className="nl-retire-plot" role="img" aria-label={`${summary} Every year is in the table below.`}>
         <ResponsiveContainer width="100%" height="100%">
@@ -54,7 +54,7 @@ export function SavingsChart({ now, before, plan }: { now: Outlook; before: Outl
                   <strong>{row.age} years old, in {row.year}</strong>
                   <span>{roughly(row.expected)}</span>
                   <small>{roughly(row.range[0])} to {roughly(row.range[1])}</small>
-                  {row.saved !== null && <small>Saved plan: {roughly(row.saved)}</small>}
+                  {row.saved !== null && <small>Before your changes: {roughly(row.saved)}</small>}
                 </div>
               ) : null;
             }} />

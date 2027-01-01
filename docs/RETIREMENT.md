@@ -31,7 +31,7 @@ In five seconds a first-time visitor should understand: **an age range they coul
 ## The page
 
 1. **The answer.** The age range, then the chosen age with "On track", "Tight" or "Falls short", and the smallest change that would close a gap.
-2. **Try a change** and **your savings by age**, side by side. Trying something draws the saved plan as a dashed line to compare with.
+2. **Try a change** and **your savings by age**, side by side. Trying something keeps the line from before as a dashed one to compare with.
 3. **What would change the answer most.**
 4. **Where the money would come from**, in a typical month at each stage.
 5. **Along the way.** A sale, an inheritance, a big expense, a change in spending.

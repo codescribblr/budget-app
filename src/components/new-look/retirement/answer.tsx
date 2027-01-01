@@ -23,7 +23,7 @@ export function Answer({ facts, plan, now, before, change }: { facts: Retirement
           <p className="nl-retire-headline" aria-live="polite">{range.title}</p>
           <p>{range.detail}</p>
           {goal !== null && goal !== plan.retirementAge && goal > age && <div><button type="button" className="nl-secondary" onClick={() => change({ retirementAge: goal })}>See retiring at {goal}</button></div>}
-          {was && was.title !== range.title && <p className="nl-retire-was">Your saved plan: {lower(was.title)}.</p>}
+          {was && was.title !== range.title && <p className="nl-retire-was">Before your changes: {lower(was.title)}.</p>}
         </div>
       )}
       <div className="nl-retire-standing" data-standing={now.standing}>
