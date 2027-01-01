@@ -93,6 +93,11 @@ const OPERATION_DETAILS: Record<string, OperationDetail> = {
     summary: 'Goal progress',
     description: 'Progress metrics for a savings or debt payoff goal.',
   },
+  'DELETE /api/v1/loans/{id}': {
+    summary: 'Delete a loan',
+    description:
+      'Answers 400 `validation_error` when a goal follows the loan, and deletes nothing. Set the balance to 0 with PATCH /api/v1/loans/{id} to keep both, or remove the goal first with DELETE /api/v1/goals/{id}.',
+  },
   'GET /api/v1/income-buffer/status': {
     summary: 'Income buffer status',
     description: 'Current buffer balance, monthly budget, and runway months.',
