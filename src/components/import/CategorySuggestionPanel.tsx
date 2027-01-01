@@ -137,7 +137,11 @@ export default function CategorySuggestionPanel({
           />
           <span>
             Always ask me for {suggestion.merchantName}
-            <small>Keep suggestions, but require my confirmation.</small>
+            <small>
+              Keep suggestions, but require my confirmation.
+              {suggestion.alwaysAsk &&
+                " You can turn this off later in Settings, under Merchant names."}
+            </small>
           </span>
         </label>
       )}

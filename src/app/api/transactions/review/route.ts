@@ -10,6 +10,26 @@ import { reviewQuery } from "@/lib/transaction-review-query";
 import { resolveMerchantDisplayName } from "@/lib/merchant-grouping";
 import { placeTags } from "@/lib/split-tags";
 
+const merchantFields =
+  "merchant_groups(display_name,global_merchants(display_name,status)), merchant_override:global_merchants!merchant_override_id(display_name,status)";
+const names = new Intl.Collator("en-US", { sensitivity: "base", numeric: true });
+
+/** The logo and name somebody chose, or the shared ones once they're reviewed. */
+function merchantOf(row: any) {
+  const global = row.merchant_groups?.global_merchants;
+  const merchant =
+    row.merchant_override || (global?.status === "active" ? global : null);
+  return {
+    merchant,
+    name: resolveMerchantDisplayName(
+      row.description,
+      row.merchant_override?.display_name,
+      merchant?.display_name,
+      row.merchant_groups?.display_name,
+    ),
+  };
+}
+
 export async function GET(request: NextRequest) {
   let filters;
   try {
@@ -65,16 +85,15 @@ export async function GET(request: NextRequest) {
       };
     }
     const fields = `*, merchant_groups(display_name,global_merchants(display_name,logo_url,icon_name,status)), merchant_override:global_merchants!merchant_override_id(display_name,logo_url,icon_name,status), accounts(name), credit_cards(name), transaction_tags(split_id,tags(*)), splits:transaction_splits(*,categories(name))`;
-    let list = reviewQuery(
+    const sort = filters.sort;
+    const list = reviewQuery(
       supabase,
       accountId,
       filters,
       fields,
       true,
       searchMerchants,
-    );
-    const sort = filters.sort;
-    list = list
+    )
       .order(
         sort === "added"
           ? "created_at"
@@ -89,34 +108,62 @@ export async function GET(request: NextRequest) {
     // Only the parts with these envelopes and tags count, so the totals need the parts too.
     const totalFields = [
       "id,total_amount,transaction_type",
+      sort === "merchant" && `date,description,${merchantFields}`,
       (filters.categories.length || filters.tags.length) && "splits:transaction_splits(id,category_id,amount)",
       filters.tags.length && "transaction_tags(split_id,tags(id))",
     ]
       .filter(Boolean)
       .join(",");
     const offset = (filters.page - 1) * filters.pageSize;
-    const [result, totals] = await Promise.all([
-      list.range(offset, offset + filters.pageSize - 1),
-      fetchAllPages(async (from, to) => {
-        const { data, error } = await reviewQuery(
-          supabase,
-          accountId,
-          filters,
-          totalFields,
-          false,
-          searchMerchants,
+    const everything = fetchAllPages<any>(async (from, to) => {
+      const { data, error } = await reviewQuery(
+        supabase,
+        accountId,
+        filters,
+        totalFields,
+        false,
+        searchMerchants,
+      )
+        .order("id", { ascending: true })
+        .range(from, to);
+      if (error) throw error;
+      return data || [];
+    });
+    // A merchant's shown name comes from several places, so put every match in order
+    // here and then load the page. Newest first within a merchant.
+    const merchantPage = async () => {
+      const ids = (await everything)
+        .map((row) => ({ id: row.id, date: row.date, name: merchantOf(row).name }))
+        .sort(
+          (a, b) =>
+            names.compare(a.name, b.name) ||
+            b.date.localeCompare(a.date) ||
+            b.id - a.id,
         )
-          .order("id", { ascending: true })
-          .range(from, to);
-        if (error) throw error;
-        return data || [];
-      }),
+        .slice(offset, offset + filters.pageSize)
+        .map((row) => row.id);
+      if (!ids.length) return { data: [], error: null, count: null };
+      const page = await supabase
+        .from("transactions")
+        .select(fields)
+        .eq("budget_account_id", accountId)
+        .in("id", ids);
+      return {
+        ...page,
+        data: page.data?.sort(
+          (a: any, b: any) => ids.indexOf(a.id) - ids.indexOf(b.id),
+        ),
+      };
+    };
+    const [result, totals] = await Promise.all([
+      sort === "merchant"
+        ? merchantPage()
+        : list.range(offset, offset + filters.pageSize - 1),
+      everything,
     ]);
     if (result.error) throw result.error;
     const transactions = (result.data || []).map((row: any) => {
-      const global = row.merchant_groups?.global_merchants;
-      const merchant =
-        row.merchant_override || (global?.status === "active" ? global : null);
+      const { merchant, name } = merchantOf(row);
       return {
         id: row.id,
         revision: row.revision,
@@ -126,12 +173,7 @@ export async function GET(request: NextRequest) {
         transaction_type: row.transaction_type || "expense",
         merchant_group_id: row.merchant_group_id,
         merchant_override_id: row.merchant_override_id,
-        merchant_name: resolveMerchantDisplayName(
-          row.description,
-          row.merchant_override?.display_name,
-          merchant?.display_name,
-          row.merchant_groups?.display_name,
-        ),
+        merchant_name: name,
         merchant_logo_url: merchant?.logo_url,
         merchant_icon_name: merchant?.icon_name,
         account_id: row.account_id,
@@ -155,11 +197,12 @@ export async function GET(request: NextRequest) {
       totals.map((row: any) => ({ ...row, ...placeTags(row.transaction_tags, row.splits) })),
       filters,
     );
+    const total = result.count ?? totals.length;
     return NextResponse.json({
       transactions,
-      total: result.count || 0,
+      total,
       page: filters.page,
-      totalPages: Math.ceil((result.count || 0) / filters.pageSize),
+      totalPages: Math.ceil(total / filters.pageSize),
       summary,
     });
   } catch (error) {

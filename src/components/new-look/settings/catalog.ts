@@ -125,11 +125,11 @@ export const settingsSections = [
     id: "merchants",
     group: "data",
     title: "Merchant names",
-    description: "Understand how imported descriptions get grouped.",
+    description: "See how merchants are named, and which ones always ask you.",
     detail:
       "Consistent merchant names make your transactions and reports easier to read.",
     icon: Store,
-    keywords: "merchants grouping rename descriptions",
+    keywords: "merchants grouping rename descriptions always ask me envelope import",
     scope: "Shared merchant directory",
   },
   {

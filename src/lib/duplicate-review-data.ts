@@ -26,7 +26,7 @@ type DbRow = Pick<
     id: number;
     category_id: number;
     amount: number;
-    categories: { name: string } | null;
+    categories: { name: string; is_system: boolean } | null;
   }[];
   transaction_tags: TagLink<{ id: number; name: string }>[];
   links: { imported_transactions: ImportEvidence | null }[];
@@ -42,8 +42,8 @@ export function loadDuplicateEntries(
       .select(
         `
           id,revision,created_at,date,description,total_amount,transaction_type,is_historical,merchant_group_id,merchant_override_id,
-          account_id,credit_card_id,accounts(name),credit_cards(name),merchant_groups(display_name),override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(id,category_id,amount,categories(name)),
-          transaction_tags(split_id,tags(id,name)),links:imported_transaction_links(imported_transactions(hash,merchant,source_identifier,originalRow:metadata->originalRow))`,
+          account_id,credit_card_id,accounts(name),credit_cards(name),merchant_groups(display_name),override:global_merchants!merchant_override_id(display_name),splits:transaction_splits(id,category_id,amount,categories(name,is_system)),
+          transaction_tags(split_id,tags(id,name)),links:imported_transaction_links(imported_transactions(hash,merchant,source_identifier,import_date,originalRow:metadata->originalRow))`,
       )
       .eq("budget_account_id", budget);
     if (range) query = query.gte("date", range.start).lte("date", range.end);
@@ -95,6 +95,7 @@ export function loadDuplicateEntries(
             ),
           ],
           tags: tags.map((t) => t.name),
+          system: splits.some((s) => s.categories?.is_system),
           imports: links.flatMap((l) =>
             l.imported_transactions ? [l.imported_transactions] : [],
           ),

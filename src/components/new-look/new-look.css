@@ -2163,9 +2163,9 @@ button.nl-activity-link {
 .nl-tx-list-controls { justify-content: space-between; gap: 15px; margin-bottom: 15px; }
 .nl-tx-list-controls .nl-filters { margin: 0; }
 .nl-tx-list-controls .nl-filters button { font-size: 12px; }
-.nl-tx-selection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; background: var(--accent); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; }
+/* Stays in view while somebody picks rows further down. */
+.nl-tx-selection { position: sticky; top: 8px; z-index: 5; box-shadow: 0 6px 18px rgb(0 0 0 / .14); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; background: var(--accent); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; }
 .nl-tx-selection label, .nl-tx-selection > div { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.nl-tx-selection button.nl-secondary { font-size: 12px; padding: 7px 10px; display: inline-flex; align-items: center; gap: 6px; }
 .nl-tx-table-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--card); overflow: hidden; }
 .nl-tx-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
 .nl-tx-table th { text-align: left; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 55%, var(--card)); font-size: 10px; font-weight: 500; letter-spacing: .5px; text-transform: uppercase; padding: 12px 15px; }
@@ -2192,6 +2192,24 @@ button.nl-activity-link {
 .nl-tx-envelope a, .nl-tx-envelope button { text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--primary) 25%, transparent); padding-block: 2px; max-width: 100%; }
 .nl-tx-envelope a:hover, .nl-tx-envelope button:hover { color: var(--primary); }
 .nl-tx-account { color: var(--muted-foreground); font-size: 11px; }
+.nl-tx-table .nl-tx-picker { display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% + 8px); min-height: 32px; margin-inline: -8px 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; text-align: left; }
+.nl-tx-picker > span { min-width: 0; overflow-wrap: anywhere; }
+.nl-tx-picker > svg { flex: none; color: var(--muted-foreground); opacity: .65; }
+.nl-tx-picker:hover:not(:disabled), .nl-tx-picker[data-state="open"] { border-color: var(--border); background: var(--background); color: var(--primary); }
+.nl-tx-picker:disabled { cursor: default; }
+.nl-tx-picker[aria-busy="true"] { color: var(--muted-foreground); }
+.nl-tx-picker-left { flex: none; font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.nl-tx-picker-left[data-short="true"] { color: var(--destructive); }
+.nl-tx-picker-loading { display: grid; gap: 27px; padding: 22px 16px; }
+.nl-envelope-picker-footer a { display: inline-flex; align-items: center; min-width: 0; min-height: 36px; color: var(--primary); text-align: right; }
+.nl-tx-sort { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; margin: -6px; padding: 6px; border-radius: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.nl-tx-sort > svg { flex: none; opacity: 0; }
+.nl-tx-sort:hover > svg, .nl-tx-sort:focus-visible > svg { opacity: .5; }
+.nl-tx-sort[data-active="true"] { color: var(--foreground); font-weight: 650; }
+.nl-tx-sort[data-active="true"] > svg { opacity: 1; }
+.nl-tx-shift-hint { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-foreground); }
+.nl-tx-unconfirmed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.nl-tx-unconfirmed > p { flex: 1 1 260px; }
 .nl-tx-table .nl-tx-right, .nl-tx-amount { text-align: right; }
 .nl-tx-amount strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nl-tx-needs { color: var(--nl-warning); }
@@ -2238,12 +2256,7 @@ button.nl-activity-link {
 .nl-tx-delete:hover { background: color-mix(in srgb, var(--destructive) 10%, var(--card)); }
 .nl-tx-detail-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 10px; margin-top: 20px; color: var(--muted-foreground); }
 .nl-tx-detail-pagination button { display: flex; align-items: center; gap: 2px; font-size: 11px; }
-.nl-tx-detail button:disabled, .nl-tx-batch button:disabled { opacity: .45; cursor: not-allowed; }
-.nl-tx-batch label { font-size: 13px; font-weight: 500; }
-.nl-tx-batch .nl-native-select { margin-top: 8px; }
-.nl-tx-batch select { border: 1px solid var(--input); border-radius: 7px; background: var(--card); color: var(--foreground); min-height: 42px; padding-inline-start: 10px; font: inherit; }
-.nl-tx-batch .nl-notice { font-size: 12px; line-height: 1.7; padding: 12px; background: var(--accent); border-radius: 7px; }
-.nl-tx-batch-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.nl-tx-detail button:disabled { opacity: .45; cursor: not-allowed; }
 .nl-danger { border: 1px solid transparent; background: var(--destructive); color: var(--destructive-foreground); border-radius: 7px; padding: 9px 14px; font-size: 13px; font-weight: 550; }
 .nl-danger:disabled { opacity: .5; }
 @media (max-width: 1100px) {
@@ -2262,9 +2275,9 @@ button.nl-activity-link {
   .nl-tx-filter-label { display: none; }
   .nl-tx-filterbar { gap: 6px; }
   .nl-tx-filterbar > .nl-native-select { margin-left: 0; flex: 1; max-width: none; }
-  .nl-tx-overview { padding-block: 16px; }
-  .nl-tx-overview > div { padding-inline: 12px; }
-  .nl-tx-overview strong { font-size: 22px; letter-spacing: -.5px; }
+  .nl-tx-overview { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, .7fr); padding-block: 16px; }
+  .nl-tx-overview > div { padding-inline: 8px; }
+  .nl-tx-overview strong { font-size: clamp(16px, 5.1vw, 22px); letter-spacing: -.5px; }
   .nl-tx-overview span { font-size: 10px; gap: 4px; align-items: flex-start; }
   .nl-tx-overview span svg { width: 12px; height: 12px; flex: none; }
   .nl-tx-overview small { font-size: 9px; line-height: 1.5; }
@@ -2292,8 +2305,10 @@ button.nl-activity-link {
   .nl-tx-description strong { font-size: 13px; }
   .nl-tx-amount { grid-column: 2; grid-row: 2; }
   .nl-tx-amount strong { font-size: 13px; }
-  .nl-tx-envelope { grid-column: 1; grid-row: 3; font-size: 11px; }
-  .nl-tx-account { grid-column: 1; grid-row: 4; font-size: 10px; }
+  .nl-tx-envelope { grid-column: 1; grid-row: 3; font-size: 12px; }
+  .nl-tx-account { grid-column: 1; grid-row: 4; font-size: 11px; }
+  .nl-tx-table .nl-tx-picker { min-height: 40px; }
+  .nl-tx-shift-hint { display: none; }
   .nl-tx-table .nl-tx-edit { grid-column: 2; grid-row: 3 / 5; justify-self: end; align-self: end; padding: 0; }
   .nl-tx-table .nl-tx-select-cell { grid-column: 2; grid-row: 1; justify-self: end; width: auto; padding: 0; }
   .nl-tx-pagination { gap: 12px; }
@@ -2712,11 +2727,6 @@ button.nl-activity-link {
 /* Bulk corrections keep the next action visible while the preview scrolls. */
 .nl-tx-selection > div { flex-wrap: wrap; }
 .nl-tx-selection button.nl-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 12px; }
-.nl-correction-steps { display: flex; gap: 24px; margin: 0; padding: 4px 24px 20px; list-style: none; color: var(--muted-foreground); font-size: 12px; }
-.nl-correction-steps li { display: flex; align-items: center; gap: 7px; }
-.nl-correction-steps li[aria-current] { color: var(--foreground); font-weight: 600; }
-.nl-correction-steps li > span { display: inline-flex; align-items: center; justify-content: center; width: 23px; height: 23px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
-.nl-correction-steps li[aria-current] > span { color: var(--primary-foreground); background: var(--primary); }
 .nl-correction-fields, .nl-correction-review { padding: 0 24px 24px; }
 .nl-correction-fields { gap: 20px; }
 .nl-correction-date { padding-block: 16px; border-block: 1px solid var(--border); }
@@ -2726,7 +2736,10 @@ button.nl-activity-link {
 .nl-correction-fields label { display: grid; gap: 7px; }
 .nl-correction-fields .nl-switch-label { display: flex; }
 .nl-correction-fields .nl-input { min-width: 0; max-width: 100%; min-height: 42px; }
-.nl-correction-hint { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.65; }
+.nl-correction-more > summary { width: fit-content; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--primary); }
+.nl-correction-more > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 3px; }
+.nl-correction-more-fields { display: grid; gap: 20px; margin-top: 18px; }
+.nl-correction-fields .nl-correction-impact { margin-bottom: 0; }
 .nl-correction-impact { background: var(--accent); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 22px; }
 .nl-correction-impact h3, .nl-correction-preview-heading h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
 .nl-correction-impact p { font-size: 12px; line-height: 1.65; margin: 5px 0 0; }
@@ -2748,14 +2761,9 @@ button.nl-activity-link {
 .nl-correction-records dd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
 .nl-correction-records dd > span { color: var(--muted-foreground); }
 .nl-correction-records dd svg { flex-shrink: 0; }
-.nl-correction-success { text-align: center; padding: 24px; }
-.nl-correction-success svg { margin: 0 auto 16px; color: var(--primary); }
-.nl-correction-success h3 { font-size: 20px; font-weight: 600; }
-.nl-correction-success p { color: var(--muted-foreground); font-size: 13px; line-height: 1.7; margin: 10px auto; max-width: 380px; }
 .nl-corrections .nl-setup-footer > button { margin-bottom: 12px; }
 @media (max-width: 520px) {
   .nl-correction-fields, .nl-correction-review { padding-inline: 20px; }
-  .nl-correction-steps { padding-inline: 20px; gap: 18px; }
   .nl-correction-records dl > div { grid-template-columns: 1fr; gap: 3px; }
   .nl-corrections .nl-form-actions { flex-wrap: wrap; }
   .nl-corrections .nl-form-actions .nl-primary { flex: 1 0 100%; }

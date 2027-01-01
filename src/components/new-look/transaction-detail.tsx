@@ -81,7 +81,8 @@ export function TransactionReviewDetail({
   onClose: () => void;
   onNavigate: (id: number) => void;
   onEdit: (t: TransactionWithSplits) => void;
-  onDelete: (t: TransactionWithSplits) => void;
+  /** Left out where deleting belongs to another step. */
+  onDelete?: (t: TransactionWithSplits) => void;
 }) {
   const resourceVersion = useResourceVersion("transactions");
   const known = transactions.find((t) => t.id === id);
@@ -289,14 +290,16 @@ export function TransactionReviewDetail({
                 <Pencil size={15} />
                 Edit transaction
               </button>
-              <button
-                className="nl-tx-delete"
-                disabled={!canEdit}
-                aria-label="Delete transaction"
-                onClick={() => onDelete(transaction)}
-              >
-                <Trash2 size={17} />
-              </button>
+              {onDelete && (
+                <button
+                  className="nl-tx-delete"
+                  disabled={!canEdit}
+                  aria-label="Delete transaction"
+                  onClick={() => onDelete(transaction)}
+                >
+                  <Trash2 size={17} />
+                </button>
+              )}
             </div>
             {index >= 0 && (
               <div className="nl-tx-detail-pagination">

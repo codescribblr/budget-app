@@ -8,6 +8,7 @@ export const transactionReviewSorts = {
   largest: "Largest amount first",
   smallest: "Smallest amount first",
   added: "Recently added",
+  merchant: "Merchant A–Z",
   description: "Description A–Z",
 } as const;
 export type ReviewSort = keyof typeof transactionReviewSorts;
