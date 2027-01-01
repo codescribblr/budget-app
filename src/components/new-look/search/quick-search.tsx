@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyPress } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
   CreditCard,
@@ -29,13 +29,13 @@ import { useFeatures } from "@/contexts/FeatureContext";
 import { useBudgets } from "@/hooks/use-budgets";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { hasUnsavedChanges } from "@/lib/deployment/unsaved-changes";
-import { interfaceRoute, money } from "@/lib/new-look";
+import { money } from "@/lib/new-look";
 import { openBudget } from "@/lib/open-budget";
 import { signOut } from "@/lib/sign-out";
 import { accountIcons } from "../account-type-icon";
 import { useBudget } from "../budget-context";
 import { SkeletonLine } from "../home-skeleton";
-import { rememberInterface } from "../interface-switch";
+import { rememberInterface, useSwitchDestination } from "../interface-switch";
 import { hasTool, navigation } from "../navigation";
 import { SkeletonRegion } from "../skeleton-sections";
 import { actionEntry, classicEntry, classicPages, helpEntries, morePages, pageEntry, quickActions, searchGroups, settingEntries, tourAction, type SearchEntry } from "./catalog";
@@ -213,7 +213,7 @@ function Waiting({ label, heading, rows }: { label: string; heading?: string; ro
 
 /** Everything that can be found by name. Transactions are looked up on the server instead. */
 function useEntries({ goals, loans, assets, tags, charges }: SearchLists, onFeedback: () => void) {
-  const router = useRouter(), pathname = usePathname();
+  const router = useRouter(), classicDestination = useSwitchDestination("classic");
   const tools = useFeatures();
   const { data, error, canEdit, refresh } = useBudget();
   const { budgets, current, isAdmin } = useBudgets();
@@ -258,7 +258,7 @@ function useEntries({ goals, loans, assets, tags, charges }: SearchLists, onFeed
       act("classic", "Switch to classic", ArrowLeftRight, "old look interface version", () => {
         if (!canLeave()) return;
         rememberInterface("classic");
-        router.push(interfaceRoute(pathname, "classic"));
+        router.push(classicDestination);
       }),
       act("sign-out", "Sign out", LogOut, "log out logout leave exit", () => {
         if (canLeave()) void signOut().then(() => { router.push("/login"); router.refresh(); }, () => toast.error("We couldn’t sign you out. Please try again."));
@@ -270,7 +270,7 @@ function useEntries({ goals, loans, assets, tags, charges }: SearchLists, onFeed
       // A tool that's off has no page yet. This is where it gets turned on, which only an owner can do.
       ...(isOwner ? tools.features.filter(({ key }) => !hasTool([key], tools)).map(({ key, name, description }): SearchEntry => ({ id: `tool:${key}`, group: "setting", label: `Turn on ${name}`, icon: Sparkles, keywords: description, detail: "Off", href: "/new/settings/features" })) : []),
     ];
-  }, [theme, setTheme, onFeedback, router, pathname, isAdmin, budgets, current, isOwner, tools]);
+  }, [theme, setTheme, onFeedback, router, classicDestination, isAdmin, budgets, current, isOwner, tools]);
 
   const entries = useMemo(() => [...places.all, ...doing, ...records], [places, doing, records]);
   return {

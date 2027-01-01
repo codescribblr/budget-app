@@ -17,7 +17,8 @@ import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner
 import { useBudgets } from "@/hooks/use-budgets";
 import { UserMenu } from "@/components/layout/user-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { NotificationCenter } from "@/components/notifications/NotificationCenter";
+import { NotificationProvider } from "./notifications/provider";
+import { NotificationBell } from "./notifications/bell";
 import { InterfaceSwitch } from "./interface-switch";
 import { MoneyRecovery } from "./money-recovery";
 import { BudgetFreshness } from "./budget-freshness";
@@ -37,6 +38,7 @@ import "./housekeeping.css";
 import "./cash-accounts.css";
 import "./subscriptions/subscriptions.css";
 import "./search/search.css";
+import "./notifications/notifications.css";
 
 export function NewLookLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -191,39 +193,41 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
               </div>
             </aside>
             <div className="nl-workspace" inert={mobile && menu}>
-              <header className="nl-topbar">
-                <button
-                  ref={menuRef}
-                  className="nl-menu-toggle"
-                  aria-label="Open navigation"
-                  aria-controls="new-look-navigation"
-                  aria-expanded={menu}
-                  onClick={() => setMenu(true)}
-                >
-                  <Menu size={21} />
-                </button>
-                <BudgetSwitcher compact="phone" />
-                <span className="nl-breadcrumb">
-                  <b className="nl-breadcrumb-budget">{current?.accountName ?? "Your budget"}</b> <span>/</span>{" "}
-                  {pathname.startsWith("/new/settings")
-                    ? "Settings"
-                    : activeLink?.label || (pathname === UNAVAILABLE ? "Your budgets" : "New look")}
-                  {pathname.endsWith("/manage") ? " / Setup" : ""}
-                </span>
-                <div className="nl-top-actions">
-                  <QuickSearch onFeedback={() => setFeedback(true)} />
-                  <span className="nl-beta">New look · Beta</span>
-                  <InterfaceSwitch target="classic" />
-                  <NotificationCenter />
-                  <ThemeToggle />
-                </div>
-              </header>
-              <main className="nl-main" id="new-look-main">
-                <SubscriptionBanner />
-                <BudgetFreshness />
-                <MoneyRecovery />
-                <BudgetScope>{children}{assistantEnabled && <FloatingAssistant />}</BudgetScope>
-              </main>
+              <NotificationProvider>
+                <header className="nl-topbar">
+                  <button
+                    ref={menuRef}
+                    className="nl-menu-toggle"
+                    aria-label="Open navigation"
+                    aria-controls="new-look-navigation"
+                    aria-expanded={menu}
+                    onClick={() => setMenu(true)}
+                  >
+                    <Menu size={21} />
+                  </button>
+                  <BudgetSwitcher compact="phone" />
+                  <span className="nl-breadcrumb">
+                    <b className="nl-breadcrumb-budget">{current?.accountName ?? "Your budget"}</b> <span>/</span>{" "}
+                    {pathname.startsWith("/new/settings")
+                      ? "Settings"
+                      : activeLink?.label || (pathname === UNAVAILABLE ? "Your budgets" : "New look")}
+                    {pathname.endsWith("/manage") ? " / Setup" : ""}
+                  </span>
+                  <div className="nl-top-actions">
+                    <QuickSearch onFeedback={() => setFeedback(true)} />
+                    <span className="nl-beta">New look · Beta</span>
+                    <InterfaceSwitch target="classic" />
+                    <NotificationBell />
+                    <ThemeToggle />
+                  </div>
+                </header>
+                <main className="nl-main" id="new-look-main">
+                  <SubscriptionBanner />
+                  <BudgetFreshness />
+                  <MoneyRecovery />
+                  <BudgetScope>{children}{assistantEnabled && <FloatingAssistant />}</BudgetScope>
+                </main>
+              </NotificationProvider>
             </div>
             <FeedbackDialog open={feedback} onOpenChange={setFeedback} />
             <Tour />

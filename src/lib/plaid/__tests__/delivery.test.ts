@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
     notification_type_id: "plaid_connection_attention",
     title: "Bank",
     message: "Reconnect",
-    action_url: "https://example.test/settings",
+    action_url: "https://example.test/settings/automatic-imports?connection=abc",
     scheduled_for: "2000-01-01",
     sent_at: null,
     plaid_attempts: 0,
@@ -68,6 +68,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 import { NotificationService } from "@/lib/notifications/notification-service";
 it("retries a failed email without sending a second successful push and saves final delivery", async () => {
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://example.test");
   const svc = new NotificationService();
   vi.spyOn(svc, "getUserPreferences").mockResolvedValue({
     emailEnabled: true,
@@ -92,4 +93,6 @@ it("retries a failed email without sending a second successful push and saves fi
   await svc.sendPlaidAlerts();
   expect(mail).toHaveBeenCalledTimes(2);
   expect(state.push).toHaveBeenCalledTimes(1);
+  expect(state.push.mock.calls[0][1].data.url).toBe(state.row.action_url + "&fromNotification=1");
+  vi.unstubAllEnvs();
 });

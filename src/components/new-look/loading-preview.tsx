@@ -41,6 +41,8 @@ const views = [
   ["/new/settings/account/move", "Move accounts"],
   ["/new/settings/account/move/1", "A finished move"],
   ["/new/settings/profile", "Profile settings"],
+  ["/new/notifications", "Notification inbox"],
+  ["/new/notifications/1", "Notification detail"],
   ["/new/settings/notifications", "Notification settings"],
   ["/new/settings/subscription", "Subscription settings"],
   ["/new/settings/import-templates", "Import templates"],

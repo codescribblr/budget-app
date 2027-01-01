@@ -12,6 +12,7 @@ import {
   SkeletonTable,
   GoalCardsSkeleton,
 } from "./skeleton-sections";
+import { InboxRowsSkeleton, MessageSkeleton } from "./notifications/skeleton";
 import { ChooseSkeleton, MovedSkeleton } from "./budgets/move/skeleton";
 import { settingsSections } from "./settings/catalog";
 import {
@@ -22,6 +23,8 @@ import {
 } from "./subscriptions/skeleton";
 
 export type SkeletonView =
+  | "notifications"
+  | "notification-detail"
   | "envelopes"
   | "envelope-detail"
   | "envelope-setup"
@@ -57,6 +60,8 @@ export type SkeletonView =
   | "account-move"
   | "settings";
 const headings: Record<SkeletonView, [string, string, string]> = {
+  notifications: ["All budgets", "Notifications", "Review alerts and reminders from all your budgets."],
+  "notification-detail": ["", "Notification", ""],
   assistant: ["Your budget", "Budget assistant", ""],
   "assistant-report": ["Private report", "Saved report", ""],
   envelopes: [
@@ -184,6 +189,7 @@ export function skeletonViewForPath(path: string): SkeletonView {
   const [, , area, detail, deeper] = path.split("/");
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
+  if (area === "notifications") return detail ? "notification-detail" : "notifications";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
   if (area === "budget")
     return detail === "organize"
@@ -304,6 +310,10 @@ function ViewContent({
   settingsSection?: string;
 }) {
   switch (view) {
+    case "notifications":
+      return <><SkeletonToolbar /><div className="nl-list"><InboxRowsSkeleton /></div></>;
+    case "notification-detail":
+      return <div className="nl-inbox nl-open-message"><SkeletonLine width={160} height={20} /><MessageSkeleton /></div>;
     case "assistant":
       return <div className="ba-space"><aside className="ba-shelf"><h2>Your workspace</h2><SkeletonRows count={4} label="Loading your workspace"/></aside><div className="ba-stream"><SkeletonRows count={3} label="Loading assistant"/></div></div>;
     case "assistant-report":
@@ -723,7 +733,7 @@ export function PageSkeleton({
   const kind =
     view ?? (variant === "settings" ? "settings" : skeletonViewForPath(route));
   // The settings frame leaves the heading to these two, and a finished move draws its own.
-  const heading = kind === "move-accounts" || (withHeading && kind !== "account-move");
+  const heading = kind === "move-accounts" || (withHeading && kind !== "account-move" && kind !== "notification-detail");
   const sectionId = kind === "settings" ? route.split("/")[3] : undefined;
   const section = settingsSections.find((item) => item.id === sectionId);
   const [eyebrow, title, description] = headings[kind];

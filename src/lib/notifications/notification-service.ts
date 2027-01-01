@@ -4,12 +4,29 @@ import { sendEmail, renderEmailTemplate } from '../email-utils';
 import { buildNotificationMessageHtml } from './email-message-formatter';
 import { alertLink } from '../notification-utils';
 import { alertTitle } from './budget';
+import { isNotificationAction, NOTIFICATION_MARKER } from './delivery-link';
 import type { NotificationData, NotificationPreferences, Notification } from './types';
 import { sendPushNotificationToUser } from '../push-notification-sender';
 import fs from 'fs';
 import path from 'path';
 
 const siteUrl = () => process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+
+/** The reader's browser knows which look they chose. Mark only the outbound copy. */
+function deliveryLink(notification: Parameters<typeof alertLink>[0]) {
+  const link = alertLink(notification);
+  if (!link) return;
+  try {
+    const site = new URL(siteUrl());
+    const url = new URL(link, site);
+    if (url.origin !== site.origin) return notification.action_url ?? undefined;
+    if (!isNotificationAction(url.pathname)) return link;
+    url.searchParams.set(NOTIFICATION_MARKER, '1');
+    return url.href;
+  } catch {
+    return link;
+  }
+}
 
 /** `problem` is there only when something went wrong that's worth recording. */
 interface PushResult { sent: boolean; problem?: string }
@@ -217,7 +234,7 @@ export class NotificationService {
         if (!subs.error && !subs.data.length) pushDone=true;
         else if (!subs.error) {
           try {
-            const result = await sendPushNotificationToUser(n.user_id,{title:await alertTitle(n),body:n.message,tag:'notification-'+n.id,data:{url:alertLink(n),notificationId:n.id}});
+            const result = await sendPushNotificationToUser(n.user_id,{title:await alertTitle(n),body:n.message,tag:'notification-'+n.id,data:{url:deliveryLink(n),notificationId:n.id}});
             if (!result.sent) throw Error();
             const saved = await storage.from('notifications').update({plaid_push_done:true}).eq('id',n.id);
             if (saved.error) throw Error();
@@ -269,7 +286,7 @@ export class NotificationService {
           title: await alertTitle(notification),
           body: notification.message,
           tag: `notification-${notificationId}`,
-          url: alertLink(notification),
+          url: deliveryLink(notification),
           notificationId,
         })
       : { sent: false };
@@ -348,7 +365,7 @@ export class NotificationService {
       Title: await alertTitle(notification),
       Message: notification.message,
       MessageHTML: buildNotificationMessageHtml(notification.notification_type_id, notification.message, notification.metadata),
-      ActionURL: alertLink(notification) || '',
+      ActionURL: deliveryLink(notification) || '',
       ActionLabel: notification.action_label || 'View Details',
       UnsubscribeURL: notification.metadata?.settingsUrl || `${siteUrl()}/settings/notifications`,
     });
