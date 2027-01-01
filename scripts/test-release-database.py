@@ -1055,5 +1055,22 @@ assert sql('SELECT count(*) FROM merchant_category_rules WHERE merchant_group_id
 assert sql("SELECT string_agg(frequency||' '||expected_amount||' '||tracking_status,',' ORDER BY frequency,expected_amount,tracking_status) FROM recurring_transactions WHERE merchant_group_id=1")=='monthly 5.00 confirmed,monthly 9.00 confirmed,yearly 30.00 confirmed,yearly 30.00 dismissed', 'the same bill is there once, and a different one stays'
 # Any later change still counts as one, even right after in the same transaction.
 assert sql(f"BEGIN; SELECT keep_shared_records('{friend}'); CREATE TEMP TABLE old AS SELECT c.revision,g.updated_at FROM categories c JOIN merchant_groups g USING(id) WHERE id=1; UPDATE categories SET name='Food' WHERE id=1; UPDATE merchant_groups SET display_name='Shop' WHERE id=1; SELECT (SELECT revision FROM categories WHERE id=1)<>revision AND (SELECT updated_at FROM merchant_groups WHERE id=1)<>updated_at FROM old; ROLLBACK").splitlines()[-1]=='t'
+
+# Saving part of a retirement plan keeps the rest of it, for that person only.
+plan=lambda person:json.loads(sql(f"SELECT settings FROM forecast_settings WHERE user_id='{person}'"))
+version=lambda person:sql(f"SELECT revision FROM forecast_settings WHERE user_id='{person}'")
+def save_plan(person,revision,settings):
+ return json.loads(sql(f"SELECT set_config('test.who','{person}',false) \\g /dev/null\nSET ROLE authenticated; SELECT save_personal_preferences('forecast',{f"'{revision}'" if revision else 'NULL'},$p${json.dumps({'settings':settings})}$p$);"))
+first={'retirement_age':65,'timeline_events':[{'id':'a','type':'windfall','year':2030,'amount':5}],'retirement_monthly_spending':4000,'retirement_monthly_saving':None}
+for person in (owner,friend):assert save_plan(person,None,first)['status']=='saved' and plan(person)==first
+opened=version(owner)
+assert save_plan(owner,opened,{'retirement_age':62})['record']['settings']=={**first,'retirement_age':62}==plan(owner)
+# A list is replaced and not added to, or an event could never be taken out.
+save_plan(owner,version(owner),{'timeline_events':[],'retirement_monthly_spending':None});changed={**first,'retirement_age':62,'timeline_events':[],'retirement_monthly_spending':None}
+assert plan(owner)==changed
+# The new retirement page sends the whole plan.
+save_plan(owner,version(owner),{**changed,'retirement_age':60});assert plan(owner)=={**changed,'retirement_age':60}
+assert save_plan(owner,opened,{'retirement_age':50})['status']=='conflict' and plan(owner)['retirement_age']==60 and plan(friend)==first
+print('PASS: saving part of a retirement plan keeps the rest, and saving all of it still works')
 env=own;subprocess.run(['psql','-X','-q','-c','DROP DATABASE budget_release_test_everything'],check=True,env=env)
 print('PASS: a name both people used becomes one, and every purchase, balance, rule, funded amount and setting looks the same as before')

@@ -76,7 +76,7 @@ Retire at 67, plan through 95, prices up 3%, pay up 3%, investments without thei
 
 ## Saved plans
 
-Plans stay in `forecast_settings`, one per person, in the same JSON that classic reads. No migration is needed. Saving uses the existing revision check (`save_personal_preferences`), so a change on another device is never overwritten silently. That function replaces the saved plan with what it gets, so the page's endpoint always sends the whole plan with the change in it.
+Plans stay in `forecast_settings`, one per person, in the same JSON that classic reads. Saving uses the existing revision check (`save_personal_preferences`), so a change on another device is never overwritten silently. That function adds what it gets to the saved plan (migration 213). The page's endpoint sends the whole plan with the change in it, which gives the same result. The external API (`/api/v1/retirement/forecast-settings`) reads and adds to the same plan, for the person who made the key.
 
 Keys only the new page uses, which classic keeps and ignores: `retirement_monthly_spending`, `retirement_monthly_saving`, `social_security_amount`, `social_security_reduced`, `investment_growth_rate`, `cash_growth_rate`, `retirement_tax_rate`, `excluded_asset_ids`, `save_paid_off_loans`.
 
