@@ -213,9 +213,9 @@ function BudgetReportsContent() {
         title="See what deserves your attention"
         description="Follow the money, notice what changed, and make a plan that fits real life."
       >
-        <Link className="nl-secondary" href="/new/plan">
+        <Link className="nl-secondary" href="/new/budget">
           <SlidersHorizontal size={16} />
-          Review monthly plan
+          Review envelopes
         </Link>
       </PageHeading>
       <nav className="nl-account-nav" aria-label="Report views">
@@ -563,12 +563,8 @@ function BudgetReportsContent() {
                     : "Review an envelope’s activity, adjust its monthly budget, or move existing money to cover a shortfall."}
                 </p>
               </div>
-              <Link
-                className="nl-secondary"
-                href={view === "plan" ? "/new/plan" : "/new/budget"}
-              >
-                {view === "plan" ? "Edit monthly plan" : "Review envelopes"}{" "}
-                <ArrowRight size={15} />
+              <Link className="nl-secondary" href="/new/budget">
+                Review envelopes <ArrowRight size={15} />
               </Link>
             </div>
           </>
@@ -763,9 +759,9 @@ function PlanReview({ report }: { report: BudgetReview }) {
               </div>
               <Link
                 className="nl-secondary"
-                href={`/new/budget/manage?edit=${c.id}`}
+                href={`/new/budget?review=${c.id}`}
               >
-                Review plan
+                Review envelope
               </Link>
             </article>
           );

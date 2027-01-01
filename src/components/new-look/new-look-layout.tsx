@@ -34,6 +34,7 @@ import { QuickSearch } from "./search/quick-search";
 import "./new-look.css";
 import "./assistant/assistant.css";
 import "./planning.css";
+import "./envelope-planner/planner.css";
 import "./housekeeping.css";
 import "./cash-accounts.css";
 import "./subscriptions/subscriptions.css";

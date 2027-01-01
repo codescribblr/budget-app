@@ -351,7 +351,6 @@ function EnvelopeSetupContent() {
       <details className="nl-more-tools">
         <summary>More envelope tools</summary>
         <div>
-          <Link href="/new/plan">Monthly plan →</Link>
           <Link href="/new/goals">Goal envelopes →</Link>
           <Link href="/new/budget/organize">
             Order, archive & restore envelopes →

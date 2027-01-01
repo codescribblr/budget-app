@@ -131,6 +131,11 @@ function SearchPanel({ query, setQuery, lists, close, onFeedback }: PanelProps) 
   function choose({ href, run, stay }: Row) {
     if (!stay) close();
     if (run) return run();
+    // Reviewing another envelope or opening the form keeps the current draft mounted.
+    if (href && window.location.pathname === "/new/budget" && href.split("?")[0] === "/new/budget") {
+      window.history.replaceState(null, "", href);
+      return;
+    }
     if (href && canLeave()) router.push(href);
   }
   function press(event: KeyPress) {
@@ -236,7 +241,7 @@ function useEntries({ goals, loans, assets, tags, charges }: SearchLists, onFeed
   }, [tools, canEdit]);
 
   const records = useMemo((): SearchEntry[] => [
-    ...(data?.categories ?? []).filter((row) => !row.is_system && !row.is_buffer).map((row): SearchEntry => ({ id: `envelope:${row.id}`, group: "envelope", label: row.name, icon: Mail, detail: row.current_balance < 0 ? `${money(-row.current_balance)} over` : `${money(row.current_balance)} left`, href: `/new/budget/${row.id}` })),
+    ...(data?.categories ?? []).filter((row) => !row.is_system && !row.is_buffer).map((row): SearchEntry => ({ id: `envelope:${row.id}`, group: "envelope", label: row.name, icon: Mail, detail: row.current_balance < 0 ? `${money(-row.current_balance)} over` : `${money(row.current_balance)} available`, href: `/new/budget?review=${row.id}` })),
     ...(data?.accounts ?? []).map((row): SearchEntry => ({ id: `account:${row.id}`, group: "account", label: row.name, icon: accountIcons[row.account_type] ?? Landmark, detail: money(row.balance), href: `/new/accounts/${row.id}` })),
     ...(data?.cards ?? []).map((row): SearchEntry => ({ id: `card:${row.id}`, group: "account", label: row.name, icon: CreditCard, detail: `${money(getCreditCardBalanceOwed(row))} owed`, href: `/new/credit-cards/${row.id}` })),
     ...(loans.rows ?? []).map((row): SearchEntry => ({ id: `loan:${row.id}`, group: "account", label: row.name, keywords: row.institution ?? "", icon: accountIcons.loan, detail: `${money(row.balance)} owed`, href: `/new/loans/${row.id}` })),

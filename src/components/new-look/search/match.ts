@@ -6,7 +6,8 @@ export const wordsOf = (text: string) =>
   text.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** Every word typed has to fit. Its name counts for more than the other words it goes by. Zero means it doesn't match. */
-export function scoreEntry({ label, keywords = "" }: Pick<SearchEntry, "label" | "keywords">, typed: string[]) {
+export function scoreEntry({ label, keywords = "", alias }: Pick<SearchEntry, "label" | "keywords" | "alias">, typed: string[]): number {
+  if (alias) return Math.max(scoreEntry({ label, keywords }, typed), scoreEntry({ label: alias, keywords }, typed));
   const name = wordsOf(label), others = wordsOf(keywords);
   let score = 0;
   for (const word of typed) {
