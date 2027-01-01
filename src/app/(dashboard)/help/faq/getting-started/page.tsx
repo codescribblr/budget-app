@@ -139,14 +139,15 @@ export default function GettingStartedFAQPage() {
                 </li>
               </ol>
               <p className="mt-2">
-                After a month or two, you'll have real data to work with. Use the{' '}
-                <Link href="/reports" className="text-primary hover:underline">
-                  Reports
-                </Link>{' '}
-                to see your actual spending and adjust your budget accordingly.
+                In the new look, select an envelope in{' '}
+                <Link href="/new/budget" className="underline">Envelopes</Link> to
+                see what you’ve spent. After at least three full months, everyday
+                envelopes with spending can show a{' '}
+                <Link href="/help/features/envelopes#suggestions" className="underline">monthly budget suggestion</Link>.
+                Yearly costs need a full year of history.
               </p>
               <p className="mt-2">
-                <strong>Remember:</strong> Your budget is a living document. It's okay to adjust it!
+                In Classic, check <Link href="/reports" className="underline">Reports</Link> for spending by category.
               </p>
             </>
           }

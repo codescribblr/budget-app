@@ -31,9 +31,17 @@ export default function MoneyMovementFeaturePage() {
       <div>
         <h1 className="text-3xl font-bold mb-2">Money Movement</h1>
         <p className="text-lg text-muted-foreground">
-          Allocate funds to categories and transfer money between envelopes
+          Allocate funds to categories and transfer money between envelopes in Classic
         </p>
       </div>
+
+      <Callout type="info" title="Using the new look?">
+        Use <Link href="/new/payday" className="underline">Allocate paycheck</Link> to
+        allocate a paycheck. To fix a negative balance, choose <strong>Cover</strong>{' '}
+        on <Link href="/new/budget?filter=negative" className="underline">Envelopes</Link>.{' '}
+        <Link href="/help/features/envelopes#cover" className="underline">Compare Adjust and Move</Link>{' '}
+        before confirming the change.
+      </Callout>
 
       {/* Introduction */}
       <Card>

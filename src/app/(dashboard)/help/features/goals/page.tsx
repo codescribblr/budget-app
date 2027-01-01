@@ -53,8 +53,13 @@ export default function GoalsFeaturePage() {
               },
               {
                 title: "Review what will change",
-                content:
-                  "The final step explains whether an envelope will be created, what happens to your monthly plan and Available to save, and how to use the goal. Creating a new envelope starts it at $0.",
+                content: (
+                  <>
+                    Check how the goal affects Available to save and your{' '}
+                    <Link href="/new/budget" className="underline">monthly plan in Envelopes</Link>.
+                    A new envelope starts at $0. To change a goal’s contribution later, edit the goal.
+                  </>
+                ),
               },
             ]}
           />

@@ -37,6 +37,13 @@ export default function ReportsFeaturePage() {
         <p className="text-lg text-muted-foreground">
           Analyze your spending patterns and track trends over time
         </p>
+        <p className="mt-3">
+          Reviewing a single envelope in the new look? Open{' '}
+          <Link href="/new/budget" className="underline">Envelopes</Link> and
+          select its name. Compare 3, 6 or 12 full months against your draft
+          and <Link href="/help/features/envelopes#suggestions" className="underline">check the suggestion</Link>{' '}
+          before saving.
+        </p>
       </div>
 
       {/* Introduction */}

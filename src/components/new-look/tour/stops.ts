@@ -1,10 +1,10 @@
-import { money } from "@/lib/new-look";
+import { money, ordinaryEnvelopes } from "@/lib/new-look";
 import { longDate } from "@/lib/setup/schedule";
 import type { SetupResult } from "@/lib/setup/types";
 import type { BudgetData } from "../budget-context";
 
 export type TourKind = "show" | "build";
-export interface TourContext { data: BudgetData; today: string; result: SetupResult | null }
+export interface TourContext { data: BudgetData; today: string; result: SetupResult | null; canEdit: boolean }
 export interface TourStop {
   id: string;
   /** Page this stop lives on. */
@@ -13,8 +13,10 @@ export interface TourStop {
   target?: string;
   title: string;
   body: (context: TourContext) => string;
+  /** Guidance for the layout that opens each envelope in a dialog. */
+  compactHint?: string;
   /** The one-line reason, kept apart from the instruction. */
-  why?: string;
+  why?: string | ((context: TourContext) => string | null);
   /** What to do while the form is open, shown beside it. */
   form?: string;
   /** True once the budget shows this step has really happened. */
@@ -23,7 +25,7 @@ export interface TourStop {
   /** Label for moving on without doing it. */
   skip?: string;
 }
-const envelopes = ({ data }: TourContext) => data.categories.filter((row) => !row.is_system && !row.is_buffer);
+const envelopes = ({ data }: TourContext) => ordinaryEnvelopes(data.categories);
 const count = (value: number, one: string, many = `${one}s`) => `${value} ${value === 1 ? one : many}`;
 
 /** After setup: what we made, where it lives, and what to do next. */
@@ -33,10 +35,21 @@ const show: TourStop[] = [
       ? `“Available to save” is money you have that isn’t in an envelope yet. Right now that’s ${money(value)}. When it says $0, every dollar has a job.`
       : value < 0 ? `“Available to save” shows money that isn’t in an envelope. Yours is ${money(value)}, so the first dollars you’re paid go here to catch up.`
       : "“Available to save” is money that isn’t in an envelope yet. Yours says $0, which is the goal: every dollar has a job. It goes up when you’re paid."; } },
-  { id: "envelopes", path: "/new/budget", target: "envelope", title: "Your envelopes",
-    body: (context) => `You have ${count(envelopes(context).length, "envelope")}. “Monthly budget” is what you plan to set aside. “Available” is what you can spend now. Choose an envelope to see its activity and spending history.` },
-  { id: "change", path: "/new/budget", target: "envelope-setup", title: "Try a different budget",
-    body: () => "Add an envelope or change monthly amounts to see how the total fits your income. You can switch between envelopes as you go. Choose “Review changes” when you’re ready to save." },
+  { id: "envelopes", path: "/new/budget", target: "envelope", title: "Inside an envelope",
+    body: (context) => {
+      if (!envelopes(context).length) return context.canEdit
+        ? "Create your first envelope, enter a monthly budget and choose “Add to draft”. You can review it before saving."
+        : "There are no active envelopes yet. Once someone adds one, you can choose its name to see its spending history.";
+      return "“Available” is today’s balance. Choose a name for suggestions in Overview, purchases in Activity and purpose in Details.";
+    },
+    compactHint: "Tap Done to return with your draft." },
+  { id: "change", path: "/new/budget", target: "envelope-summary", title: "Will it fit your income?",
+    body: ({ canEdit }) => canEdit
+      ? "Try a monthly amount. The totals update as you type. Switching envelopes keeps your draft. Choose “Review changes”, then “Save changes”."
+      : "Compare the monthly budget with projected income. These totals stay in view as you scroll, so you can see how much is left or how far the plan goes over.",
+    why: (context) => context.canEdit && envelopes(context).length
+      ? "Under a negative Available balance, Cover opens Adjust. Moves and adjustments take effect when you confirm them."
+      : null },
   { id: "record", path: "/new/transactions", target: "add-transaction", title: "Record what you spend",
     body: () => "Each time you buy something, add it here and pick an envelope. The money comes out of that envelope right away. Your bank balance is separate: you update it under Accounts." },
   { id: "import", path: "/new/transactions", target: "import", title: "Or bring it in from your bank",
@@ -63,19 +76,19 @@ const build: TourStop[] = [
     done: ({ data }) => data.cards.length > 0, doneText: () => "That balance is now counted. Add another, or keep going.", skip: "I don’t use cards" },
   { id: "income", path: "/new/income", target: "add-income", title: "Tell it what you bring home",
     body: () => "Choose “Add income source”. The easy way: type the amount that lands in your bank and set the tax rate to 0.",
-    why: "This is the ceiling for your plan. It stops you from planning more than you earn.",
+    why: "You’ll see this income next to your monthly budget on the Envelopes page.",
     form: "Type the amount that lands in your bank and set the tax rate to 0, since taxes are already out. If your pay changes, use a low one.",
     done: ({ data }) => data.summary.monthly_net_income > 0, doneText: ({ data }) => `You can plan with ${money(data.summary.monthly_net_income)} a month.`, skip: "Do this later" },
   { id: "bill", path: "/new/budget/manage", target: "add-envelope", title: "Make your first envelope",
     body: () => "Choose “Add envelope” and make one for your biggest bill, usually rent or a mortgage.",
-    why: "An envelope is a promise: this money is for this, and nothing else.",
-    form: "Name it, then type what it needs each month. You’re making a plan here. The money goes in later.",
+    why: "You’ll set a monthly amount now and put money in the envelope later.",
+    form: "Enter the name and monthly funding target. Choose “Create envelope” to save it.",
     done: (context) => envelopes(context).length > 0, doneText: (context) => `“${envelopes(context)[0]?.name}” is ready. It’s empty for now, and that’s fine.` },
   { id: "more", path: "/new/budget/manage", target: "add-envelope", title: "Add the rest of your month",
     body: (context) => { const plan = envelopes(context).reduce((total, row) => total + Number(row.monthly_amount ?? 0), 0), income = context.data.summary.monthly_net_income;
       return `Now add your other bills, then groceries, gas, eating out and fun. Eight to fifteen is plenty. So far: ${count(envelopes(context).length, "envelope")}, ${money(plan)} a month${income > 0 ? ` of your ${money(income)}` : ""}.`; },
     why: "Add one for things that come once a year, like gifts and car repairs. Those are what usually break a budget.",
-    form: "Not sure of the amount? Guess. You’ll fix it after you see a real month.",
+    form: "An estimate is fine. You can compare it with your spending later on Envelopes.",
     done: (context) => envelopes(context).length >= 5, doneText: (context) => `${count(envelopes(context).length, "envelope")} is a solid start. Keep adding, or go put money in them.`, skip: "That’s enough for now" },
   { id: "fund", path: "/new/payday", target: "fund", title: "Put your money in envelopes",
     body: ({ data }) => `You have ${money(data.summary.current_savings)} to use. Type how much to put in each envelope, starting with what you’ll need first. Then choose “Review allocation” and confirm.`,

@@ -39,6 +39,12 @@ describe("what search knows about", () => {
     expect(anywhere("budget targets")).toContain("/new/budget");
     expect(everything.some(({ href }) => href === "/new/plan")).toBe(false);
   });
+  it.each(["monthly plan", "cover shortfall", "spending history", "review changes", "edit purpose and details"])(
+    "finds the Envelopes guide for %s",
+    (query) => {
+      expect(anywhere(query)).toContain("/help/features/envelopes");
+    },
+  );
   it.each([
     ["inbox", "/new/notifications"], ["all notifications", "/new/notifications"],
     ["dashboard", "/new"], ["categories", "/new/budget"], ["recurring", "/new/subscriptions"], ["bills", "/new/subscriptions"],

@@ -94,7 +94,13 @@ export default function EnvelopeBudgetingFAQPage() {
               <ol className="list-decimal list-inside mt-1 space-y-1">
                 <li>Update all your account balances to match your bank</li>
                 <li>Review your pending checks</li>
-                <li>If still negative, reduce allocations in some categories until it's zero</li>
+                <li>
+                  If needed, return money from an envelope. In the new look, open{' '}
+                  <Link href="/new/budget" className="underline">Envelopes</Link>,
+                  select its name and choose <strong>Adjust balance</strong>.
+                  Enter a lower balance and check the preview before confirming.
+                  Changing the monthly budget alone leaves Available to save unchanged.
+                </li>
               </ol>
             </>
           }
@@ -151,20 +157,19 @@ export default function EnvelopeBudgetingFAQPage() {
           answer={
             <>
               <p>
-                If you spend more than you allocated to a category, the category balance will go negative.
-                This is okay! It just means you need to adjust.
+                A negative Available balance means you’ve spent more than the envelope held.
+                Raising the monthly budget alone won’t fill the gap.
               </p>
               <p className="mt-2">
-                <strong>How to handle it:</strong>
+                In the new look, open <Link href="/new/budget?filter=negative" className="underline">Envelopes</Link>{' '}
+                and choose <strong>Cover</strong>. On <strong>Adjust</strong>, leaving the new
+                balance at $0 takes the shortfall from Available to save, which can go
+                below zero. Choose <strong>Move</strong> to use another envelope instead.{' '}
+                <Link href="/help/features/envelopes#cover" className="underline">See how to cover a shortfall</Link>.
               </p>
-              <ol className="list-decimal list-inside mt-1 space-y-1">
-                <li>Go to <Link href="/money-movement" className="text-primary hover:underline">Money Movement</Link></li>
-                <li>Click the "Transfer Between Envelopes" tab</li>
-                <li>Transfer money from another category to cover the overspending</li>
-              </ol>
               <p className="mt-2">
-                This is the flexibility of envelope budgeting - you can move money between categories
-                as needed. Just make sure the total across all categories doesn't exceed what you have!
+                In Classic, open <Link href="/money-movement" className="underline">Money Movement</Link>{' '}
+                and choose <strong>Transfer Between Envelopes</strong>.
               </p>
             </>
           }

@@ -125,8 +125,10 @@ export default function CoreConceptsPage() {
             balances to avoid overspending.
           </li>
           <li>
-            <strong>Adjust as needed:</strong> If you overspend in one category, transfer money from
-            another category to cover it.
+            If an envelope goes below zero,{' '}
+            <Link href="/help/features/envelopes#cover" className="underline">cover the shortfall</Link>{' '}
+            from another envelope or Available to save. Raising your monthly budget only
+            changes the plan.
           </li>
           <li>
             <strong>End of month:</strong> Review your spending, see what worked and what didn't, and

@@ -48,47 +48,51 @@ export const HELP_CONTENT = {
 
   category_types: {
     title: 'Category Types',
-    tooltip: 'Categorize your envelopes as Monthly Expense, Accumulation, or Target Balance with type-specific progress tracking.',
-    description: 'Different categories serve different purposes. Category Types let you specify how each category should behave.',
+    tooltip: 'Choose how to budget for monthly spending, yearly costs or a reserve.',
+    description: 'In the new look, open Envelopes, select an envelope and choose Details to set its Purpose.',
     sections: [
       {
-        title: 'Three Category Types',
+        title: 'Choose a purpose',
         content: (
           <div className="space-y-3">
             <div>
-              <strong>Monthly Expense</strong>
+              <strong>Spend each month</strong>
               <p className="text-muted-foreground">
-                Regular monthly spending like groceries, gas, utilities. No catch-up if you underfund.
+                Set a monthly budget for expenses like groceries. With at least three full months
+                of history, Jarback can suggest whether to raise, lower or keep that amount.
               </p>
             </div>
             <div>
-              <strong>Accumulation</strong>
+              <strong>Save for yearly costs</strong>
               <p className="text-muted-foreground">
-                Save for periodic expenses like annual insurance or car registration. Tracks year-to-date
-                progress and catches up if behind.
+                Enter the yearly target or the monthly budget. Jarback calculates the other amount.
+                A $600 annual premium works out to $50 a month. Suggestions use a full year of spending.
               </p>
             </div>
             <div>
-              <strong>Target Balance</strong>
+              <strong>Build a reserve</strong>
               <p className="text-muted-foreground">
-                Build a buffer like an emergency fund or medical savings. Stops allocating when target is reached.
+                Choose a target balance and how much to set aside each month. Overview shows
+                how much more you need to reach your target.
               </p>
             </div>
+            <p>Classic calls these Monthly Expense, Accumulation and Target Balance, in that order.</p>
           </div>
         ),
       },
       {
-        title: 'Progress Tracking',
+        title: 'Review your monthly plan',
         content: (
           <>
             <p>
-              Each category type shows progress differently:
+              In the new look, your monthly plan is part of <strong>Envelopes</strong>. Try a new amount
+              to see how the total compares with projected income. You can check
+              {' '}<strong>Activity</strong> or switch envelopes without losing your edits.
             </p>
-            <ul className="list-disc list-inside space-y-1 mt-2">
-              <li><strong>Monthly Expense:</strong> Shows current balance vs. monthly target</li>
-              <li><strong>Accumulation:</strong> Shows total funded YTD vs. annual target</li>
-              <li><strong>Target Balance:</strong> Shows current balance vs. target balance</li>
-            </ul>
+            <p className="mt-2">
+              On a phone, tap <strong>Done</strong> to return to the list. Choose <strong>Review changes</strong>,
+              then <strong>Save changes</strong>. Your envelope balances stay the same.
+            </p>
           </>
         ),
       },
@@ -98,19 +102,19 @@ export const HELP_CONTENT = {
   priority_system: {
     title: 'Priority System',
     tooltip: 'Assign priorities (1-10) to categories to control funding order when money is limited.',
-    description: 'When you have limited funds, the Priority System ensures your most important categories get funded first.',
+    description: 'Choose which envelopes get first priority when Jarback suggests how to divide a paycheck.',
     sections: [
       {
         title: 'How Priorities Work',
         content: (
           <>
             <p>
-              Assign each category a priority from 1 (highest) to 10 (lowest). When using Smart Allocation,
-              categories are funded in priority order.
+              In the new look, select an envelope in <strong>Envelopes</strong> and open <strong>Details</strong>.
+              Set <strong>Funding priority</strong> from 1 (first) to 10 (last). In Classic, this field is called <strong>Priority</strong>.
             </p>
             <p className="mt-2">
-              <strong>Example:</strong> Mortgage (priority 1), groceries (priority 2), entertainment (priority 8).
-              If you only have $2,000, mortgage and groceries get funded first.
+              If you give groceries priority 2 and entertainment priority 8, Smart Allocation
+              suggests funding groceries first. You can change the amounts before you confirm.
             </p>
           </>
         ),
@@ -132,36 +136,34 @@ export const HELP_CONTENT = {
 
   smart_allocation: {
     title: 'Smart Allocation',
-    tooltip: 'Automatically allocate funds to categories based on priorities, with catch-up for underfunded categories.',
-    description: 'Smart Allocation automatically distributes your money across categories based on priorities and needs.',
+    tooltip: 'Preview how to divide a paycheck based on your priorities and what’s left to fund this month.',
+    description: 'Smart Allocation suggests how much money to put into each envelope now. You decide how much to allocate.',
     sections: [
       {
-        title: 'What is Smart Allocation?',
+        title: 'In the new look',
         content: (
           <>
-            <p>
-              Instead of manually allocating to each category, Smart Allocation does it for you based on:
+            <ol className="list-decimal list-inside space-y-1">
+              <li>Open <strong>Allocate paycheck</strong> and enter the amount you want to allocate.</li>
+              <li>Choose <strong>Suggest by priority</strong>. If priorities are off, the button says <strong>Suggest within amount</strong>.</li>
+              <li>Adjust the amounts in <strong>Fund now</strong>, then choose <strong>Review allocation</strong>.</li>
+              <li>Check the total and choose <strong>Allocate</strong> to confirm.</li>
+            </ol>
+            <p className="mt-2">
+              Funding adds money to your envelope balances. The suggestions in <strong>Envelopes</strong> help
+              you set monthly budgets. They don’t move money.
             </p>
-            <ul className="list-disc list-inside space-y-1 mt-2">
-              <li>Category priorities (1-10)</li>
-              <li>Category types (Monthly Expense, Accumulation, Target Balance)</li>
-              <li>What's already been funded this month</li>
-              <li>Catch-up needs for underfunded categories</li>
-            </ul>
           </>
         ),
       },
       {
-        title: 'How It Works',
+        title: 'In Classic',
         content: (
-          <ol className="list-decimal list-inside space-y-1">
-            <li>Enter the amount you want to allocate</li>
-            <li>Click "Smart Allocate"</li>
-            <li>System funds categories in priority order</li>
-            <li>Accumulation categories get catch-up funding if behind</li>
-            <li>Target Balance categories stop when target is reached</li>
-            <li>Review and confirm the allocation</li>
-          </ol>
+          <p>
+            In <strong>Money Movement</strong>, open <strong>Allocate to Envelopes</strong> and choose
+            {' '}<strong>Smart Allocation</strong>. Enter an amount and choose <strong>Calculate</strong>.
+            Review the suggested amounts before choosing <strong>Apply Allocation</strong>.
+          </p>
         ),
       },
     ],
@@ -195,6 +197,21 @@ export const HELP_CONTENT = {
     tooltip: 'Detailed reports and analytics for income volatility, funding consistency, and spending patterns.',
     description: 'Advanced Reporting provides insights into your budgeting patterns and financial health.',
     sections: [
+      {
+        title: 'Review your monthly plan',
+        content: (
+          <>
+            <p>
+              In the new look, open <strong>Reports</strong> and choose <strong>Monthly plan check</strong>.
+              It compares three full months of spending with today’s saved budgets for everyday envelopes.
+            </p>
+            <p className="mt-2">
+              To try a different budget for one envelope, choose <strong>Review envelope</strong>.
+              You can review 3, 6 or 12 months in <strong>Envelopes</strong> even with Advanced Reporting turned off.
+            </p>
+          </>
+        ),
+      },
       {
         title: 'Available Reports',
         content: (

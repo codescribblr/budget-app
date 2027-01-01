@@ -6,10 +6,10 @@ export const catalog: Group[] = [
     id: "planning",
     title: "Paychecks & envelopes",
     features: [
-      ["Monthly plan", "Add income from different sources and pay schedules. Compare take-home pay with your planned spending before the month starts.", "both"],
-      ["Digital envelopes", "Create as many envelopes as you need. Group them, set monthly amounts and see each balance as you spend.", "both"],
+      ["Monthly plan", "Combine income from different jobs and pay schedules. In the new look, compare projected take-home pay with your monthly budget as you edit it in Envelopes.", "both"],
+      ["Digital envelopes", "See what’s available in each envelope. In the new look, review up to a year of spending and try suggested budget changes without losing your edits.", "both"],
       ["Payday funding", "Divide a paycheck between envelopes and see how much each still needs this month. You can fund part now and the rest next payday.", "both"],
-      ["Moving money", "Cover a higher grocery bill from your dining-out envelope. Only your plan changes. Your bank balance stays the same.", "both"],
+      ["Moving money", "Move $20 from dining out to groceries. Both envelope balances change. Your monthly budgets and bank balances stay the same.", "both"],
       ["Envelope types", "Choose a monthly expense, build up money for an annual bill or keep a reserve at a target balance.", "premium"],
       ["Priorities & Smart Allocation", "Rank rent ahead of the vacation fund. When a paycheck won’t cover everything, review a suggested split and adjust it before applying.", "premium"],
       ["Income buffer", "Put some of a larger payment aside and release it into your budget in a slower month.", "premium"],
@@ -44,7 +44,7 @@ export const catalog: Group[] = [
     features: [
       ["Spending reports", "Compare time periods, see spending by envelope or merchant and open the purchases behind a total. Tag reports are also available in the classic view.", "both"],
       ["The next thing to do", "In the new interface, the home page shows what needs you next, like purchases to review or an envelope to cover. When nothing’s left, it says you’re caught up.", "both"],
-      ["Advanced reporting", "Compare three complete months of spending with your current monthly plan and explore longer-term category trends.", "premium"],
+      ["Advanced reporting", "Monthly plan check compares three full months of spending across everyday envelopes with your saved budgets. In Classic, Category Reports shows year-to-date spending and trends.", "premium"],
       ["Budget assistant", "Ask questions like “What changed in my grocery spending last month?” Explore your own budget data and save reports to revisit. Usage limits apply.", "premium"],
     ],
   },

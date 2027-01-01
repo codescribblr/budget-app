@@ -23,7 +23,8 @@ const allPages = [
   { label: 'Dashboard', href: '/help/features/dashboard', section: 'Features' },
   { label: 'Accounts & Credit Cards', href: '/help/features/accounts', section: 'Features' },
   { label: 'Non-Cash Assets', href: '/help/features/non-cash-assets', section: 'Features' },
-  { label: 'Budget Categories', href: '/help/features/categories', section: 'Features' },
+  { label: 'Envelopes', href: '/help/features/envelopes', section: 'Features' },
+  { label: 'Categories (Classic)', href: '/help/features/categories', section: 'Features' },
   { label: 'Transactions', href: '/help/features/transactions', section: 'Features' },
   { label: 'Money Movement', href: '/help/features/money-movement', section: 'Features' },
   { label: 'Importing Files', href: '/help/features/csv-import', section: 'Features' },
@@ -72,9 +73,11 @@ export function HelpMobileNav() {
     <Select value={pathname} onValueChange={(value) => {
       window.location.href = value;
     }}>
-      <SelectTrigger className="w-full">
+      <SelectTrigger className="w-full min-w-0" aria-label="Help article">
         <SelectValue>
-          {currentPage ? `${currentPage.section}: ${currentPage.label}` : 'Select a page...'}
+          <span className="truncate">
+            {currentPage ? `${currentPage.section} · ${currentPage.label}` : 'Select a page…'}
+          </span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent>

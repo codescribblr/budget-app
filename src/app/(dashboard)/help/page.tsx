@@ -73,6 +73,7 @@ const sections = [
 ];
 
 const popularArticles = [
+  { title: 'Envelopes and your monthly plan', href: '/help/features/envelopes' },
   { title: 'Quick Start Guide', href: '/help/getting-started/quick-start' },
   { title: 'Understanding Core Concepts', href: '/help/getting-started/core-concepts' },
   { title: 'Setting Up Your First Budget', href: '/help/tutorials/first-budget' },

@@ -211,7 +211,10 @@ export default function DashboardFeaturePage() {
                   <CardTitle className="text-xl mb-2">Budget Categories (Envelopes)</CardTitle>
                   <CardDescription className="text-base leading-relaxed">
                     Displays all your budget categories (envelopes) with their current balances, spending,
-                    and monthly budgets. This is the main card for managing your budget allocation.
+                    and monthly budgets. In Classic, you can manage your allocation here.
+                    In the new look, follow the{' '}
+                    <Link href="/help/features/envelopes" className="underline">Envelopes guide</Link>{' '}
+                    to compare spending with your monthly plan or cover a shortfall.
                   </CardDescription>
                 </div>
               </div>

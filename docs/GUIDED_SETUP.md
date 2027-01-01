@@ -50,7 +50,12 @@ Notes from the old app stay in the import record. They never go in `description`
 
 ## Tour
 
-`src/components/new-look/tour` finds controls by `data-tour`. When moving or renaming one of those controls, keep the attribute. Nothing is blocked during a stop, and moving on uses ordinary links, so unsaved-change warnings still work. The place is kept in the browser per person and budget. `?tour=show` and `?tour=build` start it.
+`src/components/new-look/tour` finds controls by `data-tour`. When moving or renaming one of those controls, keep the attribute. Moving to another page uses an ordinary link so unsaved-change warnings still work. Two stops on the same page use buttons that keep filters and drafts intact. The browser remembers each person’s place for each budget.
+
+- `/new?tour=show` starts the tour. On Envelopes, it highlights the first visible row or empty state, then the monthly summary. People can open an envelope, look at Overview, Activity and Details, and return with Done on a phone. The tour leaves room for Review changes and explains when a balance change takes effect.
+- `/new?tour=build` starts guided setup. The first envelopes use the Add envelope form under Manage envelopes. On the main Envelopes page, New envelope adds to a draft that needs Review changes and Save changes.
+
+The [Envelopes help article](../src/app/(dashboard)/help/features/envelopes/page.tsx) covers spending suggestions and shortfalls. Update it along with the tour if the controls change.
 
 Home's **Your first month** card reads real activity (`/api/setup/progress`), not ticked boxes. It retires when finished, hidden, or 45 days old.
 

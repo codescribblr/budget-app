@@ -25,13 +25,16 @@ export default function QuickStartPage() {
       title: 'Create Budget Categories',
       content: (
         <>
-          <p>Create categories (envelopes) for your spending.</p>
-          <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>On the Dashboard, click "Add Category" in the Budget Categories card</li>
-            <li>Name your category (e.g., "Groceries", "Rent", "Entertainment")</li>
-            <li>Set a monthly amount (how much you plan to spend each month)</li>
-            <li>Create categories for all your regular expenses</li>
-          </ul>
+          <p>
+            In the new look, open <Link href="/new/budget" className="underline">Envelopes</Link>{' '}
+            and choose <strong>New envelope</strong>. Enter a name and monthly amount,
+            then choose <strong>Add to draft</strong>. When you’ve added your envelopes,
+            choose <strong>Review changes</strong>, then <strong>Save changes</strong>.
+          </p>
+          <p className="mt-2">
+            In Classic, choose <strong>Add Category</strong> in the Dashboard’s
+            Budget Categories card. Enter a name and monthly amount for each category.
+          </p>
           <p className="mt-2 text-xs">
             <strong>Tip:</strong> Start with 5-10 broad categories. You can always add more later.
           </p>
@@ -42,13 +45,13 @@ export default function QuickStartPage() {
       title: 'Allocate Your Current Balance',
       content: (
         <>
-          <p>Distribute your available money into your categories.</p>
-          <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>Go to <Link href="/money-movement" className="text-primary hover:underline">Money Movement</Link></li>
-            <li>You'll see your "Available to Save" amount</li>
-            <li>Allocate money to each category based on upcoming expenses</li>
-            <li>Use "Use Monthly Amounts" for a quick start</li>
-          </ul>
+          <p>
+            Saving a plan leaves the balances alone. Open{' '}
+            <Link href="/new/payday" className="underline">Allocate paycheck</Link> to
+            fund upcoming expenses, then choose <strong>Review allocation</strong> and
+            confirm. In Classic, use <Link href="/money-movement" className="underline">Money Movement</Link>{' '}
+            and choose <strong>Use Monthly Amounts</strong> for a starting point.
+          </p>
         </>
       ),
     },

@@ -434,7 +434,7 @@ function Planner() {
             {monthLabel(state.months[12])}
           </span>
         </div>
-        <div className="head-actions" data-tour="envelope-setup">
+        <div className="head-actions">
           {features.loading ? (
             <SkeletonLine width={132} height={38} />
           ) : (
@@ -541,7 +541,6 @@ function Planner() {
         <section
           className="panel list"
           aria-label="Envelope list"
-          data-tour="envelope"
         >
           <div className="tools">
             <label className="search">
@@ -614,6 +613,7 @@ function Planner() {
               <div
                 key={row.id}
                 data-plan-id={row.id}
+                data-tour={index === 0 ? "envelope" : undefined}
                 className={join(
                   "grid row",
                   selectedRow && "selected",
@@ -711,7 +711,7 @@ function Planner() {
             );
           })}
           {!shown.length && (
-            <div className="blank">
+            <div className="blank" data-tour="envelope">
               <h3>
                 {!rows.length
                   ? "No envelopes yet"
@@ -788,7 +788,7 @@ function Planner() {
         )}
       </div>
       {count > 0 && (
-        <div className="draftbar">
+        <div className="draftbar" data-tour="envelope-draft">
           <div className="bar-inner">
             <div className="draft-count" role="status">
               {hasErrors ? <TriangleAlert size={17} /> : <i />}

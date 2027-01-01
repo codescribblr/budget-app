@@ -28,7 +28,7 @@ const FEATURES = {
   },
   category_types: {
     name: 'Category Types',
-    description: 'Categorize your envelopes as Monthly Expense, Accumulation, or Target Balance with type-specific progress tracking.',
+    description: 'Choose how to budget for monthly spending, yearly costs or a reserve.',
     level: 'intermediate',
     dependencies: [],
     dataLossWarning: false,
@@ -44,7 +44,7 @@ const FEATURES = {
   },
   smart_allocation: {
     name: 'Smart Allocation',
-    description: 'Automatically allocate funds to categories based on priorities, with catch-up for underfunded categories.',
+    description: 'Preview how to divide a paycheck based on your priorities and what’s left to fund this month.',
     level: 'advanced',
     dependencies: ['priority_system'],
     dataLossWarning: false,

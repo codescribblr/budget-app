@@ -24,7 +24,7 @@ export function firstMonthSteps(progress: SetupProgress, today: string) {
     { key: "spent", label: "Record your first purchase", detail: "Add one, or import from your bank", href: "/new/transactions", done: !!done?.spent },
     { key: "funded", label: "Fill envelopes on payday", detail: payday ? payday > today ? `Your next payday is ${longDate(payday)}` : payday === today ? "Your payday is today" : `Your payday was ${longDate(payday)}` : "The next time you’re paid", href: "/new/payday", done: !!done?.funded },
     { key: "caught-up", label: "Catch up after your first week", detail: "Add or import what you’ve spent", href: "/new/imports", done: !!done?.caughtUp },
-    { key: "monthly", label: "Look back at your first month", detail: early ? `Ready on ${longDate(lookBack)}` : "Fix the guesses that were off", href: early ? "/new/reports" : "/new/reports?dateRange=last-month", done: !!done?.lookedBack },
+    { key: "monthly", label: "Look back at your first month", detail: early ? `Ready on ${longDate(lookBack)}` : "Review spending here, then adjust amounts in Envelopes", href: early ? "/new/reports" : "/new/reports?dateRange=last-month", done: !!done?.lookedBack },
   ];
 }
 /** Remembers that this budget shows the card, so its space is held while it loads. */
