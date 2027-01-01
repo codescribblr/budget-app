@@ -172,7 +172,7 @@ export const settingsSections = [
     detail:
       "Keep useful reminders and turn down the noise. Notifications still appear in your in-app inbox.",
     icon: Bell,
-    keywords: "push email alerts reminders device",
+    keywords: "push email alerts reminders device low balance bank account credit card available credit",
     scope: "Your preferences",
   },
   {

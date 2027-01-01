@@ -195,11 +195,12 @@ export async function getUserNotificationPreferences(userId: string): Promise<Re
   const preferences: Record<string, NotificationPreferences> = {};
 
   // Get user's custom preferences
-  const { data: userPrefs } = await supabase
+  const { data: userPrefs, error } = await supabase
     .from('user_notification_preferences')
     .select('*')
     .eq('user_id', userId);
 
+  if (error) throw error;
   const userPrefsMap = new Map(
     (userPrefs || []).map(p => [p.notification_type_id, p])
   );

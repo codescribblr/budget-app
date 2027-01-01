@@ -1,5 +1,6 @@
 'use client';
 
+import { LowBalanceDetail } from "@/components/notifications/LowBalanceAlerts";
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -146,6 +147,7 @@ export default function AccountDetailPage({ accountId }: { accountId: string }) 
 
       {account.id && (
         <>
+          <LowBalanceDetail item={{ kind: "account", id: account.id, name: account.name }} />
           <AccountBalanceChart accountId={account.id} />
           <AccountBalanceAudit accountId={account.id} />
         </>

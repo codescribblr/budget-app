@@ -403,6 +403,12 @@ function ViewContent({
                 </div>
               )}
             </section>
+            <Panel title="Your alerts">
+              <div className="flex items-center justify-between">
+                <SkeletonLine width="44%" /><SkeletonLine width={32} height={18} />
+              </div>
+              <SkeletonLine width="78%" />
+            </Panel>
             <Panel title="Account activity">
               <SkeletonToolbar />
               <SkeletonChart />
