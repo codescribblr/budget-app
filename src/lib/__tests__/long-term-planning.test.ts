@@ -1,12 +1,17 @@
 import { describe, it, expect } from "vitest";
 import {
+  assetIncome,
+  assetStanding,
   holdingDraft,
+  isPaidOff,
+  loanFinishEffects,
   prepareHolding,
   loanReduction,
   paymentDay,
+  yearAhead,
 } from "../long-term-planning";
 import { interfaceRoute } from "../new-look";
-import type { Loan, NonCashAsset } from "../types";
+import type { IncomeStream, Loan, NonCashAsset } from "../types";
 const loan = {
   id: 1,
   name: "Car",
@@ -148,5 +153,106 @@ describe("long-term account editing", () => {
     expect(interfaceRoute("/new/investments/9", "classic")).toBe(
       "/non-cash-assets/9",
     );
+  });
+});
+
+const van = {
+  ...asset,
+  id: 3,
+  name: "Van",
+  asset_type: "vehicle",
+  current_value: 21500,
+  estimated_return_percentage: -12,
+  vin: null,
+} as NonCashAsset;
+const owing = (id: number, balance: number, more: Partial<Loan> = {}) =>
+  ({ ...loan, id, balance, linked_non_cash_asset_id: 3, ...more }) as Loan;
+describe("vehicle VINs", () => {
+  const edit = (draft: object, original: NonCashAsset = van) =>
+    prepareHolding(
+      "investments",
+      { ...holdingDraft(original), ...draft },
+      original,
+    );
+  it("saves a cleaned-up VIN for a vehicle only", () => {
+    expect(edit({ vin: "5yjsa1e27 hf000337" })).toEqual({
+      vin: "5YJSA1E27HF000337",
+    });
+    expect(edit({ vin: "5YJSA1E27HF000337" }, asset)).toEqual({});
+    expect(
+      prepareHolding("investments", {
+        ...holdingDraft(),
+        name: "Van",
+        amount: "100",
+        type: "vehicle",
+        vin: "5YJSA1E27HF000337",
+      }),
+    ).toMatchObject({ asset_type: "vehicle", vin: "5YJSA1E27HF000337" });
+  });
+  it("stops a wrong VIN but never blocks other edits over one saved long ago", () => {
+    expect(() => edit({ vin: "5YJSA1E27HF000" })).toThrow("some are missing");
+    const old = { ...van, vin: "ASK THE DEALER" } as NonCashAsset;
+    expect(edit({ name: "Work van" }, old)).toEqual({ name: "Work van" });
+  });
+  it("clears the VIN when it is emptied or the asset stops being a vehicle", () => {
+    const saved = { ...van, vin: "5YJSA1E27HF000337" } as NonCashAsset;
+    expect(edit({ vin: "" }, saved)).toEqual({ vin: null });
+    expect(edit({ type: "other" }, saved)).toEqual({
+      asset_type: "other",
+      vin: null,
+    });
+  });
+});
+describe("what a loan and its asset mean to each other", () => {
+  it("shows value, debt and the share that is yours, including when more is owed", () => {
+    expect(assetStanding(van, [owing(1, 10750), loan])).toMatchObject({
+      owed: 10750,
+      equity: 10750,
+      share: 50,
+    });
+    expect(assetStanding(van, [owing(1, 23000)])).toMatchObject({
+      equity: -1500,
+      share: 0,
+    });
+    expect(assetStanding({ ...van, current_value: 0 }, []).share).toBe(0);
+  });
+  it("previews finishing a loan against net worth and every loan on the asset", () => {
+    const loans = [owing(1, 9000.1), owing(2, 1000.2)];
+    expect(loanFinishEffects(loans[0], van, loans)).toEqual({
+      netWorth: 9000.1,
+      asset: {
+        name: "Van",
+        equityBefore: 11499.7,
+        equityAfter: 20499.8,
+        stillOwed: 1000.2,
+      },
+    });
+    expect(
+      loanFinishEffects(
+        owing(1, 9000, { include_in_net_worth: false }),
+        undefined,
+        loans,
+      ),
+    ).toEqual({ netWorth: 0, asset: null });
+  });
+  it("calls a loan paid off only at zero", () => {
+    expect(isPaidOff(owing(1, 0))).toBe(true);
+    expect(isPaidOff(owing(1, 0.01))).toBe(false);
+  });
+  it("turns the assumed yearly change into a value a year from now", () => {
+    expect(yearAhead(van)).toEqual({ rate: -12, label: "−12%", value: 18920 });
+    expect(yearAhead(asset)).toEqual({ rate: 6.5, label: "+6.5%", value: 44730 });
+  });
+  it("adds up only the income linked to the asset", () => {
+    const stream = (id: number, annual: number, linked: number | null) =>
+      ({ id, annual_income: annual, linked_non_cash_asset_id: linked }) as IncomeStream;
+    const result = assetIncome(asset, [
+      stream(1, 1200, 2),
+      stream(2, 900, 2),
+      stream(3, 80000, null),
+    ]);
+    expect(result.streams.map((s) => s.id)).toEqual([1, 2]);
+    expect(result.yearly).toBe(2100);
+    expect(result.percentOfValue).toBeCloseTo(5);
   });
 });

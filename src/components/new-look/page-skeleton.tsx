@@ -101,7 +101,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Choose what belongs in your budget",
     "Add your bank accounts and cards, keep their details current, and decide which balances count toward available to save.",
   ],
-  duplicates: ["Transactions", "Find duplicates", "Compare entries that may represent the same purchase or deposit."],
+  duplicates: ["Transactions", "Find duplicates", "See what may be in your budget more than once, and keep one of each."],
   transactions: [
     "Your spending history",
     "Transactions",
@@ -497,7 +497,12 @@ function ViewContent({
         </>
       );
     case "duplicates":
-      return <Panel><SkeletonRows kind="transactions" count={2} label="Scanning for duplicate transactions" /></Panel>;
+      return (
+        <section className="nl-panel nl-dupe-panel">
+          <h2>Likely duplicates</h2>
+          <SkeletonRows kind="transactions" count={3} label="Scanning for duplicate transactions" />
+        </section>
+      );
     case "transactions":
       return (
         <>
