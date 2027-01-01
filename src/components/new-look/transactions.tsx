@@ -9,7 +9,8 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Check,
+  ArrowDown,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -20,7 +21,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Tag as TagIcon,
   Upload,
   X,
 } from "lucide-react";
@@ -38,19 +38,17 @@ import {
   parseReviewFilters,
   reviewDatePreset,
   transactionReviewSorts,
+  type ReviewSort,
   type TransactionReviewResult,
 } from "@/lib/transaction-review";
 import { allTags, matchedAmount } from "@/lib/split-tags";
 import { TRANSACTION_CATEGORIES_API } from "@/lib/transaction-categories";
+import { correctionImpact } from "@/lib/transaction-corrections";
+import type { UsualEnvelopes } from "@/lib/usual-envelopes";
+import { useShiftClickSelection } from "@/hooks/useShiftClickSelection";
 import { useFeature } from "@/contexts/FeatureContext";
 import { useImportPaths } from "@/components/import/use-import-paths";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -72,13 +70,18 @@ import { GuardedTransactionEditor } from "./transaction-editor";
 import { useLinkedAction } from "./use-linked-action";
 import { useMoneyCommand } from "./use-money-command";
 import { guardedMetadata } from "./record-guard";
-import BulkTagDialog from "@/components/tags/BulkTagDialog";
 import { DataBoundary, budgetRequest, useBudget } from "./budget-context";
 import { PageHeading, ReadOnlyNotice } from "./common";
 import { TransactionFilter } from "./transaction-filters";
 import { NativeSelect } from "./native-select";
 import { TransactionCorrections } from "./transaction-corrections";
+import { effectText } from "./budget-effect";
+import { AccountPicker, EnvelopePicker } from "./transaction-row-pickers";
+import { useRowCorrections } from "./use-row-corrections";
 import { TransactionReviewDetail } from "./transaction-detail";
+
+/** Undo stays long enough to read what happened first. */
+const UNDO_TIME = 8000;
 
 export function GuidedTransactions() {
   const { data } = useBudget();
@@ -123,14 +126,9 @@ function TransactionReview() {
   const [editing, setEditing] = useState<TransactionWithSplits | null>(null);
   const [deleting, setDeleting] = useState<TransactionWithSplits | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
-  const [batchOpen, setBatchOpen] = useState(false);
-  const [batchCategory, setBatchCategory] = useState("");
-  const [batchBusy, setBatchBusy] = useState(false);
-  const [batchTags, setBatchTags] = useState(false);
   const [corrections, setCorrections] = useState<
     TransactionWithSplits[] | null
   >(null);
-  const [mutationNotice, setMutationNotice] = useState<string | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const query = useMemo(() => {
     const next = new URLSearchParams(search);
@@ -191,7 +189,6 @@ function TransactionReview() {
   }, [searchText, urlSearch, change]);
   useEffect(() => {
     setSelected(new Set());
-    setMutationNotice(null);
   }, [query]);
   useEffect(() => {
     const controller = new AbortController();
@@ -261,7 +258,9 @@ function TransactionReview() {
       });
     return () => controller.abort();
   }, [tagsEnabled, optionsAttempt]);
-  useLinkedAction(canEdit, (action) => { if (action === "new") setAdding(true); });
+  useLinkedAction(canEdit, (action) => {
+    if (action === "new") setAdding(true);
+  });
   const editId = Number(params.get("editId"));
   useEffect(() => {
     if (!Number.isSafeInteger(editId) || editId <= 0 || !canEdit) return;
@@ -283,6 +282,7 @@ function TransactionReview() {
     setAttempt((n) => n + 1);
   }
   function saved() {
+    usual.current.clear();
     reload();
     void refreshBudget().catch(() =>
       toast.error(
@@ -324,51 +324,145 @@ function TransactionReview() {
       setDeletingBusy(false);
     }
   }
-  async function changeEnvelopes() {
-    if (!canEdit || !batchCategory || !selected.size || batchBusy) return;
-    setBatchBusy(true);
-    setMutationNotice(null);
-    try {
-      const result = await budgetRequest<{
-        updated: number;
-        errors?: { transactionId: number; error: string }[];
-      }>("/api/transactions/bulk-update", {
-        transactionIds: [...selected],
-        expectedBudgetId: data!.identity.activeAccountId,
-        expectedRevisions: Object.fromEntries(
-          [...selected].map((id) => [
-            id,
-            selectedSnapshots.current.get(id)?.revision ?? null,
-          ]),
-        ),
-        updates: { categoryId: Number(batchCategory) },
-      });
-      if (!Number.isFinite(result.updated))
-        throw new Error(
-          "Could not confirm the changes. Refresh before trying again.",
-        );
-      if (result.errors?.length) {
-        setMutationNotice(
-          `${result.updated} updated; ${result.errors.length} could not be updated. The remaining records stay selected so you can review them.`,
-        );
-        setSelected(new Set(result.errors.map((e) => e.transactionId)));
-      } else {
-        toast.success(
-          `Updated ${result.updated} transaction${result.updated === 1 ? "" : "s"}`,
-        );
-        setSelected(new Set());
-      }
-      setBatchOpen(false);
-      saved();
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Could not confirm the changes. Refresh before trying again.",
+  // Asked once per transaction, when somebody reaches for its envelope.
+  const usual = useRef(new Map<number, Promise<UsualEnvelopes | null>>());
+  const loadUsual = (id: number) => {
+    if (!usual.current.has(id))
+      usual.current.set(
+        id,
+        fetch(`/api/transactions/${id}/usual-envelopes`)
+          .then((response) => (response.ok ? response.json() : null))
+          .catch(() => null),
       );
-    } finally {
-      setBatchBusy(false);
-    }
+    return usual.current.get(id)!;
+  };
+  const inList = useRowCorrections(data!.identity.activeAccountId, saved);
+  /** The list shows a saved change before it has loaded again. */
+  const showChange = (id: number, next: TransactionWithSplits) =>
+    setResult(
+      (old) =>
+        old && {
+          ...old,
+          value: {
+            ...old.value,
+            transactions: old.value.transactions.map((t) =>
+              t.id === id ? next : t,
+            ),
+          },
+        },
+    );
+  /** Saves at once and offers the way back. */
+  function chooseEnvelope(
+    t: TransactionWithSplits,
+    category: Category | null,
+    undoing = false,
+  ) {
+    const patch = { category_id: category?.id ?? null };
+    const before = categories.find((c) => c.id === t.splits[0]?.category_id);
+    const effect = effectText(correctionImpact([t], patch, categories));
+    inList.save({
+      id: t.id,
+      revision: t.revision,
+      patch,
+      field: "envelope",
+      showing: category?.name ?? "No envelope",
+      onSaved: (revision) => {
+        const next: TransactionWithSplits = {
+          ...t,
+          revision,
+          splits: category
+            ? [
+                {
+                  // The list loads the saved part right after this.
+                  id: 0,
+                  created_at: "",
+                  transaction_id: t.id,
+                  category_id: category.id,
+                  category_name: category.name,
+                  amount: t.total_amount,
+                },
+              ]
+            : [],
+        };
+        showChange(t.id, next);
+        saved();
+        const name = t.merchant_name || t.description;
+        toast.success(
+          undoing
+            ? `${name} is back where it was`
+            : category
+              ? `${name} is in ${category.name} now`
+              : `${name} has no envelope now`,
+          {
+            description: effect || undefined,
+            duration: UNDO_TIME,
+            // An archived envelope can't be chosen again.
+            action:
+              undoing || (t.splits.length && !before) || before?.is_archived
+                ? undefined
+                : {
+                    label: "Undo",
+                    onClick: () => chooseEnvelope(next, before ?? null, true),
+                  },
+          },
+        );
+      },
+    });
+  }
+  function chooseAccount(
+    t: TransactionWithSplits,
+    {
+      name,
+      ...patch
+    }: {
+      account_id: number | null;
+      credit_card_id: number | null;
+      name: string;
+    },
+    undoing = false,
+  ) {
+    inList.save({
+      id: t.id,
+      revision: t.revision,
+      patch,
+      field: "account",
+      showing: name,
+      onSaved: (revision) => {
+        const next = {
+          ...t,
+          ...patch,
+          revision,
+          account_name: patch.account_id ? name : undefined,
+          credit_card_name: patch.credit_card_id ? name : undefined,
+        };
+        showChange(t.id, next);
+        saved();
+        const merchant = t.merchant_name || t.description;
+        toast.success(
+          undoing
+            ? `${merchant} has no account again`
+            : `${merchant} is in ${name} now`,
+          undoing
+            ? undefined
+            : {
+                duration: UNDO_TIME,
+                action: {
+                  label: "Undo",
+                  onClick: () =>
+                    chooseAccount(
+                      next,
+                      {
+                        account_id: null,
+                        credit_card_id: null,
+                        name: "No account",
+                      },
+                      true,
+                    ),
+                },
+              },
+        );
+      },
+    });
   }
   const categoryOptions = categories
     .filter((c) => !c.is_buffer)
@@ -427,7 +521,20 @@ function TransactionReview() {
       selectedSnapshots.current.set(row.id, row);
   for (const id of selectedSnapshots.current.keys())
     if (!selected.has(id)) selectedSnapshots.current.delete(id);
-  const selectedRows = rows.filter((t) => selected.has(t.id));
+  const selectRow = useShiftClickSelection(
+    rows,
+    (t) => t.id,
+    selected,
+    setSelected,
+    query,
+  );
+  const envelopeHref = (t: TransactionWithSplits) => {
+    const split = t.splits[0];
+    const c = categories.find((c) => c.id === split?.category_id);
+    return c && !c.is_system && !c.is_buffer && !c.is_archived
+      ? envelopeDetailHref(split.category_id, search)
+      : undefined;
+  };
   const partial = !!(filters.categories.length || filters.tags.length);
   const chosen = [
     filters.categories.length && "envelopes",
@@ -717,7 +824,7 @@ function TransactionReview() {
                     );
                   }}
                 >
-                  <Pencil size={15} /> Correct multiple transactions
+                  <Pencil size={15} /> Edit several transactions
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -773,7 +880,12 @@ function TransactionReview() {
               <span>
                 {selected.size
                   ? `${selected.size} selected on this page`
-                  : "Select records to update together"}
+                  : "Select transactions to change together"}
+                {rows.length > 2 && (
+                  <small className="nl-tx-shift-hint">
+                    Hold Shift and click to select everything in between.
+                  </small>
+                )}
               </span>
             </label>
             <div>
@@ -788,35 +900,28 @@ function TransactionReview() {
                   )
                 }
               >
-                <Pencil size={14} /> Correct details
+                <Pencil size={14} />{" "}
+                {selected.size
+                  ? `Edit ${selected.size} transaction${selected.size === 1 ? "" : "s"}`
+                  : "Edit transactions"}
               </button>
-              <button
-                className="nl-secondary"
-                disabled={!selected.size || loading || !canEdit}
-                onClick={() => {
-                  setBatchCategory("");
-                  setBatchOpen(true);
-                }}
-              >
-                Change envelope
-              </button>
-              {tagsEnabled && (
-                <button
-                  className="nl-secondary"
-                  disabled={!selected.size || loading || !canEdit}
-                  onClick={() => setBatchTags(true)}
-                >
-                  <TagIcon size={14} />
-                  Add tags
-                </button>
-              )}
             </div>
           </div>
         )}
-        {mutationNotice && (
-          <p className="nl-notice" role="alert">
-            {mutationNotice}
-          </p>
+        {inList.unconfirmed && (
+          <div className="nl-notice nl-tx-unconfirmed" role="alert">
+            <p>
+              We couldn’t confirm your last change, so it may or may not be
+              saved. {inList.unconfirmed}
+            </p>
+            <button
+              className="nl-secondary"
+              disabled={inList.checking}
+              onClick={() => void inList.check()}
+            >
+              {inList.checking ? "Checking…" : "Check and finish it"}
+            </button>
+          </div>
         )}
         {error || filterError ? (
           <div className="nl-tx-empty" role="alert">
@@ -883,13 +988,27 @@ function TransactionReview() {
                         <span className="sr-only">Select</span>
                       </th>
                     )}
-                    <th>Date</th>
-                    <th>Transaction</th>
+                    <SortHeader
+                      label="Date"
+                      sorts={["newest", "oldest"]}
+                      sort={filters.sort}
+                      onSort={(sort) => change({ sort })}
+                    />
+                    <SortHeader
+                      label="Transaction"
+                      sorts={["merchant"]}
+                      sort={filters.sort}
+                      onSort={(sort) => change({ sort })}
+                    />
                     <th>Envelope</th>
                     <th>Account</th>
-                    <th className="nl-tx-right">
-                      {partial ? "Matching" : "Amount"}
-                    </th>
+                    <SortHeader
+                      className="nl-tx-right"
+                      label={partial ? "Matching" : "Amount"}
+                      sorts={["largest", "smallest"]}
+                      sort={filters.sort}
+                      onSort={(sort) => change({ sort })}
+                    />
                     <th>
                       <span className="sr-only">Edit</span>
                     </th>
@@ -901,6 +1020,7 @@ function TransactionReview() {
                       tags = allTags(t),
                       incoming = t.transaction_type === "income";
                     const merchant = t.merchant_name || t.description;
+                    const saving = inList.saving.get(t.id);
                     const names = [
                       ...new Set(t.splits.map((s) => s.category_name)),
                     ];
@@ -911,13 +1031,8 @@ function TransactionReview() {
                             <Checkbox
                               aria-label={`Select ${merchant} on ${t.date}`}
                               checked={selected.has(t.id)}
-                              onCheckedChange={(checked) =>
-                                setSelected((old) => {
-                                  const next = new Set(old);
-                                  if (checked) next.add(t.id);
-                                  else next.delete(t.id);
-                                  return next;
-                                })
+                              onClick={(event) =>
+                                selectRow(t.id, event, !selected.has(t.id))
                               }
                             />
                           </td>
@@ -966,49 +1081,57 @@ function TransactionReview() {
                           </button>
                         </td>
                         <td className="nl-tx-envelope">
-                          {t.splits.length === 1 ? (
-                            (() => {
-                              const split = t.splits[0],
-                                c = categories.find(
-                                  (c) => c.id === split.category_id,
-                                );
-                              return c &&
-                                !c.is_system &&
-                                !c.is_buffer &&
-                                !c.is_archived ? (
-                                <Link
-                                  href={envelopeDetailHref(
-                                    split.category_id,
-                                    search,
-                                  )}
-                                >
-                                  {split.category_name}
-                                </Link>
-                              ) : (
-                                <span>{split.category_name}</span>
-                              );
-                            })()
-                          ) : t.splits.length ? (
+                          {t.splits.length > 1 ? (
                             <button onClick={() => openTransaction(t.id)}>
                               {names.length > 1
                                 ? `${names.length} envelopes`
                                 : `${t.splits.length} splits`}
                               <small>{names.join(", ")}</small>
                             </button>
+                          ) : canEdit ? (
+                            <EnvelopePicker
+                              transaction={t}
+                              categories={categories}
+                              saving={
+                                saving?.field === "envelope"
+                                  ? saving.name
+                                  : undefined
+                              }
+                              disabled={!!inList.unconfirmed || !!saving}
+                              href={envelopeHref(t)}
+                              loadUsual={loadUsual}
+                              onChoose={(category) =>
+                                chooseEnvelope(t, category)
+                              }
+                              onSplit={() => beginEdit(t)}
+                            />
+                          ) : envelopeHref(t) ? (
+                            <Link href={envelopeHref(t)!}>
+                              {t.splits[0].category_name}
+                            </Link>
                           ) : (
-                            <button
-                              className="nl-tx-needs"
-                              disabled={!canEdit}
-                              onClick={() => beginEdit(t)}
-                            >
-                              Choose envelope
-                            </button>
+                            <span>
+                              {t.splits[0]?.category_name ?? "No envelope"}
+                            </span>
                           )}
                         </td>
                         <td className="nl-tx-account">
-                          {t.account_name || t.credit_card_name || (
-                            <span className="nl-tx-needs">No account</span>
-                          )}
+                          {t.account_name ||
+                            t.credit_card_name ||
+                            (canEdit ? (
+                              <AccountPicker
+                                transaction={t}
+                                saving={
+                                  saving?.field === "account"
+                                    ? saving.name
+                                    : undefined
+                                }
+                                disabled={!!inList.unconfirmed || !!saving}
+                                onChoose={(place) => chooseAccount(t, place)}
+                              />
+                            ) : (
+                              "No account"
+                            ))}
                         </td>
                         <td
                           className={`nl-tx-amount ${incoming ? "nl-accent" : ""}`}
@@ -1139,47 +1262,6 @@ function TransactionReview() {
           onSuccess={saved}
         />
       )}
-      {batchTags && (
-        <BulkTagDialog
-          isOpen
-          transactionIds={[...selected]}
-          onCommit={async (tagIds) => {
-            const failures: number[] = [];
-            for (const id of selected) {
-              const row = selectedSnapshots.current.get(id);
-              try {
-                if (!row) throw new Error("Selection changed");
-                await budgetRequest(
-                  `/api/transactions/${id}`,
-                  {
-                    tag_ids: [
-                      ...new Set([
-                        ...(row.tags ?? []).map((t) => t.id),
-                        ...tagIds,
-                      ]),
-                    ],
-                    ...guardedMetadata(row, data!.identity.activeAccountId),
-                  },
-                  "PATCH",
-                );
-              } catch {
-                failures.push(id);
-              }
-            }
-            setSelected(new Set(failures));
-            saved();
-            if (failures.length)
-              throw new Error(
-                `${failures.length} transactions changed or could not be saved. They remain selected; review them before retrying. The other tags were saved.`,
-              );
-          }}
-          onClose={() => setBatchTags(false)}
-          onSuccess={() => {
-            setSelected(new Set());
-            saved();
-          }}
-        />
-      )}
       <AlertDialog
         open={!!deleting}
         onOpenChange={(open) => {
@@ -1212,6 +1294,7 @@ function TransactionReview() {
       {corrections && (
         <TransactionCorrections
           records={corrections}
+          categories={categories}
           onClose={() => setCorrections(null)}
           onApplied={() => {
             setSelected(new Set());
@@ -1219,64 +1302,47 @@ function TransactionReview() {
           }}
         />
       )}
-      <Dialog
-        open={batchOpen}
-        onOpenChange={(open) => {
-          if (!batchBusy) setBatchOpen(open);
-        }}
-      >
-        <DialogContent className="nl-tx-batch">
-          <DialogTitle>
-            Change envelope for {selected.size} transactions
-          </DialogTitle>
-          <DialogDescription>
-            Assign each transaction’s full amount to one envelope. This replaces
-            existing splits and updates affected balances for non-historical
-            records.
-          </DialogDescription>
-          <label>
-            Envelope
-            <NativeSelect
-              className="nl-select"
-              value={batchCategory}
-              onChange={(e) => setBatchCategory(e.target.value)}
-              disabled={batchBusy}
-            >
-              <option value="">Choose an envelope</option>
-              {categories
-                .filter((c) => !c.is_archived && !c.is_buffer)
-                .map((c) => (
-                  <option value={c.id} key={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </NativeSelect>
-          </label>
-          {selectedRows.some((t) => t.splits.length > 1) && (
-            <p className="nl-notice">
-              This selection includes split transactions. Their splits will be
-              combined, except where a split has its own tags. Edit them one at
-              a time to keep their envelopes.
-            </p>
-          )}
-          <div className="nl-tx-batch-actions">
-            <button
-              className="nl-secondary"
-              disabled={batchBusy}
-              onClick={() => setBatchOpen(false)}
-            >
-              Cancel
-            </button>
-            <button
-              className="nl-primary"
-              disabled={batchBusy || !batchCategory || !canEdit}
-              onClick={() => void changeEnvelopes()}
-            >
-              {batchBusy ? "Updating…" : "Update envelopes"}
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
+  );
+}
+
+/** A heading that sorts every match, not only this page. */
+function SortHeader({
+  label,
+  sorts,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  /** The first click gives the first one. Clicking again gives the next, or newest first. */
+  sorts: [ReviewSort, ReviewSort?];
+  sort: ReviewSort;
+  onSort: (sort: ReviewSort) => void;
+  className?: string;
+}) {
+  const active = sorts.includes(sort);
+  const up = ["oldest", "smallest", "merchant"].includes(sort);
+  const next = sort === sorts[0] ? (sorts[1] ?? "newest") : sorts[0];
+  return (
+    <th
+      className={className}
+      aria-sort={active ? (up ? "ascending" : "descending") : undefined}
+    >
+      <button
+        type="button"
+        className="nl-tx-sort"
+        data-active={active}
+        title={transactionReviewSorts[next]}
+        onClick={() => onSort(next)}
+      >
+        {label}
+        {active && !up ? (
+          <ArrowDown size={12} aria-hidden="true" />
+        ) : (
+          <ArrowUp size={12} aria-hidden="true" />
+        )}
+      </button>
+    </th>
   );
 }

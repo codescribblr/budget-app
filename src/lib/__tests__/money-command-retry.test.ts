@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BudgetRequestError } from "../budget-request";
-const mocks = vi.hoisted(() => ({ request: vi.fn(), record: vi.fn(), setUncertain: vi.fn() }));
+const mocks = vi.hoisted(() => ({ request: vi.fn(), record: vi.fn(), setUncertain: vi.fn(), pending: vi.fn() }));
 vi.mock("react", () => ({useRef: (value: unknown) => ({current: value}), useState: (value: unknown) => [value, mocks.setUncertain]}));
 vi.mock("@/components/new-look/budget-context", () => ({useBudget: () => ({data: {userId: "test-user"}})}));
 vi.mock("../budget-request", async importOriginal => ({...await importOriginal<object>(), budgetRequest: mocks.request}));
-vi.mock("../pending-money-command", () => ({pendingMoneyCommand: () => null, recordMoneyCommand: mocks.record}));
+vi.mock("../pending-money-command", () => ({pendingMoneyCommand: mocks.pending, recordMoneyCommand: mocks.record}));
 import { useMoneyCommand } from "@/components/new-look/use-money-command";
+import { isMoneyCommandRejected } from "../money-command-errors";
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("location", {pathname: "/new/payday"});
@@ -36,5 +37,13 @@ describe("money operation recovery", () => {
     await command.run("/api/allocations/batch", {expectedAvailable: 99});
     expect(mocks.request.mock.calls[1][1].operationId).not.toBe(firstId);
     expect(mocks.request.mock.calls[1][1].expectedAvailable).toBe(99);
+  });
+  it("never sends a change while an earlier one is unsettled, and says nothing was saved", async () => {
+    mocks.pending.mockReturnValueOnce({operationId: "earlier", path: "/api/allocations/batch"});
+    const command = useMoneyCommand(27);
+    const refused: unknown = await command.run("/api/transactions/duplicate-review", {}).catch(e => e);
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(isMoneyCommandRejected(refused)).toBe(true);
+    expect(refused).toMatchObject({message: expect.stringContaining("previous money change")});
   });
 });
