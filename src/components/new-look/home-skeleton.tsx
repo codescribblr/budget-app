@@ -1,4 +1,5 @@
 import { ChartNoAxesCombined } from "lucide-react";
+import { navigationGroups } from "./navigation";
 
 /** Decorative placeholders never impersonate money, progress, or usable controls. */
 export function SkeletonLine({
@@ -163,6 +164,16 @@ export function HomeSkeleton({
   );
 }
 
+/** Holds a menu item's place, at the same height as the real one. */
+export function NavigationBlank() {
+  return (
+    <li aria-hidden="true" className="nl-nav-blank">
+      <SkeletonLine width={18} height={18} />
+      <SkeletonLine width="55%" />
+    </li>
+  );
+}
+
 /** Shown during account selection checks; no budget data or providers mount early. */
 export function HomeLoadingShell({ children }: { children?: React.ReactNode }) {
   return (
@@ -172,10 +183,12 @@ export function HomeLoadingShell({ children }: { children?: React.ReactNode }) {
           <SkeletonLine width={30} height={30} />
           <SkeletonLine width={116} height={18} />
         </div>
-        <p className="nl-eyebrow nl-nav-label">Your budget</p>
-        <div className="nl-skeleton-navigation">
-          {Array.from({ length: 9 }, (_, i) => (
-            <SkeletonLine key={i} width={`${60 + (i % 3) * 10}%`} height={18} />
+        <div className="nl-nav">
+          {navigationGroups.map(({ label, links }) => (
+            <div key={label ?? "start"} className="nl-nav-group">
+              {label && <p>{label}</p>}
+              <ul>{links.map(({ href }) => <NavigationBlank key={href} />)}</ul>
+            </div>
           ))}
         </div>
       </aside>
