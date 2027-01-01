@@ -5,6 +5,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { APP_NAME } from "@/lib/branding";
 import "@/components/new-look/new-look.css";
 import { comparisons } from "./comparisons";
+import { CampaignVisit } from "./campaign-visit";
 import styles from "./home.module.css";
 
 const accent = Fraunces({
@@ -19,6 +20,7 @@ export const publicTheme = `new-look-theme ${accent.variable} ${styles.home}`;
 export function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <div id="top" className={publicTheme}>
+      <CampaignVisit />
       {children}
     </div>
   );

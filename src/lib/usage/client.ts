@@ -47,6 +47,8 @@ export function quietly(work: () => void) {
 
 const soon = (pause = PAUSE) => { timer ??= setTimeout(sendUsage, pause); };
 
+export const currentPage = () => path;
+
 export function note(what: Note, from = path) {
   if (!from || kept.length >= MOST_KEPT) return;
   kept.push({ ...what, at: Date.now(), path: from });

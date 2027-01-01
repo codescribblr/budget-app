@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin';
+import { USER_LIMITS } from '@/lib/ai/constants';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,6 @@ export interface AdminUserDetail {
   createdAt: string;
   emailConfirmedAt: string | null;
   lastSignInAt: string | null;
-  lastActivityAt: string | null;
   isAdmin: boolean;
   birthYear: number | null;
   wizardCompleted: boolean;
@@ -43,6 +43,10 @@ export async function GET(
 ) {
   try {
     await requireAdmin();
+  } catch {
+    return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+  }
+  try {
     const { id: userId } = await params;
     if (!userId) {
       return NextResponse.json({ error: 'User ID required' }, { status: 400 });
@@ -54,39 +58,43 @@ export async function GET(
     const { data: authUser, error: authError } =
       await serviceSupabase.auth.admin.getUserById(userId);
 
-    if (authError || !authUser.user) {
+    if (authError && authError.status !== 404) throw authError;
+    if (!authUser.user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
     const u = authUser.user;
 
     // 2. User profile
-    const { data: profile } = await serviceSupabase
+    const { data: profile, error: profileError } = await serviceSupabase
       .from('user_profiles')
       .select('is_admin, birth_year')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
+    if (profileError) throw profileError;
 
-    // 3. Wizard completed
-    const { data: wizardRows } = await serviceSupabase
-      .from('settings')
-      .select('account_id')
-      .eq('user_id', userId)
-      .eq('key', 'budget_wizard_completed');
-    const wizardCompleted = (wizardRows?.length ?? 0) > 0;
+    // 3. Guided and classic setup, plus totals without the database's response row limit.
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const { data: summary, error: summaryError } = await serviceSupabase.rpc('admin_user_summary', {
+      p_user: userId, p_since: today.toISOString(),
+    });
+    if (summaryError || !summary) throw summaryError;
+    const { wizardCompleted, today: todayCounts, allTime: allTimeCounts, totalRequests } = summary;
 
     // 4. Accounts (budget_accounts where owner or account_users member)
-    const { data: ownedAccounts } = await serviceSupabase
+    const { data: ownedAccounts, error: ownedError } = await serviceSupabase
       .from('budget_accounts')
       .select('id, name, owner_id')
       .eq('owner_id', userId)
       .is('deleted_at', null);
 
-    const { data: memberRows } = await serviceSupabase
+    const { data: memberRows, error: memberError } = await serviceSupabase
       .from('account_users')
       .select('account_id')
       .eq('user_id', userId)
       .eq('status', 'active');
+    if (ownedError || memberError) throw ownedError ?? memberError;
 
     const memberAccountIds = new Set((memberRows ?? []).map((r) => r.account_id));
     const allAccountIds = new Set<number>();
@@ -94,22 +102,24 @@ export async function GET(
     memberAccountIds.forEach((id) => allAccountIds.add(id));
 
     const accountIdList = Array.from(allAccountIds);
-    const { data: allAccounts } =
+    const { data: allAccounts, error: accountError } =
       accountIdList.length > 0
         ? await serviceSupabase
             .from('budget_accounts')
             .select('id, name, owner_id')
             .in('id', accountIdList)
             .is('deleted_at', null)
-        : { data: [] };
+        : { data: [], error: null };
+    if (accountError) throw accountError;
 
     // A budget has its owner's plan.
-    const { data: subs } = allAccounts?.length
+    const { data: subs, error: subscriptionError } = allAccounts?.length
       ? await serviceSupabase
           .from('user_subscriptions')
           .select('user_id, status, tier, trial_start, trial_end, current_period_end')
           .in('user_id', allAccounts.map((account) => account.owner_id))
-      : { data: [] };
+      : { data: [], error: null };
+    if (subscriptionError) throw subscriptionError;
 
     const subByOwner = new Map((subs ?? []).map((s) => [s.user_id, s]));
 
@@ -130,61 +140,22 @@ export async function GET(
       })(),
     }));
 
-    // 5. AI usage: today counts and all-time by feature_type
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayIso = today.toISOString();
-
-    const { data: todayUsage } = await serviceSupabase
-      .from('ai_usage_tracking')
-      .select('feature_type')
-      .eq('user_id', userId)
-      .gte('timestamp', todayIso);
-
-    const todayCounts: Record<string, number> = {};
-    todayUsage?.forEach((r) => {
-      todayCounts[r.feature_type] = (todayCounts[r.feature_type] ?? 0) + 1;
-    });
-
-    const { data: allTimeUsage } = await serviceSupabase
-      .from('ai_usage_tracking')
-      .select('feature_type')
-      .eq('user_id', userId);
-
-    const allTimeCounts: Record<string, number> = {};
-    let totalRequests = 0;
-    allTimeUsage?.forEach((r) => {
-      allTimeCounts[r.feature_type] = (allTimeCounts[r.feature_type] ?? 0) + 1;
-      totalRequests += 1;
-    });
-
-    const { data: activityRows } = await serviceSupabase.rpc('get_user_last_activity', {
-      user_ids: [userId],
-    });
-    const appActivityAt =
-      activityRows?.length > 0 ? activityRows[0].last_activity ?? null : null;
-    const signInAt = u.last_sign_in_at ?? null;
-    const lastActivityAt =
-      appActivityAt && signInAt
-        ? (appActivityAt >= signInAt ? appActivityAt : signInAt)
-        : appActivityAt ?? signInAt;
-
     const detail: AdminUserDetail = {
       id: u.id,
       email: u.email ?? null,
       createdAt: u.created_at,
       emailConfirmedAt: u.email_confirmed_at ?? null,
       lastSignInAt: u.last_sign_in_at ?? null,
-      lastActivityAt,
       isAdmin: profile?.is_admin ?? false,
       birthYear: profile?.birth_year ?? null,
       wizardCompleted,
       accounts,
       aiUsage: {
         today: {
-          chat: { used: todayCounts.chat ?? 0, limit: 15 },
-          categorization: { used: todayCounts.categorization ?? 0, limit: 5 },
-          dashboard_insights: { used: todayCounts.dashboard_insights ?? 0, limit: 1 },
+          chat: { used: todayCounts.chat ?? 0, limit: USER_LIMITS.daily.chat },
+          categorization: { used: todayCounts.categorization ?? 0, limit: USER_LIMITS.daily.categorization },
+          dashboard_insights: { used: todayCounts.dashboard_insights ?? 0, limit: USER_LIMITS.daily.dashboard_insights },
+          setup: { used: todayCounts.setup ?? 0, limit: USER_LIMITS.daily.setup },
           insights: { used: todayCounts.insights ?? 0 },
           reports: { used: todayCounts.reports ?? 0 },
           prediction: { used: todayCounts.prediction ?? 0 },
@@ -194,16 +165,8 @@ export async function GET(
       },
     };
 
-    return NextResponse.json(detail);
-  } catch (error: unknown) {
-    const err = error as Error;
-    console.error('Error fetching admin user detail:', err);
-    if (err.message === 'Unauthorized: Admin access required') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    return NextResponse.json(
-      { error: 'Failed to fetch user details' },
-      { status: 500 }
-    );
+    return NextResponse.json(detail, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'Failed to fetch user details' }, { status: 500 });
   }
 }

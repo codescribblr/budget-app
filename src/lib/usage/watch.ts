@@ -1,4 +1,4 @@
-import { note, noteScroll, quietly, type Note } from "./client";
+import { currentPage, note, noteScroll, quietly, type Note } from "./client";
 
 /**
  * Notes taps, fields, panels and saves for the whole app from one place, so a new
@@ -155,10 +155,11 @@ export function watchRequests() {
     const [input, init] = sent, asked = input instanceof Request ? input : null;
     const url = new URL(asked?.url ?? String(input), window.location.href), method = (init?.method ?? asked?.method ?? "GET").toUpperCase();
     if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/") || background.test(url.pathname) || !/^(GET|POST|PUT|PATCH|DELETE)$/.test(method)) return;
-    const began = Date.now(), to = { method, address: url.pathname };
+    // A slow response can arrive after navigation. Keep it with the page that asked.
+    const from = currentPage(), began = Date.now(), to = { method, address: url.pathname };
     const done = (status: number, worked: boolean) => quietly(() => {
       // Reading is part of opening a page. It's only worth noting when it fails.
-      if (on && (!worked || method !== "GET")) note({ event: worked ? "saved" : "failed", to, details: { status, took: Math.min(600_000, Date.now() - began) } });
+      if (on && (!worked || method !== "GET")) note({ event: worked ? "saved" : "failed", to, details: { status, took: Math.min(600_000, Date.now() - began) } }, from);
     });
     answer.then((response) => done(response.status, response.ok), (error) => { if ((error as Error | null)?.name !== "AbortError") done(0, false); });
   };

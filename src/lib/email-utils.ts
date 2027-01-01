@@ -43,7 +43,7 @@ export function renderEmailTemplate(
 }
 
 /** Build the From header using APP_NAME and the address from SMTP_FROM_EMAIL. */
-function getFromEmail(): string {
+export function getFromEmail(): string {
   const raw = process.env.SMTP_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
   const namedMatch = raw.match(/^(.+?)\s*<([^>]+)>$/);
   const address = (namedMatch ? namedMatch[2] : raw).trim();

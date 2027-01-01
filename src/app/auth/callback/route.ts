@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { INTERFACE_COOKIE, safeReturnPath } from '@/lib/new-look'
 import { publicRequestUrl } from '@/lib/deployment/request-url'
+import { scheduleVisitConfirmation } from '@/lib/growth/visit-server'
+import { scheduleSignupEmail } from '@/lib/notifications/signup-email'
 import { isStagingGoogleUser, stagingGoogleCheckEnabled } from '@/lib/deployment/staging-google'
 
 export async function GET(request: NextRequest) {
@@ -54,6 +56,8 @@ export async function GET(request: NextRequest) {
         response.headers.set('Cache-Control', 'private, no-store');
         return response;
       }
+      scheduleSignupEmail(user.id);
+      scheduleVisitConfirmation(request, user.id);
       // Always check for pending invitations sent to user's email first (unless already going to an invite)
       if (!next.startsWith('/invite/')) {
         try {

@@ -7,6 +7,7 @@ import { AccountLayout, AccountTitle } from "@/components/marketing/account-layo
 import { Action, AuthForm, EmailField, PasswordField } from "@/components/marketing/auth-controls";
 import styles from "@/components/marketing/account.module.css";
 import { createClient } from '@/lib/supabase/client';
+import { recordVisit } from '@/components/marketing/campaign-visit';
 import { safeReturnPath } from "@/lib/new-look";
 
 export function SignupForm() {
@@ -46,6 +47,7 @@ export function SignupForm() {
     }
 
     try {
+      recordVisit();
       const supabase = createClient();
 
       // If signing up from invite link, use special endpoint that bypasses email verification
@@ -124,6 +126,7 @@ export function SignupForm() {
         setLoading(false);
       } else {
         // Auto-login successful
+        if (data.session) recordVisit(true);
         // Always check for pending invitations sent to user's email first (unless already going to an invite)
         if (!redirectTo || !redirectTo.startsWith('/invite/')) {
           try {
@@ -189,6 +192,7 @@ export function SignupForm() {
     setGoogleBusy(true);
     setError('');
     try {
+      recordVisit();
       const supabase = createClient();
 
       // Build callback URL with redirectTo and plan if present

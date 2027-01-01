@@ -145,6 +145,9 @@ const sections = [
         <p>
           We use cookies and similar tracking technologies to maintain your session, remember your preferences, and analyze usage patterns. You can control cookie settings through your browser preferences.
         </p>
+        <p>
+          To understand which links bring people to Jarback, we use a random first-party cookie for 30 minutes. We record the first marketing or signup page you open, recognized campaign labels and whether you open the signup form. If you create and confirm a new account during that visit, we connect the visit to your account to measure signups and plan choices. These records exclude full links, search terms, IP addresses and email addresses.
+        </p>
       </>
     ),
   },

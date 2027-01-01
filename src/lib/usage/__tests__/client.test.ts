@@ -128,6 +128,21 @@ describe("recording use", () => {
 });
 
 describe("watching saves", () => {
+  it("keeps delayed responses on the page that started the request", async () => {
+    const { notePage, watchRequests } = await fresh();
+    notePage("/new/budget", "");
+    const stop = watchRequests();
+    send.mockResolvedValueOnce(reply({}, 503));
+    const response = window.fetch("/api/goals/9", { method: "PATCH" });
+    notePage("/new/plan", "");
+    await response;
+    stop();
+    await wait(10_000);
+    expect(events().find(({ event }) => event === "failed")).toMatchObject({
+      page: "/new/budget", target: "PATCH /api/goals/[id]", details: { status: 503 },
+    });
+  });
+
   it("notes where each one went and if it worked, and reads that matter only when they fail", async () => {
     const { notePage, watchRequests } = await fresh();
     notePage("/new/budget", "");

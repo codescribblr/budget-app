@@ -1,18 +1,10 @@
-import { AdminLayout } from "@/components/layout/admin-layout"
-import { isAdmin } from "@/lib/admin"
+import { notFound } from "next/navigation";
+import { AdminLayout } from "@/components/layout/admin-layout";
+import { isAdmin } from "@/lib/admin";
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic";
 
-export default async function AdminLayoutWrapper({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  // Ensure user is admin - this will throw if not admin
-  const adminStatus = await isAdmin();
-  if (!adminStatus) {
-    throw new Error('Unauthorized: Admin access required');
-  }
-
-  return <AdminLayout>{children}</AdminLayout>
+export default async function AdminLayoutWrapper({ children }: { children: React.ReactNode }) {
+  if (!(await isAdmin())) notFound();
+  return <AdminLayout>{children}</AdminLayout>;
 }
