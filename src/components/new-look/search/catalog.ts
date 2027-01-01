@@ -48,6 +48,7 @@ export interface SearchEntry {
   label: string;
   icon: LucideIcon;
   keywords?: string;
+  alias?: string;
   /** A short note beside it, like a balance. It isn't searched. */
   detail?: string;
   href?: string;
@@ -84,7 +85,7 @@ export const classicPages: readonly Destination[] = [
 /** Each opens a form that's ready to fill in. Only somebody who can edit the budget sees them. */
 export const quickActions: readonly (Destination & { /** Offered before anything is typed. */ first?: boolean })[] = [
   { href: "/new/transactions?action=new", label: "Add transaction", icon: Plus, keywords: "new record purchase expense spending", first: true },
-  { href: "/new/budget/manage?edit=new", label: "Add envelope", icon: Mail, keywords: "new create category budget", first: true },
+  { href: "/new/budget?action=new", label: "Add envelope", icon: Mail, keywords: "new create category budget", first: true },
   { href: "/new/goals?goal=new", label: "Add goal", icon: Goal, keywords: "new create savings debt", needs: ["goals"], first: true },
   { href: "/new/accounts/manage?action=account", label: "Add account", icon: Landmark, keywords: "new create bank checking savings cash" },
   { href: "/new/accounts/manage?action=card", label: "Add credit card", icon: CreditCard, keywords: "new create account" },
@@ -96,7 +97,7 @@ export const quickActions: readonly (Destination & { /** Offered before anything
 
 export const tourAction: Destination = { href: "/new?tour=show", label: "Take the tour", icon: Compass, keywords: "guide walkthrough learn" };
 
-const entry = (group: SearchGroup, detail?: string) => ({ href, label, icon, keywords }: Destination): SearchEntry => ({ id: `${group}:${href}`, group, href, label, icon, keywords, detail });
+const entry = (group: SearchGroup, detail?: string) => ({ href, label, icon, keywords, alias }: Destination): SearchEntry => ({ id: `${group}:${href}`, group, href, label, icon, keywords, alias, detail });
 export const pageEntry = entry("page");
 export const classicEntry = entry("page", "Classic look");
 export const actionEntry = entry("action");

@@ -18,7 +18,7 @@ const named = (label: string, group: SearchEntry["group"] = "envelope", keywords
 describe("what search knows about", () => {
   it("lists every page in the new look", () => {
     /** Nobody goes to these on purpose. */
-    const left = ["/new/loading-preview", "/new/unavailable", "/new/setup", "/new/imports/map-columns", "/new/settings/duplicates"];
+    const left = ["/new/loading-preview", "/new/unavailable", "/new/setup", "/new/imports/map-columns", "/new/settings/duplicates", "/new/plan"];
     const pages = readdirSync(join(app, "new"), { recursive: true, encoding: "utf8" })
       .map((file) => file.replaceAll("\\", "/"))
       .filter((file) => /(^|\/)page\.tsx$/.test(file) && !file.includes("["))
@@ -33,6 +33,11 @@ describe("what search knows about", () => {
   it("never uses the same id twice", () => {
     const ids = everything.map(({ id }) => id);
     expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([]);
+  });
+  it("finds the monthly plan under Envelopes ahead of the comparison report", () => {
+    expect(first("Monthly plan")).toBe("Envelopes");
+    expect(anywhere("budget targets")).toContain("/new/budget");
+    expect(everything.some(({ href }) => href === "/new/plan")).toBe(false);
   });
   it.each([
     ["inbox", "/new/notifications"], ["all notifications", "/new/notifications"],
@@ -72,6 +77,7 @@ describe("matching", () => {
   it("goes to the form when somebody asks to add something", () => {
     expect(first("add transaction")).toBe("Add transaction");
     expect(first("new envelope")).toBe("Add envelope");
+    expect(anywhere("add envelope")[0]).toBe("/new/budget?action=new");
   });
   it("keeps two things with the same name", () => expect(findEntries([named("Travel"), named("Travel", "tag"), named("Travel", "goal")], "travel")).toHaveLength(3));
   it("lists everything that can be added", () => {

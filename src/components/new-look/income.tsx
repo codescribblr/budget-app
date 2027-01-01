@@ -229,8 +229,8 @@ function IncomeContent() {
   }
   return (
     <>
-      <Link className="nl-income-back" href="/new/plan">
-        ← Back to monthly plan
+      <Link className="nl-income-back" href="/new/budget">
+        ← Back to Envelopes
       </Link>
       <PageHeading
         eyebrow="Income planning"
@@ -281,8 +281,8 @@ function IncomeContent() {
                 {remaining < 0 ? "over income" : "left to plan"}
               </strong>
               <p>Your envelopes target {money(target)} per month.</p>
-              <Link href="/new/plan">
-                Review monthly targets <ArrowRight size={15} />
+              <Link href="/new/budget">
+                Review monthly budgets <ArrowRight size={15} />
               </Link>
             </div>
           </section>

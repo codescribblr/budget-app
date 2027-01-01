@@ -1,11 +1,14 @@
-import { PageSkeleton } from "@/components/new-look/page-skeleton";
-import { Suspense } from "react";
-import { GuidedPlan } from "@/components/new-look/monthly-plan";
+import { redirect } from "next/navigation";
 
-export default function Page() {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <GuidedPlan />
-    </Suspense>
-  );
+/** Keep bookmarked plan links, including the budget they were saved for. */
+export default async function Page({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, item);
+    } else if (value !== undefined) query.set(key, value);
+  }
+  redirect(`/new/budget${query.size ? `?${query}` : ""}`);
 }

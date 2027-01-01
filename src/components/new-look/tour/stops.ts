@@ -34,9 +34,9 @@ const show: TourStop[] = [
       : value < 0 ? `“Available to save” shows money that isn’t in an envelope. Yours is ${money(value)}, so the first dollars you’re paid go here to catch up.`
       : "“Available to save” is money that isn’t in an envelope yet. Yours says $0, which is the goal: every dollar has a job. It goes up when you’re paid."; } },
   { id: "envelopes", path: "/new/budget", target: "envelope", title: "Your envelopes",
-    body: (context) => `You have ${count(envelopes(context).length, "envelope")}. “Money left” is what you can still spend. Before you buy something, look here instead of at your bank balance.` },
-  { id: "change", path: "/new/budget", target: "envelope-setup", title: "Change your mind any time",
-    body: () => "Add, rename or remove envelopes here, or change how much each one gets. Went over in one? Use “Move money” to cover it from another. That’s normal, not failing." },
+    body: (context) => `You have ${count(envelopes(context).length, "envelope")}. “Monthly budget” is what you plan to set aside. “Available” is what you can spend now. Choose an envelope to see its activity and spending history.` },
+  { id: "change", path: "/new/budget", target: "envelope-setup", title: "Try a different budget",
+    body: () => "Add an envelope or change monthly amounts to see how the total fits your income. You can switch between envelopes as you go. Choose “Review changes” when you’re ready to save." },
   { id: "record", path: "/new/transactions", target: "add-transaction", title: "Record what you spend",
     body: () => "Each time you buy something, add it here and pick an envelope. The money comes out of that envelope right away. Your bank balance is separate: you update it under Accounts." },
   { id: "import", path: "/new/transactions", target: "import", title: "Or bring it in from your bank",

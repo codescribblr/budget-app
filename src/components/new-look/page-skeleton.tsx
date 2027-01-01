@@ -45,7 +45,6 @@ export type SkeletonView =
   | "import-mapping"
   | "import-history"
   | "income"
-  | "plan"
   | "payday"
   | "goals"
   | "loans"
@@ -64,11 +63,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   "notification-detail": ["", "Notification", ""],
   assistant: ["Your budget", "Budget assistant", ""],
   "assistant-report": ["Private report", "Saved report", ""],
-  envelopes: [
-    "Envelopes · your spending money",
-    "What’s in your envelopes",
-    "See what you have left before you spend. Cover shortfalls, move extra money, or add to your envelopes.",
-  ],
+  envelopes: ["", "Envelopes", ""],
   "envelope-organize": [
     "Envelopes · organize",
     "Organize envelopes",
@@ -136,11 +131,6 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Know what you can plan with",
     "Bring your income sources together into a monthly estimate. Use it to set funding targets you can sustain.",
   ],
-  plan: [
-    "Your monthly plan",
-    "A plan you can keep up with",
-    "Set your regular funding targets using what you’ve learned from real spending. Targets guide future allocations; editing them doesn’t move any money.",
-  ],
   payday: [
     "When you get paid",
     "Give this paycheck a job",
@@ -191,6 +181,7 @@ export function skeletonViewForPath(path: string): SkeletonView {
   if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
   if (area === "notifications") return detail ? "notification-detail" : "notifications";
   if (area === "assistant") return detail === "reports" ? "assistant-report" : "assistant";
+  if (area === "plan") return "envelopes";
   if (area === "budget")
     return detail === "organize"
       ? "envelope-organize"
@@ -320,12 +311,34 @@ function ViewContent({
       return <><SkeletonToolbar/><SkeletonSummary labels={["Money in","Money out","Net flow"]}/><SkeletonChart title="Report chart"/></>;
     case "envelopes":
       return (
-        <>
-          <SkeletonToolbar />
-          <div className="nl-envelope-list">
-            <SkeletonRows kind="envelopes" count={6} />
+        <div className="nl-planner">
+          <div className="summary">
+            {["Monthly budget", "Projected income", "Left to budget"].map(label =>
+              <div key={label} className="stat"><div>{label}</div><SkeletonLine width="75%" height={24} /></div>
+            )}
+            <div className="ratio"><SkeletonLine height={8}/></div>
           </div>
-        </>
+          <div className="workspace">
+            <div className="panel list">
+              <div className="tools"><SkeletonLine width="50%" height={32}/><SkeletonLine width="35%" height={32}/></div>
+              <div className="grid grid-head"><span>Envelope</span><span>Monthly budget</span><span>Avg.</span><span>Available</span><span>Suggestion</span></div>
+              {Array.from({length:8},(_,i)=>
+                <div key={i} className="grid row">
+                  <span className="title-cell"><SkeletonLine width="74%" height={20}/></span>
+                  <span className="currency"><SkeletonLine height={18}/></span>
+                  <span className="spent"><SkeletonLine width="80%"/></span>
+                  <span className="available"><SkeletonLine width="90%"/></span>
+                  <span className="suggestion"><SkeletonLine width="80%"/></span>
+                </div>)}
+            </div>
+            <div className="panel plan-placeholder">
+              <SkeletonLine width="70%" height={24}/>
+              <SkeletonToolbar/>
+              <SkeletonLine height={84}/>
+              <SkeletonChart title="Spending history"/>
+            </div>
+          </div>
+        </div>
       );
     case "accounts":
       return (
@@ -475,28 +488,6 @@ function ViewContent({
           <Panel>
             <SkeletonRows kind={view === "account-setup" ? "accounts" : "list"} count={5} />
           </Panel>
-        </>
-      );
-    case "plan":
-      return (
-        <>
-          <SkeletonSummary
-            labels={[
-              "Monthly net income",
-              "Planned monthly funding",
-              "Income less plan",
-            ]}
-          />
-          <SkeletonTable
-            columns={[
-              "Envelope",
-              "Planning basis",
-              "Monthly equivalent",
-              "Funding target",
-            ]}
-            count={6}
-            label="Loading monthly funding targets"
-          />
         </>
       );
     case "duplicates":

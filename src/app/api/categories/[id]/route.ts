@@ -49,7 +49,7 @@ export async function PATCH(
     if (accessCheck) return accessCheck;
     
     const body = (await request.json()) as UpdateCategoryRequest;
-    if ("expectedRevision" in body && "current_balance" in body && Object.keys(body).every(key => ["current_balance", "expectedRevision", "expectedBudgetId", "operationId"].includes(key))) {
+    if ("expectedRevision" in body && "current_balance" in body && Object.keys(body).every(key => ["current_balance", "expectedRevision", "expectedBudgetId", "operationId", "expectedAvailable"].includes(key))) {
       const guarded = body as UpdateCategoryRequest & { expectedRevision: string; expectedBudgetId: number; operationId: string };
       return executeEnvelopeCommand({ ...guarded, amount: guarded.current_balance, categoryId, expectedRevisions: { [categoryId]: guarded.expectedRevision } }, "set-balance");
     }

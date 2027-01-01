@@ -56,7 +56,7 @@ export function GuidedBuffer({ canEdit }: { canEdit: boolean }) {
         ) : (
           <>
             Set monthly envelope targets to estimate coverage.{" "}
-            <Link href="/new/plan">Review your plan →</Link>
+            <Link href="/new/budget">Review envelopes →</Link>
           </>
         )}
       </p>

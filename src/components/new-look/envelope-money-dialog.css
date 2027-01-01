@@ -1,0 +1,111 @@
+.nl-money-editor.nl-envelope-dialog {
+  --editor-pad: 22px;
+  padding: 0;
+  gap: 0;
+  max-width: min(476px, 94vw);
+  max-height: min(92dvh, 790px);
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.nl-money-editor > [data-slot="dialog-header"] {
+  padding: 18px var(--editor-pad) 12px;
+  text-align: left;
+  flex: none;
+}
+.nl-money-editor [data-slot="dialog-title"] { padding-right: 24px; }
+.nl-money-editor .nl-money-heading {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  font-size: 12px;
+  padding-top: 6px;
+}
+.nl-money-heading svg {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--primary);
+}
+.nl-money-heading span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.nl-money-heading b { display: block; font-size: 15px; color: var(--foreground); line-height: 1.3; }
+.nl-money-heading strong { font-size: 18px; letter-spacing: -.025em; }
+.nl-money-heading strong:not(.nl-negative) { color: var(--foreground); }
+.nl-money-editor .nl-envelope-tabs {
+  padding-inline: var(--editor-pad);
+  gap: 24px;
+  margin: 0;
+}
+.nl-money-editor .nl-envelope-tabs button {
+  padding: 9px 2px;
+  flex: none;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.nl-money-editor .nl-envelope-tabs button:focus-visible { outline-offset: -3px; }
+.nl-money-editor .nl-money-scroll {
+  padding: 17px var(--editor-pad);
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.nl-money-editor .nl-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  font-size: 13px;
+}
+.nl-money-editor .nl-form label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.nl-money-editor .nl-form input:not([type="checkbox"]), .nl-money-editor .nl-form select { width: 100%; min-width: 0; font-size: 14px; }
+.nl-money-editor .nl-form label, .nl-money-editor .nl-adjust-label button { font-weight: 550; }
+.nl-money-editor .nl-adjust-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; margin-bottom: 6px; }
+.nl-money-editor .nl-adjust-label button { font-size: 12px; }
+.nl-money-editor .nl-adjust-input { position: relative; }
+.nl-money-editor .nl-adjust-input > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); font-size: 16px; }
+.nl-money-editor .nl-form .nl-adjust-input input:not([type="checkbox"]) { padding-left: 29px; font-size: 17px; font-weight: 600; }
+.nl-money-editor .nl-dialog-summary { padding: 14px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.nl-money-editor .nl-dialog-summary > div { gap: 12px; margin: 0; }
+.nl-money-editor .nl-dialog-summary span { overflow-wrap: anywhere; }
+.nl-money-editor .nl-dialog-summary strong { white-space: nowrap; }
+.nl-money-editor .nl-dialog-summary > div:last-child > strong:not(.nl-negative) { color: var(--primary); }
+.nl-money-editor .nl-money-warning { color: var(--nl-warning); background: var(--nl-warning-background); border-radius: 8px; display: flex; align-items: flex-start; gap: 9px; padding: 12px; }
+.nl-money-warning svg { flex: none; margin-top: 1px; }
+.nl-money-editor .nl-envelope-month { margin-bottom: 12px; }
+.nl-money-editor .nl-activity-row { flex-wrap: wrap; }
+.nl-money-editor .nl-notice { margin: 0; }
+.nl-money-editor .nl-notice p { margin: 6px 0 10px; }
+.nl-money-editor .nl-error { margin: 0; overflow-wrap: anywhere; }
+.nl-money-editor > .nl-error { margin: 0 var(--editor-pad) 12px; max-height: 20dvh; overflow-y: auto; }
+.nl-money-editor .nl-form-actions {
+  flex: none;
+  margin: 0;
+  padding: 14px var(--editor-pad);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 560px) {
+  .nl-money-editor.nl-envelope-dialog { --editor-pad: 16px; }
+  .nl-money-editor .nl-money-heading { gap: 8px; }
+  .nl-money-heading b { font-size: 14px; }
+  .nl-money-heading strong, .nl-money-editor .nl-envelope-month strong { font-size: 16px; }
+  .nl-money-editor .nl-form input:not([type="checkbox"]), .nl-money-editor .nl-form select { font-size: 16px; }
+  .nl-money-editor .nl-form-actions { padding-bottom: calc(13px + env(safe-area-inset-bottom)); }
+  .nl-money-editor .nl-form-actions button { padding-inline: 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .nl-money-heading svg { display: none; }
+  .nl-money-editor .nl-envelope-tabs { gap: 17px; }
+  .nl-money-editor .nl-envelope-month { padding: 9px; gap: 7px; }
+  .nl-money-editor .nl-envelope-month strong { overflow-wrap: anywhere; }
+}
+@media (max-height: 560px) {
+  .nl-money-editor > [data-slot="dialog-header"] { padding-block: 8px 5px; gap: 2px; }
+  .nl-money-editor .nl-money-heading { padding-top: 0; }
+  .nl-money-editor .nl-envelope-tabs button { padding-block: 5px; min-height: 32px; }
+  .nl-money-editor .nl-form-actions { padding-block: 7px; }
+  .nl-money-editor .nl-money-scroll { padding-block: 10px; }
+}
+@media (forced-colors: active) {
+  .nl-money-editor .nl-envelope-tabs button[data-state="active"] { border-color: Highlight; }
+}

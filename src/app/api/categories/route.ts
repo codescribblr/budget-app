@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllCategories, createCategory } from '@/lib/supabase-queries';
+import { getActiveAccountId } from '@/lib/account-context';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import type { CreateCategoryRequest } from '@/lib/types';
 
@@ -32,7 +33,10 @@ export async function POST(request: NextRequest) {
     const accessCheck = await checkWriteAccess();
     if (accessCheck) return accessCheck;
 
-    const body = (await request.json()) as CreateCategoryRequest;
+    const { expectedBudgetId, ...body } = (await request.json()) as CreateCategoryRequest & { expectedBudgetId?: number };
+    if (expectedBudgetId !== undefined && (!Number.isSafeInteger(expectedBudgetId) || expectedBudgetId !== await getActiveAccountId())) {
+      return NextResponse.json({ error: 'The active budget changed. Reload before saving.', code: 'BUDGET_CHANGED' }, { status: 409 });
+    }
     const category = await createCategory(body);
     return NextResponse.json(category, { status: 201 });
   } catch (error: any) {

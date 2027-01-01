@@ -107,7 +107,7 @@ function GoalsContent() {
   }, [load, featuresLoading, data?.identity.activeAccountId, resourceVersion]);
   function openGoal(id: number | "new" | null, edit = false) {
     if (id === null && params.get("from") === "plan") {
-      router.push("/new/plan");
+      router.push("/new/budget");
       return;
     }
     const next = new URLSearchParams(params.toString());
@@ -640,7 +640,7 @@ function GoalDetails({
                 )}
                 {debt && category && (
                   <p>
-                    <Link href={`/new/budget/manage?edit=${category.id}`}>
+                    <Link href={`/new/budget?review=${category.id}`}>
                       Edit the payment envelope’s{" "}
                       {money(category.monthly_amount)} monthly target →
                     </Link>

@@ -662,7 +662,7 @@ function PaydayContent() {
         </div>
         {!envelopes.length && (
           <p className="nl-notice">
-            <Link href="/new/budget/manage?edit=new">
+            <Link href="/new/budget?action=new">
               Add your first envelope →
             </Link>
           </p>

@@ -1,7 +1,6 @@
 import {
   ArrowDownToLine,
   Banknote,
-  CalendarDays,
   ChartNoAxesCombined,
   Home,
   Inbox,
@@ -23,6 +22,8 @@ export interface Destination {
   icon: LucideIcon;
   /** Other words somebody might look for it by, like what the classic look calls it. */
   keywords: string;
+  /** A previous page name that should still match as closely as the current name. */
+  alias?: string;
   /** Budget tools it belongs to. It's there when any of them is on. */
   needs?: readonly FeatureName[];
 }
@@ -30,13 +31,12 @@ export interface Destination {
 /** The main menu, in order. Search lists these too. */
 export const navigation: readonly Destination[] = [
   { href: "/new", label: "Home", icon: Home, keywords: "dashboard overview available to save caught up" },
-  { href: "/new/budget", label: "Envelopes", icon: Mail, keywords: "budgets categories money left move transfer cover" },
+  { href: "/new/budget", label: "Envelopes", icon: Mail, alias: "Monthly plan", keywords: "budgets categories money left move transfer cover monthly plan amounts targets spending suggestions" },
   { href: "/new/accounts", label: "Accounts", icon: Landmark, keywords: "cash bank credit cards balances update" },
   { href: "/new/imports", label: "Import & review", icon: ArrowDownToLine, keywords: "upload csv file bank statement queue categorize" },
   { href: "/new/transactions", label: "Transactions", icon: ReceiptText, keywords: "spending purchases expenses history merchants stores" },
   { href: "/new/subscriptions", label: "Subscriptions", icon: Repeat, keywords: "bills recurring transactions upcoming due", needs: ["recurring_transactions"] },
   { href: "/new/reports", label: "Reports", icon: ChartNoAxesCombined, keywords: "spending review charts category merchants analysis" },
-  { href: "/new/plan", label: "Monthly plan", icon: CalendarDays, keywords: "budget amounts targets" },
   { href: "/new/income", label: "Income", icon: Banknote, keywords: "pay salary paycheck sources taxes" },
   { href: "/new/payday", label: "Allocate paycheck", icon: Wallet, keywords: "payday money movement fund envelopes assign distribute" },
   { href: "/new/goals", label: "Goals & buffer", icon: Target, keywords: "savings debt payoff targets income", needs: ["goals", "income_buffer"] },
