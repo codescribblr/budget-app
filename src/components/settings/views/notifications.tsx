@@ -23,6 +23,8 @@ import { useFeature } from "@/contexts/FeatureContext";
 import { usePathname } from "next/navigation";
 import { useResourceVersion } from "@/components/new-look/use-resource-version";
 import { budgetRequest } from "@/lib/budget-request";
+import { LowBalanceList } from "@/components/notifications/LowBalanceAlerts";
+import { LOW_BALANCE, lowBalanceThreshold } from "@/lib/notifications/low-balance";
 import { PushNotificationSetup } from "@/components/notifications/PushNotificationSetup";
 
 interface NotificationType {
@@ -62,6 +64,7 @@ export default function NotificationPreferencesPage() {
   const recurringTransactionsEnabled = useFeature("recurring_transactions");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [notificationTypes, setNotificationTypes] = useState<
     NotificationType[]
@@ -108,20 +111,29 @@ export default function NotificationPreferencesPage() {
   };
 
   const savePreference = async (typeId: string, patch: Record<string, unknown>) => {
-    if (saving || (modern && !userId)) return;
+    const guarded = modern || typeId === LOW_BALANCE;
+    if (savingRef.current || (guarded && !userId)) return;
+    savingRef.current = true;
     const current = preferences[typeId];
     dirty.current.add(typeId);
     setSaving(true); setSaveError("");
     try {
-      const result = await budgetRequest<{revision?: string}>(`/api/notifications/preferences/${typeId}`, {
-        ...patch, ...(modern ? {expectedRevision: current?.revision ?? null, expectedUserId: userId} : {}),
+      const result = await budgetRequest<{revision?: string; settings?: Record<string, unknown>}>(`/api/notifications/preferences/${typeId}`, {
+        ...patch, ...(guarded ? {expectedRevision: current?.revision ?? null, expectedUserId: userId} : {}),
       }, "PATCH");
       dirty.current.delete(typeId);
-      setPreferences(previous => ({ ...previous, [typeId]: { ...previous[typeId], ...patch, revision: result.revision } }));
+      const saved = patch.lowBalanceChoice ? { settings: result.settings } : patch;
+      setPreferences(previous => ({ ...previous, [typeId]: { ...previous[typeId], ...saved, revision: result.revision } }));
       void fetchData();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Your preference could not be saved.");
-    } finally { setSaving(false); }
+      const message = error instanceof Error ? error.message : "Your preference could not be saved.";
+      if (patch.lowBalanceChoice) {
+        dirty.current.delete(typeId);
+        void fetchData();
+        return message;
+      }
+      setSaveError(message);
+    } finally { savingRef.current = false; setSaving(false); }
   };
   const handleToggle = (typeId: string, channel: "email" | "inApp", enabled: boolean) =>
     savePreference(typeId, { [channel === "email" ? "emailEnabled" : "inAppEnabled"]: enabled });
@@ -223,7 +235,7 @@ export default function NotificationPreferencesPage() {
                   </div>
                   {type.description && (
                     <p className="text-sm text-muted-foreground">
-                      {type.description}
+                      {type.id === LOW_BALANCE ? "Get an alert when a balance or available credit drops below your alert amount." : type.description}
                     </p>
                   )}
                   <div className="notification-channels space-y-3 pl-4">
@@ -273,9 +285,9 @@ export default function NotificationPreferencesPage() {
                       />
                     </div>
                     <div className="pl-6 text-xs text-muted-foreground">
-                      Note: Notifications will always appear in the app (bell
-                      icon). This setting controls push notifications to your
-                      device.
+                      {type.id === LOW_BALANCE
+                        ? "Choose email or push notifications to receive low-balance alerts."
+                        : "Notifications will always appear in the app (bell icon). This setting controls push notifications to your device."}
                     </div>
                     {type.id === "recurring_transaction_upcoming" &&
                       isImplemented && (
@@ -320,20 +332,20 @@ export default function NotificationPreferencesPage() {
                           </Label>
                         </div>
                       )}
-                    {type.id === "budget_low_balance" && isImplemented && (
+                    {type.id === LOW_BALANCE && isImplemented && (
                       <div className="flex items-center gap-2 pl-6">
                         <Label
                           htmlFor={`${type.id}-threshold`}
                           className="text-sm"
                         >
-                          Alert when balance below
+                          Alert amount ($)
                         </Label>
                         <Input
                           id={`${type.id}-threshold`}
                           type="number"
-                          key={`${type.id}-threshold-${pref.settings?.low_balance_threshold ?? 100}`}
+                          key={`${type.id}-threshold-${lowBalanceThreshold(pref.settings)}`}
                           defaultValue={
-                            pref.settings?.low_balance_threshold ?? 100
+                            lowBalanceThreshold(pref.settings)
                           }
                           disabled={saving}
                           onFocus={() => dirty.current.add(type.id)}
@@ -344,6 +356,10 @@ export default function NotificationPreferencesPage() {
                             )
                               return;
                             const value = Number(e.target.value);
+                            if (value === lowBalanceThreshold(pref.settings)) {
+                              dirty.current.delete(type.id);
+                              return;
+                            }
                             handleSettingChange(
                               type.id,
                               "low_balance_threshold",
@@ -357,6 +373,10 @@ export default function NotificationPreferencesPage() {
                       </div>
                     )}
                   </div>
+                  {type.id === LOW_BALANCE && (
+                    <LowBalanceList pref={pref} userId={userId} disabled={saving}
+                      onChange={lowBalanceChoice => savePreference(type.id, { lowBalanceChoice })} />
+                  )}
                   {types.indexOf(type) < types.length - 1 && <Separator />}
                 </div>
               );

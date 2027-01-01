@@ -33,9 +33,11 @@ export async function guardedAccountUpdate(kind: "account" | "card", id: number,
   // Financial data and its audit are already committed. Ancillary failures must
   // never be reported as a failed save (which could cause a duplicate retry).
   try {
-    await createNetWorthSnapshot();
     if (kind === "account" && data.previous.balance !== data.record.balance)
       scheduleLowBalanceCheck(active!, id, data.previous.balance, data.record.balance);
+    if (kind === "card" && data.previous.available_credit !== data.record.available_credit)
+      scheduleLowBalanceCheck(active!, id, data.previous.available_credit, data.record.available_credit, "card");
+    await createNetWorthSnapshot();
   } catch (error) { console.error("Post-save account refresh failed", error); }
   return NextResponse.json(data.record);
 }

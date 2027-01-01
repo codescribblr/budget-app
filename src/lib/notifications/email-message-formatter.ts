@@ -90,11 +90,10 @@ export function formatPlainNotificationMessageHtml(message: string): string {
   return `${paragraph(intro)}${buildSimpleList(items)}`;
 }
 
-interface LowBalanceAccountMeta {
+type LowBalanceAccountMeta = {
   account_name: string;
-  balance: number;
   threshold: number;
-}
+} & ({ balance: number } | { available_credit: number });
 
 interface CategoryOverBudgetMeta {
   category_name: string;
@@ -116,13 +115,23 @@ function formatLowBalanceHtml(message: string, metadata?: Record<string, unknown
   }
 
   const intro = message.split('\n')[0]?.trim() || 'These accounts are below your alert threshold:';
-  const rows = accounts.map((account) => [
-    `<strong style="color: #0f172a;">${escapeHtml(account.account_name)}</strong>`,
-    `<span style="color: #dc2626; font-weight: 600;">${formatMoney(account.balance)}</span>`,
-    formatMoney(account.threshold),
-  ]);
-
-  return `${paragraph(escapeHtml(intro))}${buildItemTable(['Account', 'Balance', 'Threshold'], rows)}`;
+  const balances: string[][] = [];
+  const cards: string[][] = [];
+  for (const account of accounts) {
+    const card = 'available_credit' in account;
+    const amount = card ? account.available_credit : account.balance;
+    const rows = card ? cards : balances;
+    rows.push([
+      `<strong style="color: #0f172a;">${escapeHtml(account.account_name)}</strong>`,
+      `<span style="color: #dc2626; font-weight: 600;">${formatMoney(amount)}</span>`,
+      formatMoney(account.threshold),
+    ]);
+  }
+  return [
+    paragraph(escapeHtml(intro)),
+    balances.length ? buildItemTable(['Account', 'Balance', 'Threshold'], balances) : '',
+    cards.length ? buildItemTable(['Card', 'Available credit', 'Threshold'], cards) : '',
+  ].join('');
 }
 
 function formatCategoryOverBudgetHtml(message: string, metadata?: Record<string, unknown>): string {

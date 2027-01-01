@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { LOW_BALANCE, balanceKey, lowBalanceEnabled, lowBalanceThreshold, type BalanceKind } from '@/lib/notifications/low-balance';
 import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   createGroupedCategoryOverBudgetNotification,
@@ -12,7 +13,6 @@ import {
   getCurrentMonthKey,
 } from './monthly-spending';
 import {
-  accountEntityKey,
   categoryEntityKey,
   clearBudgetAlertEpisode,
   getEpisodeFromSettings,
@@ -23,9 +23,6 @@ import {
 const notificationService = new NotificationService();
 
 const BUDGET_CATEGORY_OVER_LIMIT = 'budget_category_over_limit';
-const BUDGET_LOW_BALANCE = 'budget_low_balance';
-
-const DEFAULT_LOW_BALANCE_THRESHOLD = 100;
 
 async function getBudgetAccountMemberUserIds(
   supabase: SupabaseClient,
@@ -48,15 +45,6 @@ async function getBudgetAccountMemberUserIds(
   if (account?.owner_id) ids.add(account.owner_id);
   members?.forEach((m) => ids.add(m.user_id));
   return Array.from(ids);
-}
-
-async function getLowBalanceThreshold(userId: string): Promise<number> {
-  const preferences = await notificationService.getUserPreferences(userId, BUDGET_LOW_BALANCE);
-  const threshold = preferences.settings?.low_balance_threshold;
-  if (typeof threshold === 'number' && threshold > 0) {
-    return threshold;
-  }
-  return DEFAULT_LOW_BALANCE_THRESHOLD;
 }
 
 /**
@@ -195,6 +183,7 @@ export async function checkCategoryOverBudgetAlerts(
 export async function checkLowBalanceAlerts(
   budgetAccountId: number,
   options?: {
+    kind?: BalanceKind;
     accountId?: number;
     previousBalance?: number;
     newBalance?: number;
@@ -203,66 +192,58 @@ export async function checkLowBalanceAlerts(
   const supabase = createServiceRoleClient();
   const now = new Date();
 
-  let accountsQuery = supabase
-    .from('accounts')
-    .select('id, name, balance')
-    .eq('account_id', budgetAccountId);
-
-  if (options?.accountId) {
-    accountsQuery = accountsQuery.eq('id', options.accountId);
+  // An immediate edit checks just the changed record. The daily scan checks both lists.
+  const target = options?.accountId;
+  const kind = options?.kind ?? 'account';
+  const records: { kind: BalanceKind; id: number; name: string; balance: number }[] = [];
+  if (!target || kind === 'account') {
+    let query = supabase.from('accounts').select('id, name, balance').eq('account_id', budgetAccountId);
+    if (target) query = query.eq('id', target);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const row of data ?? []) {
+      records.push({ kind: 'account', id: row.id, name: row.name, balance: Number(row.balance) });
+    }
   }
-
-  const { data: accounts, error } = await accountsQuery;
-  if (error) {
-    console.error('Error fetching accounts for low balance alerts:', error);
-    return { notificationsSent: 0 };
+  if (!target || kind === 'card') {
+    let query = supabase.from('credit_cards').select('id, name, available_credit').eq('account_id', budgetAccountId);
+    if (target) query = query.eq('id', target);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const row of data ?? []) {
+      if (row.available_credit != null)
+        records.push({ kind: 'card', id: row.id, name: row.name, balance: Number(row.available_credit) });
+    }
   }
+  if (!records.length) return { notificationsSent: 0 };
 
   const userIds = await getBudgetAccountMemberUserIds(supabase, budgetAccountId);
   let notificationsSent = 0;
 
   for (const userId of userIds) {
-    const preferences = await notificationService.getUserPreferences(userId, BUDGET_LOW_BALANCE);
-    const threshold = await getLowBalanceThreshold(userId);
+    const preferences = await notificationService.getUserPreferences(userId, LOW_BALANCE);
+    const threshold = lowBalanceThreshold(preferences.settings);
     const notificationsEnabled = preferences.inAppEnabled || preferences.emailEnabled;
-
     const lowAccounts: LowBalanceAccountItem[] = [];
 
-    for (const account of accounts || []) {
-      const isTargetAccount = options?.accountId === account.id;
-      const balance =
-        isTargetAccount && options?.newBalance !== undefined
-          ? options.newBalance
-          : Number(account.balance);
-
-      const entityKey = accountEntityKey(account.id);
-
+    for (const record of records) {
+      const balance = target ? options?.newBalance ?? record.balance : record.balance;
+      if (!Number.isFinite(balance)) continue;
+      const entityKey = balanceKey(record);
+      const episode = getEpisodeFromSettings(preferences.settings, budgetAccountId, entityKey);
       if (balance >= threshold) {
-        await clearBudgetAlertEpisode(
-          userId,
-          BUDGET_LOW_BALANCE,
-          budgetAccountId,
-          entityKey
-        );
+        // Recover even when muted. Turning it back on won't repeat a still-active alert.
+        if (episode?.active)
+          await clearBudgetAlertEpisode(userId, LOW_BALANCE, budgetAccountId, entityKey);
         continue;
       }
-
-      if (!notificationsEnabled) {
-        continue;
-      }
-
-      const episode = getEpisodeFromSettings(
-        preferences.settings,
-        budgetAccountId,
-        entityKey
-      );
-      if (!shouldSendBudgetAlert(episode, now)) {
-        continue;
-      }
+      if (!notificationsEnabled || !lowBalanceEnabled(preferences.settings, budgetAccountId, record) ||
+          !shouldSendBudgetAlert(episode, now)) continue;
 
       lowAccounts.push({
-        accountId: account.id,
-        accountName: account.name,
+        kind: record.kind,
+        accountId: record.id,
+        accountName: record.name,
         balance,
         threshold,
       });
@@ -276,9 +257,9 @@ export async function checkLowBalanceAlerts(
       for (const item of lowAccounts) {
         await recordBudgetAlertSent(
           userId,
-          BUDGET_LOW_BALANCE,
+          LOW_BALANCE,
           budgetAccountId,
-          accountEntityKey(item.accountId),
+          balanceKey({ kind: item.kind, id: item.accountId }),
           now
         );
       }
@@ -341,9 +322,11 @@ export function scheduleLowBalanceCheck(
   budgetAccountId: number,
   accountId: number,
   previousBalance: number,
-  newBalance: number
+  newBalance: number,
+  kind: BalanceKind = 'account'
 ): void {
   void checkLowBalanceAlerts(budgetAccountId, {
+    kind,
     accountId,
     previousBalance,
     newBalance,

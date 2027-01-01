@@ -1,4 +1,5 @@
 import { NotificationService } from './notification-service';
+import { LOW_BALANCE, type BalanceKind } from './low-balance';
 
 const service = new NotificationService();
 
@@ -11,8 +12,10 @@ export interface CategoryOverBudgetItem {
 }
 
 export interface LowBalanceAccountItem {
+  kind: BalanceKind;
   accountId: number;
   accountName: string;
+  /** The recorded balance for cash accounts or available credit for cards. */
   balance: number;
   threshold: number;
 }
@@ -82,33 +85,48 @@ export async function createGroupedLowBalanceNotification(
   const actionUrl = `${baseUrl}/accounts`;
 
   const count = accounts.length;
-  const title =
-    count === 1
-      ? `Low balance: ${accounts[0].accountName}`
-      : `${count} accounts have low balances`;
-
-  const lines = accounts.map(
-    (a) =>
-      `${a.accountName}: ${formatMoney(a.balance)} (threshold: ${formatMoney(a.threshold)})`
-  );
-  const message =
-    count === 1
-      ? `${accounts[0].accountName} balance is ${formatMoney(accounts[0].balance)}, below your ${formatMoney(accounts[0].threshold)} alert threshold.`
+  const first = accounts[0];
+  const cardCount = accounts.filter((a) => a.kind === 'card').length;
+  let title: string;
+  let message: string;
+  if (!cardCount) {
+    title = count === 1 ? `Low balance: ${first.accountName}` : `${count} accounts have low balances`;
+    const lines = accounts.map(
+      (a) => `${a.accountName}: ${formatMoney(a.balance)} (threshold: ${formatMoney(a.threshold)})`
+    );
+    message = count === 1
+      ? `${first.accountName} balance is ${formatMoney(first.balance)}, below your ${formatMoney(first.threshold)} alert threshold.`
       : `These accounts are below your alert threshold:\n${lines.join('\n')}`;
+  } else if (count === 1) {
+    title = `Low available credit on ${first.accountName}`;
+    message = `You have ${formatMoney(first.balance)} in available credit on ${first.accountName}, below your ${formatMoney(first.threshold)} alert threshold.`;
+  } else {
+    const cardsOnly = cardCount === count;
+    title = cardsOnly ? `${count} cards have low available credit` : 'Low balances and low available credit';
+    const intro = cardsOnly
+      ? 'Available credit on these cards is below your alert thresholds.'
+      : 'These accounts and cards are below your alert thresholds.';
+    const lines = accounts.map((a) => {
+      const amount = a.kind === 'card' ? 'available credit' : 'balance';
+      return `${a.accountName} — ${amount} ${formatMoney(a.balance)} (below ${formatMoney(a.threshold)})`;
+    });
+    message = [intro, ...lines].join('\n');
+  }
 
   return service.createNotification({
     userId,
     budgetAccountId,
-    notificationTypeId: 'budget_low_balance',
+    notificationTypeId: LOW_BALANCE,
     title,
     message,
     actionUrl,
     actionLabel: 'View Accounts',
     metadata: {
       accounts: accounts.map((a) => ({
-        account_id: a.accountId,
+        ...(a.kind === 'card'
+          ? { credit_card_id: a.accountId, available_credit: a.balance }
+          : { account_id: a.accountId, balance: a.balance }),
         account_name: a.accountName,
-        balance: a.balance,
         threshold: a.threshold,
       })),
     },

@@ -1,6 +1,4 @@
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { NotificationService } from '@/lib/notifications/notification-service';
-import { getCurrentMonthKey } from './monthly-spending';
 
 function monthKeyFromDate(date: Date): string {
   const year = date.getFullYear();
@@ -64,39 +62,71 @@ export function getEpisodeFromSettings(
   return episodes[scopedEpisodeKey(budgetAccountId, entityKey)];
 }
 
-const notificationService = new NotificationService();
+const MAX_WRITE_ATTEMPTS = 5;
 
+/** A preference edit or another alert can change the same JSON between reading and writing. */
 async function persistEpisodeSettings(
   userId: string,
   notificationTypeId: string,
-  settings: Record<string, unknown>
+  key: string,
+  sentAt: Date | null
 ): Promise<void> {
   const supabase = createServiceRoleClient();
+  const observedAt = sentAt ?? new Date();
 
-  const { data: existing } = await supabase
-    .from('user_notification_preferences')
-    .select('id, email_enabled, in_app_enabled, push_enabled')
-    .eq('user_id', userId)
-    .eq('notification_type_id', notificationTypeId)
-    .maybeSingle();
-
-  if (existing) {
-    await supabase
+  for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+    const { data: existing, error } = await supabase
       .from('user_notification_preferences')
-      .update({ settings, updated_at: new Date().toISOString() })
-      .eq('id', existing.id);
-    return;
+      .select('id, revision, settings')
+      .eq('user_id', userId)
+      .eq('notification_type_id', notificationTypeId)
+      .maybeSingle();
+    if (error) throw error;
+
+    const settings = existing?.settings ?? {};
+    const episodes: EpisodeMap = settings.episodes ?? {};
+    const previous = episodes[key];
+    if (!sentAt && !previous?.active) return;
+    if (previous?.lastNotifiedAt && Date.parse(previous.lastNotifiedAt) > observedAt.getTime()) return;
+
+    const episode = sentAt
+      ? { active: true, lastNotifiedAt: sentAt.toISOString(), lastNotifiedMonth: monthKeyFromDate(sentAt) }
+      : { ...previous, active: false };
+    const nextSettings = { ...settings, episodes: { ...episodes, [key]: episode } };
+
+    if (existing) {
+      const updated = await supabase
+        .from('user_notification_preferences')
+        .update({ settings: nextSettings, updated_at: new Date().toISOString() })
+        .eq('id', existing.id)
+        .eq('revision', existing.revision)
+        .select('id');
+      if (updated.error) throw updated.error;
+      if (updated.data?.length) return;
+      // Another writer won. Read its settings and reapply just this episode.
+      continue;
+    }
+
+    const defaults = await supabase
+      .from('notification_types')
+      .select('default_email_enabled, default_in_app_enabled, default_push_enabled')
+      .eq('id', notificationTypeId)
+      .single();
+    if (defaults.error) throw defaults.error;
+
+    const inserted = await supabase.from('user_notification_preferences').insert({
+      user_id: userId,
+      notification_type_id: notificationTypeId,
+      email_enabled: defaults.data.default_email_enabled ?? true,
+      in_app_enabled: defaults.data.default_in_app_enabled ?? true,
+      push_enabled: defaults.data.default_push_enabled ?? true,
+      settings: nextSettings,
+    });
+    if (!inserted.error) return;
+    if (inserted.error.code !== '23505') throw inserted.error;
   }
 
-  const defaults = await notificationService.getUserPreferences(userId, notificationTypeId);
-  await supabase.from('user_notification_preferences').insert({
-    user_id: userId,
-    notification_type_id: notificationTypeId,
-    email_enabled: defaults.emailEnabled,
-    in_app_enabled: defaults.inAppEnabled,
-    push_enabled: defaults.pushEnabled,
-    settings,
-  });
+  throw new Error('Notification preferences kept changing while saving a budget alert.');
 }
 
 /**
@@ -108,24 +138,7 @@ export async function clearBudgetAlertEpisode(
   budgetAccountId: number,
   entityKey: string
 ): Promise<void> {
-  const preferences = await notificationService.getUserPreferences(userId, notificationTypeId);
-  const episodes = { ...(preferences.settings?.episodes as EpisodeMap | undefined) };
-  const key = scopedEpisodeKey(budgetAccountId, entityKey);
-  const existing = episodes[key];
-
-  if (!existing?.active) {
-    return;
-  }
-
-  episodes[key] = {
-    ...existing,
-    active: false,
-  };
-
-  await persistEpisodeSettings(userId, notificationTypeId, {
-    ...preferences.settings,
-    episodes,
-  });
+  await persistEpisodeSettings(userId, notificationTypeId, scopedEpisodeKey(budgetAccountId, entityKey), null);
 }
 
 /**
@@ -138,24 +151,7 @@ export async function recordBudgetAlertSent(
   entityKey: string,
   now: Date = new Date()
 ): Promise<void> {
-  const preferences = await notificationService.getUserPreferences(userId, notificationTypeId);
-  const episodes = { ...(preferences.settings?.episodes as EpisodeMap | undefined) };
-  const key = scopedEpisodeKey(budgetAccountId, entityKey);
-
-  episodes[key] = {
-    active: true,
-    lastNotifiedAt: now.toISOString(),
-    lastNotifiedMonth: getCurrentMonthKey(),
-  };
-
-  await persistEpisodeSettings(userId, notificationTypeId, {
-    ...preferences.settings,
-    episodes,
-  });
-}
-
-export function accountEntityKey(accountId: number): string {
-  return `account:${accountId}`;
+  await persistEpisodeSettings(userId, notificationTypeId, scopedEpisodeKey(budgetAccountId, entityKey), now);
 }
 
 export function categoryEntityKey(categoryId: number): string {

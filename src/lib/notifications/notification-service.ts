@@ -2,6 +2,7 @@ import { APP_ICON, NOTIFICATION_BADGE } from "@/lib/branding";
 import { createServiceRoleClient } from '../supabase/server';
 import { sendEmail, renderEmailTemplate } from '../email-utils';
 import { buildNotificationMessageHtml } from './email-message-formatter';
+import { LOW_BALANCE } from './low-balance';
 import { alertLink } from '../notification-utils';
 import { alertTitle } from './budget';
 import { isNotificationAction, NOTIFICATION_MARKER } from './delivery-link';
@@ -124,15 +125,18 @@ export class NotificationService {
     const supabase = createServiceRoleClient();
 
     // Check user preferences first
-    const { data: userPrefs } = await supabase
+    const { data: userPrefs, error } = await supabase
       .from('user_notification_preferences')
-      .select('email_enabled, in_app_enabled, push_enabled, settings')
+      .select('email_enabled, in_app_enabled, push_enabled, settings, revision')
       .eq('user_id', userId)
       .eq('notification_type_id', notificationTypeId)
       .single();
 
+    // An unavailable preferences store must not turn muted accounts back on.
+    if (notificationTypeId === LOW_BALANCE && error && error.code !== 'PGRST116') throw error;
     if (userPrefs) {
       return {
+        revision: userPrefs.revision,
         emailEnabled: userPrefs.email_enabled,
         inAppEnabled: userPrefs.in_app_enabled,
         pushEnabled: userPrefs.push_enabled ?? true,

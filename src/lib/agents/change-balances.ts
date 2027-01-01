@@ -180,6 +180,9 @@ export async function changeBalances(reader: BudgetReader, input: z.infer<typeof
     // It is saved. Nothing after this may make it look like it wasn't.
     await createNetWorthSnapshot().catch((error) => console.error('Snapshot after an agent change failed:', error));
     for (const { record, previous, proposed } of updates) {
+      if (record.kind === 'credit_card' && previous.available_credit !== undefined && proposed.available_credit !== undefined &&
+          previous.available_credit !== proposed.available_credit)
+        scheduleLowBalanceCheck(reader.budgetId, record.id, previous.available_credit, proposed.available_credit, 'card');
       if (record.kind === 'bank_account') scheduleLowBalanceCheck(reader.budgetId, record.id, previous.balance, proposed.balance);
     }
   }

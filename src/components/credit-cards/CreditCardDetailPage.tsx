@@ -1,5 +1,6 @@
 'use client';
 
+import { LowBalanceDetail } from "@/components/notifications/LowBalanceAlerts";
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -142,6 +143,7 @@ export default function CreditCardDetailPage({ creditCardId }: { creditCardId: s
 
       {creditCard.id && (
         <>
+          <LowBalanceDetail item={{ kind: "card", id: creditCard.id, name: creditCard.name }} />
           <CreditCardBalanceChart creditCardId={creditCard.id} />
           <CreditCardBalanceAudit creditCardId={creditCard.id} />
         </>

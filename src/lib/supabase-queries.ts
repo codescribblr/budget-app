@@ -689,6 +689,10 @@ export async function updateCreditCard(
       'manual_edit'
     );
     
+    if (Number(oldAvailableCredit) !== Number(creditCard.available_credit)) {
+      const { scheduleLowBalanceCheck } = await import('@/lib/budget/budget-alert-check');
+      scheduleLowBalanceCheck(accountId, id, oldAvailableCredit, creditCard.available_credit, 'card');
+    }
     // Create net worth snapshot
     const { createNetWorthSnapshot } = await import('./audit/account-balance-audit');
     await createNetWorthSnapshot();

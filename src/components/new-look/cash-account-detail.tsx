@@ -1,4 +1,5 @@
 "use client";
+import { LowBalanceDetail } from "@/components/notifications/LowBalanceAlerts";
 import { CarriedDebt } from "./carried-debt";
 import { useState } from "react";
 import Link from "next/link";
@@ -212,6 +213,7 @@ function AccountDetail({ kind, id }: { kind: CashKind; id: number }) {
               </div>
             )}
           </section>
+          {!missing && <LowBalanceDetail item={{ kind, id, name: record.name }} />}
           <CashAccountActivity kind={kind} id={id} />
         </div>
         <aside className="nl-cash-aside">
