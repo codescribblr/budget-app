@@ -29,7 +29,8 @@ import { BudgetProvider, BudgetScope } from "./budget-context";
 import { FeedbackDialog } from "./feedback-dialog";
 import { FloatingAssistant } from "./assistant/workspace";
 import { Tour } from "./tour/tour";
-import { hasTool, navigation } from "./navigation";
+import { NavigationBlank } from "./home-skeleton";
+import { findDestination, hasTool, navigation, navigationGroups } from "./navigation";
 import { QuickSearch } from "./search/quick-search";
 import { usePopupViewport } from "./use-popup-viewport";
 import "./new-look.css";
@@ -72,18 +73,17 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
   }
   const features = useFeatures();
   const { current } = useBudgets();
-  const visibleLinks = navigation.filter(({ needs }) => hasTool(needs, features));
   const assistantEnabled = hasTool(["ai_chat"], features);
-  const activeLink = visibleLinks.find(
-    (link) =>
-      (link.href === "/new/accounts" &&
-        (pathname.startsWith("/new/loans") ||
-          pathname.startsWith("/new/investments") ||
-          pathname.startsWith("/new/credit-cards") ||
-          pathname.startsWith("/new/pending-checks"))) ||
-      pathname === link.href ||
-      (link.href !== "/new" && pathname.startsWith(`${link.href}/`)),
-  );
+  // Until we know which tools are on, a page that needs one keeps its place, so nothing moves under a click.
+  const waiting = features.loading;
+  const groups = navigationGroups
+    .map(({ label, links }) => ({ label, links: links.filter(({ needs }) => (waiting && needs) || hasTool(needs, features)) }))
+    .filter(({ links }) => links.length);
+  const activeLink = findDestination(groups.flatMap(({ links }) => links), pathname);
+  const pageName = pathname.startsWith("/new/settings") ? "Settings"
+    : pathname.startsWith("/new/notifications") ? "Notifications"
+    : pathname === UNAVAILABLE ? "Your budgets"
+    : findDestination(navigation, pathname)?.label ?? "New look";
   return (
     <SubscriptionProvider>
       <SidebarProvider open={true}>
@@ -149,21 +149,26 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   <X size={20} />
                 </button>
               </div>
-              <p className="nl-eyebrow nl-nav-label">Your budget</p>
-              <nav>
-                {visibleLinks.map(({ href, label, icon: Icon }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={activeLink?.href === href ? "active" : ""}
-                    aria-current={
-                      activeLink?.href === href ? "page" : undefined
-                    }
-                    onClick={() => setMenu(false)}
-                  >
-                    <Icon size={18} />
-                    {label}
-                  </Link>
+              <nav className="nl-nav" aria-busy={waiting}>
+                {groups.map(({ label, links }, at) => (
+                  <div key={label ?? "start"} className="nl-nav-group">
+                    {label && <p id={`nl-nav-${at}`}>{label}</p>}
+                    <ul role="list" aria-labelledby={label && `nl-nav-${at}`}>
+                      {links.map(({ href, label, icon: Icon, needs }) => waiting && needs ? <NavigationBlank key={href} /> : (
+                        <li key={href}>
+                          <Link
+                            href={href}
+                            className={activeLink?.href === href ? "active" : ""}
+                            aria-current={activeLink?.href === href ? "page" : undefined}
+                            onClick={() => setMenu(false)}
+                          >
+                            <Icon size={18} aria-hidden="true" />
+                            {label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
               </nav>
               <div className="nl-sidebar-bottom">
@@ -213,9 +218,7 @@ export function NewLookLayout({ children }: { children: React.ReactNode }) {
                   <BudgetSwitcher compact="phone" />
                   <span className="nl-breadcrumb">
                     <b className="nl-breadcrumb-budget">{current?.accountName ?? "Your budget"}</b> <span>/</span>{" "}
-                    {pathname.startsWith("/new/settings")
-                      ? "Settings"
-                      : activeLink?.label || (pathname === UNAVAILABLE ? "Your budgets" : "New look")}
+                    {pageName}
                     {pathname.endsWith("/manage") ? " / Setup" : ""}
                   </span>
                   <div className="nl-top-actions">
