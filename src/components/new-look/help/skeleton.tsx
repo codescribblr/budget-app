@@ -14,12 +14,29 @@ function LinkBones({ count }: { count: number }) {
   );
 }
 
+export function AttentionBones() {
+  return (
+    <section className="nl-help-now">
+      <h2>In your budget right now</h2>
+      <ul>
+        {[46, 34].map((width) => (
+          <li key={width}>
+            <div><SkeletonLine width={`${width}%`} height={17} /><SkeletonLine width={`${width + 25}%`} height={13} /></div>
+            <div className="nl-help-now-links"><SkeletonLine width={96} height={36} /></div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function HelpSkeleton({ view }: { view: "help" | "help-article" | "help-contact" }) {
   if (view === "help")
     return (
       <div className="nl-help">
         <h1>What do you need help with?</h1>
         <div className="nl-help-search nl-help-search-blank"><Search size={18} /><SkeletonLine width={170} height={16} /></div>
+        <AttentionBones />
         <div className="nl-help-groups">
           {Object.values(helpGroups).map(({ title, detail }) => <section key={title}><h2>{title}</h2><p>{detail}</p><LinkBones count={4} /></section>)}
         </div>

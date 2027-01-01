@@ -48,7 +48,7 @@
 .nl-help article > * { max-width: 100%; }
 .nl-help article > :is(section, dl) { width: 100%; }
 .nl-help-answer { font-size: 17px; line-height: 1.6; margin-top: -12px; }
-.nl-help :is(article, .nl-help-email, .nl-help-helpful) :is(p, dd) a:not(.nl-primary, .nl-secondary) { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.nl-help :is(article, .nl-help-helpful) :is(p, dd) a:not(.nl-primary, .nl-secondary), .nl-help .nl-help-email a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .nl-help article strong { font-weight: 650; }
 .nl-help-note { width: 100%; padding: 12px 15px; border-radius: 8px; background: var(--nl-warning-background); color: var(--nl-warning); }
 .nl-help article .nl-help-note a { color: inherit; font-weight: 600; }

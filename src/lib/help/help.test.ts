@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { currentInterfacePath, interfaceRoute } from "../new-look";
+import { worksWithoutBudget } from "../tab-budget";
 import { articlesFor, helpArticle, helpArticles } from "./articles";
 import { classicHelpPath, helpFrom, movedHelp, newHelpPath } from "./moved";
 import { findHelp } from "./search";
@@ -123,5 +124,13 @@ describe("help search", () => {
     expect(findHelp("zzqx")).toEqual([]);
     expect(findHelp("  ")).toEqual([]);
     expect(findHelp("?!")).toEqual([]);
+  });
+});
+
+describe("help without a budget", () => {
+  it("opens for somebody who was removed from their only budget", () => {
+    for (const page of ["/new/help", "/new/help/contact", ...helpArticles.map(({ slug }) => `/new/help/${slug}`)])
+      expect(worksWithoutBudget(page), page).toBe(true);
+    expect(worksWithoutBudget("/new/helpful")).toBe(false);
   });
 });

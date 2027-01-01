@@ -131,6 +131,31 @@ describe('notification links from email and push', () => {
   });
 });
 
+describe('old help links', () => {
+  const request = (path: string, look = 'new', headers = {}) => new NextRequest('https://localhost:38569' + path, {
+    headers: { cookie: 'budget-interface=' + look, ...headers },
+  });
+  beforeEach(() => { auth.user = { id: 'synthetic-user' }; });
+  it.each([
+    ['/help', '/new/help'],
+    ['/help/features/csv-import', '/new/help/import-transactions'],
+    ['/help/budgets/rentals', '/new/help/second-budget#rentals'],
+    ['/help/wizards/budget-setup', '/new/help/start-here'],
+    ['/help/support/report-bug', '/new/help/contact'],
+    ['/help/a-page-we-never-had', '/new/help'],
+  ])('opens %s as %s in the new interface', async (old, article) => {
+    expect((await middleware(request(old))).headers.get('location')).toBe('https://budget-stage.jrwdev.com' + article);
+  });
+  it('keeps classic help for the classic interface', async () => {
+    for (const input of [
+      request('/help', 'classic'),
+      request('/help/features/csv-import', 'classic'),
+      request('/help/features/csv-import', 'new', { 'sec-fetch-dest': 'empty' }),
+      request('/new/help/got-paid'),
+    ]) expect((await middleware(input)).headers.get('location')).toBeNull();
+  });
+});
+
 describe('maintenance middleware precedence', () => {
   it('blocks a callback before session exchange and before old-host redirect', async () => {
     vi.stubEnv('APP_MAINTENANCE_MODE', 'on');

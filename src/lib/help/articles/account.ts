@@ -78,7 +78,7 @@ export const account: HelpArticle[] = [
       { title: "Hide what doesn’t belong", text: "Open the charge and choose **Hide it**. That hides it for everyone in the budget." },
     ],
     more: [
-      { title: "One is missing", text: "Most need two or three charges before we can tell they repeat. Keep [importing](/new/imports), and it’ll show up." },
+      { title: "One is missing", text: "Well-known subscriptions show up after one charge. Other bills take two or three, so keep [importing](/new/imports)." },
       { title: "Can you cancel one for me?", text: "No. Cancel with the company. Once the charges stop, we’ll list it as one that looks stopped." },
       { title: "I don’t see this page", text: "It’s part of Premium. The budget’s owner can turn on **Subscriptions & Bills** in [Budget tools](/new/settings/features)." },
     ],
