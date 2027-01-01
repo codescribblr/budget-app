@@ -306,12 +306,93 @@
   color: var(--accent-foreground);
   font-weight: 650;
 }
+.nl-brand:has(+ .nl-nav) {
+  margin-bottom: 12px;
+}
+.nl-sidebar .nl-nav {
+  gap: 14px;
+}
+.nl-nav-group > p {
+  padding: 0 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.nl-nav-group > ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-sidebar .nl-nav a,
+.nl-nav-blank {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px 10px;
+  line-height: 20px;
+}
+.nl-nav a > svg {
+  flex: none;
+}
+.nl-nav ~ .nl-sidebar-bottom {
+  padding-top: 20px;
+  gap: 1px;
+}
+.nl-nav ~ .nl-sidebar-bottom > :is(a, button):not([data-slot]) {
+  min-height: 32px;
+  padding: 5px 10px;
+  gap: 10px;
+}
 .nl-sidebar-bottom {
   margin-top: auto;
   display: grid;
   padding-top: 26px;
   gap: 3px;
   font-size: 12px;
+}
+/* A short laptop screen. */
+@media (min-width: 701px) and (max-height: 960px) {
+  .nl-sidebar:has(> .nl-nav) {
+    padding-block: 12px;
+  }
+  .nl-sidebar .nl-nav {
+    gap: 9px;
+  }
+  .nl-nav-group > p {
+    padding-bottom: 2px;
+  }
+  .nl-sidebar .nl-nav a,
+  .nl-nav-blank,
+  .nl-nav ~ .nl-sidebar-bottom > :is(a, button):not([data-slot]) {
+    min-height: 30px;
+    padding-block: 3px;
+  }
+  .nl-nav ~ .nl-sidebar-bottom {
+    padding-top: 12px;
+  }
+}
+/* The narrow sidebar still fits the longest name on one line. */
+@media (min-width: 701px) and (max-width: 1150px) {
+  .nl-sidebar:has(> .nl-nav) {
+    padding-inline: 8px;
+  }
+  .nl-sidebar .nl-nav a {
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+/* Fingers need more room than a mouse. */
+@media (max-width: 700px), (pointer: coarse) {
+  .nl-sidebar .nl-nav a,
+  .nl-nav-blank,
+  .nl-nav ~ .nl-sidebar-bottom > :is(a, button):not([data-slot]) {
+    min-height: 44px;
+  }
 }
 .nl-workspace {
   margin-left: 220px;
@@ -2393,7 +2474,6 @@ button.nl-activity-link {
 .nl-skeleton-worth { display: flex; flex-direction: column; gap: 12px; margin: 8px 0; }
 .nl-available-buffer > .nl-skeleton-copy { margin-top: 12px; }
 .nl-skeleton-brand { display: flex; align-items: center; gap: 12px; }
-.nl-skeleton-navigation { display: flex; flex-direction: column; gap: 28px; padding: 14px 16px; }
 .nl-loading-preview { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 @media (max-width: 600px) {
   .nl-available-buffer-actions > .nl-skeleton { height: 44px !important; }
