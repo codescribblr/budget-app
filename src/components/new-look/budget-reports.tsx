@@ -76,9 +76,6 @@ function BudgetReportsContent({ params }: { params: URLSearchParams }) {
         <summary>More reports</summary>
         <div>
           <Link href="/reports/tags">Tag reports (classic) ↗</Link>
-          <Link href="/reports/retirement-planning">
-            Retirement forecast (classic) ↗
-          </Link>
         </div>
       </details>
     </div>

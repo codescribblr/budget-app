@@ -60,6 +60,7 @@ export type SkeletonView =
   | "plan-report"
   | "envelope-report"
   | "net-worth"
+  | "retirement"
   | "move-accounts"
   | "account-move"
   | "settings";
@@ -162,6 +163,11 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Track investments and other assets separately from the cash you use for everyday budgeting.",
   ],
   "holding-detail": ["Your accounts", "Account details", ""],
+  retirement: [
+    "Looking ahead",
+    "Retirement",
+    "When you could stop working, whether your money would last, and what would change that.",
+  ],
   reports: reportHeading,
   "past-report": reportHeading,
   "trends-report": reportHeading,
@@ -682,6 +688,48 @@ function ViewContent({
       return <PlanSkeleton />;
     case "envelope-report":
       return <EnvelopeSkeleton />;
+    case "retirement":
+      return (
+        <div className="nl-retirement">
+          <section className="nl-retire-answer">
+            <div className="nl-retire-range">
+              <p className="nl-eyebrow">You could retire</p>
+              <SkeletonLine width="70%" height={42} />
+              <SkeletonLine width="95%" />
+            </div>
+            <div className="nl-retire-standing">
+              <p className="nl-eyebrow">Your plan</p>
+              <SkeletonLine width={130} height={26} />
+              <SkeletonLine width="90%" />
+              <SkeletonLine width="60%" />
+            </div>
+          </section>
+          <div className="nl-retire-try">
+            <section className="nl-panel nl-retire-controls">
+              <h2>Try a change</h2>
+              {["Retire at", "Spend each month then", "Save each month until then", "Start Social Security at"].map((label) => (
+                <div className="nl-retire-control" key={label}>
+                  <div className="nl-retire-control-top"><span>{label}</span><SkeletonLine width={64} height={24} /></div>
+                  <SkeletonLine height={8} />
+                  <SkeletonLine width="75%" height={10} />
+                </div>
+              ))}
+            </section>
+            <SkeletonChart title="Your savings as you get older" />
+          </div>
+          <section className="nl-retire-levers">
+            <h2>What would change your answer most</h2>
+            <div>
+              {["Things you can do", "Things you can’t control"].map((label) => (
+                <section className="nl-panel nl-skeleton-copy" key={label}>
+                  <h3>{label}</h3>
+                  {[0, 1, 2].map((row) => <SkeletonLine key={row} height={38} />)}
+                </section>
+              ))}
+            </div>
+          </section>
+        </div>
+      );
     case "net-worth":
       return (
         <>

@@ -16,7 +16,6 @@ import {
   ListOrdered,
   Mail,
   Mails,
-  Palmtree,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -81,7 +80,6 @@ export const morePages: readonly Destination[] = [
 export const classicPages: readonly Destination[] = [
   { href: "/tags", label: "Manage tags", icon: Tag, keywords: "labels rename delete", needs: ["tags"] },
   { href: "/reports/tags", label: "Tag reports", icon: Tags, keywords: "spending by tag trips projects", needs: ["tags"] },
-  { href: "/reports/retirement-planning", label: "Retirement forecast", icon: Palmtree, keywords: "planning social security rmd future", needs: ["retirement_planning"] },
 ];
 
 /** Each opens a form that's ready to fill in. Only somebody who can edit the budget sees them. */

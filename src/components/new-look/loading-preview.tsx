@@ -39,6 +39,7 @@ const views = [
   ["/new/reports?view=plan", "Plan check"],
   ["/new/reports?view=envelope", "One envelope"],
   ["/new/reports/net-worth", "Net worth"],
+  ["/new/retirement", "Retirement"],
   ["/new/settings/account", "Manage budgets"],
   ["/new/settings/account/move", "Move accounts"],
   ["/new/settings/account/move/1", "A finished move"],
