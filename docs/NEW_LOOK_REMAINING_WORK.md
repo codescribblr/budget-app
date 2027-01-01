@@ -99,7 +99,7 @@ Done when users can investigate meaningful changes across time and act from the 
 
 Search opens from the top bar on every size of screen, or with ⌘K (Ctrl+K on Windows). It finds pages, settings, help articles, quick actions, envelopes, accounts, cards, loans, assets, goals, subscriptions, tags, and transactions in the current budget, and can open another budget. People with view-only access aren't offered anything that adds. A tool that's turned off isn't listed, except that an owner is offered the way to turn it on.
 
-Main menu pages come from `src/components/new-look/navigation.ts` and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
+Main menu pages come from `src/components/new-look/navigation.ts` ([how the menu is grouped](NEW_LOOK_NAVIGATION.md)) and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
 
 ### N09 — Notification inbox and detail views
 
