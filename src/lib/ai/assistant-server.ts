@@ -7,7 +7,7 @@ import {
 } from "@/lib/subscription-utils";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { USER_LIMITS } from "./constants";
-import type { ChatQuota } from "./report-definition";
+import type { ChatQuota, SavedReport } from "./report-definition";
 
 export class AssistantError extends Error {
   constructor(
@@ -136,13 +136,17 @@ export async function readConversation(scope: Scope, id: string) {
   return data;
 }
 export const reportColumns =
-  "id,title,conversation_id,created_at,cadence,next_review";
+  "id,title,conversation_id,created_at,cadence,next_review,ai_conversations!inner(account_id,user_id,is_archived)";
+type ReportRow = Omit<SavedReport, "chatRemoved"> & {
+  ai_conversations: { is_archived: boolean | null };
+};
+export function savedReport<T extends ReportRow>({ ai_conversations, ...report }: T) {
+  return { ...report, chatRemoved: ai_conversations.is_archived === true };
+}
 export async function readReport(scope: Scope, id: string) {
   const { data, error } = await scope.supabase
     .from("ai_reports")
-    .select(
-      reportColumns + ",definition,ai_conversations!inner(account_id,user_id)",
-    )
+    .select(reportColumns + ",definition")
     .eq("id", id)
     .eq("ai_conversations.user_id", scope.userId)
     .eq("ai_conversations.account_id", scope.accountId)
@@ -154,7 +158,5 @@ export async function readReport(scope: Scope, id: string) {
       404,
     );
   // Dynamic selection includes an embedded membership filter.
-  return data as unknown as import("./report-definition").SavedReport & {
-    definition: unknown;
-  };
+  return savedReport(data as unknown as ReportRow & { definition: unknown });
 }

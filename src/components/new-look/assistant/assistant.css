@@ -142,6 +142,7 @@
 }
 .ba-row span,
 .ba-ideas button span,
+.ba-idea-loading > span:last-child,
 .ba-report-link span {
   display: grid;
   min-width: 0;
@@ -157,6 +158,77 @@
 .ba-row[aria-current="page"],
 .ba-row:hover {
   background: var(--secondary);
+}
+.ba-row-line {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  margin: -4px 0;
+  padding-right: 4px;
+}
+.ba-row-line .ba-row {
+  flex: 1;
+  margin: 0;
+}
+.ba-row-line:hover,
+.ba-row-line:has([aria-current="page"]) {
+  background: var(--secondary);
+}
+.ba-row-line .ba-icon {
+  color: var(--muted-foreground);
+}
+.ba-row-line .ba-icon:hover,
+.ba-chatbar .ba-icon[title="Remove chat"]:hover {
+  color: var(--destructive);
+}
+/* With a mouse, the list stays quiet until a chat is pointed at or reached with the keyboard. */
+@media (hover: hover) {
+  .ba-row-line:not(:hover, :focus-within) .ba-icon {
+    opacity: 0;
+  }
+}
+@media (pointer: coarse) {
+  .ba-row-line .ba-icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+.ba-shelf-title h2:focus,
+.ba-chat:focus {
+  outline: none;
+}
+.ba-confirm {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(430px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 22px;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 70px #13291f35;
+}
+.ba-confirm::backdrop {
+  background: #14231b66;
+}
+.ba-confirm h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.ba-confirm p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+.ba-confirm .nl-form-actions {
+  margin-top: 20px;
 }
 .ba-shelf-footer {
   margin-top: auto;
@@ -246,6 +318,7 @@
   margin-top: 20px;
 }
 .ba-ideas button,
+.ba-idea-loading,
 .ba-report-link {
   display: flex;
   align-items: center;
@@ -256,6 +329,12 @@
   border-radius: 11px;
   background: var(--card);
   color: var(--primary);
+}
+/* As tall as the question that takes its place. */
+.ba-idea-loading > span:last-child {
+  flex: 1;
+  gap: 9px;
+  padding: 4px 0;
 }
 .ba-ideas button:hover,
 .ba-report-link:hover {

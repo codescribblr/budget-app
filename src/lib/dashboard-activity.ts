@@ -1,6 +1,7 @@
 import { cents } from "./new-look";
 import { daysBetween } from "./recurring-transactions/utils/dates";
 import { calculateMedian } from "./recurring-transactions/utils/stats";
+import type { MonthSpending } from "./home-insights";
 import { hasPayrollKeyword } from "./recurring-transactions/classification/text-utils";
 
 export interface ActivityTransaction {
@@ -14,7 +15,7 @@ export interface ActivityTransaction {
   splits: {
     category_id: number;
     amount: number;
-    categories: { name: string } | null;
+    categories: { name: string; is_system?: boolean | null; is_buffer?: boolean | null } | null;
   }[];
 }
 
@@ -39,6 +40,8 @@ export interface DashboardActivity extends LedgerActivity {
   used: { id: number; purchases: number; looks: number }[];
   /** The envelopes this person pinned. */
   pinned: number[];
+  /** The three months before this one, then this one. */
+  spending: MonthSpending[];
 }
 
 /** Purchases are often imported weekly, so a shorter gap is not a sign of missing records. */

@@ -1,4 +1,4 @@
-import { ChartNoAxesCombined } from "lucide-react";
+import { ChartNoAxesCombined, Target } from "lucide-react";
 import { navigationGroups } from "./navigation";
 
 /** Decorative placeholders never impersonate money, progress, or usable controls. */
@@ -104,11 +104,44 @@ export function HomeWorthSkeleton() {
   );
 }
 
-export function HomeSkeletonContent({
-  showNetWorth = false,
-}: {
+export function HomeInsightsSkeleton() {
+  return (
+    <ul role="status" aria-label="Comparing your spending">
+      {[0, 1].map((i) => (
+        <li key={i} aria-hidden="true">
+          <SkeletonLine width={32} height={32} className="nl-skeleton-emblem" />
+          <span className="nl-skeleton-copy">
+            <SkeletonLine width={`${50 + i * 12}%`} height={14} />
+            <SkeletonLine width="92%" />
+            <SkeletonLine width={95} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function HomeGoalsSkeleton() {
+  return (
+    <ul role="status" aria-label="Loading your goals">
+      {[0, 1].map((i) => (
+        <li key={i} aria-hidden="true">
+          <SkeletonLine width={`${45 + i * 15}%`} height={14} />
+          <SkeletonLine width="60%" />
+          <SkeletonLine height={7} className="nl-home-goal-bar" />
+          <SkeletonLine width="85%" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface HomeCards {
   showNetWorth?: boolean;
-}) {
+  showGoals?: boolean;
+}
+
+export function HomeSkeletonContent({ showNetWorth = false, showGoals = false }: HomeCards) {
   return (
     <div role="status" aria-label="Loading your dashboard">
       <div className="nl-home-layout" aria-hidden="true">
@@ -130,6 +163,10 @@ export function HomeSkeletonContent({
             <SkeletonLine height={42} className="nl-home-find" />
             <HomeEnvelopesSkeleton />
           </section>
+          <section className="nl-panel nl-home-insights">
+            <h2>What stands out</h2>
+            <HomeInsightsSkeleton />
+          </section>
         </div>
         <div className="nl-home-column">
           {showNetWorth && (
@@ -145,21 +182,23 @@ export function HomeSkeletonContent({
             <h2>Account balances</h2>
             <HomeRowsSkeleton label="Loading included balances" accounts />
           </section>
+          {showGoals && (
+            <section className="nl-panel nl-home-goals">
+              <h2 className="nl-icon-heading"><Target size={20} /> Goals</h2>
+              <HomeGoalsSkeleton />
+            </section>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-export function HomeSkeleton({
-  showNetWorth = false,
-}: {
-  showNetWorth?: boolean;
-}) {
+export function HomeSkeleton(cards: HomeCards) {
   return (
     <>
       <HomeHeading />
-      <HomeSkeletonContent showNetWorth={showNetWorth} />
+      <HomeSkeletonContent {...cards} />
     </>
   );
 }

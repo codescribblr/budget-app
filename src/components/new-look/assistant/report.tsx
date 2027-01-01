@@ -439,13 +439,16 @@ export function PrivateReport({ id }: { id: string }) {
         <Link
           className="nl-secondary"
           href={
-            "/new/assistant?conversation=" +
-            report.conversation_id +
-            "&report=" +
+            "/new/assistant?" +
+            (report.chatRemoved
+              ? ""
+              : "conversation=" + report.conversation_id + "&") +
+            "report=" +
             report.id
           }
         >
-          <MessageSquare size={15} /> Conversation
+          <MessageSquare size={15} />{" "}
+          {report.chatRemoved ? "Ask about this report" : "Conversation"}
         </Link>
       </div>
       <div className="ba-filters">

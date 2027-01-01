@@ -10,7 +10,7 @@ const today = "2026-12-28";
 const envelope = (id: number, current_balance: number, extra: Partial<Category> = {}): Category =>
   ({ id, name: `Envelope ${id}`, current_balance, monthly_amount: 100, sort_order: id, is_system: false, created_at: "", updated_at: "", ...extra });
 const quiet: DashboardActivity = {
-  accountCounts: {}, missed: {}, latestPurchase: "2026-12-26", paycheckDate: null, expectedSpending: {}, waiting: 0, used: [], pinned: [],
+  accountCounts: {}, missed: {}, latestPurchase: "2026-12-26", paycheckDate: null, expectedSpending: {}, waiting: 0, used: [], pinned: [], spending: [],
 };
 const pay = (cents: number, date: string, categoryId = 1): ComingUp => ({ chargeId: 1, categoryId, name: "Karate", type: "payment", varies: false, cents, date });
 

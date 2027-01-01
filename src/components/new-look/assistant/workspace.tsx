@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowDownLeft,
   ArrowRight,
   ArrowUp,
   CalendarClock,
@@ -14,10 +13,10 @@ import {
   Maximize2,
   MessageCircle,
   MessageSquare,
-  Network,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { useFeatures } from "@/contexts/FeatureContext";
@@ -30,6 +29,8 @@ import type {
   ChatQuota,
   SavedReport,
 } from "@/lib/ai/report-definition";
+import { RemoveChat } from "./remove-chat";
+import { Starters } from "./starters";
 import { assistantRequest, useAssistantRead } from "./use-assistant-read";
 
 const tabs = [
@@ -38,29 +39,6 @@ const tabs = [
   { key: "tasks", label: "Tasks", icon: CalendarClock },
 ] as const;
 type Tab = (typeof tabs)[number]["key"];
-const suggestions = [
-  {
-    icon: ChartColumn,
-    title: "Explore my spending",
-    detail: "Compare spending across envelopes",
-    prompt:
-      "Build an interactive report showing my spending by envelope this month, with a breakdown and a table.",
-  },
-  {
-    icon: Network,
-    title: "Map my cash flow",
-    detail: "Follow money coming in and going out",
-    prompt:
-      "Make a money flow diagram and a monthly trend for the last three months.",
-  },
-  {
-    icon: CalendarClock,
-    title: "Set up a weekly review",
-    detail: "Revisit a report every week",
-    prompt:
-      "Build a spending report for this month with top merchants and set up a weekly in-app review.",
-  },
-];
 const reportPath = (id: string) =>
   "/new/assistant/reports/" + encodeURIComponent(id);
 const conversationPath = (id: string) =>
@@ -164,6 +142,8 @@ export function AssistantSpace({
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState("");
   const [failure, setFailure] = useState("");
+  const [removing, setRemoving] = useState<{ id: string; title: string }>();
+  const [removed, setRemoved] = useState<string[]>([]);
   const attempt = useRef<{
     id: string;
     query: string;
@@ -172,6 +152,8 @@ export function AssistantSpace({
   const sending = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const stream = useRef<HTMLDivElement>(null);
+  const shelf = useRef<HTMLHeadingElement>(null);
+  const chat = useRef<HTMLElement>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -184,15 +166,21 @@ export function AssistantSpace({
     active ? "/api/ai/workspace?budget=" + budget : null,
   );
   const source = library.data?.reports.find((r) => r.id === reportId);
-  const id = compact
+  const asked = compact
     ? localId === undefined
       ? (source?.conversation_id ?? null)
       : localId
     : initialId;
-  const sourceId =
-    source?.conversation_id === id && (!compact || localId === undefined)
-      ? source.id
+  // A report outlives its chat, so a question about it starts a new one.
+  const id =
+    source?.chatRemoved && source.conversation_id === asked ? null : asked;
+  const about =
+    source &&
+    (!compact || localId === undefined) &&
+    (source.chatRemoved ? id === null : source.conversation_id === id)
+      ? source
       : null;
+  const sourceId = about?.id ?? null;
   const thread = useAssistantRead<{
     title: string;
     messages: AssistantMessage[];
@@ -236,6 +224,18 @@ export function AssistantSpace({
       router.push(next ? conversationPath(next) : "/new/assistant", {
         scroll: false,
       });
+  }
+  function forget(gone: string) {
+    setRemoved((ids) => [...ids, gone]);
+    if (gone === id) {
+      setDraft("");
+      setFailure("");
+      if (compact) setLocalId(null);
+      else router.replace("/new/assistant", { scroll: false });
+    }
+    library.refresh();
+    // The button that opened the question is gone, so focus moves to what's still on screen.
+    (shelf.current?.offsetParent ? shelf : chat).current?.focus();
   }
   async function send() {
     const query = draft.trim();
@@ -295,7 +295,7 @@ export function AssistantSpace({
       .length ?? 0;
   const rows =
     tab === "chats"
-      ? library.data?.conversations
+      ? library.data?.conversations.filter((c) => !removed.includes(c.id))
       : library.data?.reports
           .filter((r) => tab !== "tasks" || r.cadence)
           .sort((a, b) =>
@@ -317,7 +317,9 @@ export function AssistantSpace({
     >
       <aside className="ba-shelf" aria-label="Assistant library">
         <div className="ba-shelf-title">
-          <h2>Your workspace</h2>
+          <h2 ref={shelf} tabIndex={-1}>
+            Your workspace
+          </h2>
           <button
             className="ba-icon"
             aria-label="New conversation"
@@ -393,15 +395,25 @@ export function AssistantSpace({
               {content}
             </Link>
           ) : (
-            <button
-              className="ba-row"
-              key={row.id}
-              aria-current={row.id === id ? "page" : undefined}
-              disabled={!!pending}
-              onClick={() => select(row.id)}
-            >
-              {content}
-            </button>
+            <div className="ba-row-line" key={row.id}>
+              <button
+                className="ba-row"
+                aria-current={row.id === id ? "page" : undefined}
+                disabled={!!pending}
+                onClick={() => select(row.id)}
+              >
+                {content}
+              </button>
+              <button
+                className="ba-icon"
+                aria-label={"Remove chat: " + row.title}
+                title="Remove chat"
+                disabled={!!pending}
+                onClick={() => setRemoving(row)}
+              >
+                <Trash2 />
+              </button>
+            </div>
           );
         })}
         {visible?.length === 0 && (
@@ -419,7 +431,7 @@ export function AssistantSpace({
           <FolderOpen size={14} /> Private to you in this budget
         </div>
       </aside>
-      <section className="ba-chat" aria-label="Chat">
+      <section className="ba-chat" aria-label="Chat" ref={chat} tabIndex={-1}>
         <div className="ba-chatbar">
           <span>
             <MessageCircle size={16} />
@@ -433,6 +445,17 @@ export function AssistantSpace({
             >
               <FolderOpen size={16} /> {showShelf ? "Close library" : "Library"}
             </button>
+            {id && thread.data && (
+              <button
+                className="ba-icon"
+                aria-label="Remove this chat"
+                title="Remove chat"
+                disabled={!!pending}
+                onClick={() => setRemoving({ id, title: thread.data!.title })}
+              >
+                <Trash2 />
+              </button>
+            )}
             {compact && (
               <Link
                 className="ba-icon"
@@ -450,29 +473,36 @@ export function AssistantSpace({
               <span className="ba-emblem">
                 <ChartNoAxesCombined size={28} />
               </span>
-              <h2>What would you like to explore?</h2>
-              <p>
-                Ask about your budget or turn a question into a report you can
-                revisit.
-              </p>
-              <div className="ba-ideas">
-                {suggestions.map((s) => (
-                  <button
-                    key={s.title}
-                    onClick={() => {
-                      setDraft(s.prompt);
+              {about ? (
+                <>
+                  <h2>Ask about “{about.title}”</h2>
+                  <p>
+                    The chat that made this report was removed, so your question
+                    starts a new one.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2>What would you like to explore?</h2>
+                  <p>
+                    Ask about your budget or turn a question into a report you
+                    can revisit.
+                  </p>
+                  <Starters
+                    reviewing={
+                      library.data
+                        ? library.data.reports.some((r) => r.cadence)
+                        : library.error
+                          ? false
+                          : null
+                    }
+                    onPick={(prompt) => {
+                      setDraft(prompt);
                       input.current?.focus();
                     }}
-                  >
-                    <s.icon size={19} />
-                    <span>
-                      <strong>{s.title}</strong>
-                      <small>{s.detail}</small>
-                    </span>
-                    <ArrowDownLeft size={14} />
-                  </button>
-                ))}
-              </div>
+                  />
+                </>
+              )}
             </div>
           )}
           {id && !thread.data && !thread.error && (
@@ -561,6 +591,18 @@ export function AssistantSpace({
           <Quota quota={quota} />
         </div>
       </section>
+      {removing && (
+        <RemoveChat
+          chat={removing}
+          reports={
+            library.data?.reports.filter(
+              (r) => r.conversation_id === removing.id,
+            ) ?? []
+          }
+          onClose={() => setRemoving(undefined)}
+          onRemoved={() => forget(removing.id)}
+        />
+      )}
     </div>
   );
 }

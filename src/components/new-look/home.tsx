@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { money } from "@/lib/new-look";
 import type { Account, CreditCard } from "@/lib/types";
 import type { DashboardActivity } from "@/lib/dashboard-activity";
-import type { ComingUp } from "@/lib/home-envelopes";
+import type { Upcoming } from "@/lib/home-envelopes";
 import { getCreditCardBalanceOwed } from "@/lib/credit-card-balance";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { AccountTypeIcon } from "./account-type-icon";
@@ -12,6 +12,8 @@ import { AvailableBuffer } from "./available-buffer";
 import { AccountUpdateTime, useAccountClock } from "./account-update-time";
 import { HomeNetWorth } from "./home-net-worth";
 import { HomeEnvelopes } from "./home-envelopes";
+import { HomeGoals } from "./home-goals";
+import { HomeInsights } from "./home-insights";
 import { HomeOwned } from "./home-owned";
 import { useBudget, DataBoundary } from "./budget-context";
 import { AvailableCalculation } from "./common";
@@ -28,10 +30,9 @@ import { useBudgetResource } from "./use-budget-resource";
 export function GuidedHome() {
   const query = useSearchParams();
   const features = useFeatures();
-  const showNetWorth =
-    !features.error &&
-    features.hasPremium &&
-    features.isFeatureEnabled("retirement_planning");
+  const premium = !features.error && features.hasPremium;
+  const showNetWorth = premium && features.isFeatureEnabled("retirement_planning");
+  const showGoals = premium && features.isFeatureEnabled("goals");
   if (
     process.env.NODE_ENV === "development" &&
     query.get("preview") === "loading"
@@ -39,7 +40,7 @@ export function GuidedHome() {
     return (
       <>
         <Link href="/new">Show loaded dashboard →</Link>
-        <HomeSkeleton showNetWorth={showNetWorth} />
+        <HomeSkeleton showNetWorth={showNetWorth} showGoals={showGoals} />
       </>
     );
   }
@@ -47,7 +48,7 @@ export function GuidedHome() {
     <>
       <HomeHeading />
       <DataBoundary
-        fallback={<HomeSkeletonContent showNetWorth={showNetWorth} />}
+        fallback={<HomeSkeletonContent showNetWorth={showNetWorth} showGoals={showGoals} />}
       >
         <HomeContent />
       </DataBoundary>
@@ -64,6 +65,9 @@ function HomeContent() {
     `/api/new/dashboard-activity?${scope}`,
     ["transactions", "imports", "balances"],
   );
+  const hasCharges = premium && features.isFeatureEnabled("recurring_transactions");
+  // The search for charges can take a few seconds after an import, so the envelopes don't wait for it.
+  const charges = useBudgetResource<Upcoming>(hasCharges ? `/api/new/coming-up?${scope}` : null, ["transactions"]);
   if (!data) return null;
   const { summary, categories } = data;
   const available = summary.current_savings;
@@ -117,11 +121,14 @@ function HomeContent() {
               </details>
             )}
           </section>
-          {premium && features.isFeatureEnabled("recurring_transactions") ? (
-            <EnvelopesWithCharges activity={activity} scope={scope} />
-          ) : (
-            <HomeEnvelopes activity={activity.data} error={activity.error} retry={activity.retry} charges={null} />
-          )}
+          <HomeEnvelopes activity={activity.data} error={activity.error} retry={activity.retry} charges={charges.data?.coming ?? null} />
+          <HomeInsights
+            activity={activity.data}
+            error={activity.error}
+            retry={activity.retry}
+            charges={charges.data}
+            loading={features.loading || (hasCharges && !charges.data && !charges.error)}
+          />
         </div>
         <div className="nl-home-column">
           <HomeNetWorth />
@@ -132,22 +139,11 @@ function HomeContent() {
             loading={!activity.data && !activity.error}
           />
           <HomeOwned />
+          <HomeGoals />
         </div>
       </div>
     </>
   );
-}
-
-/** The search for charges can take a few seconds after an import, so the envelopes don't wait for it. */
-function EnvelopesWithCharges({
-  activity,
-  scope,
-}: {
-  activity: ReturnType<typeof useBudgetResource<DashboardActivity>>;
-  scope: string;
-}) {
-  const charges = useBudgetResource<ComingUp[]>(`/api/new/coming-up?${scope}`, ["transactions"]);
-  return <HomeEnvelopes activity={activity.data} error={activity.error} retry={activity.retry} charges={charges.data} />;
 }
 
 function HomeAccounts({

@@ -6,6 +6,7 @@ import { factFor, readsLike } from "./recurring-charges/merchants";
 import { aboutDollars, shortDate } from "./recurring-charges/words";
 import { monthName } from "./home-status";
 import { knownPlace } from "./setup/statement";
+import type { ChargeChange } from "./home-insights";
 import type { Category } from "./types";
 
 /** What each envelope's line on the home page says, and which envelopes get one. See docs/HOME.md. */
@@ -25,6 +26,12 @@ export interface ComingUp {
   varies: boolean;
   cents: number;
   date: string;
+}
+
+/** What the home page asks about subscriptions and bills, in one read. */
+export interface Upcoming {
+  coming: ComingUp[];
+  changes: ChargeChange[];
 }
 
 /** A charge's saved kind can be a guess from its price. This only names a type the merchant or the bank's text supports. */
