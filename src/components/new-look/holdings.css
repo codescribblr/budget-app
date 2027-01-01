@@ -1,0 +1,51 @@
+/* Loan payoff and removal, vehicle standing, and property facts. */
+.new-look .nl-effects { display:grid; margin:0; padding:4px 18px; border-radius:10px; background:var(--muted); font-size:13px; }
+.new-look .nl-effects>div { display:flex; justify-content:space-between; align-items:baseline; gap:6px 20px; padding:13px 0; border-top:1px solid var(--border); }
+.new-look .nl-effects>div:first-child { border-top:0; }
+.new-look .nl-effects dt { min-width:0; overflow-wrap:anywhere; }
+.new-look .nl-effects dt small { display:block; margin-top:4px; color:var(--muted-foreground); line-height:1.5; }
+.new-look .nl-effects dd { margin:0; font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+.new-look .nl-effects-alternative { display:flex; align-items:center; justify-content:space-between; gap:12px 20px; padding:16px 18px; border:1px solid var(--border); border-radius:10px; }
+.new-look .nl-effects-alternative p { margin:0; }
+.new-look .nl-effects-alternative button { flex:none; }
+
+.new-look .nl-loan-finish>button { display:inline-flex; }
+.new-look .nl-loan-finish>.nl-asset-remove { display:flex; margin-top:18px; }
+.new-look .nl-holding-paid { display:inline-flex; align-items:center; gap:5px; margin-left:12px; font-size:12px; font-weight:600; letter-spacing:0; line-height:1.4; vertical-align:middle; }
+
+.new-look .nl-vehicle-panel { margin:24px 0; padding:26px; }
+.new-look .nl-vehicle-headline { display:block; margin:18px 0 14px; font-size:clamp(20px,2.4vw,26px); line-height:1.3; font-weight:650; letter-spacing:-.5px; font-variant-numeric:tabular-nums; }
+.new-look .nl-vehicle-panel .nl-meter { height:10px; }
+.new-look .nl-panel>p.nl-vehicle-scale { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; margin:10px 0 0; font-size:13px; font-variant-numeric:tabular-nums; }
+.new-look .nl-vehicle-loans { list-style:none; margin:20px 0 0; padding:0; }
+.new-look .nl-vehicle-loans li { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 0; border-top:1px solid var(--border); }
+.new-look .nl-vehicle-loans li>div { display:grid; gap:5px; min-width:0; overflow-wrap:anywhere; }
+.new-look .nl-vehicle-loans li a { font-weight:600; }
+.new-look .nl-vehicle-loans li>strong { font-variant-numeric:tabular-nums; }
+.new-look .nl-vehicle-loans small,.new-look .nl-vehicle-vin>div :is(span,small,p) { color:var(--muted-foreground); font-size:12px; line-height:1.6; }
+.new-look .nl-vehicle-vin { display:flex; justify-content:space-between; align-items:center; gap:14px 20px; margin-top:4px; padding-top:18px; border-top:1px solid var(--border); }
+.new-look .nl-vehicle-vin>div { display:grid; gap:5px; min-width:0; }
+.new-look .nl-vehicle-vin code { font-size:16px; letter-spacing:.6px; overflow-wrap:anywhere; }
+.new-look .nl-vehicle-vin button { flex:none; }
+
+.new-look .nl-income-line { display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:12px 0; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums; }
+.new-look .nl-income-line>div { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.new-look .nl-income-line small { color:var(--muted-foreground); }
+
+.new-look .nl-property-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:18px 20px; margin:18px 0 22px; }
+.new-look .nl-property-facts>div { display:grid; align-content:start; gap:4px; }
+.new-look .nl-property-facts dt,.new-look .nl-property-facts small { color:var(--muted-foreground); font-size:12px; line-height:1.5; }
+.new-look .nl-property-facts dd { display:grid; gap:4px; margin:0; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+.new-look .nl-property-facts small { font-weight:400; }
+.new-look .nl-vin-field { display:grid; gap:7px; }
+.new-look .nl-field-note { margin:0; color:var(--muted-foreground); font-size:12px; font-weight:400; line-height:1.6; }
+.new-look .nl-field-note[data-problem] { color:var(--nl-negative); }
+
+@media(max-width:580px) {
+  .new-look .nl-vehicle-panel { padding:20px; }
+  .new-look .nl-effects>div { flex-direction:column; }
+  .new-look .nl-effects dd { text-align:left; }
+  .new-look .nl-effects-alternative,.new-look .nl-vehicle-vin { flex-direction:column; align-items:flex-start; }
+  .new-look .nl-property-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.new-look .nl-property-facts-title { margin:20px 0 0; font-size:14px; font-weight:600; }
