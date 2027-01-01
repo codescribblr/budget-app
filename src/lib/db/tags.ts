@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { cents } from '@/lib/new-look';
 import { allTags, linkIds, matchedAmount, placeTags, taggedAmount } from '@/lib/split-tags';
 import { chunkValues, fetchAllPages } from '@/lib/supabase/fetch-all-pages';
+import { createServiceRoleClient } from '@/lib/supabase/server';
 
 /** A transaction has a tag once as a whole, and once on each of its parts. */
 const ONCE = 'transaction_id,tag_id,split_id';
@@ -33,6 +34,52 @@ async function requireOwn(
       throw new Error(`One or more ${table} do not belong to this budget`);
     }
   }
+}
+
+type Tagged = { tag_ids?: number[] | null };
+type Review = { patch: Tagged & { splits?: Tagged[] } };
+
+/**
+ * Trades tags for another one in transactions that are waiting to be imported, or takes them
+ * out. An import refuses a transaction whose tag is gone. Only the server may change a saved
+ * review (migration 151), so the caller checks that the person can edit this budget.
+ */
+async function replaceWaitingTags(accountId: number, old: number[], replacement?: number): Promise<void> {
+  const db = createServiceRoleClient();
+  const hasOld = ({ tag_ids }: Tagged) => !!tag_ids?.some((id) => old.includes(id));
+  const replaced = <T extends Tagged>(row: T): T =>
+    hasOld(row) ? { ...row, tag_ids: [...new Set(row.tag_ids!.flatMap((id) => (!old.includes(id) ? [id] : replacement ? [replacement] : [])))] } : row;
+
+  // Somebody can save a review in between, so look again until none are left.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const rows = await fetchAllPages(async (from, to) => {
+      const { data, error } = await db
+        .from('queued_imports')
+        .select('id, revision, tag_ids, category_review')
+        .eq('account_id', accountId)
+        .in('status', ['pending', 'reviewing', 'approved'])
+        .order('id')
+        .range(from, to);
+      if (error) throw error;
+      return data as (Tagged & { id: number; revision: string; category_review?: Review | null })[];
+    });
+    const waiting = rows.filter((row) => [row, row.category_review?.patch ?? {}, ...(row.category_review?.patch.splits ?? [])].some(hasOld));
+    if (!waiting.length) return;
+    for (const { id, revision, tag_ids, category_review: review } of waiting) {
+      const patch = review && replaced(review.patch);
+      const { error } = await db
+        .from('queued_imports')
+        .update({
+          tag_ids: replaced({ tag_ids }).tag_ids,
+          category_review: patch ? { ...review, patch: { ...patch, ...(patch.splits && { splits: patch.splits.map(replaced) }) } } : review,
+        })
+        .eq('id', id)
+        .eq('account_id', accountId)
+        .eq('revision', revision);
+      if (error) throw error;
+    }
+  }
+  throw new Error('An import with this tag is being reviewed. Try again in a moment.');
 }
 
 /**
@@ -201,6 +248,8 @@ export async function deleteTag(
     throw new Error(`Tag is used by ${count} transactions. Use force=true to delete anyway.`);
   }
 
+  await replaceWaitingTags(accountId, [id]);
+
   const { error } = await supabase
     .from('tags')
     .delete()
@@ -212,7 +261,8 @@ export async function deleteTag(
 }
 
 /**
- * Merge multiple tags into one
+ * Merge multiple tags into one. The old ones are deleted last, so when it stops halfway,
+ * merging again finishes it.
  */
 export async function mergeTags(
   sourceTagIds: number[],
@@ -256,6 +306,29 @@ export async function mergeTags(
     if (insertError) throw insertError;
     mergedCount += data?.length || 0;
   }
+
+  // A tag on the whole transaction already covers its parts
+  const whole = places.filter((place) => place.split_id === null).map((place) => place.transaction_id);
+  const parts = places.filter((place) => place.split_id !== null).map((place) => place.transaction_id);
+  for (const chunk of chunkValues([...new Set(parts)], 200)) {
+    const { data, error } = await supabase.from('transaction_tags').select('transaction_id').eq('tag_id', targetTagId).is('split_id', null).in('transaction_id', chunk);
+    if (error) throw error;
+    whole.push(...data.map((link) => link.transaction_id));
+  }
+  for (const chunk of chunkValues([...new Set(whole)], 200)) {
+    const { error } = await supabase.from('transaction_tags').delete().eq('tag_id', targetTagId).not('split_id', 'is', null).in('transaction_id', chunk);
+    if (error) throw error;
+  }
+
+  // Their rules add the remaining tag from now on
+  const { error: ruleError } = await supabase
+    .from('tag_rules')
+    .update({ tag_id: targetTagId, updated_at: new Date().toISOString() })
+    .in('tag_id', sourceTagIds)
+    .eq('account_id', accountId);
+  if (ruleError) throw ruleError;
+
+  await replaceWaitingTags(accountId, sourceTagIds, targetTagId);
 
   // Delete source tags (cascade will delete their transaction_tags)
   const { error: deleteError } = await supabase
