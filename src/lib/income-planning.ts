@@ -44,40 +44,62 @@ export function incomeSummary(streams: IncomeStream[]) {
     );
   return { gross, net, deductions, taxes: gross - deductions - net };
 }
-/** Validate the planning inputs before saving to the shared income API. */
-export function validateIncomeSource(
+/** Identify the first invalid field so the editor can bring it into view. */
+export function incomeSourceIssue(
   source: CreateIncomeStreamRequest,
-): string | null {
-  if (!source.name.trim()) return "Give this income source a name.";
+): { field: string; message: string } | null {
+  if (!source.name.trim())
+    return { field: "name", message: "Give this income source a name." };
   if (
     !Number.isFinite(source.annual_income) ||
     source.annual_income < 0 ||
     source.annual_income > 999999999
   )
-    return "Enter a valid nonnegative pay amount.";
+    return { field: "amount", message: "Enter a valid nonnegative pay amount." };
   if (
     !Number.isFinite(source.tax_rate) ||
     source.tax_rate! < 0 ||
     source.tax_rate! > 1
   )
-    return "Enter an estimated tax rate between 0% and 100%.";
+    return {
+      field: "tax",
+      message: "Enter an estimated tax rate between 0% and 100%.",
+    };
   if (!payFrequencies.some((f) => f.value === source.pay_frequency))
-    return "Choose a pay schedule.";
+    return { field: "frequency", message: "Choose a pay schedule." };
   const perPaycheck =
     source.annual_income / getActualPaychecksPerYear(source.pay_frequency!);
   let deductions = 0;
-  for (const item of source.pre_tax_deduction_items || []) {
-    if (!item.name.trim()) return "Give each deduction a name.";
+  for (const [index, item] of (source.pre_tax_deduction_items || []).entries()) {
+    if (!item.name.trim())
+      return {
+        field: `deduction-${index}-name`,
+        message: "Give each deduction a name.",
+      };
     if (
       !Number.isFinite(item.value) ||
       item.value < 0 ||
       (item.type === "percentage" && item.value > 100)
     )
-      return "Enter valid nonnegative deductions; percentages cannot exceed 100%.";
+      return {
+        field: `deduction-${index}-value`,
+        message:
+          "Enter valid nonnegative deductions; percentages cannot exceed 100%.",
+      };
     deductions +=
       item.type === "fixed" ? item.value : (perPaycheck * item.value) / 100;
   }
   if (deductions > perPaycheck + 0.000001)
-    return "Pre-tax deductions cannot exceed gross pay per paycheck.";
+    return {
+      field: "deductions",
+      message: "Pre-tax deductions cannot exceed gross pay per paycheck.",
+    };
   return null;
+}
+
+/** Validate the planning inputs before saving to the shared income API. */
+export function validateIncomeSource(
+  source: CreateIncomeStreamRequest,
+): string | null {
+  return incomeSourceIssue(source)?.message ?? null;
 }

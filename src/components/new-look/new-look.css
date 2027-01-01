@@ -601,95 +601,121 @@
   border-top: 2px solid var(--border);
   font-weight: 650;
 }
+/* Keep the flexible scrolling box separate from the fieldset. A fieldset's
+   anonymous content box can paint its rows outside its reported height. */
 .nl-income-dialog {
+  --income-gutter: 24px;
+  transition: none;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   max-height: calc(100dvh - 2rem);
-  overflow: hidden;
-  padding: 24px 0 0;
-  gap: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  gap: 0;
+  overflow-wrap: anywhere;
 }
 .nl-income-dialog > [data-slot="dialog-header"] {
-  padding: 0 24px;
+  flex: none;
+  padding: 19px var(--income-gutter) 15px;
+  padding-right: 56px;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.nl-income-dialog [data-slot="dialog-title"] { padding: 0; }
+.nl-income-dialog [data-slot="dialog-close"] {
+  right: 10px;
+  top: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
 }
 .nl-income-editor {
-  min-height: 0;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-}
-.nl-income-fields {
-  position: relative;
-  overflow-y: auto;
   min-height: 0;
-  padding: 0 24px 24px;
-}
-.nl-income-field-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
-}
-.nl-income-fields label,
-.nl-income-fields input,
-.nl-income-fields select {
   min-width: 0;
 }
-.nl-income-check-help {
-  display: block;
-  margin-top: 3px;
+.nl-income-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--income-gutter);
+  scroll-padding-block: 16px;
+  scrollbar-gutter: stable;
 }
+.nl-income-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.nl-income-fields,
+.nl-income-fields label,
+.nl-income-fields input,
+.nl-income-fields select,
 .nl-income-details {
-  border-top: 1px solid var(--border);
-  padding-top: 15px;
+  min-width: 0;
 }
-.nl-income-details summary {
-  cursor: pointer;
-  font-weight: 600;
+.nl-income-fields,
+.nl-income-fields label { grid-template-columns: minmax(0, 1fr); }
+.nl-income-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 20px;
 }
-.nl-income-details summary span {
+.nl-income-fields .nl-switch-label { position: relative; }
+.nl-income-asset-name { display: none; }
+.nl-income-check-help { display: block; margin-top: 3px; }
+.nl-income-details { border-top: 1px solid var(--border); padding-top: 12px; }
+.nl-income-details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.nl-income-details summary span { color: var(--muted-foreground); font-weight: 400; }
+.nl-income-details > p,
+.nl-income-explanation {
   color: var(--muted-foreground);
-  font-weight: 400;
+  font-size: 13px;
+  margin: 8px 0 14px;
 }
-.nl-income-details > p {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  margin: 12px 0;
+.nl-income-explanation { margin: 16px 0 0; }
+.nl-income-dialog .nl-income-problem {
+  display: block;
+  grid-column: 1 / -1;
+  color: var(--nl-negative);
+  font-size: 13px;
 }
 .nl-deduction-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto;
+  grid-template-columns: minmax(0, 1.5fr) minmax(164px, 1.2fr) minmax(108px, 0.85fr) 40px;
   gap: 10px;
-  align-items: end;
+  align-items: start;
   margin-bottom: 14px;
 }
-.nl-deduction-row > button {
-  height: 40px;
-  padding: 8px;
-}
+.nl-deduction-row > button { margin-top: 26px; height: 40px; padding: 8px; }
 .nl-income-editor-footer {
-  position: relative;
-  z-index: 1;
-  padding: 18px 24px 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 14px var(--income-gutter);
   border-top: 1px solid var(--border);
   background: var(--card);
-  flex: none;
 }
-.nl-income-preview > div {
+.nl-income-editor-footer .nl-form-actions { margin: 0 0 0 auto; }
+.nl-income-preview {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
 .nl-income-preview strong {
-  font-size: 22px;
-  white-space: nowrap;
+  font-size: 21px;
+  color: var(--foreground);
   font-variant-numeric: tabular-nums;
-}
-.nl-income-preview small {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  display: block;
 }
 @media (max-width: 1150px) {
   .nl-income-source {
@@ -721,35 +747,78 @@
   .nl-income-hero-number {
     font-size: 34px;
   }
-  .nl-income-dialog {
-    max-height: calc(100dvh - 1rem);
-    padding-top: 20px;
+}
+.nl-income-dialog[data-keyboard] {
+  top: calc(var(--income-top) + var(--income-height) / 2);
+  max-height: var(--income-height);
+}
+@media (max-width: 700px), (max-height: 510px) {
+  .nl-income-dialog,
+  .nl-income-dialog[data-keyboard] {
+    --income-gutter: 16px;
+    inset: var(--income-top, 0) 0 auto;
+    translate: none;
+    transform: none;
+    max-width: none;
+    width: 100%;
+    height: var(--income-height, 100dvh);
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    animation: none;
   }
-  .nl-income-dialog > [data-slot="dialog-header"] {
-    padding: 0 20px;
-    text-align: left;
+  .nl-income-dialog > [data-slot="dialog-header"] { padding-block: 13px; }
+  .nl-income-dialog [data-slot="dialog-title"] { font-size: 19px; }
+  .nl-income-dialog [data-slot="dialog-close"] {
+    top: calc(env(safe-area-inset-top) + 5px);
+    right: calc(env(safe-area-inset-right) + 6px);
   }
-  .nl-income-fields {
-    padding: 0 20px 20px;
+  .nl-income-dialog [data-slot="dialog-description"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .nl-income-field-grid {
-    column-gap: 12px;
-  }
+  .new-look.nl-income-dialog input:not([type="checkbox"]),
+  .nl-income-dialog .nl-native-select > select { font-size: 16px; }
+  .nl-income-scroll { padding-block: 14px; }
+  .nl-income-asset-name { display: block; }
+  .nl-income-dialog .nl-income-fields { gap: 14px; }
+  .nl-income-field-grid { gap: 12px; }
+  .nl-income-editor-footer { padding-block: 9px; gap: 6px; }
+  .nl-income-preview strong { font-size: 18px; }
+}
+@media (max-width: 620px) {
+  .nl-income-editor-footer > * { width: 100%; }
+  .nl-income-preview { justify-content: space-between; align-items: center; }
+  .nl-income-editor-footer .nl-form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nl-income-editor-footer button { padding-inline: 6px; }
   .nl-deduction-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(165px, 1.35fr) minmax(0, 1fr) 40px;
+    padding-block: 12px;
+    margin: 0;
+    border-top: 1px solid var(--border);
   }
-  .nl-deduction-row > label:first-child {
-    grid-column: 1 / -1;
-  }
-  .nl-income-editor-footer {
-    padding: 15px 20px 20px;
-  }
-  .nl-income-preview > div {
-    align-items: flex-start;
-  }
-  .nl-income-preview > div > span {
-    font-size: 12px;
-  }
+  .nl-deduction-row > label:first-child { grid-column: 1 / 3; }
+  .nl-deduction-row > button { grid-area: 1 / 3; height: 44px; }
+  .nl-deduction-row > label:nth-child(3) { grid-column: 2 / -1; }
+}
+@media (max-width: 460px) {
+  .nl-income-field-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 350px) {
+  .nl-deduction-row { grid-template-columns: minmax(0, 1fr) 40px; }
+  .nl-deduction-row > label:first-child { grid-column: 1; }
+  .nl-deduction-row > button { grid-area: 1 / 2; }
+  .nl-deduction-row > label:nth-child(2),
+  .nl-deduction-row > label:nth-child(3) { grid-column: 1 / -1; }
+}
+/* With a very short viewport, let even the title and buttons scroll. */
+.nl-income-dialog[data-short] :is(.nl-income-editor, .nl-income-scroll) { flex: none; overflow: visible; }
+@media (max-height: 290px) {
+  .nl-income-editor, .nl-income-scroll { flex: none; overflow: visible; }
 }
 .nl-panel > a:last-child {
   margin-top: 16px;
