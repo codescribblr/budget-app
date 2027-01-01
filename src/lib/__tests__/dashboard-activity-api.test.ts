@@ -52,6 +52,13 @@ it("bounds the ledger query to this budget and calendar window and reads the las
     waiting: 2,
     used: [{ id: 3, purchases: 4, looks: 2 }],
     pinned: [3],
+    // Most of a page of $20 purchases, all on the 20th, so November isn't a full month to compare with.
+    spending: [
+      { month: "2026-09", full: false, total: 0, envelopes: {} },
+      { month: "2026-10", full: false, total: 0, envelopes: {} },
+      { month: "2026-11", full: false, total: 2_000_000, envelopes: {} },
+      { month: "2026-12", full: false, total: 0, envelopes: {} },
+    ],
   });
   expect(usage).toHaveBeenCalledWith("usage_envelopes", { p_user: "me", p_budget: 19, p_days: 90 });
   const all = fetchRows.mock.calls.map(([url]) => new URL(url));

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveAccountId } from "@/lib/account-context";
-import { comingUp } from "@/lib/home-envelopes";
+import { comingUp, type Upcoming } from "@/lib/home-envelopes";
+import { chargeChanges } from "@/lib/home-insights";
 import { daysBetween } from "@/lib/recurring-charges/schedule";
 import { chargesOf, isShown } from "@/lib/recurring-charges/store";
+import { overview } from "@/lib/recurring-charges/view";
 import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 
@@ -16,7 +18,7 @@ const scope = z.object({
   today: z.iso.date().refine((day) => Math.abs(daysBetween(day, new Date().toISOString().slice(0, 10))) <= 1),
 });
 
-/** Known charges in the next two weeks, by envelope. Empty for a budget still on the old recurring pages. */
+/** Known charges in the next two weeks by envelope, and what changed lately. Empty for a budget still on the old recurring pages. */
 export async function GET(request: NextRequest) {
   try {
     const { supabase } = await getAuthenticatedUser();
@@ -34,7 +36,8 @@ export async function GET(request: NextRequest) {
           .eq("transactions.budget_account_id", accountId)
       : { data: [], error: null };
     if (error) throw error;
-    return NextResponse.json(comingUp(charges, data, today), { headers: { "Cache-Control": "private, no-store" } });
+    const upcoming: Upcoming = { coming: comingUp(charges, data, today), changes: chargeChanges(overview(charges, today).changes) };
+    return NextResponse.json(upcoming, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     console.error("Unable to load what's coming up", error);

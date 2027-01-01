@@ -85,6 +85,7 @@ const spending: DashboardActivity = {
   waiting: 0,
   used: [{ id: 1, purchases: 9, looks: 0 }],
   pinned: [],
+  spending: [],
 };
 beforeEach(() => {
   query.delete("envelope");

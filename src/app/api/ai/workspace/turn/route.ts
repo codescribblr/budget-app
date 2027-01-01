@@ -44,7 +44,9 @@ export async function POST(request: NextRequest) {
     );
     const sourceId = input.data.sourceReportId ?? latest?.reportId;
     const source = sourceId ? await readReport(scope, sourceId) : null;
-    if (source && source.conversation_id !== conversationId)
+    // A report whose chat was removed can start a new one.
+    const fresh = source?.chatRemoved && conversationId === null;
+    if (source && !fresh && source.conversation_id !== conversationId)
       throw new AssistantError("Choose a report from this conversation.", 400);
     const priorReport = source
       ? reportDefinition.parse(source.definition)

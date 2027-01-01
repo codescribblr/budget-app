@@ -4,9 +4,9 @@ import {
   assistantFailure,
   getChatQuota,
   reportColumns,
+  savedReport,
 } from "@/lib/ai/assistant-server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
-import type { SavedReport } from "@/lib/ai/report-definition";
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,14 +30,14 @@ export async function GET(request: NextRequest) {
       fetchAllPages(async (from, to) => {
         const { data, error } = await scope.supabase
           .from("ai_reports")
-          .select(reportColumns + ",ai_conversations!inner(account_id,user_id)")
+          .select(reportColumns)
           .eq("ai_conversations.account_id", scope.accountId)
           .eq("ai_conversations.user_id", scope.userId)
           .order("created_at", { ascending: false })
           .order("id")
           .range(from, to);
         if (error) throw error;
-        return data as unknown as SavedReport[];
+        return (data as unknown as Parameters<typeof savedReport>[0][]).map(savedReport);
       }),
       getChatQuota(scope),
     ]);

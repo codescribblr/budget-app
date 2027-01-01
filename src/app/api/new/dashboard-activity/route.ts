@@ -6,6 +6,7 @@ import {
   type ActivityTransaction,
   type DashboardActivity,
 } from "@/lib/dashboard-activity";
+import { monthlySpending } from "@/lib/home-insights";
 import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { createServiceRoleClient } from "@/lib/supabase/server";
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
       const { data, error } = await supabase
         .from("transactions")
         .select(
-          "date,description,total_amount,transaction_type,account_id,credit_card_id,is_historical,splits:transaction_splits(category_id,amount,categories(name))",
+          "date,description,total_amount,transaction_type,account_id,credit_card_id,is_historical,splits:transaction_splits(category_id,amount,categories(name,is_system,is_buffer))",
         )
         .eq("budget_account_id", accountId)
         .gte("date", start)
@@ -82,6 +83,7 @@ export async function GET(request: NextRequest) {
         ({ category_id, purchases, looks }) => ({ id: category_id, purchases, looks }),
       ),
       pinned: pins.data!.map(({ category_id }) => category_id),
+      spending: monthlySpending(rows, today),
     };
     return NextResponse.json(activity, {
       headers: { "Cache-Control": "private, no-store" },

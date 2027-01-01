@@ -115,6 +115,8 @@ export interface SavedReport {
   created_at: string;
   cadence: Cadence | null;
   next_review: string | null;
+  /** The chat it came from was removed. The report stays, and a question about it starts a new chat. */
+  chatRemoved: boolean;
 }
 export interface AssistantLibrary {
   conversations: ConversationSummary[];
