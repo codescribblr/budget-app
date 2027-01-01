@@ -4,7 +4,7 @@ import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { getActiveAccountId } from "@/lib/account-context";
 import { checkWriteAccess } from "@/lib/api-helpers";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
-import { scanDuplicates } from "@/lib/duplicate-review";
+import { findDuplicateGroups } from "@/lib/duplicate-groups";
 import { loadDuplicateEntries } from "@/lib/duplicate-review-data";
 const changedBudget = () =>
   NextResponse.json(
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
         return (data ?? []).map((row) => row.transaction_ids as number[]);
       }),
     ]);
-    return NextResponse.json(scanDuplicates(rows, reviews), {
+    return NextResponse.json(findDuplicateGroups(rows, reviews), {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
@@ -45,82 +45,84 @@ export async function GET(request: Request) {
   }
 }
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const record = z.object({ id, revision: z.uuid() });
-const decision = z.object({
-  expectedBudgetId: id,
-  operationId: z.uuid(),
-  action: z.enum(["both", "remove", "merge"]),
-  details: z
-    .object({
-      description: z.string().trim().min(1).max(10000),
-      date: z.iso.date(),
-      merchantEntry: id,
-      is_historical: z.boolean(),
-      splits: z
-        .array(
-          z.object({
-            category_id: id,
-            amount: z.number().positive(),
-            tag_ids: z.array(id).max(1000).optional(),
-          }),
-        )
-        .max(1000),
-    })
-    .strict()
-    .optional(),
-  keep: record,
-  other: record,
-});
+const decision = z
+  .object({
+    expectedBudgetId: id,
+    operationId: z.uuid(),
+    /** They're separate, or some of them are one transaction. */
+    action: z.enum(["keep", "merge"]),
+    entries: z
+      .array(z.object({ id, revision: z.uuid() }).strict())
+      .min(2)
+      .max(20),
+    keep: id.optional(),
+    separate: z.array(id).max(18).optional(),
+    details: z
+      .object({
+        description: z.string().trim().min(1).max(10000),
+        date: z.iso.date(),
+        merchantEntry: id,
+        accountEntry: id,
+        is_historical: z.boolean(),
+        splits: z
+          .array(
+            z
+              .object({
+                category_id: id,
+                amount: z.number().positive(),
+                tag_ids: z.array(id).max(1000).optional(),
+              })
+              .strict(),
+          )
+          .max(1000),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(({ action, keep, separate, details }) =>
+    action === "merge" ? keep && details : !keep && !separate && !details,
+  );
 export async function POST(request: Request) {
   try {
     const denied = await checkWriteAccess();
     if (denied) return denied;
     const parsed = decision.safeParse(await request.json().catch(() => null));
-    if (!parsed.success || parsed.data.keep.id === parsed.data.other.id)
-      return NextResponse.json(
-        { error: "Select two different entries." },
-        { status: 400 },
-      );
-    const { expectedBudgetId, operationId, action, keep, other, details } =
-      parsed.data;
-    if ((await getActiveAccountId()) !== expectedBudgetId)
-      return changedBudget();
-    const { supabase } = await getAuthenticatedUser();
-    if ((action === "merge") !== Boolean(details))
-      return NextResponse.json(
-        { error: "Check the merge details." },
-        { status: 400 },
-      );
-    const { data, error } = await supabase.rpc(
-      action === "merge" ? "merge_duplicate_pair" : "resolve_duplicate_pair",
-      {
-        p_budget_id: expectedBudgetId,
-        p_operation_id: operationId,
-        ...(action === "merge" ? { p_details: details } : { p_action: action }),
-        p_keep: keep.id,
-        p_keep_revision: keep.revision,
-        p_other: other.id,
-        p_other_revision: other.revision,
-      },
-    );
-    if (error?.code === "42501")
-      return NextResponse.json(
-        { error: "You need edit access to resolve this pair." },
-        { status: 403 },
-      );
-    if (
-      action === "merge" &&
-      ["22023", "22007", "22008", "22P02"].includes(error?.code ?? "")
-    )
-      return NextResponse.json(
-        { error: "Check the description, date and envelope split totals." },
-        { status: 400 },
-      );
-    if (error?.code === "22023" || data?.status === "conflict")
+    if (!parsed.success)
       return NextResponse.json(
         {
           error:
-            "This pair changed or was reviewed elsewhere. Scan again for current matches.",
+            "Nothing was changed. Check the details, or scan again if this page has been open for a while.",
+        },
+        { status: 400 },
+      );
+    const { expectedBudgetId, operationId, ...choice } = parsed.data;
+    if ((await getActiveAccountId()) !== expectedBudgetId)
+      return changedBudget();
+    const { supabase } = await getAuthenticatedUser();
+    const { data, error } = await supabase.rpc("resolve_duplicate_group", {
+      p_budget_id: expectedBudgetId,
+      p_operation_id: operationId,
+      p_decision: choice,
+    });
+    if (error?.code === "42501")
+      return NextResponse.json(
+        { error: "You need edit access to do this." },
+        { status: 403 },
+      );
+    if (["22023", "22007", "22008", "22P02", "23503", "23514"].includes(error?.code ?? ""))
+      return NextResponse.json(
+        {
+          error:
+            "Nothing was changed. Check the description, the date, and that the envelopes add up.",
+        },
+        { status: 400 },
+      );
+    if (data?.status === "conflict")
+      return NextResponse.json(
+        {
+          error:
+            "Nothing was changed. One of these was edited or reviewed somewhere else. Check the latest version before you decide.",
         },
         { status: 409 },
       );
@@ -128,10 +130,8 @@ export async function POST(request: Request) {
       throw error ?? new Error("Missing save receipt");
     return NextResponse.json({
       saved: true,
-      action,
-      ...(details
-        ? { description: details.description, date: details.date }
-        : {}),
+      action: choice.action,
+      removed: data.removed,
     });
   } catch (error) {
     console.error("Duplicate review save failed", error);
