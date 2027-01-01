@@ -73,6 +73,64 @@ describe('standalone authentication redirects', () => {
 });
 
 
+describe('notification links from email and push', () => {
+  const request = (path: string, headers = {}) => new NextRequest('https://localhost:38569' + path, {
+    headers: { cookie: 'budget-interface=new', ...headers },
+  });
+  it.each(['/notifications?filter=unread&page=2', '/notifications/42?budget=12', '/settings/notifications'])(
+    'opens %s in the chosen interface and carries over a refreshed session', async path => {
+      auth.user = { id: 'synthetic-user' };
+      auth.refresh = true;
+      const response = await middleware(request(path));
+      expect(response.headers.get('location')).toBe('https://budget-stage.jrwdev.com/new' + path);
+      expect(response.cookies.get('test-session')?.value).toBe('refreshed');
+    },
+  );
+  it.each(['new', 'classic'])('retains the %s destination through sign-in', async look => {
+    const path = '/notifications/42?budget=12';
+    const response = await middleware(request(path, { cookie: 'budget-interface=' + look }));
+    const target = new URL(response.headers.get('location')!);
+    expect(target.pathname).toBe('/login');
+    expect(target.searchParams.get('redirectTo')).toBe((look === 'new' ? '/new' : '') + path);
+  });
+  it.each([
+    ['/dashboard', '/new'],
+    ['/accounts', '/new/accounts'],
+    ['/recurring-transactions', '/new/subscriptions'],
+    ['/recurring-transactions/123', '/new/subscriptions'],
+    ['/settings/subscription', '/new/settings/subscription'],
+    ['/settings/automatic-imports', '/new/settings/automatic-imports'],
+  ])('follows the chosen look only for a delivered action at %s', async (classic, modern) => {
+    auth.user = { id: 'synthetic-user' };
+    const path = classic + '?connection=abc&budget=12';
+    const marked = path + '&fromNotification=1';
+    expect((await middleware(request(path))).headers.get('location')).toBeNull();
+    const updated = await middleware(request(marked));
+    expect(updated.headers.get('location')).toBe('https://budget-stage.jrwdev.com' + modern + '?connection=abc&budget=12');
+    const original = await middleware(request(marked, { cookie: 'budget-interface=classic' }));
+    expect(original.headers.get('location')).toBe('https://budget-stage.jrwdev.com' + path);
+  });
+  it('retains the budget but consumes the marker before sign-in', async () => {
+    const response = await middleware(request('/recurring-transactions/123?fromNotification=1&budget=12'));
+    const target = new URL(response.headers.get('location')!);
+    expect(target.pathname).toBe('/login');
+    expect(target.searchParams.get('redirectTo')).toBe('/new/subscriptions?budget=12');
+  });
+  it('keeps classic and its prefetch available and leaves other destinations alone', async () => {
+    auth.user = { id: 'synthetic-user' };
+    for (const input of [
+      request('/notifications', { cookie: 'budget-interface=classic' }),
+      request('/notifications/42', { 'sec-fetch-dest': 'empty' }),
+      request('/new/notifications/42'),
+      request('/api/notifications'),
+      request('/settings/subscription'),
+      request('/new/subscriptions?fromNotification=1'),
+      request('/settings/profile?fromNotification=1'),
+      request('/accounts?fromNotification=0'),
+    ]) expect((await middleware(input)).headers.get('location')).toBeNull();
+  });
+});
+
 describe('maintenance middleware precedence', () => {
   it('blocks a callback before session exchange and before old-host redirect', async () => {
     vi.stubEnv('APP_MAINTENANCE_MODE', 'on');

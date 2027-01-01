@@ -9,7 +9,6 @@ import {
   Goal,
   History,
   House,
-  Inbox,
   Landmark,
   ListOrdered,
   Mail,
@@ -76,7 +75,6 @@ export const morePages: readonly Destination[] = [
 
 /** Tools the new look doesn't have yet. These open in the classic look. */
 export const classicPages: readonly Destination[] = [
-  { href: "/notifications", label: "All notifications", icon: Inbox, keywords: "inbox alerts messages" },
   { href: "/tags", label: "Manage tags", icon: Tag, keywords: "labels rename delete", needs: ["tags"] },
   { href: "/reports/tags", label: "Tag reports", icon: Tags, keywords: "spending by tag trips projects", needs: ["tags"] },
   { href: "/reports/trends", label: "Trends", icon: TrendingUp, keywords: "reports analytics spending over time", needs: ["advanced_reporting"] },

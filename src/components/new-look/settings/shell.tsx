@@ -26,7 +26,9 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
         eyebrow={`Settings · ${section.scope === "Current budget" ? current?.accountName ?? "This budget" : section.scope}`}
         title={section.title}
         description={section.detail}
-      />
+      >
+        {section.id === "notifications" && <Link className="nl-secondary" href="/new/notifications">View inbox</Link>}
+      </PageHeading>
       <div className="nl-settings-layout">
         <nav className="nl-settings-nav" aria-label="Settings sections">
           {settingsGroups.map((group) => (

@@ -25,6 +25,7 @@ import { plaidAccountLabel } from "@/lib/plaid/account-label";
 import type { Kind } from "@/lib/plaid/account-types";
 import { staleBalances, type BalanceSnapshot } from "@/lib/plaid/balance-age";
 import { Button } from "@/components/ui/button";
+import { useInterfacePath } from "@/hooks/use-interface-path";
 import { useAccountClock } from "@/components/new-look/account-update-time";
 import { SkeletonRows } from "@/components/new-look/skeleton-sections";
 import { useResourceVersion } from "@/components/new-look/use-resource-version";
@@ -107,6 +108,7 @@ function BalanceTime({ snapshot }: { snapshot: BalanceSnapshot }) {
 }
 
 export default function PlaidConnections() {
+  const path = useInterfacePath();
   const [data, setData] = useState<State | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -313,7 +315,7 @@ export default function PlaidConnections() {
           {data?.available && (
             <a
               className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:underline"
-              href="/settings/notifications"
+              href={path("/settings/notifications")}
             >
               <Bell size={15} aria-hidden /> Manage alerts
             </a>

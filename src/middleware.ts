@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { INTERFACE_COOKIE } from '@/lib/new-look'
+import { INTERFACE_COOKIE, interfaceRoute, isNotificationPath } from '@/lib/new-look'
+import { isNotificationAction, NOTIFICATION_MARKER } from '@/lib/notifications/delivery-link'
 import { maintenanceResponse } from '@/lib/deployment/maintenance'
 import { legacyOriginResponse } from '@/lib/deployment/legacy-origin'
 import { stagingAccessStatus } from '@/lib/deployment/staging'
@@ -122,7 +123,7 @@ async function handleRequest(request: NextRequest) {
   }
 
   // Protected routes - require authentication
-  const protectedPaths = ['/new', '/dashboard', '/categories', '/accounts', '/credit-cards', '/transactions', '/reports', '/import', '/imports', '/goals', '/loans', '/settings', '/help', '/income', '/income-buffer', '/money-movement', '/category-rules', '/non-cash-assets', '/pending-checks', '/oauth/authorize']
+  const protectedPaths = ['/new', '/notifications', '/dashboard', '/categories', '/accounts', '/credit-cards', '/transactions', '/reports', '/import', '/imports', '/goals', '/loans', '/settings', '/help', '/income', '/income-buffer', '/money-movement', '/category-rules', '/non-cash-assets', '/pending-checks', '/oauth/authorize']
   const isProtectedPath = protectedPaths.some(path =>
     request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(path + '/')
   )
@@ -134,13 +135,32 @@ async function handleRequest(request: NextRequest) {
   // Invitations choose page requires authentication
   const isInvitationsChoose = request.nextUrl.pathname === '/invitations/choose'
 
+  // Email and push links can predate the new inbox. Leave in-app navigation alone:
+  // Next can prefetch a switch to classic before the interface cookie changes.
+  const { pathname, search, searchParams } = request.nextUrl
+  const modern = request.cookies.get(INTERFACE_COOKIE)?.value === 'new'
+  const openNewNotifications = modern && (isNotificationPath(pathname) || pathname === '/settings/notifications')
+  const taggedAction = searchParams.get(NOTIFICATION_MARKER) === '1' && isNotificationAction(pathname)
+  let destination: URL | undefined
+  if ((openNewNotifications || taggedAction) && ['GET', 'HEAD'].includes(request.method) && request.headers.get('sec-fetch-dest') !== 'empty') {
+    destination = publicRequestUrl(request)
+    if (taggedAction) destination.searchParams.delete(NOTIFICATION_MARKER)
+    if (modern) destination.pathname = interfaceRoute(pathname, 'new')
+  }
+
   // Redirect to login if accessing protected route without authentication
-  if ((isProtectedPath || isInvitationsChoose) && !user) {
+  if ((isProtectedPath || isInvitationsChoose || destination) && !user) {
     const url = publicRequestUrl(request)
     url.pathname = '/login'
     url.search = ''
-    url.searchParams.set('redirectTo', request.nextUrl.pathname + request.nextUrl.search)
+    url.searchParams.set('redirectTo', destination ? destination.pathname + destination.search : pathname + search)
     return NextResponse.redirect(url)
+  }
+
+  if (destination) {
+    const response = NextResponse.redirect(destination)
+    supabaseResponse.cookies.getAll().forEach(cookie => response.cookies.set(cookie))
+    return response
   }
 
   // Redirect to dashboard if accessing login/signup while authenticated

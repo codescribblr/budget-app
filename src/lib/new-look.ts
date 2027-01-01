@@ -27,7 +27,12 @@ const routes = [
   ["/new", "/dashboard"],
 ] as const;
 
-export function interfaceRoute(pathname: string, target: "new" | "classic") {
+/** The personal inbox and its messages, including filtered and paginated links. */
+export const isNotificationPath = (path: string) => /^\/notifications(?:\/\d+)?\/?(?:[?#]|$)/.test(path);
+
+export function interfaceRoute(pathname: string, target: "new" | "classic", fallback = target === "new" ? "/new" : "/dashboard") {
+  if (target === "new" && isNotificationPath(pathname)) return `/new${pathname}`;
+  if (target === "classic" && pathname.startsWith("/new/") && isNotificationPath(pathname.slice(4))) return pathname.slice(4);
   if (target === "new" && /^\/(accounts|credit-cards)\/\d+$/.test(pathname)) return `/new${pathname}`;
   if (target === "classic" && /^\/new\/(accounts|credit-cards)\/\d+$/.test(pathname)) return pathname.slice(4);
   if (target === "new" && /^\/pending-checks\/\d+$/.test(pathname)) return "/new/pending-checks";
@@ -54,14 +59,14 @@ export function interfaceRoute(pathname: string, target: "new" | "classic") {
   if (target === "new" && pathname === "/credit-cards") return "/new/accounts";
   // One way only. The old list sends a budget that moved right back here.
   if (target === "new" && /^\/recurring-transactions(\/|$)/.test(pathname)) return "/new/subscriptions";
-  return target === "new" ? "/new" : "/dashboard";
+  return fallback;
 }
 
-/** Preserve shared settings/import destinations, including query strings and fragments. */
+/** Preserve shared destinations, including query strings and fragments. */
 export function currentInterfacePath(path: string, modern: boolean) {
   const base = path.split(/[?#]/)[0];
   if (!modern) return path;
-  if (base === "/settings" || base.startsWith("/settings/") || base === "/imports" || base.startsWith("/imports/")) return `/new${path}`;
+  if (isNotificationPath(base) || base === "/settings" || base.startsWith("/settings/") || base === "/imports" || base.startsWith("/imports/")) return `/new${path}`;
   if (base === "/dashboard") return path.replace("/dashboard", "/new");
   return path;
 }

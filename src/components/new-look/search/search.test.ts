@@ -35,6 +35,7 @@ describe("what search knows about", () => {
     expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([]);
   });
   it.each([
+    ["inbox", "/new/notifications"], ["all notifications", "/new/notifications"],
     ["dashboard", "/new"], ["categories", "/new/budget"], ["recurring", "/new/subscriptions"], ["bills", "/new/subscriptions"],
     ["money movement", "/new/payday"], ["credit cards", "/new/accounts"], ["non-cash assets", "/new/investments"], ["import queue", "/new/imports"],
     ["dashboard layout", "/new/settings/dashboard"], ["collaborators", "/new/settings/collaborators"], ["merchant", "/new/settings/merchants"],

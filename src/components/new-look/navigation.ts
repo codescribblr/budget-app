@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   Home,
+  Inbox,
   Landmark,
   Mail,
   ReceiptText,
@@ -39,6 +40,7 @@ export const navigation: readonly Destination[] = [
   { href: "/new/income", label: "Income", icon: Banknote, keywords: "pay salary paycheck sources taxes" },
   { href: "/new/payday", label: "Allocate paycheck", icon: Wallet, keywords: "payday money movement fund envelopes assign distribute" },
   { href: "/new/goals", label: "Goals & buffer", icon: Target, keywords: "savings debt payoff targets income", needs: ["goals", "income_buffer"] },
+  { href: "/new/notifications", label: "Notifications", icon: Inbox, keywords: "all notifications inbox alerts messages archived unread reminders" },
   { href: "/new/assistant", label: "Assistant", icon: Sparkles, keywords: "ai chat ask questions", needs: ["ai_chat"] },
 ];
 

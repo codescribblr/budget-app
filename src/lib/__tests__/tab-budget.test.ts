@@ -105,7 +105,7 @@ describe("a tab's budget", () => {
     await vi.waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(UNAVAILABLE));
   });
 
-  it.each([[UNAVAILABLE], ["/new/settings/account"], ["/dashboard"]])("leaves somebody with no budgets left on %s", async (page) => {
+  it.each([[UNAVAILABLE], ["/new/settings/account"], ["/new/settings/notifications"], ["/new/notifications"], ["/new/notifications/42"], ["/dashboard"]])("leaves somebody with no budgets left on %s", async (page) => {
     const { target, location } = tab(() => list(null), page);
     await target.fetch("/api/budget-accounts");
     expect(location.replace).not.toHaveBeenCalled();

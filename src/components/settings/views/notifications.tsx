@@ -182,6 +182,7 @@ export default function NotificationPreferencesPage() {
         <p>{saveError || "Could not refresh your saved preferences. Your last loaded settings are still shown."}</p>
         <Button variant="outline" onClick={() => { dirty.current.clear(); setSaveError(""); void fetchData(); }}>Reload saved preferences</Button>
       </div>}
+      {modern && saving && <p className="text-sm text-muted-foreground" role="status">Saving notification settings…</p>}
       <PushNotificationSetup />
 
       {Object.entries(groupedTypes).map(([category, types]) => category === "recurring_charges" ? (

@@ -167,7 +167,7 @@ export const settingsSections = [
   {
     id: "notifications",
     group: "personal",
-    title: "Notifications",
+    title: "Notification settings",
     description: "Choose which emails and device alerts you receive.",
     detail:
       "Keep useful reminders and turn down the noise. Notifications still appear in your in-app inbox.",

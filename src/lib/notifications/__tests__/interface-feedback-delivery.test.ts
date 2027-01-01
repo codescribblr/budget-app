@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), sendEmail: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), sendEmail: vi.fn(), push: vi.fn() }));
 vi.mock("../../supabase/server", () => ({
   createServiceRoleClient: mocks.client,
 }));
@@ -10,10 +10,11 @@ vi.mock("resend", () => ({
   },
 }));
 vi.mock("../../push-notification-sender", () => ({
-  sendPushNotificationToUser: vi.fn(),
+  sendPushNotificationToUser: mocks.push,
 }));
 
 import { notifyAdminsOfInterfaceFeedback } from "../interface-feedback";
+import { NotificationService } from "../notification-service";
 
 const feedback = {
   id: "1053c742-f00f-4b36-87c8-b5f1486ec690",
@@ -38,6 +39,7 @@ beforeEach(() => {
   notifications = [];
   deliveryLog = [];
   emailDisabledFor = new Set();
+  mocks.push.mockResolvedValue({ sent: 1, failed: 0 });
   mocks.sendEmail
     .mockReset()
     .mockResolvedValue({ data: { id: "test-email" }, error: null });
@@ -55,6 +57,8 @@ beforeEach(() => {
       let values: Record<string, any> = {};
       const filters: Record<string, unknown> = {};
       const result = () => {
+        if (table === "push_subscriptions") return { data: [{ id: 4 }] };
+        if (table === "budget_accounts" || table === "account_users") return { data: [] };
         if (table === "user_profiles")
           return {
             data: [{ user_id: "admin-a" }, { user_id: "admin-b" }],
@@ -72,7 +76,7 @@ beforeEach(() => {
               id: "system_notification",
               category: "system",
               default_email_enabled: true,
-              default_in_app_enabled: false,
+              default_in_app_enabled: filters.id === "budget_low_balance",
             },
           };
         if (table === "notifications") {
@@ -98,6 +102,8 @@ beforeEach(() => {
       };
       const query = {
         select: () => query,
+        limit: () => query,
+        is: () => query,
         eq: (key: string, value: unknown) => {
           filters[key] = value;
           return query;
@@ -123,6 +129,22 @@ beforeEach(() => {
   });
 });
 
+describe("notification action delivery", () => {
+  it.each([
+    ["https://budget.example.com/accounts#balance", "https://budget.example.com/accounts?budget=12&fromNotification=1#balance"],
+    ["https://budget.example.com/new/subscriptions?budget=12", "https://budget.example.com/new/subscriptions?budget=12"],
+    ["https://outside.example/accounts", "https://outside.example/accounts"],
+  ])("marks only the outbound copy of a supported classic action at %s", async (actionUrl, delivered) => {
+    await new NotificationService().createNotification({
+      userId: "reader", budgetAccountId: 12, notificationTypeId: "budget_low_balance",
+      title: "Low balance", message: "Check your balance.", actionUrl,
+    });
+    expect(notifications[0].action_url).toBe(actionUrl);
+    expect(mocks.sendEmail.mock.calls[0][0].html).toContain(`href="${delivered.replaceAll("&", "&amp;")}"`);
+    expect(mocks.push.mock.calls[0][1].data.url).toBe(delivered);
+  });
+});
+
 describe("feedback email and bell delivery", () => {
   it("sends each admin an email with an overview and direct review link, and creates their bell notification", async () => {
     await notifyAdminsOfInterfaceFeedback(feedback);
@@ -138,6 +160,7 @@ describe("feedback email and bell delivery", () => {
       `https://budget.example.com/admin/interface-feedback?feedback=${feedback.id}`,
     );
     expect(email.html).toContain("Review feedback");
+    expect(email.html).not.toContain("fromNotification");
     expect(notifications).toHaveLength(2);
     expect(
       notifications.every(
