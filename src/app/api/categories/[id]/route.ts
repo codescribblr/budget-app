@@ -1,7 +1,8 @@
 import { guardedRecordUpdate, guardedDelete } from "@/lib/guarded-record-route";
 import { executeEnvelopeCommand } from "@/lib/envelope-command-route";
 import { NextRequest, NextResponse } from 'next/server';
-import { getCategoryById, updateCategory, deleteCategory } from '@/lib/supabase-queries';
+import { getActiveAccountId } from '@/lib/account-context';
+import { getCategoryById, updateCategory } from '@/lib/supabase-queries';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import type { UpdateCategoryRequest } from '@/lib/types';
 
@@ -88,8 +89,17 @@ export async function DELETE(
     
     const guarded = await guardedDelete(request, "categories", categoryId);
     if (guarded) return guarded;
-    await deleteCategory(categoryId);
-    return NextResponse.json({ success: true });
+    // Classic sends no revision. Use the current one, so the same rule protects a category in use.
+    const category = await getCategoryById(categoryId);
+    if (!category) {
+      return NextResponse.json({ error: 'Category not found' }, { status: 404 });
+    }
+    return (await guardedRecordUpdate(
+      "categories",
+      categoryId,
+      { expectedRevision: category.revision, expectedBudgetId: await getActiveAccountId() },
+      true,
+    ))!;
   } catch (error: any) {
     console.error('Error deleting category:', error);
     if (error.message === 'Unauthorized') {
