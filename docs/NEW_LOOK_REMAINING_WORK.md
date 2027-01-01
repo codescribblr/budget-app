@@ -99,7 +99,7 @@ Done when users can investigate meaningful changes across time and act from the 
 
 Search opens from the top bar on every size of screen, or with ⌘K (Ctrl+K on Windows). It finds pages, settings, help articles, quick actions, envelopes, accounts, cards, loans, assets, goals, subscriptions, tags, and transactions in the current budget, and can open another budget. People with view-only access aren't offered anything that adds. A tool that's turned off isn't listed, except that an owner is offered the way to turn it on.
 
-Main menu pages come from `src/components/new-look/navigation.ts` and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
+Main menu pages come from `src/components/new-look/navigation.ts` ([how the menu is grouped](NEW_LOOK_NAVIGATION.md)) and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
 
 ### N09 — Notification inbox and detail views
 
@@ -129,9 +129,9 @@ Follow-up validation: 18 focused tests, TypeScript, isolated production build, a
 
 ### N12 — First-time setup and help
 
-**Status: backlog; required before making the new interface the default.**
+**Status: help is in local review; first-time setup is at `/new/setup`.**
 
-The shared first-login wizard still runs, but parts of setup and help use classic concepts/routes. Rework onboarding, budget/buffer setup guidance, and contextual help around the new workflow. New users should understand balances versus imported transactions versus envelope funding.
+Help opens at `/new/help` and is written around what somebody is trying to do. Design, pages and how to write an article: [Help in the new interface](NEW_LOOK_HELP.md). The classic budget and income buffer wizards aren't coming over: setup and the buffer tools in Goals replace them.
 
 ## Small routing fixes
 
