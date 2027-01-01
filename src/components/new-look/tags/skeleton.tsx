@@ -28,21 +28,21 @@ export function TagDetailSkeleton() {
   return (
     <div>
       <div className="nl-toolbar"><SkeletonLine width="min(340px, 100%)" height={40} /></div>
-      <div className="nl-two-column nl-tags-detail">
+      <div className="nl-tags-detail">
+        <section className="nl-panel nl-tags-total">
+          <div className="nl-skeleton-copy"><p>It cost</p><SkeletonLine width={170} height={40} /></div>
+          <div className="nl-skeleton-copy" style={{ width: 250 }}><SkeletonLine height={14} /><SkeletonLine height={14} /><SkeletonLine height={14} /></div>
+          <figure className="nl-tags-time"><SkeletonLine height={120} /></figure>
+        </section>
+        <aside className="nl-tags-stack">
+          <section className="nl-panel nl-skeleton-copy"><h2>Automatic tagging</h2><SkeletonLine /><SkeletonLine width="60%" /></section>
+        </aside>
         <div className="nl-tags-stack">
-          <section className="nl-panel nl-tags-total">
-            <div className="nl-skeleton-copy"><p>It cost</p><SkeletonLine width={170} height={40} /></div>
-            <div className="nl-skeleton-copy" style={{ width: 250 }}><SkeletonLine height={14} /><SkeletonLine height={14} /><SkeletonLine height={14} /></div>
-            <figure className="nl-tags-time"><SkeletonLine height={120} /></figure>
-          </section>
           <section className="nl-panel">
             <h2>Which envelopes paid</h2>
             <ul className="nl-tags-envelopes">{times(4, (i) => <div className="nl-skeleton-copy" style={{ padding: "12px 0" }}><SkeletonLine width={`${30 + (i % 2) * 14}%`} height={14} /><SkeletonLine width={`${90 - i * 20}%`} height={8} /></div>)}</ul>
           </section>
         </div>
-        <aside className="nl-tags-stack">
-          <section className="nl-panel nl-skeleton-copy"><h2>Automatic tagging</h2><SkeletonLine /><SkeletonLine width="60%" /></section>
-        </aside>
       </div>
     </div>
   );

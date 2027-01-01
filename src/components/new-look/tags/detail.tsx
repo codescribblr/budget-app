@@ -72,35 +72,32 @@ function Detail({ tag }: { tag: TagRow }) {
       {!!everything.length && !entries.length && (
         <p className="nl-notice">This tag wasn’t used on those dates. <button type="button" className="nl-secondary" onClick={clear}>Show all dates</button></p>
       )}
-      <div className="nl-two-column nl-tags-detail">
-        <div className="nl-tags-stack">
-          {entries.length ? (
-            <>
-              <Cost cost={cost} entries={entries} />
-              <Envelopes cost={cost} color={tag.color} chosen={envelope} choose={(id) => setEnvelope(id === envelope ? undefined : id)} />
-              <Purchases tag={tag} entries={entries} envelope={envelope} clear={() => setEnvelope(undefined)} />
-            </>
-          ) : (
-            !everything.length && (
-              <section className="nl-panel">
-                <h2>Nothing has this tag yet</h2>
-                <p>{canEdit ? "Pick some dates and check off what belongs, or add the tag to a transaction while you’re editing it." : "Once somebody adds it to some transactions, you’ll see what they cost here."}</p>
-                {canEdit && <Link className="nl-secondary" href="/new/transactions">Go to Transactions <ArrowRight size={16} aria-hidden="true" /></Link>}
-              </section>
-            )
-          )}
-        </div>
+      <div className="nl-tags-detail">
+        {!!entries.length && <Cost cost={cost} entries={entries} color={tag.color} />}
+        {!everything.length && (
+          <section className="nl-panel">
+            <h2>Nothing has this tag yet</h2>
+            <p>{canEdit ? "Pick some dates and check off what belongs, or add the tag to a transaction while you’re editing it." : "Once somebody adds it to some transactions, you’ll see what they cost here."}</p>
+            {canEdit && <Link className="nl-secondary" href="/new/transactions">Go to Transactions <ArrowRight size={16} aria-hidden="true" /></Link>}
+          </section>
+        )}
         <aside className="nl-tags-stack">
           {canEdit && (stretch || !everything.length) && <Missed key={stretch ? "trip" : "start"} tag={tag} stretch={stretch} />}
           <OwnRules tag={tag} />
         </aside>
+        {!!entries.length && (
+          <div className="nl-tags-stack">
+            <Envelopes cost={cost} color={tag.color} chosen={envelope} choose={(id) => setEnvelope(id === envelope ? undefined : id)} />
+            <Purchases tag={tag} entries={entries} envelope={envelope} clear={() => setEnvelope(undefined)} />
+          </div>
+        )}
       </div>
       {editing && <TagEditor tag={tag} close={() => setEditing(false)} />}
     </>
   );
 }
 
-function Cost({ cost, entries }: { cost: TagCost; entries: TagEntry[] }) {
+function Cost({ cost, entries, color }: { cost: TagCost; entries: TagEntry[]; color?: string | null }) {
   const stretch = busiestStretch(entries);
   const { unit, bars } = costOverTime(entries);
   const highest = Math.max(...bars.map(({ cents }) => cents));
@@ -126,7 +123,7 @@ function Cost({ cost, entries }: { cost: TagCost; entries: TagEntry[] }) {
             {bars.map(({ key, cents }) => (
               <li key={key} data-most={cents === highest || undefined} tabIndex={cents ? 0 : undefined}>
                 <span className="nl-tags-tip">{barLabel(key, unit)}<b>{cents < 0 ? `+${dollars(-cents)}` : dollars(cents)}</b></span>
-                <span className="nl-tags-column" style={{ height: `${Math.max(0, (cents / highest) * 100)}%` }} />
+                <span className="nl-tags-column" style={{ height: `${Math.max(0, (cents / highest) * 100)}%`, background: color || undefined }} />
               </li>
             ))}
           </ol>
@@ -227,6 +224,7 @@ function Missed({ tag, stretch }: { tag: TagRow; stretch: { start: string; end: 
       <h2>{stretch ? "Did we miss any?" : "Add some by date"}</h2>
       <p>{stretch ? "Other spending from the same days. Check anything that was part of it." : "When was it? We’ll list what you spent on those days."}</p>
       <DateRangeFilter
+        emptyLabel="Pick the dates"
         start={parseLocalDate(range.start || "") || undefined}
         end={parseLocalDate(range.end || "") || undefined}
         onChange={(start, end) => { setRange({ start: formatLocalDate(start) || null, end: formatLocalDate(end) || null }); setPicked([]); }}

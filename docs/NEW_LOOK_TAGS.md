@@ -25,6 +25,8 @@ A plain tag filter, which is what most budgeting apps offer, answers the first q
 - *Did we miss any?* When at least half of a tag's purchases fall in one stretch of 2 to 31 days, we list other spending from those days that doesn't have the tag, and add it in one step. A new tag with nothing on it offers the same by date, so "everything from July 11 to 18" is one job.
 - *Automatic tagging.* The rules that add this tag.
 
+On a phone, *Did we miss any?* comes right after the cost, because a cost with purchases missing is the one thing here that can mislead. The rules come last.
+
 **Compare.** Two to four tags side by side, by envelope. With two, a sentence says how much more one cost and which envelope made most of the difference. When they share purchases, it says how much is shared and what they cost together.
 
 **Automatic tagging.** Each rule is a sentence, with a switch to pause it and how many transactions from the past year it matches. Making or changing a rule shows the matches as you type, and can also tag those past transactions.

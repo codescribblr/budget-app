@@ -5,7 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { money } from "@/lib/new-look";
 
 export const dollars = (cents: number) => money(cents / 100);
-export const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLocaleString("en-US")} ${amount === 1 ? one : many}`;
+/** "14 transactions", kept on one line. */
+export const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLocaleString("en-US")}\u00a0${amount === 1 ? one : many}`;
 /** "Travel, Dining and Gas" */
 export const listOf = (names: string[]) => new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
 
@@ -25,7 +26,7 @@ export const Back = ({ href = "/new/tags", children = "Tags" }: { href?: string;
 
 /** A bar with its amount beside it. `of` is the longest bar's amount. Money back has no length. */
 export const Bar = ({ cents, of, color }: { cents: number; of: number; color?: string | null }) => (
-  <span className="nl-tags-bar" aria-hidden="true"><span style={{ width: `${of > 0 ? Math.max(0, (cents / of) * 100) : 0}%`, ...(color && { background: color }) }} /></span>
+  <span className="nl-tags-bar" aria-hidden="true"><span style={{ width: `${of > 0 ? Math.max(0, (cents / of) * 100) : 0}%`, background: color || undefined }} /></span>
 );
 
 /** A box that can be partly checked. */

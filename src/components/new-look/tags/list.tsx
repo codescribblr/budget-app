@@ -27,7 +27,7 @@ export function Tags() {
   return (
     <>
       <PageHeading eyebrow="What it was for" title="Tags" description="See what a trip, project or event really cost, no matter which envelopes paid for it.">
-        <div className="nl-page-actions">
+        <div className="nl-page-actions nl-tags-actions">
           <Link className="nl-secondary" href="/new/tags/rules"><WandSparkles size={16} aria-hidden="true" /> Automatic tagging</Link>
           {tags.length > 1 && <Link className="nl-secondary" href="/new/tags/compare">Compare</Link>}
           {canEdit && <button type="button" className="nl-primary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" /> New tag</button>}
@@ -76,7 +76,7 @@ function Everything() {
       {!!together.count && !query && used.length > 1 && (
         <p className="nl-tags-together">
           <strong>{dollars(together.cost)}</strong> across {count(together.count, "tagged transaction")}.
-          {!!shared.count && ` ${count(shared.count, "transaction")} ${shared.count === 1 ? "has" : "have"} more than one tag. We count ${shared.count === 1 ? "it" : "each of them"} once here, so this is less than the tags below added up.`}
+          {!!shared.count && ` ${shared.count.toLocaleString("en-US")} ${shared.count === 1 ? "has more than one tag and is" : "have more than one tag and are"} counted once, so the tags below won’t add up to this.`}
         </p>
       )}
       {!!used.length && (

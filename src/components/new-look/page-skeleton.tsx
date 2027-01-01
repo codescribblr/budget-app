@@ -21,6 +21,7 @@ import {
   SubscriptionMessageSkeleton,
   SubscriptionsSkeleton,
 } from "./subscriptions/skeleton";
+import { Back } from "./tags/parts";
 import { CompareTagsSkeleton, TagDetailSkeleton, TagRulesSkeleton, TagsSkeleton } from "./tags/skeleton";
 
 export type SkeletonView =
@@ -762,6 +763,7 @@ export function PageSkeleton({
       {heading && (cashDetail || kind === "pending-checks") && (
         <SkeletonToolbar />
       )}
+      {heading && kind.startsWith("tag-") && <Back />}
       {heading && cashDetail && (
         <div className="nl-cash-back">
           <SkeletonLine width={120} height={18} />

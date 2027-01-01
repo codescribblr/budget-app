@@ -26,8 +26,8 @@ export const REPORT_DATE_PRESETS = [
   ["custom", "Custom Range"],
 ] as const;
 
-function rangeLabel(start?: Date, end?: Date) {
-  if (!start && !end) return "All dates";
+function rangeLabel(start: Date | undefined, end: Date | undefined, none: string) {
+  if (!start && !end) return none;
   if (!start) return `Through ${format(end!, "MMM d, yyyy")}`;
   if (!end) return `From ${format(start, "MMM d, yyyy")}`;
   if (start.getTime() === end.getTime()) return format(start, "MMM d, yyyy");
@@ -43,17 +43,20 @@ export function DateRangeFilter({
   onChange,
   preset,
   className,
+  emptyLabel = "All dates",
 }: {
   start?: Date;
   end?: Date;
   onChange: (start: Date | undefined, end: Date | undefined) => void;
   preset?: { value: string; onChange: (value: string) => void };
   className?: string;
+  /** What it says before any dates are chosen. */
+  emptyLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const openCustomRange = useRef(false);
   const id = useId();
-  const summary = rangeLabel(start, end);
+  const summary = rangeLabel(start, end, emptyLabel);
   const fullRange = `${start ? format(start, "MMMM d, yyyy") : "Any start date"} to ${end ? format(end, "MMMM d, yyyy") : "any end date"}`;
   return (
     <div

@@ -3,7 +3,10 @@
 .nl-tag-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 
 .nl-tags-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
-.nl-tags-detail { grid-template-columns: minmax(0, 1fr) 360px; }
+/* On a wide screen the cost and what's in it sit left, and the side panel spans both. */
+.nl-tags-detail { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; gap: 24px; align-items: start; }
+.nl-tags-detail > * { grid-column: 1; min-width: 0; }
+.nl-tags-detail > aside { grid-column: 2; grid-row: 1 / span 2; }
 .nl-tags-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px 0 6px; color: var(--muted-foreground); font-size: 13px; }
 .nl-tags-back:hover { color: var(--primary); }
 .nl-tags-title { display: flex; align-items: baseline; gap: 12px; overflow-wrap: anywhere; }
@@ -30,12 +33,12 @@
 
 /* A bar always sits beside its amount, so length and color are never the only sign. */
 .nl-tags-bar { display: block; height: 6px; border-radius: 3px; background: var(--muted); overflow: hidden; }
-.nl-tags-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 0 3px 3px 0; background: var(--chart-1); }
+.nl-tags-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 0 3px 3px 0; background: var(--chart-other); }
 
 /* One tag: name, what paid, cost, and a bar to compare it with the others. */
 .nl-tags-list > li { display: flex; align-items: center; padding-right: 12px; }
 .nl-tags-list > li + li { border-top: 1px solid var(--border); }
-.nl-tags-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 10px 20px; padding: 16px 12px 16px 20px; }
+.nl-tags-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 130px; align-items: center; gap: 10px 20px; padding: 16px 12px 16px 20px; }
 .nl-tags-list > li:hover { background: var(--muted); }
 .nl-tags-list > li:hover .nl-tags-bar { background: var(--border); }
 .nl-tags-list > li:first-child { border-radius: 9px 9px 0 0; }
@@ -66,8 +69,8 @@
 .nl-tags-time figcaption { font-size: 12px; color: var(--muted-foreground); }
 .nl-tags-time ol { display: flex; align-items: flex-end; height: 120px; margin-top: 30px; border-bottom: 1px solid var(--border); }
 .nl-tags-time li { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.nl-tags-column { width: calc(100% - 2px); max-width: 24px; border-radius: 4px 4px 0 0; background: var(--chart-1); }
-.nl-tags-time li:is(:hover, :focus-visible) .nl-tags-column { background: var(--primary); }
+.nl-tags-column { width: calc(100% - 2px); max-width: 24px; border-radius: 4px 4px 0 0; background: var(--chart-other); }
+.nl-tags-time li:is(:hover, :focus-visible) .nl-tags-column { filter: brightness(.85); }
 .nl-tags-tip { position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; display: none; gap: 6px; padding: 3px 8px; border-radius: 5px; background: var(--card); white-space: nowrap; font-size: 12px; color: var(--muted-foreground); z-index: 1; }
 .nl-tags-tip b { font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .nl-tags-time li:nth-child(-n + 3) .nl-tags-tip { left: 0; translate: none; }
@@ -124,6 +127,8 @@
 .new-look .nl-tags-problem { color: var(--nl-warning); }
 .nl-tags-problem > svg { display: inline; vertical-align: -2px; }
 .nl-tags-sentence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+/* Chrome draws a second arrow in a box that suggests store names. */
+.nl-tags-sentence input::-webkit-calendar-picker-indicator { display: none !important; }
 .nl-tags-sentence > label:last-of-type { grid-column: 1 / -1; }
 .nl-tags-effect { padding: 16px; border-radius: 8px; background: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .nl-tags-effect p + p, .nl-tags-effect dl + p, .nl-tags-effect ul + p { margin-top: 8px; }
@@ -162,7 +167,10 @@
 .nl-tags-groups [data-none] .nl-tags-bar > span { display: none; }
 
 @media (max-width: 1150px) {
-  .nl-tags-detail { grid-template-columns: minmax(0, 1fr); }
+  /* One column: the cost, what may be missing, what's in it, then its rules. */
+  .nl-tags-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .nl-tags-detail > aside { display: contents; }
+  .nl-tags-detail > aside > :last-child { order: 1; }
 }
 @media (max-width: 700px) {
   .nl-tags-toolbar > .date-range-filter, .nl-toolbar > .date-range-filter { width: 100%; max-width: none; }
@@ -173,7 +181,11 @@
   .nl-tags-row > .nl-tags-mostly { grid-column: 1 / -1; grid-row: 2; }
   .nl-tags-list > li { padding-right: 6px; }
   .nl-tags-total dl { width: 100%; min-width: 0; padding-top: 16px; border-top: 1px solid var(--border); }
-  .nl-tags-rules > li { padding-inline: 14px 6px; gap: 12px; }
+  .nl-tags-rules:not([data-compact]) > li { padding-inline: 14px 6px; gap: 12px; }
+  /* All three fit on one row, so the first tag isn't pushed off the screen. */
+  .new-look .nl-tags-actions { justify-content: flex-start; }
+  .new-look .nl-tags-actions > * { width: auto; flex: 1 1 auto; justify-content: center; order: 0; min-height: 44px; padding-inline: 10px; font-size: 13px; white-space: nowrap; }
+  .nl-tags-actions > .nl-secondary > svg { display: none; }
   .nl-tags-sentence { grid-template-columns: minmax(0, 1fr); }
   .nl-tags-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .nl-tags-cards > li { padding: 14px; }
