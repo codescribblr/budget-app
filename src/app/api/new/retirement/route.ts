@@ -77,7 +77,7 @@ export async function PATCH(request: NextRequest) {
     const { supabase, user } = await getAuthenticatedUser();
     const saved = await supabase.from("forecast_settings").select("settings").eq("user_id", user.id).maybeSingle();
     if (saved.error) throw saved.error;
-    // The whole plan goes back, because the database function replaces it with what it's sent instead of adding to it.
+    // The whole plan goes back. The database function keeps whatever it isn't sent, so this gives the same result as sending only the change.
     // A change between this read and the save still shows up there as a newer revision, so nothing is lost.
     return (await guardedPreferenceUpdate("forecast", { settings: { ...saved.data?.settings, ...settings }, expectedRevision, expectedUserId }))!;
   } catch (error) {

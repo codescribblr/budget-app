@@ -78,7 +78,7 @@ describe("saving the plan", () => {
     const response = await save({ settings: { retirement_age: 63 }, expectedRevision: revision, expectedUserId: "me" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ settings: { retirement_age: 63 }, revision });
-    // `save_personal_preferences` keeps only what it's sent, so anything missing here would be lost.
+    // All of it goes back, with only the change different.
     expect(mocks.rpc).toHaveBeenCalledWith("save_personal_preferences", { p_kind: "forecast", p_revision: revision, p_patch: { settings: { retirement_age: 63, rmd_age: 73, timeline_events: events } }, p_type_id: null });
   });
   it("doesn't save anything when the plan it would add to can't be read", async () => {
