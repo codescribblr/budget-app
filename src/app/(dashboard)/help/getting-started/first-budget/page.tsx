@@ -16,9 +16,17 @@ export default function FirstBudgetPage() {
             <li>Calculate your monthly take-home pay (after taxes)</li>
             <li>If income varies, use an average or conservative estimate</li>
           </ul>
-          <p className="mt-2 text-xs">
-            Review your income sources in <Link href="/new/income" className="underline">Income</Link>{' '}
-            or <Link href="/income" className="underline">Classic Income</Link>.
+          <p className="mt-2">
+            In <Link href="/new/income" className="underline">Income</Link>, choose{' '}
+            <strong>Add income source</strong> or <strong>Edit</strong> next to a source.
+            If you enter gross pay, scroll to <strong>Pre-tax deductions</strong> and
+            add each amount per paycheck or as a percentage of gross pay.
+            If you enter take-home pay, use a 0% tax rate and leave deductions empty
+            so they aren’t counted twice.
+          </p>
+          <p className="mt-2">
+            Check the monthly estimate, then choose <strong>Save income</strong>.
+            You can also review sources in <Link href="/income" className="underline">Classic Income</Link>.
           </p>
         </>
       ),

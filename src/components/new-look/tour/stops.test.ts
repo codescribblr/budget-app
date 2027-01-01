@@ -24,6 +24,11 @@ describe("the tour", () => {
     const at = firstOpenStop("build", context({ accounts: [{ balance: 5 }] as never, cards: [{}] as never }));
     expect(tourStops("build")[at].id).toBe("income");
   });
+  it("explains when to add deductions without counting them twice", () => {
+    const income = tourStops("build").find(({ id }) => id === "income")!;
+    expect(income.body(context())).toMatch(/take-home pay.*0% tax.*leave deductions empty/);
+    expect(income.form).toMatch(/gross pay.*Pre-tax deductions.*monthly estimate.*Save income/i);
+  });
   it("keeps both saved tour positions on Envelopes and distinguishes drafts from balance changes", () => {
     const [row, totals] = tourStops("show").slice(1, 3);
     expect(row).toMatchObject({ id: "envelopes", path: "/new/budget", target: "envelope" });

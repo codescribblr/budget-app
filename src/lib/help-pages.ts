@@ -4,7 +4,7 @@ export const helpPages = [
   { title: 'Welcome to Envelope Budgeting', href: '/help/getting-started/welcome', category: 'Getting Started', keywords: ['welcome', 'intro', 'introduction', 'overview'] },
   { title: 'Quick Start Guide', href: '/help/getting-started/quick-start', category: 'Getting Started', keywords: ['quick', 'start', 'begin', 'new', 'first'] },
   { title: 'Core Concepts', href: '/help/getting-started/core-concepts', category: 'Getting Started', keywords: ['concepts', 'basics', 'fundamentals', 'learn', 'understand'] },
-  { title: 'Your First Budget', href: '/help/getting-started/first-budget', category: 'Getting Started', keywords: ['first', 'budget', 'setup', 'create', 'new'] },
+  { title: 'Your First Budget', href: '/help/getting-started/first-budget', category: 'Getting Started', keywords: ['first', 'budget', 'setup', 'create', 'new', 'income source', 'pre-tax deductions', 'pretax deductions', 'gross pay', 'take-home pay'] },
 
   // Features
   { title: 'Dashboard Overview', href: '/help/features/dashboard', category: 'Features', keywords: ['dashboard', 'home', 'overview', 'summary'] },

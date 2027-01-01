@@ -25,6 +25,10 @@ body:has([data-tour="envelope-draft"]) .pill { --tour-reserve: 76px; }
 .tip strong { display: block; margin-bottom: 4px; }
 .tip p { margin: 0; }
 @media (max-width: 1180px) { .tip { display: none; } }
+/* The income editor is wider and fills the screen in landscape. */
+@media (max-width: 1359px), (max-height: 510px) {
+  body:has(:global(.nl-income-dialog)) .tip { display: none; }
+}
 @media (max-width: 700px) {
   .card { inset: auto 10px calc(10px + var(--tour-reserve, 0px) + env(safe-area-inset-bottom)) 10px; width: auto; }
   .card[data-envelopes] { padding: 12px 14px; }

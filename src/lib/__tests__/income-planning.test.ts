@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   incomeMultiplier,
+  incomeSourceIssue,
   incomeSummary,
   validateIncomeSource,
 } from "../income-planning";
@@ -110,6 +111,52 @@ describe("income planning entry", () => {
     expect(
       validateIncomeSource(source({ annual_income: 0, tax_rate: 0 })),
     ).toBeNull();
+  });
+  it.each<[string, Partial<IncomeStream>, string]>([
+    ["name", { name: " " }, "Give this income source a name."],
+    ["amount", { annual_income: NaN }, "Enter a valid nonnegative pay amount."],
+    [
+      "tax",
+      { tax_rate: -1 },
+      "Enter an estimated tax rate between 0% and 100%.",
+    ],
+    ["frequency", { pay_frequency: undefined }, "Choose a pay schedule."],
+  ])(
+    "identifies the %s field and preserves the validation message",
+    (field, changes, message) => {
+      const job = source(changes);
+      expect(incomeSourceIssue(job)).toEqual({ field, message });
+      expect(validateIncomeSource(job)).toBe(message);
+    },
+  );
+  it("points to the first invalid deduction in a long list, then checks the total", () => {
+    const items = Array.from({ length: 15 }, (_, i) => ({
+      id: String(i),
+      name: `Deduction ${i + 1}`,
+      type: "fixed" as const,
+      value: 200,
+    }));
+    const job = source({ pre_tax_deduction_items: items });
+    items[13].name = "";
+    items[14].value = -1;
+    expect(incomeSourceIssue(job)).toEqual({
+      field: "deduction-13-name",
+      message: "Give each deduction a name.",
+    });
+    items[13].name = "Health";
+    expect(incomeSourceIssue(job)).toEqual({
+      field: "deduction-14-value",
+      message:
+        "Enter valid nonnegative deductions; percentages cannot exceed 100%.",
+    });
+    items[14].value = 201;
+    expect(incomeSourceIssue(job)).toEqual({
+      field: "deductions",
+      message: "Pre-tax deductions cannot exceed gross pay per paycheck.",
+    });
+    items[14].value = 200;
+    expect(incomeSourceIssue(job)).toBeNull();
+    expect(validateIncomeSource(job)).toBeNull();
   });
   it("switches between the matching income pages", () => {
     expect(interfaceRoute("/income", "new")).toBe("/new/income");
