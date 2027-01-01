@@ -79,11 +79,11 @@ Validation: 52 focused schema/route/goal/order tests, TypeScript, isolated produ
 
 ### N06 — Tag management and reports
 
-**Status: backlog.**
+**Status: built.** See [Tags in the new interface](NEW_LOOK_TAGS.md).
 
-Creation, assignment, filtering, and bulk tagging already exist. Add rename/merge/delete, review how automatic tagging should fit the new import experience, and provide cross-envelope tag reporting for trips, projects, or other user-defined groupings. Do not assume the old tag-rule editor is the right design.
+`/new/tags` leads with what a trip or project cost across every envelope, and lists other spending from the same days that may be missing. It compares tags without counting shared purchases twice, renames, recolors, merges and deletes them, and makes, pauses or fixes automatic rules with a preview of what they match.
 
-Done when users can maintain their tags and review the complete cost of a tagged activity without leaving `/new`.
+Importing and exporting tags as a CSV file stays in classic.
 
 ### N07 — Longer-term spending analysis
 
@@ -99,7 +99,7 @@ Done when users can investigate meaningful changes across time and act from the 
 
 Search opens from the top bar on every size of screen, or with ⌘K (Ctrl+K on Windows). It finds pages, settings, help articles, quick actions, envelopes, accounts, cards, loans, assets, goals, subscriptions, tags, and transactions in the current budget, and can open another budget. People with view-only access aren't offered anything that adds. A tool that's turned off isn't listed, except that an owner is offered the way to turn it on.
 
-Main menu pages come from `src/components/new-look/navigation.ts` and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
+Main menu pages come from `src/components/new-look/navigation.ts` ([how the menu is grouped](NEW_LOOK_NAVIGATION.md)) and settings from the settings page's own list, so both are found as soon as they're added. Anything else goes in `src/components/new-look/search/catalog.ts`. A test fails when a page in `/new` can't be found by search.
 
 ### N09 — Notification inbox and detail views
 
