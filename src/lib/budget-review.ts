@@ -118,7 +118,10 @@ export interface ReportEnvelope {
   name: string;
   expenses: number;
   incoming: number;
+  /** The part of incoming that lowers this envelope's spending. Zero for pay, transfers and money with no envelope. */
+  refunds: number;
   previousExpenses: number;
+  previousRefunds: number;
   currentBalance: number | null;
   monthlyBudget: number | null;
   archived: boolean;
@@ -128,13 +131,14 @@ export interface ReportEnvelope {
 export interface BudgetReview {
   period: ReviewPeriod;
   comparison: ReviewPeriod | null;
-  advanced: boolean;
   includeSystem: boolean;
   totals: {
     expenses: number;
     incoming: number;
+    refunds: number;
     count: number;
     previousExpenses: number;
+    previousRefunds: number;
     previousCount: number;
     unassigned: number;
     excluded: number;
@@ -143,6 +147,7 @@ export interface BudgetReview {
   merchants: {
     name: string;
     expenses: number;
+    refunds: number;
     count: number;
     groupId: number | null;
   }[];
@@ -153,14 +158,6 @@ export interface BudgetReview {
     count: number;
   }[];
   latestTransactionDate: string | null;
-  plan: {
-    id: number;
-    name: string;
-    monthlyBudget: number;
-    averageExpenses: number;
-    averageIncoming: number;
-    monthsWithSpending: number;
-  }[];
 }
 export function summarizeBudgetReview(
   rows: ReportTransaction[],
@@ -185,9 +182,12 @@ export function summarizeBudgetReview(
     string,
     { name: string; expenses: number; ids: Set<number>; groupId: number | null }
   >();
+  const merchantRefunds = new Map<string, number>();
   let expenses = 0,
     incoming = 0,
+    refunds = 0,
     previousExpenses = 0,
+    previousRefunds = 0,
     unassigned = 0,
     excluded = 0,
     latest: string | null = null;
@@ -201,7 +201,9 @@ export function summarizeBudgetReview(
         name: c?.name || "No envelope",
         expenses: 0,
         incoming: 0,
+        refunds: 0,
         previousExpenses: 0,
+        previousRefunds: 0,
         currentBalance: c ? Number(c.current_balance) : null,
         monthlyBudget: c ? Number(c.monthly_amount) : null,
         archived: !!c?.is_archived,
@@ -221,7 +223,8 @@ export function summarizeBudgetReview(
     if (!Number.isSafeInteger(total) || total < 0)
       throw new Error("Invalid transaction amount.");
     let allocated = 0,
-      visible = 0;
+      visible = 0,
+      refunded = 0;
     const portions = row.splits.map((s) => {
       const amount = cents(Number(s.amount));
       if (!Number.isSafeInteger(amount) || amount < 0)
@@ -247,6 +250,19 @@ export function summarizeBudgetReview(
       }
       visible += part.amount;
       const entry = envelope(part.id);
+      // With no envelope it could be a paycheck, and a system category holds pay and transfers.
+      const refund = isIncome && part.id !== null && !entry.system;
+      if (refund) {
+        refunded += part.amount;
+        if (current) {
+          refunds += part.amount;
+          entry.refunds += part.amount;
+        }
+        if (previous) {
+          previousRefunds += part.amount;
+          entry.previousRefunds += part.amount;
+        }
+      }
       if (current) {
         if (isIncome) {
           incoming += part.amount;
@@ -273,13 +289,15 @@ export function summarizeBudgetReview(
       if (current) {
         currentIds.add(row.id);
         if (!latest || row.date > latest) latest = row.date;
+        const name = row.merchant_name || "Unassigned merchant";
+        const key = row.merchant_override_id
+          ? `override:${row.merchant_override_id}`
+          : row.merchant_group_id
+            ? `g:${row.merchant_group_id}`
+            : `n:${name}`;
+        if (refunded)
+          merchantRefunds.set(key, (merchantRefunds.get(key) ?? 0) + refunded);
         if (!isIncome) {
-          const name = row.merchant_name || "Unassigned merchant";
-          const key = row.merchant_override_id
-            ? `override:${row.merchant_override_id}`
-            : row.merchant_group_id
-              ? `g:${row.merchant_group_id}`
-              : `n:${name}`;
           if (!merchants.has(key))
             merchants.set(key, {
               name,
@@ -302,60 +320,26 @@ export function summarizeBudgetReview(
     ...c,
     expenses: c.expenses / 100,
     incoming: c.incoming / 100,
+    refunds: c.refunds / 100,
     previousExpenses: c.previousExpenses / 100,
+    previousRefunds: c.previousRefunds / 100,
     months: c.months.map((m) => ({
       ...m,
       expenses: m.expenses / 100,
       incoming: m.incoming / 100,
     })),
   }));
-  const plan = months.length
-    ? categories
-        .filter(
-          (c) =>
-            !c.is_system &&
-            !c.is_buffer &&
-            !c.is_archived &&
-            !c.is_goal &&
-            (!c.category_type || c.category_type === "monthly_expense"),
-        )
-        .map((c) => {
-          const history = values.find((e) => e.id === c.id)?.months || [];
-          return {
-            id: c.id,
-            name: c.name,
-            monthlyBudget: Number(c.monthly_amount),
-            averageExpenses:
-              Math.round(
-                history.reduce((s, m) => s + cents(m.expenses), 0) /
-                  months.length,
-              ) / 100,
-            averageIncoming:
-              Math.round(
-                history.reduce((s, m) => s + cents(m.incoming), 0) /
-                  months.length,
-              ) / 100,
-            monthsWithSpending: history.filter((m) => m.expenses > 0).length,
-          };
-        })
-        .filter((c) => c.averageExpenses > 0)
-        .sort(
-          (a, b) =>
-            b.averageExpenses -
-            b.monthlyBudget -
-            (a.averageExpenses - a.monthlyBudget),
-        )
-    : [];
   return {
     period,
     comparison,
-    advanced: months.length > 0,
     includeSystem,
     totals: {
       expenses: expenses / 100,
       incoming: incoming / 100,
+      refunds: refunds / 100,
       count: currentIds.size,
       previousExpenses: previousExpenses / 100,
+      previousRefunds: previousRefunds / 100,
       previousCount: previousIds.size,
       unassigned: unassigned / 100,
       excluded: excluded / 100,
@@ -363,10 +347,11 @@ export function summarizeBudgetReview(
     categories: values
       .filter((c) => c.expenses || c.incoming || c.previousExpenses)
       .sort((a, b) => b.expenses - a.expenses),
-    merchants: [...merchants.values()]
-      .map((m) => ({
+    merchants: [...merchants]
+      .map(([key, m]) => ({
         name: m.name,
         expenses: m.expenses / 100,
+        refunds: (merchantRefunds.get(key) ?? 0) / 100,
         count: m.ids.size,
         groupId: m.groupId,
       }))
@@ -378,6 +363,5 @@ export function summarizeBudgetReview(
       count: m.ids.size,
     })),
     latestTransactionDate: latest,
-    plan,
   };
 }
