@@ -42,10 +42,10 @@ export default function ImportQueueFeaturePage() {
       <Card>
         <CardContent className="pt-6">
           <p className="text-base leading-relaxed">
-            The Import page combines uploading new files with reviewing queued imports. Transactions from automatic
-            imports and manual CSV uploads wait in the queued imports list until you review them. This gives you control
-            over which transactions are imported and ensures they're properly categorized before affecting your budget
-            balances.
+            In the new interface, Import &amp; review opens to <strong>Queued imports</strong> when
+            you have batches to review. Otherwise it opens to <strong>Upload</strong>. You can switch
+            tabs at any time. Transactions from files and automatic imports wait for your review before
+            they affect your budget.
           </p>
         </CardContent>
       </Card>
@@ -172,7 +172,7 @@ export default function ImportQueueFeaturePage() {
             <StepList
               steps={[
                 { title: 'Go to Import', content: <><Link href="/imports" className="text-primary hover:underline">Navigate to the Import page</Link></> },
-                { title: 'View batches', content: 'See all pending batches in the queued imports list below the upload area' },
+                { title: 'View batches', content: 'Open Queued imports to see all batches waiting for review.' },
                 { title: 'Review batch details', content: 'Each batch shows the number of transactions, date range, source type, and target account' },
                 { title: 'Click Review', content: 'Click the "Review" button on a batch to start reviewing its transactions' },
               ]}

@@ -828,7 +828,8 @@
   border-bottom: 2px solid transparent;
   color: var(--muted-foreground);
 }
-.nl-tabs button.active {
+.nl-tabs button.active,
+.nl-import-tabs button[data-state="active"] {
   border-color: var(--primary);
   color: var(--primary);
   font-weight: 650;
@@ -2445,7 +2446,20 @@ button.nl-activity-link {
 .new-look .nl-skeleton-chart .nl-skeleton-chart-plot { display: block; height: 220px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 12px 0 0 12px; margin-top: 24px; }
 .new-look .nl-skeleton-chart-plot .nl-skeleton { opacity: .4; }
 .new-look .nl-skeleton-chart .nl-skeleton-chart-labels { display: flex; justify-content: space-between; height: auto; margin-top: 14px; }
-.new-look .nl-skeleton-dropzone { display: flex; align-items: center; flex-direction: column; gap: 18px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: 8px; }
+/* Imports have one active panel. Reserve the same row for tabs during startup. */
+.nl-import-tabs { margin-bottom: 16px; }
+.nl-import-tabs > :is(button, span) { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.nl-import-tabs > span { padding: 11px 18px 13px; color: var(--muted-foreground); }
+.nl-import-tabs button:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.nl-import-tabs .nl-tag { padding: 2px 7px; border-radius: 20px; font-variant-numeric: tabular-nums; }
+.nl-import-tabs [data-state="active"] .nl-tag { background: var(--accent); color: var(--accent-foreground); }
+.nl-page-skeleton-imports .nl-import-tabs { margin-bottom: 0; }
+@media (max-width: 700px) {
+  :is(.nl-imports, .nl-page-skeleton-imports) .nl-page-heading { gap: 4px; margin-bottom: 10px; }
+  :is(.nl-imports, .nl-page-skeleton-imports) .nl-page-heading p { display: none; }
+  .nl-imports .nl-page-heading .nl-secondary { padding: 0; background: none; border: 0; color: var(--primary); }
+  .nl-import-tabs > :is(button, span) { flex: 1 0 auto; font-size: 14px; padding: 10px 6px; }
+}
 .new-look .nl-skeleton-review-mobile { display: none; }
 .new-look .nl-skeleton-toolbar { align-items: center; min-width: 0; }
 @media(max-width:700px) {
