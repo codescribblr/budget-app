@@ -1,5 +1,6 @@
-import type { Loan, NonCashAsset } from "./types";
+import type { IncomeStream, Loan, NonCashAsset } from "./types";
 import { cents, parseMoney } from "./new-look";
+import { checkVin } from "./vin";
 
 export type HoldingKind = "loans" | "investments";
 export type Holding = Loan | NonCashAsset;
@@ -13,6 +14,76 @@ export function loanReduction(loan: Loan) {
   const reduction = (cents(start) - cents(Number(loan.balance))) / 100;
   return { start, reduction, percent: (reduction / start) * 100 };
 }
+export const isPaidOff = (loan: Loan) => cents(Number(loan.balance)) <= 0;
+/** What is owed on an asset and what its owner has in it. */
+export function assetStanding(asset: NonCashAsset, loans: Loan[]) {
+  const linked = loans.filter((l) => l.linked_non_cash_asset_id === asset.id);
+  const owed = linked.reduce((sum, l) => sum + cents(Number(l.balance)), 0);
+  const value = cents(Number(asset.current_value));
+  return {
+    loans: linked,
+    owed: owed / 100,
+    equity: (value - owed) / 100,
+    /** Share of the value that is yours, 0 to 100. */
+    share:
+      value > 0 ? Math.max(0, Math.min(100, ((value - owed) / value) * 100)) : 0,
+  };
+}
+/** What changes elsewhere when a loan drops to $0 or is removed. Both have the same effect. */
+export function loanFinishEffects(
+  loan: Loan,
+  asset: NonCashAsset | undefined,
+  loans: Loan[],
+) {
+  const before = asset && assetStanding(asset, loans);
+  const after =
+    asset &&
+    assetStanding(
+      asset,
+      loans.filter((l) => l.id !== loan.id),
+    );
+  return {
+    netWorth: loan.include_in_net_worth ? Number(loan.balance) : 0,
+    asset:
+      asset && before && after
+        ? {
+            name: asset.name,
+            equityBefore: before.equity,
+            equityAfter: after.equity,
+            stillOwed: after.owed,
+          }
+        : null,
+  };
+}
+/** The assumed yearly change, and the value it gives one year from now. */
+export function yearAhead(asset: NonCashAsset) {
+  const rate = Number(asset.estimated_return_percentage) || 0;
+  return {
+    rate,
+    label: `${rate > 0 ? "+" : rate < 0 ? "−" : ""}${Math.abs(rate)}%`,
+    value:
+      Math.round(cents(Number(asset.current_value)) * (1 + rate / 100)) / 100,
+  };
+}
+/** Income streams tied to an asset, before tax. */
+export function assetIncome(asset: NonCashAsset, streams: IncomeStream[]) {
+  const linked = streams.filter((s) => s.linked_non_cash_asset_id === asset.id);
+  const yearly =
+    linked.reduce((sum, s) => sum + cents(Number(s.annual_income)), 0) / 100;
+  const value = Number(asset.current_value);
+  return {
+    streams: linked,
+    yearly,
+    percentOfValue: value > 0 && yearly > 0 ? (yearly / value) * 100 : null,
+  };
+}
+/** For saved calendar dates such as a maturity date, which have no time zone. */
+export const monthYear = (value: string) =>
+  new Date(value).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 export const recordedDate = (value: string) =>
   new Date(value).toLocaleDateString("en-US", {
     month: "short",
@@ -43,6 +114,7 @@ export interface HoldingDraft {
   liquid: boolean;
   rmd: boolean;
   returnRate: string;
+  vin: string;
 }
 export function holdingDraft(item?: Holding): HoldingDraft {
   const loan = item && "balance" in item ? item : undefined;
@@ -65,6 +137,7 @@ export function holdingDraft(item?: Holding): HoldingDraft {
     liquid: asset?.is_liquid ?? false,
     rmd: asset?.is_rmd_qualified ?? false,
     returnRate: String(asset?.estimated_return_percentage ?? 0),
+    vin: asset?.vin || "",
   };
 }
 function amount(value: string, label: string, optional = false) {
@@ -171,6 +244,15 @@ export function prepareHolding(
         is_rmd_qualified: draft.rmd,
         estimated_return_percentage: rate,
       });
+      const savedVin = (original && "vin" in original && original.vin) || "";
+      if (draft.type !== "vehicle") {
+        if (savedVin) payload.vin = null;
+      } else if (draft.vin !== savedVin) {
+        // A VIN saved before these checks existed never blocks an unrelated edit.
+        const { vin, error } = checkVin(draft.vin);
+        if (error) throw new Error(error);
+        payload.vin = vin;
+      }
     }
   }
   if (original)

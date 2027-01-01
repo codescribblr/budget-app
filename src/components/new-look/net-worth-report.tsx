@@ -44,6 +44,7 @@ import { BudgetSwatch } from "./budgets/swatch";
 import { WHAT_COUNTS } from "./home-net-worth";
 import { Lookalikes } from "./lookalikes";
 import { NativeSelect } from "./native-select";
+import { ReportTabs } from "./reports/navigation";
 import "./net-worth.css";
 
 const day = (value: string) =>
@@ -95,13 +96,7 @@ function NetWorthContent() {
           Update balances <ArrowRight size={16} />
         </Link>
       </PageHeading>
-      <nav className="nl-account-nav" aria-label="Report views">
-        <Link href="/new/reports">Spending review</Link>
-        <Link href="/new/reports?view=plan">Monthly plan check</Link>
-        <Link href="/new/reports/net-worth" aria-current="page">
-          Net worth
-        </Link>
-      </nav>
+      <ReportTabs current="net-worth" />
       {features.loading ? (
         <PageSkeleton heading={false} variant="report" />
       ) : features.error && !features.features.length ? (

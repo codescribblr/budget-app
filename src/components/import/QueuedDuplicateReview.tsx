@@ -238,11 +238,7 @@ export function QueuedDuplicateReview({
           <MergeEntryForm
             queued
             availableCategories={categories}
-            pair={{
-              ...match,
-              entries: [posted, queued],
-              suggestedId: posted.id,
-            }}
+            entries={[posted, queued]}
             base={posted}
             disabled={busy}
             onCancel={() => setEditing(false)}

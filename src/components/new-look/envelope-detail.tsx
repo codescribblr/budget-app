@@ -71,6 +71,9 @@ function EnvelopeDetailContent({ categoryId }: { categoryId: number }) {
         </p>
         <Link className="nl-secondary" href="/new/budget">
           Back to envelopes
+        </Link>{" "}
+        <Link className="nl-secondary" href={`/new/reports?view=envelope&categoryId=${categoryId}`}>
+          See its past spending
         </Link>
       </div>
     );
@@ -377,6 +380,9 @@ function EnvelopeDetailBody({
                   Bars show recorded expenses. Refunds and other income are
                   separate. Select a month to see its transactions.
                 </p>
+                <Link className="nl-activity-link" href={`/new/reports?view=envelope&categoryId=${category.id}`}>
+                  See what’s typical and what stands out <ArrowRight size={14} />
+                </Link>
                 <Link className="nl-activity-link" href="/new/imports">
                   Keep this up to date with an import <ArrowRight size={14} />
                 </Link>

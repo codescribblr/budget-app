@@ -50,6 +50,9 @@ describe("interface navigation", () => {
       expect(interfaceRoute(`/new/settings/${section}`, "classic")).toBe(`/settings/${section}`);
     }
     expect(interfaceRoute("/new/settings", "classic")).toBe("/settings");
+    expect(interfaceRoute("/reports/trends", "new")).toBe("/new/reports?view=trends");
+    expect(interfaceRoute("/reports/categories", "new")).toBe("/new/reports?view=envelope");
+    expect(interfaceRoute("/reports/categories/12", "new")).toBe("/new/reports?view=envelope&categoryId=12");
   });
 });
 describe("money entry", () => {

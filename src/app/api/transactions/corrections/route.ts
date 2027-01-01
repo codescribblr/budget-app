@@ -55,7 +55,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Nothing was changed. Check the date, account and transaction details.",
+              "Nothing was changed. Check the envelope, tags, date and account.",
           },
           { status: 400 },
         );
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Nothing was changed. Some selected transactions were edited or removed elsewhere. Review the latest records before applying your corrections.",
+            "Nothing was changed. Some selected transactions were edited or removed elsewhere. Review the latest records before saving your changes.",
           code: "STALE_RECORD",
           latest: data.latest,
         },
@@ -79,13 +79,14 @@ export async function POST(request: Request) {
     return NextResponse.json({
       updated: data.updated,
       transactionIds: data.transactionIds,
+      records: data.records ?? [],
     });
   } catch (error) {
     console.error("Bulk transaction correction failed", error);
     return NextResponse.json(
       {
         error:
-          "Could not confirm the corrections. Retry to check and safely finish the same change.",
+          "Could not confirm the changes. Retry to check and safely finish the same change.",
       },
       { status: 500 },
     );

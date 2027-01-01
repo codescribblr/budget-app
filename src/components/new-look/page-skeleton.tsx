@@ -14,6 +14,8 @@ import {
 } from "./skeleton-sections";
 import { InboxRowsSkeleton, MessageSkeleton } from "./notifications/skeleton";
 import { ChooseSkeleton, MovedSkeleton } from "./budgets/move/skeleton";
+import { readView, reportTabs } from "./reports/navigation";
+import { EnvelopeSkeleton, PlanSkeleton, SpendingSkeleton, TrendsSkeleton } from "./reports/skeletons";
 import { settingsSections } from "./settings/catalog";
 import {
   SubscriptionAlertsSkeleton,
@@ -53,11 +55,19 @@ export type SkeletonView =
   | "assistant"
   | "assistant-report"
   | "reports"
+  | "past-report"
+  | "trends-report"
   | "plan-report"
+  | "envelope-report"
   | "net-worth"
   | "move-accounts"
   | "account-move"
   | "settings";
+const reportHeading: [string, string, string] = [
+  "Reports · understand your budget",
+  "See what deserves your attention",
+  "Follow the money, notice what changed, and make a plan that fits real life.",
+];
 const headings: Record<SkeletonView, [string, string, string]> = {
   notifications: ["All budgets", "Notifications", "Review alerts and reminders from all your budgets."],
   "notification-detail": ["", "Notification", ""],
@@ -100,7 +110,7 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Choose what belongs in your budget",
     "Add your bank accounts and cards, keep their details current, and decide which balances count toward available to save.",
   ],
-  duplicates: ["Transactions", "Find duplicates", "Compare entries that may represent the same purchase or deposit."],
+  duplicates: ["Transactions", "Find duplicates", "See what may be in your budget more than once, and keep one of each."],
   transactions: [
     "Your spending history",
     "Transactions",
@@ -152,16 +162,11 @@ const headings: Record<SkeletonView, [string, string, string]> = {
     "Track investments and other assets separately from the cash you use for everyday budgeting.",
   ],
   "holding-detail": ["Your accounts", "Account details", ""],
-  reports: [
-    "Reports · understand your budget",
-    "See what deserves your attention",
-    "Follow the money, notice what changed, and make a plan that fits real life.",
-  ],
-  "plan-report": [
-    "Reports · understand your budget",
-    "See what deserves your attention",
-    "Follow the money, notice what changed, and make a plan that fits real life.",
-  ],
+  reports: reportHeading,
+  "past-report": reportHeading,
+  "trends-report": reportHeading,
+  "plan-report": reportHeading,
+  "envelope-report": reportHeading,
   "net-worth": [
     "Reports · the bigger picture",
     "Your net worth",
@@ -176,7 +181,8 @@ const headings: Record<SkeletonView, [string, string, string]> = {
   ],
 };
 export function skeletonViewForPath(path: string): SkeletonView {
-  const [, , area, detail, deeper] = path.split("/");
+  const [pathname, query] = path.split("?");
+  const [, , area, detail, deeper] = pathname.split("/");
   if (detail === "duplicates" && (area === "transactions" || area === "settings")) return "duplicates";
   if (path.startsWith("/new/settings/account/move")) return path.split("/")[5] ? "account-move" : "move-accounts";
   if (area === "notifications") return detail ? "notification-detail" : "notifications";
@@ -214,10 +220,14 @@ export function skeletonViewForPath(path: string): SkeletonView {
         ? "import-review"
         : "imports";
   if (area === "reports")
-    return detail === "net-worth" ? "net-worth" : "reports";
+    return detail === "net-worth" ? "net-worth" : reportSkeleton(new URLSearchParams(query));
   if (area === "loans" || area === "investments")
     return detail ? "holding-detail" : area;
   return area && area in headings ? (area as SkeletonView) : "envelopes";
+}
+function reportSkeleton(query: URLSearchParams): SkeletonView {
+  const view = readView(query.get("view"));
+  return view === "spending" ? "reports" : `${view}-report`;
 }
 function Panel({ title, children }: { title?: string; children: ReactNode }) {
   return (
@@ -491,7 +501,12 @@ function ViewContent({
         </>
       );
     case "duplicates":
-      return <Panel><SkeletonRows kind="transactions" count={2} label="Scanning for duplicate transactions" /></Panel>;
+      return (
+        <section className="nl-panel nl-dupe-panel">
+          <h2>Likely duplicates</h2>
+          <SkeletonRows kind="transactions" count={3} label="Scanning for duplicate transactions" />
+        </section>
+      );
     case "transactions":
       return (
         <>
@@ -658,32 +673,15 @@ function ViewContent({
         </>
       );
     case "reports":
-      return (
-        <>
-          <Hero label="Recorded spending" split />
-          <div className="nl-skeleton-split">
-            <SkeletonChart title="Where your money went" />
-            <Panel title="Your envelopes">
-              <SkeletonRows count={4} />
-            </Panel>
-          </div>
-        </>
-      );
+      return <SpendingSkeleton />;
+    case "past-report":
+      return <SpendingSkeleton pace={false} />;
+    case "trends-report":
+      return <TrendsSkeleton />;
     case "plan-report":
-      return (
-        <>
-          <SkeletonSummary
-            labels={["Monthly budget", "Funded this month", "Money left"]}
-          />
-          <Panel>
-            <SkeletonRows
-              kind="envelopes"
-              count={5}
-              label="Loading monthly plan comparison"
-            />
-          </Panel>
-        </>
-      );
+      return <PlanSkeleton />;
+    case "envelope-report":
+      return <EnvelopeSkeleton />;
     case "net-worth":
       return (
         <>
@@ -766,6 +764,11 @@ export function PageSkeleton({
             )}
           </div>
           {kind !== "move-accounts" && <SkeletonLine width={134} height={40} />}
+        </div>
+      )}
+      {heading && (kind === "reports" || kind === "net-worth" || kind.endsWith("-report")) && kind !== "assistant-report" && (
+        <div className="nl-account-nav nl-report-tabs">
+          {reportTabs.map(({ view: tab, label }) => <span key={tab} aria-current={tab === (kind === "reports" ? "spending" : kind.replace("-report", "")) ? "page" : undefined}>{label}</span>)}
         </div>
       )}
       {heading && kind === "settings" && section ? (
