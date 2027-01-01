@@ -17,38 +17,44 @@ Column headings sort the whole result, not just the page. **Merchant A–Z** use
 
 One button, **Edit N transactions**, replaces Correct details, Change envelope and Add tags. Shift-click selects a range.
 
-- Envelope and tags come first. Account, date, direction and balance treatment are under **More details**.
+- Envelope and tags come first. Account, date, direction and balance treatment are under **Account, date and more**.
 - The effect on envelopes is shown before saving.
-- A change to envelopes or tags saves from that screen. Anything under More details goes through the before-and-after review, because those corrections are harder to spot afterwards.
+- A change to envelopes or tags saves from that screen. Anything under Account, date and more goes through the before-and-after review, because those corrections are harder to spot afterwards.
+- The button stays in view while somebody picks rows further down the list.
 - Everything saves together or not at all, through `correct_transactions`. It checks each record's version and keeps a receipt, so a retry can't apply twice.
 - Parts of a split that have their own tags stay separate when they move to one envelope, so each tag keeps its amount. Clearing the envelope moves those tags to the whole transaction.
 
 ## Find copies
 
-The finder groups every copy of a purchase together, so three copies take one decision. Rules are in `src/lib/duplicate-review.ts`.
+The finder groups every copy of a purchase together, so three copies take one decision. Rules are in `src/lib/duplicate-groups.ts`.
 
-Two entries are only compared when the amount and direction are exactly the same.
+Two entries are only compared when the amount and direction are exactly the same and they are at most five days apart.
 
-**Likely**
+**Likely**: the evidence says it is one transaction.
 
 - Both carry the same bank reference.
-- The bank's authorization date, or a pending marker, ties an earlier entry to a later one at the same merchant, up to five days apart.
-- Same name and day, in the same account, from separate imports.
-- Same merchant within a day, where one was typed in and the other was imported, and the typed one has the same account or none.
+- Same merchant, and one was still pending while the other is from after it went through.
+- Same merchant, and the bank says the later one was approved on the earlier one's date.
+- Same or similar name on the same day, where one was typed in and the other was imported. A day apart counts too when the typed one is first, because a bank's date is never before the purchase.
+- Same name and day, from separate imports.
 
-**Possible**
+**Possible**: it could be one, or two that look alike.
 
-- Same name within a day, in different accounts or with an account missing.
-- Same name across a weekend, from separate imports.
-- Same amount within a day and nothing else in common. These are often separate purchases, and the reason says so.
+- Same or similar name within a day, in two different accounts.
+- Same name on the same day, both typed in.
+- Same name a day apart, or across a weekend, from separate imports.
+- One typed in and the other imported two to five days later, when nothing closer fits either one.
+- The exact same amount within a day under different names, where one was typed in and the other imported. Whole-dollar amounts don't count, because they repeat too often.
+
+**Same amount only**: closed until somebody opens it. Nothing but the amount matches, a day apart at most.
 
 **Never suggested**
 
 - Different bank references of the same kind, or two rows of the same import. The bank listed both, so both happened.
-- Two sides of a transfer: opposite directions, or different accounts where either entry is in the Transfer envelope or reads like a transfer or card payment.
+- Money that moves between accounts: opposite directions, or different accounts where either entry is in a system envelope or reads like a transfer or card payment.
 - Anything already kept as separate, or imported on purpose as a separate purchase.
 
-Everyone in a group matches everyone else, so a run of similar purchases over several days can't chain into one group. A group is only as strong as its weakest match.
+Everyone in a group has to match everyone else, so a run of similar purchases over several days can't chain into one group.
 
 ### Deciding
 
@@ -56,6 +62,7 @@ Everyone in a group matches everyone else, so a run of similar purchases over se
 - In a group of three or more, any entry can be marked separate.
 - **Keep** remembers the decision for every pair in the group.
 - Likely groups lead with Merge. Possible groups lead with Keep, which works without opening them, and ask again before merging.
+- A decision that doesn't save says why inside that group, which stays open. If the answer got lost, **Check again** finds out what happened with the same operation, so nothing is saved twice.
 - Any entry's full record can be opened and edited from the finder.
 
 `resolve_duplicate_group` does it in one step: it checks every version, removes the copies through `save_transaction_command` so each envelope gets its money back exactly once, then saves the kept entry. Import links, queue history, subscription matches and tags move to the kept entry, so a copy can't be imported again. Recorded bank and card balances never change.

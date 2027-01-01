@@ -126,6 +126,7 @@ export function TransactionCorrections({
   const [discard, setDiscard] = useState(false);
   const [notice, setNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const patch: TransactionCorrection = {
     ...(envelope
       ? { category_id: envelope === "none" ? null : Number(envelope) }
@@ -173,7 +174,10 @@ export function TransactionCorrections({
     setStep(next);
     setError("");
     setDiscard(false);
-    requestAnimationFrame(() => heading.current?.focus());
+    requestAnimationFrame(() => {
+      heading.current?.focus();
+      scroller.current?.scrollTo({ top: 0 });
+    });
   }
   function close() {
     if (busy.current) return;
@@ -298,7 +302,7 @@ export function TransactionCorrections({
             else void apply();
           }}
         >
-          <div className="nl-setup-scroll">
+          <div className="nl-setup-scroll" ref={scroller}>
             {step === "choose" ? (
               <div className="nl-correction-choose">
                 <details className="nl-correction-selection">
@@ -559,7 +563,10 @@ export function TransactionCorrections({
                   <h3>{count(changed.length)} to update</h3>
                   {originals.length > changed.length && (
                     <span>
-                      {originals.length - changed.length} already match
+                      {originals.length - changed.length} already{" "}
+                      {originals.length - changed.length === 1
+                        ? "matches"
+                        : "match"}
                     </span>
                   )}
                 </div>

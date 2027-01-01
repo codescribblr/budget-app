@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Could not confirm your decision. Retry to check the same change.",
+          "We couldn’t tell if that was saved. Check again. It won’t be saved twice.",
       },
       { status: 500 },
     );

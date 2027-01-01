@@ -2163,9 +2163,9 @@ button.nl-activity-link {
 .nl-tx-list-controls { justify-content: space-between; gap: 15px; margin-bottom: 15px; }
 .nl-tx-list-controls .nl-filters { margin: 0; }
 .nl-tx-list-controls .nl-filters button { font-size: 12px; }
-.nl-tx-selection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; background: var(--accent); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; }
+/* Stays in view while somebody picks rows further down. */
+.nl-tx-selection { position: sticky; top: 8px; z-index: 5; box-shadow: 0 6px 18px rgb(0 0 0 / .14); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; background: var(--accent); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; }
 .nl-tx-selection label, .nl-tx-selection > div { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.nl-tx-selection button.nl-primary { font-size: 12px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px; }
 .nl-tx-table-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--card); overflow: hidden; }
 .nl-tx-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
 .nl-tx-table th { text-align: left; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 55%, var(--card)); font-size: 10px; font-weight: 500; letter-spacing: .5px; text-transform: uppercase; padding: 12px 15px; }
@@ -2275,9 +2275,9 @@ button.nl-activity-link {
   .nl-tx-filter-label { display: none; }
   .nl-tx-filterbar { gap: 6px; }
   .nl-tx-filterbar > .nl-native-select { margin-left: 0; flex: 1; max-width: none; }
-  .nl-tx-overview { padding-block: 16px; }
-  .nl-tx-overview > div { padding-inline: 12px; }
-  .nl-tx-overview strong { font-size: 22px; letter-spacing: -.5px; }
+  .nl-tx-overview { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, .7fr); padding-block: 16px; }
+  .nl-tx-overview > div { padding-inline: 8px; }
+  .nl-tx-overview strong { font-size: clamp(16px, 5.1vw, 22px); letter-spacing: -.5px; }
   .nl-tx-overview span { font-size: 10px; gap: 4px; align-items: flex-start; }
   .nl-tx-overview span svg { width: 12px; height: 12px; flex: none; }
   .nl-tx-overview small { font-size: 9px; line-height: 1.5; }

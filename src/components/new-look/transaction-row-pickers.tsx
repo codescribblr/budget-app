@@ -90,8 +90,8 @@ function RowPicker({
               ? `Choose ${what} for ${merchant}`
               : `Change ${what} for ${merchant}, now ${shown}`
           }
-          onPointerEnter={onOpen}
-          onFocus={onOpen}
+          onPointerEnter={open ? undefined : onOpen}
+          onFocus={open ? undefined : onOpen}
         >
           <span>{shown}</span>
           {saving ? (
@@ -212,11 +212,16 @@ export function EnvelopePicker({
   const split = transaction.splits[0];
   const [usual, setUsual] = useState<UsualEnvelopes | null | undefined>();
   const asked = useRef(false);
+  // An answer that came too late for this opening is there for the next one.
+  const late = useRef<UsualEnvelopes | null>(null);
   function ask() {
+    if (usual === null && late.current) setUsual(late.current);
     if (asked.current) return;
     asked.current = true;
+    const answer = loadUsual(transaction.id);
+    void answer.then((value) => (late.current = value));
     void Promise.race([
-      loadUsual(transaction.id),
+      answer,
       new Promise<null>((done) => setTimeout(() => done(null), USUAL_WAIT)),
     ]).then(setUsual);
   }

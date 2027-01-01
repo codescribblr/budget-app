@@ -27,11 +27,12 @@
 .nl-dupe-panel > button {
   margin-top: 14px;
 }
-.nl-dupe-status:focus {
-  outline: none;
-}
-.nl-dupe-status p {
+.nl-dupe-status p:not(:last-child),
+.nl-dupe-problem p:not(:last-child) {
   margin-bottom: 10px;
+}
+.nl-dupe-problem {
+  margin: 0 14px 14px;
 }
 .nl-dupe-actions,
 .nl-dupe-nav {
@@ -127,6 +128,10 @@
   list-style: disc;
   font-size: 0.85rem;
   line-height: 1.6;
+}
+.nl-dupe-reasons li:only-child {
+  margin-left: -18px;
+  list-style: none;
 }
 .nl-dupe-choices {
   display: grid;
@@ -272,6 +277,26 @@
   }
   .nl-dupe-toggle {
     flex-basis: 100%;
+    row-gap: 4px;
+  }
+  /* The amount only shares the first line, so the rest can use the full width. */
+  .nl-dupe-toggle > span {
+    display: contents;
+  }
+  .nl-dupe-toggle > svg,
+  .nl-dupe-toggle strong,
+  .nl-dupe-toggle > b {
+    grid-row: 1;
+  }
+  .nl-dupe-toggle strong {
+    grid-column: 2;
+  }
+  .nl-dupe-toggle > b {
+    grid-column: 3;
+  }
+  .nl-dupe-toggle small {
+    grid-column: 2 / -1;
+    margin-top: 0;
   }
   .nl-dupe-body > .nl-dupe-actions > button {
     flex: 1 0 auto;

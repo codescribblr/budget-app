@@ -80,6 +80,9 @@ import { AccountPicker, EnvelopePicker } from "./transaction-row-pickers";
 import { useRowCorrections } from "./use-row-corrections";
 import { TransactionReviewDetail } from "./transaction-detail";
 
+/** Undo stays long enough to read what happened first. */
+const UNDO_TIME = 8000;
+
 export function GuidedTransactions() {
   const { data } = useBudget();
   return (
@@ -392,6 +395,7 @@ function TransactionReview() {
               : `${name} has no envelope now`,
           {
             description: effect || undefined,
+            duration: UNDO_TIME,
             // An archived envelope can't be chosen again.
             action:
               undoing || (t.splits.length && !before) || before?.is_archived
@@ -441,6 +445,7 @@ function TransactionReview() {
           undoing
             ? undefined
             : {
+                duration: UNDO_TIME,
                 action: {
                   label: "Undo",
                   onClick: () =>

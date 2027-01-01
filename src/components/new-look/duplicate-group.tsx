@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   mergeImpact,
@@ -18,6 +18,9 @@ export type Decision =
   | { action: "keep" }
   | { action: "merge"; keep: number; separate: number[]; details: GroupMerge };
 
+/** The same entries, whatever happened to them since. */
+export const groupId = (group: DuplicateGroup) =>
+  group.entries.map((e) => e.id).join("-");
 const day = (date: string) =>
   parseLocalDate(date)?.toLocaleDateString("en-US", {
     month: "short",
@@ -47,6 +50,7 @@ export function DuplicateGroupCard({
   open,
   disabled,
   deciding,
+  problem,
   onToggle,
   onDecide,
   onOpenRecord,
@@ -57,6 +61,8 @@ export function DuplicateGroupCard({
   disabled: boolean;
   /** This group's decision is being saved. */
   deciding: Decision["action"] | null;
+  /** Why the last decision didn't save, and what to do about it. */
+  problem?: ReactNode;
   onToggle: () => void;
   onDecide: (decision: Decision) => void;
   onOpenRecord: (id: number) => void;
@@ -72,6 +78,7 @@ export function DuplicateGroupCard({
         <button
           type="button"
           className="nl-dupe-toggle"
+          id={`dupe-${groupId(group)}`}
           aria-expanded={open}
           aria-controls={body}
           onClick={onToggle}
@@ -104,6 +111,7 @@ export function DuplicateGroupCard({
       {open && (
         <div id={body} className="nl-dupe-body">
           <GroupDecision
+            key={group.key}
             group={group}
             categories={categories}
             disabled={disabled}
@@ -112,6 +120,11 @@ export function DuplicateGroupCard({
             onDecide={onDecide}
             onOpenRecord={onOpenRecord}
           />
+        </div>
+      )}
+      {problem && (
+        <div className="nl-notice nl-dupe-problem" role="alert">
+          {problem}
         </div>
       )}
     </li>
@@ -144,7 +157,7 @@ function GroupDecision({
   const details = mergedDetails(merged, keep);
   const likely = group.likelihood === "likely";
   const extra = merged.length - 1;
-  const fixed = disabled || editing || asking;
+  const fixed = disabled || editing;
   const decide = (chosen: GroupMerge) =>
     onDecide({ action: "merge", keep, separate, details: chosen });
   const effect = (chosen: GroupMerge) => (

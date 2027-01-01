@@ -173,16 +173,18 @@ export function MergeEntryForm({
             </NativeSelect>
           </label>
         )}
-        <label>
-          <span>
-            <input
-              type="checkbox"
-              checked={historical}
-              onChange={(e) => setHistorical(e.target.checked)}
-            />{" "}
-            Historical, so it’s in reports but doesn’t change envelopes
-          </span>
-        </label>
+        {(queued || entries.some((e) => e.is_historical)) && (
+          <label>
+            <span>
+              <input
+                type="checkbox"
+                checked={historical}
+                onChange={(e) => setHistorical(e.target.checked)}
+              />{" "}
+              Historical, so it’s in reports but doesn’t change envelopes
+            </span>
+          </label>
+        )}
         <h3>Envelopes</h3>
         <div className="nl-dupe-actions">
           {entries.map((e, i) => (

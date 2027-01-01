@@ -13,7 +13,7 @@ import { TRANSACTION_CATEGORIES_API } from "@/lib/transaction-categories";
 import type { Category, TransactionWithSplits } from "@/lib/types";
 import { DataBoundary, useBudget } from "./budget-context";
 import { PageHeading, ReadOnlyNotice } from "./common";
-import { DuplicateGroupCard, type Decision } from "./duplicate-group";
+import { DuplicateGroupCard, groupId, type Decision } from "./duplicate-group";
 import { SkeletonRows } from "./skeleton-sections";
 import { TransactionReviewDetail } from "./transaction-detail";
 import { GuardedTransactionEditor } from "./transaction-editor";
@@ -36,7 +36,7 @@ const sections: Record<Likelihood, { title: string; about: string }> = {
   weak: {
     title: "Same amount only",
     about:
-      "Nothing but the amount and the day connects these. Most are separate, so check them only if something looks off.",
+      "Only the amount and date connect these. Most are separate, so check them only if something looks off.",
   },
 };
 export default function DuplicateReview() {
@@ -60,8 +60,9 @@ function Finder({ budgetId }: { budgetId: number }) {
   const [shown, setShown] = useState({ likely: PAGE, possible: PAGE, weak: PAGE });
   const [scanning, setScanning] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [saveError, setSaveError] = useState("");
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const [deciding, setDeciding] = useState<{
     key: string;
     action: Decision["action"];
@@ -75,7 +76,6 @@ function Finder({ budgetId }: { budgetId: number }) {
   const version = useResourceVersion("transactions");
   const generation = useRef(0);
   const unconfirmed = useRef<DuplicateGroup | null>(null);
-  const status = useRef<HTMLParagraphElement>(null);
   const scanNow = useCallback(async () => {
     const n = ++generation.current;
     setScanning(true);
@@ -117,11 +117,15 @@ function Finder({ budgetId }: { budgetId: number }) {
       active = false;
     };
   }, []);
+  const groups = scan?.groups ?? [];
+  const openId =
+    opened === undefined
+      ? groups.filter((g) => g.likelihood === "likely").map(groupId)[0]
+      : opened;
   async function decide(group: DuplicateGroup, decision?: Decision) {
     if (saving || !canEdit) return;
     setDeciding({ key: group.key, action: decision?.action ?? "keep" });
-    setNotice("");
-    setSaveError("");
+    setProblem(null);
     unconfirmed.current = group;
     try {
       const result = decision
@@ -130,12 +134,22 @@ function Finder({ budgetId }: { budgetId: number }) {
             entries: group.entries.map(({ id, revision }) => ({ id, revision })),
           })
         : await retry<{ action: Decision["action"]; removed: number }>();
-      const text =
+      toast.success(
         result.action === "keep"
-          ? "Kept as separate transactions. They won’t be suggested again."
-          : `Merged. ${result.removed === 1 ? "One extra copy is" : `${result.removed} extra copies are`} gone, and your envelopes are right again.`;
-      setNotice(text);
-      setOpened(undefined);
+          ? "Kept as separate transactions"
+          : `Merged into one ${result.removed === 1 ? "entry" : `entry, ${result.removed} extra copies removed`}`,
+        {
+          description:
+            result.action === "keep"
+              ? "They won’t be suggested again."
+              : "Your envelopes are up to date.",
+        },
+      );
+      // Carry on with the next one in the list, right where this one was.
+      const list = groups.filter((g) => g.likelihood === group.likelihood);
+      const at = list.findIndex((g) => g.key === group.key);
+      const next = list[at + 1] ?? list[at - 1];
+      if (openId === groupId(group)) setOpened(next ? groupId(next) : null);
       setScan(
         (old) =>
           old && {
@@ -149,22 +163,42 @@ function Finder({ budgetId }: { budgetId: number }) {
             "The merge was saved, but envelope balances could not refresh.",
           ),
         );
-      requestAnimationFrame(() => status.current?.focus());
+      requestAnimationFrame(() =>
+        (next
+          ? document.getElementById(`dupe-${groupId(next)}`)
+          : document.querySelector<HTMLElement>(".nl-dupe-panel > h2")
+        )?.focus(),
+      );
     } catch (e) {
       if (e instanceof BudgetRequestError && e.status === 409) setStale(true);
-      setSaveError(
-        e instanceof Error ? e.message : "Could not save this decision.",
-      );
+      setProblem({
+        id: groupId(group),
+        text:
+          e instanceof BudgetRequestError && e.status < 500
+            ? e.message
+            : "We couldn’t tell if that was saved. Check again. It won’t be saved twice.",
+      });
     } finally {
       setDeciding(null);
     }
   }
   const locked = saving || uncertain;
-  const groups = scan?.groups ?? [];
-  const openKey =
-    opened === undefined
-      ? groups.find((g) => g.likelihood === "likely")?.key
-      : opened;
+  const problemNotice = problem && (
+    <>
+      <p>{problem.text}</p>
+      {uncertain && (
+        <button
+          className="nl-secondary"
+          disabled={saving}
+          onClick={() =>
+            unconfirmed.current && void decide(unconfirmed.current)
+          }
+        >
+          {saving ? "Checking…" : "Check again"}
+        </button>
+      )}
+    </>
+  );
   const list = (likelihood: Likelihood) => {
     const all = groups.filter((g) => g.likelihood === likelihood);
     return (
@@ -173,14 +207,15 @@ function Finder({ budgetId }: { budgetId: number }) {
         <ul className="nl-dupe-list">
           {all.slice(0, shown[likelihood]).map((group) => (
             <DuplicateGroupCard
-              key={group.key}
+              key={groupId(group)}
               group={group}
               categories={categories}
-              open={openKey === group.key}
+              open={openId === groupId(group)}
               disabled={!canEdit || locked || stale}
               deciding={deciding?.key === group.key ? deciding.action : null}
+              problem={problem?.id === groupId(group) && problemNotice}
               onToggle={() =>
-                setOpened(openKey === group.key ? null : group.key)
+                setOpened(openId === groupId(group) ? null : groupId(group))
               }
               onDecide={(decision) => void decide(group, decision)}
               onOpenRecord={setRecord}
@@ -215,48 +250,31 @@ function Finder({ budgetId }: { budgetId: number }) {
         <button
           className="nl-secondary"
           disabled={locked || scanning}
-          onClick={() => void scanNow()}
+          onClick={() => {
+            setProblem(null);
+            void scanNow();
+          }}
         >
           <RefreshCw size={15} className={scanning ? "animate-spin" : ""} />
           {scanning ? "Scanning…" : "Scan again"}
         </button>
       </PageHeading>
       <ReadOnlyNotice />
-      {notice && (
-        <p
-          role="status"
-          className="nl-notice nl-dupe-status"
-          ref={status}
-          tabIndex={-1}
-        >
-          {notice}
-        </p>
-      )}
-      {(error || saveError) && (
+      {problem && !groups.some((g) => groupId(g) === problem.id) && (
         <div className="nl-notice nl-dupe-status" role="alert">
-          <p>{saveError || error}</p>
-          {uncertain ? (
-            <button
-              className="nl-secondary"
-              disabled={saving}
-              onClick={() =>
-                unconfirmed.current && void decide(unconfirmed.current)
-              }
-            >
-              {saving ? "Checking…" : "Retry decision"}
-            </button>
-          ) : (
-            <button
-              className="nl-secondary"
-              disabled={saving || scanning}
-              onClick={() => {
-                setSaveError("");
-                void scanNow();
-              }}
-            >
-              {scanning ? "Scanning…" : "Scan again"}
-            </button>
-          )}
+          {problemNotice}
+        </div>
+      )}
+      {error && (
+        <div className="nl-notice nl-dupe-status" role="alert">
+          <p>{error}</p>
+          <button
+            className="nl-secondary"
+            disabled={saving || scanning}
+            onClick={() => void scanNow()}
+          >
+            {scanning ? "Scanning…" : "Scan again"}
+          </button>
         </div>
       )}
       {!scan && !error && (
@@ -271,7 +289,7 @@ function Finder({ budgetId }: { budgetId: number }) {
       )}
       {scan && !groups.length && (
         <section className="nl-panel nl-dupe-panel">
-          <h2>{scanning ? "Checking for more…" : "No duplicates to review"}</h2>
+          <h2 tabIndex={-1}>{scanning ? "Checking for more…" : "No duplicates to review"}</h2>
           <p>
             {scanning
               ? "Looking for any that are left."
@@ -287,7 +305,7 @@ function Finder({ budgetId }: { budgetId: number }) {
               key={likelihood}
               aria-labelledby={`dupe-${likelihood}`}
             >
-              <h2 id={`dupe-${likelihood}`}>
+              <h2 id={`dupe-${likelihood}`} tabIndex={-1}>
                 {sections[likelihood].title} <span>{count(likelihood)}</span>
               </h2>
               {list(likelihood)}
