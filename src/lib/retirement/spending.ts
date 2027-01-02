@@ -9,8 +9,8 @@ export interface SpendingRow {
 export interface SpendingEnvelope { id: number; is_system: boolean | null; is_buffer: boolean | null; is_goal: boolean | null }
 export interface ActualSpending { monthly: number; months: number }
 
-/** How far back to look, and the fewest full months worth showing. */
-export const LOOK_BACK = 6, ENOUGH = 3;
+/** How far back to look, and the fewest full months worth showing. A year has every yearly bill in it once. */
+export const LOOK_BACK = 12, ENOUGH = 3;
 
 /** The full months before this day, from the first of the earliest to the first of this one. */
 export function monthsBefore(today: string) {

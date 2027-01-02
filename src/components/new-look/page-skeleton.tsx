@@ -1,6 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { HomeSkeleton, SkeletonLine } from "./home-skeleton";
 import {
   SkeletonRegion,
@@ -731,19 +731,38 @@ function ViewContent({
               <SkeletonLine width="60%" />
             </div>
           </section>
-          <div className="nl-retire-try">
-            <section className="nl-panel nl-retire-controls">
-              <h2>Try a change</h2>
-              {["Retire at", "Spend each month then", "Save each month until then", "Start Social Security at"].map((label) => (
-                <div className="nl-retire-control" key={label}>
-                  <div className="nl-retire-control-top"><span>{label}</span><SkeletonLine width={64} height={24} /></div>
-                  <SkeletonLine height={8} />
-                  <SkeletonLine width="75%" height={10} />
-                </div>
-              ))}
-            </section>
-            <SkeletonChart title="Your savings as you get older" />
-          </div>
+          <section className="nl-panel nl-skeleton-copy">
+            <h2>What you’d have to live on</h2>
+            {["What you’d own", "What a month would cost", "What would pay for it"].map((label) => (
+              <Fragment key={label}>
+                <h3>{label}</h3>
+                {[0, 1, 2].map((row) => <SkeletonLine key={row} height={24} />)}
+              </Fragment>
+            ))}
+          </section>
+          <section className="nl-panel nl-retire-controls">
+            <h2>Try a change</h2>
+            {["Retire at", "Living costs a month then", "Save each month until then", "Start Social Security at"].map((label) => (
+              <div className="nl-retire-control" key={label}>
+                <div className="nl-retire-control-top"><span>{label}</span><SkeletonLine width={64} height={24} /></div>
+                <SkeletonLine height={8} />
+                <SkeletonLine width="75%" height={10} />
+              </div>
+            ))}
+          </section>
+          <section className="nl-panel nl-retire-years">
+            <h2>Year by year</h2>
+            {["Where the money for each month comes from", "What you’d own"].map((label) => (
+              <Fragment key={label}>
+                <h3>{label}</h3>
+                <div className="nl-retire-plot"><SkeletonLine width="100%" height="100%" /></div>
+              </Fragment>
+            ))}
+          </section>
+          <section className="nl-panel nl-skeleton-copy">
+            <h2>What happens along the way</h2>
+            {[0, 1, 2, 3].map((row) => <SkeletonLine key={row} height={34} />)}
+          </section>
           <section className="nl-retire-levers">
             <h2>What would change your answer most</h2>
             <div>

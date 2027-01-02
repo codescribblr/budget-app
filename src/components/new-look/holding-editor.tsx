@@ -6,6 +6,7 @@ import { NON_CASH_ASSET_TYPE_OPTIONS } from "@/lib/non-cash-asset-types";
 import {
   holdingDraft,
   prepareHolding,
+  startsLiquid,
   type Holding,
   type HoldingDraft,
   type HoldingKind,
@@ -114,9 +115,10 @@ export function HoldingEditor({
           What are you tracking?
           <NativeSelect
             value={draft.type}
-            onChange={(e) =>
-              change("type", e.target.value as NonCashAsset["asset_type"])
-            }
+            onChange={(e) => {
+              const type = e.target.value as NonCashAsset["asset_type"];
+              setDraft((d) => ({ ...d, type, liquid: item ? d.liquid : startsLiquid(type) }));
+            }}
           >
             {NON_CASH_ASSET_TYPE_OPTIONS.map((t) => (
               <option key={t.value} value={t.value}>

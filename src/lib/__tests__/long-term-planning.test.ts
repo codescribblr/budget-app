@@ -3,6 +3,7 @@ import {
   assetIncome,
   assetStanding,
   holdingDraft,
+  startsLiquid,
   isPaidOff,
   loanFinishEffects,
   prepareHolding,
@@ -52,6 +53,11 @@ describe("long-term account editing", () => {
         asset,
       ),
     ).toEqual({ name: "IRA" });
+  });
+  it("starts a new investment as money somebody could take out, and leaves saved ones alone", () => {
+    expect(holdingDraft()).toMatchObject({ type: "investment", liquid: true });
+    expect(holdingDraft(asset).liquid).toBe(false);
+    expect([startsLiquid("cryptocurrency"), startsLiquid("real_estate"), startsLiquid("vehicle")]).toEqual([true, false, false]);
   });
   it("quick updates send exactly the balance field, including zero", () => {
     expect(

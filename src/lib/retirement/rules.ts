@@ -62,3 +62,26 @@ export function estimateSocialSecurity(yearlyPay: number, stopWorkingAge: number
 
 /** 2026 Trustees Report: what the retirement fund could pay after it runs short at the end of 2032, if nothing changes. */
 export const REDUCED_SOCIAL_SECURITY = { share: 78, from: 2033 } as const;
+
+/** IRS Topic 701: how much gain on a home isn't taxed, for each person, after living in it two of the last five years. */
+export const HOME_GAIN_UNTAXED = 250_000;
+/** IRS Topic 409: the most that's due on gain from depreciation taken on a rental. */
+export const DEPRECIATION_TAX = 25;
+/** IRS Publication 527 (2025): a rental building is written off over this many years. Land isn't. */
+export const RENTAL_YEARS = 27.5;
+
+export const MEDICARE_AGE = 65;
+/** IRS Publication 969 (2025): an extra 20% on health savings used for anything else before 65. Insurance premiums count as something else. */
+export const EARLY_HEALTH_TAX = 20;
+/** medicare.gov: the standard Part B premium a month for 2027. */
+const MEDICARE_PREMIUM = 209.4;
+/** KFF: the average benchmark marketplace plan for somebody 40, a month, for 2027. */
+const MARKETPLACE_AT_40 = 703;
+/** The federal default age curve for marketplace premiums, from age 21 through 64. */
+const AGE_CURVE = [
+  1, 1, 1, 1, 1.004, 1.024, 1.048, 1.087, 1.119, 1.135, 1.159, 1.183, 1.198, 1.214, 1.222, 1.23, 1.238, 1.246, 1.262, 1.278, 1.302, 1.325,
+  1.357, 1.397, 1.444, 1.5, 1.563, 1.635, 1.706, 1.786, 1.865, 1.952, 2.04, 2.135, 2.23, 2.333, 2.437, 2.548, 2.603, 2.714, 2.81, 2.873, 2.952, 3,
+];
+/** What health insurance costs one person a month at this age, in today's dollars and without any help paying for it. */
+export const healthPremium = (age: number) =>
+  age >= MEDICARE_AGE ? MEDICARE_PREMIUM : (MARKETPLACE_AT_40 * AGE_CURVE[Math.min(64, Math.max(21, age)) - 21]) / AGE_CURVE[40 - 21];

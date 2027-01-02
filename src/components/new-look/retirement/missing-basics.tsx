@@ -5,6 +5,7 @@ import { parseMoney } from "@/lib/new-look";
 import { budgetSaving, budgetSpending, retirementFacts } from "@/lib/retirement/facts";
 import type { RetirementPage } from "@/lib/retirement/page";
 import { planSettings, readPlan, STARTING_PLAN } from "@/lib/retirement/plan";
+import { counts } from "@/lib/retirement/project";
 import { about, roughly } from "@/lib/retirement/words";
 import { budgetRequest, useBudget, useUnsavedChanges } from "../budget-context";
 
@@ -22,7 +23,7 @@ export function MissingBasics({ page, year, onSaved }: { page: RetirementPage; y
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
   const busy = useRef(false);
   useUnsavedChanges(!saving && (!!born || !!spending));
-  const savings = Math.max(0, facts.cash - facts.cards) + facts.holdings.reduce((sum, { kind, value }) => sum + (kind === "kept" ? 0 : value), 0);
+  const savings = Math.max(0, facts.cash - facts.cards) + facts.holdings.reduce((sum, holding) => sum + (counts(holding, readPlan(page.plan)) ? holding.value : 0), 0);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -72,7 +73,7 @@ export function MissingBasics({ page, year, onSaved }: { page: RetirementPage; y
             {askSpending && (
               <label>About how much would you spend in a month?
                 <input value={spending} onChange={(event) => { setSpending(event.target.value); setError(""); }} inputMode="decimal" placeholder="4000" />
-                <small>In today’s prices, without loan payments. You can change it later.</small>
+                <small>In today’s dollars, without loan payments. You can change it later.</small>
               </label>
             )}
           </fieldset>

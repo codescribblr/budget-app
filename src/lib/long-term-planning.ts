@@ -116,6 +116,8 @@ export interface HoldingDraft {
   returnRate: string;
   vin: string;
 }
+/** Whether a new asset of this type starts out as money somebody could take out. Anything else has to be sold first. */
+export const startsLiquid = (type: NonCashAsset["asset_type"]) => type === "investment" || type === "cryptocurrency";
 export function holdingDraft(item?: Holding): HoldingDraft {
   const loan = item && "balance" in item ? item : undefined;
   const asset = item && "current_value" in item ? item : undefined;
@@ -134,7 +136,7 @@ export function holdingDraft(item?: Holding): HoldingDraft {
       ? String(loan.linked_non_cash_asset_id)
       : "",
     type: asset?.asset_type || "investment",
-    liquid: asset?.is_liquid ?? false,
+    liquid: asset ? asset.is_liquid ?? false : startsLiquid("investment"),
     rmd: asset?.is_rmd_qualified ?? false,
     returnRate: String(asset?.estimated_return_percentage ?? 0),
     vin: asset?.vin || "",
