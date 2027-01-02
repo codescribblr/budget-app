@@ -93,7 +93,7 @@ Check the 2027 figures each January in `rules.ts`.
 - **An account named like a 401(k) or traditional IRA** counts as pre-tax even if it wasn't marked. One named like an HSA counts as health savings.
 - **Property without a purchase price** was bought 10 years ago for half of what it's worth now, or for the most that was ever borrowed on it if that's more. 80% of a rental's price is the building. These are our own guesses, and the page asks for the real ones as soon as there's a sale.
 - **The most valuable place nobody rents** is the home. Planning to sell it raises the question of where they'd live next.
-- Retirement deductions in a paycheck and retirement goals count as saving.
+- Retirement deductions in a paycheck and retirement goals count as saving. What an employer adds isn't in a budget, so the page says it's missing.
 - An income source that's a pension or Social Security keeps going after retirement and rises with prices. The page says that's an assumption for a pension. Social Security that's already in the budget isn't estimated again, and the possible cut from 2033 applies to it too.
 - **What they really spend** is compared with what their envelopes plan, over the last 12 full months, so every yearly bill is in it once. Budgets that are only for rentals stay out of it.
 

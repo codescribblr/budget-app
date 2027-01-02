@@ -50,7 +50,7 @@ export function Controls({ facts, plan, saved, projection, change }: { facts: Re
 function savingHint(facts: RetirementFacts, plan: RetirementPlan) {
   const from = [facts.paycheckSaving > 0 ? `${about(facts.paycheckSaving)} from your paycheck` : "", facts.goalSaving > 0 ? `${about(facts.goalSaving)} to retirement goals` : "", plan.leftoverSaved > 0 ? `${plan.leftoverSaved}% of what’s left over` : ""].filter(Boolean);
   if (!from.length) return plan.saving === null ? "We didn’t find any retirement saving in your budget." : "We didn’t find any retirement saving in your budget, so this is your own number.";
-  return `From your budget: ${new Intl.ListFormat("en-US").format(from)}.`;
+  return `From your budget: ${new Intl.ListFormat("en-US").format(from)}.${plan.saving === null && facts.paycheckSaving > 0 ? " If your employer puts money in too, add that." : ""}`;
 }
 
 export function Ages({ label, value, low, high, says, hint, onChange }: { label: string; value: number; low: number; high: number; says: (value: number) => string; hint: string; onChange: (value: number) => void }) {
