@@ -23,5 +23,5 @@ for (let i = 0; i < names.length; i += size) {
   writeFileSync(new URL(file, directory), sheet);
   sheets.push(file);
 }
-writeFileSync(new URL('index.json', directory), JSON.stringify({ names, sheets, size }));
+writeFileSync(new URL('index.json', directory), JSON.stringify({ names, sheets, size }) + '\n');
 console.log(`Packed ${names.length} merchant icons into ${sheets.length} SVG files`);

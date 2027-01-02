@@ -1,21 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Fraunces } from "next/font/google";
 import { BrandLogo } from "@/components/brand-logo";
 import { APP_NAME } from "@/lib/branding";
-import "@/components/new-look/shared-theme.css";
+import { paperTheme } from "./paper-theme";
 import { comparisons } from "./comparisons";
 import { CampaignVisit } from "./campaign-visit";
 import styles from "./home.module.css";
 
-const accent = Fraunces({
-  subsets: ["latin"],
-  weight: "500",
-  style: "italic",
-  variable: "--font-accent",
-});
-
-export const publicTheme = `new-look-theme ${accent.variable} ${styles.home}`;
+export const publicTheme = `${paperTheme} ${styles.home}`;
 
 export function PublicLayout({ children }: { children: ReactNode }) {
   return (

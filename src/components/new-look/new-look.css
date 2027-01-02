@@ -1,5 +1,3 @@
-@import "./shared-theme.css";
-
 .new-look .nl-report-chart .recharts-pie-label-text { fill: var(--foreground); font-size: 12px; }
 /* Recharts sets the series color inline; legend text needs the normal text contrast. */
 .new-look .nl-report-chart .recharts-legend-item-text { color: var(--foreground) !important; }

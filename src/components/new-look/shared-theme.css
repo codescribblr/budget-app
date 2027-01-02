@@ -162,3 +162,39 @@
 
 .nl-envelope-meter { height: 7px; border-radius: 10px; background: var(--muted); overflow: hidden; }
 .nl-envelope-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+
+/* Shared by the signup flow, homepage and setup screens. */
+.jarback-paper {
+  --paper: color-mix(in srgb, var(--background) 48%, #fffcf3);
+  --ink: #173e30;
+  --copy: #495c54;
+  --gold: #e9a43b;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.dark .jarback-paper {
+  --paper: var(--background);
+  --ink: var(--foreground);
+  --copy: #bbcbbf;
+}
+
+.jarback-paper :is(a, button, summary):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.jarback-paper :is(button, summary, label) { cursor: pointer; }
+
+.jarback-paper em {
+  display: inline-block;
+  position: relative;
+  font-family: var(--font-accent), Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -.048em;
+  color: var(--primary);
+}
+
+/* Preserve the browser's pending install event for the app without covering public pages. */
+body:has(.jarback-paper) [data-install-prompt] { display: none; }
