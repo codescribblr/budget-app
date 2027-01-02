@@ -14,6 +14,7 @@ import type { Change } from "./workspace";
 export function Controls({ facts, plan, saved, change }: { facts: RetirementFacts; plan: RetirementPlan; saved: RetirementPlan; change: Change }) {
   const age = currentAge(facts), retired = age >= plan.retirementAge;
   const fromBudget = Math.round(budgetSpending(facts)), savedNow = Math.round(budgetSaving(facts, plan.leftoverSaved));
+  const later = plan.events.filter(({ type, year }) => type === "expense_change" && year > facts.birthYear + plan.retirementAge).sort((a, b) => a.year - b.year)[0];
   const claims = claimAge(plan), benefit = (fullSocialSecurity(facts, plan) * claimingShare(facts.birthYear, claims)) / 12;
   return (
     <section className="nl-panel nl-retire-controls" aria-labelledby="retire-try-title">
@@ -23,8 +24,8 @@ export function Controls({ facts, plan, saved, change }: { facts: RetirementFact
         hint={retired ? "You’d stop working right away." : `That’s ${facts.birthYear + plan.retirementAge}.`} onChange={(retirementAge) => change({ retirementAge })}
       />}
       <Dollars
-        label={retired ? "Spend each month" : "Spend each month then"} value={Math.round(plan.spending ?? fromBudget)} onChange={(spending) => change({ spending })}
-        hint={fromBudget < 1 ? "In today’s prices. Loan payments are added until they end." : plan.spending === null ? "From your envelopes, without goals. Loan payments are added until they end." : `Your envelopes come to ${about(fromBudget)}. Loan payments are added until they end.`}
+        label={retired ? "Living costs a month" : "Living costs a month then"} value={Math.round(plan.spending ?? fromBudget)} onChange={(spending) => change({ spending })}
+        hint={`${fromBudget < 1 ? "In today’s dollars." : plan.spending === null ? "From your envelopes." : `Your envelopes come to ${about(fromBudget)}.`} Loans, property costs and health insurance are added on top.${later ? ` Your plan changes it in ${later.year}.` : ""}`}
         reset={plan.spending !== null && fromBudget > 0 ? { label: "Use my envelopes", to: () => change({ spending: null }) } : undefined}
       />
       {!retired && (
@@ -51,7 +52,7 @@ function savingHint(facts: RetirementFacts, plan: RetirementPlan) {
   return `From your budget: ${new Intl.ListFormat("en-US").format(from)}.`;
 }
 
-function Ages({ label, value, low, high, says, hint, onChange }: { label: string; value: number; low: number; high: number; says: (value: number) => string; hint: string; onChange: (value: number) => void }) {
+export function Ages({ label, value, low, high, says, hint, onChange }: { label: string; value: number; low: number; high: number; says: (value: number) => string; hint: string; onChange: (value: number) => void }) {
   const id = useId();
   return (
     <div className="nl-retire-control">

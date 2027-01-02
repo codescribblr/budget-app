@@ -1,3 +1,4 @@
+import type { PropertyUse } from "./facts";
 import { EARLIEST_CLAIM, LATEST_CLAIM } from "./rules";
 
 export type LifeEventType = "liquidation" | "windfall" | "expense_change" | "one_time_expense";
@@ -9,6 +10,17 @@ export interface LifeEvent {
   assetId?: number;
   amount?: number;
   description?: string;
+  /**
+   * What they typed here, in today's dollars, and the `amount` it came to. For a spending change it's living costs a month.
+   * Classic only changes `amount`, and then `today` is out of date.
+   */
+  today?: number;
+  todayOf?: number;
+  /** About what's being sold: its price and year when they bought it, what it costs them a month, and what it's for. */
+  paid?: number;
+  bought?: number;
+  costs?: number;
+  use?: PropertyUse;
 }
 export type SocialSecurityLevel = "full" | "reduced" | "half" | "none";
 
@@ -35,18 +47,35 @@ export interface RetirementPlan {
   tax: number;
   events: LifeEvent[];
   excluded: number[];
+  /** Accounts that would be left out, like the kids' savings, that count anyway. */
+  included: number[];
   savePaidOffLoans: boolean;
+  /** The most anything is counted on to grow a year, whatever rate it was given. */
+  growthLimit: number;
+  /** The share of a property's price that goes to agents and fees. */
+  sellingCosts: number;
+  /** On gains from a sale, and on what investments outside retirement accounts earn. */
+  gainsTax: number;
+  /** How many people the money supports. */
+  people: number;
+  /** Health insurance a month from retiring until Medicare, for everybody. Null uses our estimate. */
+  healthInsurance: number | null;
+  /** Things to check that they said are right. */
+  settled: string[];
 }
 
 export const STARTING_PLAN: RetirementPlan = {
   retirementAge: 67, throughAge: 95, spending: null, saving: null, leftoverSaved: 0, socialSecurityAge: 67, socialSecurity: "full", socialSecurityAmount: null,
-  otherIncome: 0, growth: 6, cashGrowth: 1, inflation: 3, raises: 3, tax: 12, events: [], excluded: [], savePaidOffLoans: false,
+  otherIncome: 0, growth: 6, cashGrowth: 1, inflation: 3, raises: 3, tax: 12, events: [], excluded: [], included: [], savePaidOffLoans: false,
+  growthLimit: 7, sellingCosts: 8, gainsTax: 15, people: 1, healthInsurance: null, settled: [],
 };
 
 type Saved = Record<string, unknown>;
 const number = (value: unknown, low: number, high: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : null;
 const EVENT_TYPES: readonly string[] = ["liquidation", "windfall", "expense_change", "one_time_expense"];
+const USES: readonly unknown[] = ["home", "rental", "other"];
+const ids = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id)) : []);
 const isEvent = (value: unknown): value is LifeEvent => {
   const event = value as LifeEvent | null;
   return !!event && typeof event === "object" && typeof event.id === "string" && EVENT_TYPES.includes(event.type) && Number.isInteger(event.year);
@@ -73,8 +102,15 @@ export function readPlan(saved: Saved | null): RetirementPlan {
     raises: number(saved.income_growth_rate, 0, 100) ?? 3,
     tax: number(saved.retirement_tax_rate, 0, 50) ?? STARTING_PLAN.tax,
     events: Array.isArray(saved.timeline_events) ? saved.timeline_events.filter(isEvent) : [],
-    excluded: Array.isArray(saved.excluded_asset_ids) ? saved.excluded_asset_ids.filter((id): id is number => Number.isInteger(id)) : [],
+    excluded: ids(saved.excluded_asset_ids),
+    included: ids(saved.included_asset_ids),
     savePaidOffLoans: saved.save_paid_off_loans === true,
+    growthLimit: number(saved.investment_growth_limit, 0, 15) ?? STARTING_PLAN.growthLimit,
+    sellingCosts: number(saved.property_selling_cost_rate, 0, 30) ?? STARTING_PLAN.sellingCosts,
+    gainsTax: number(saved.capital_gains_tax_rate, 0, 50) ?? STARTING_PLAN.gainsTax,
+    people: saved.retirement_people === 2 ? 2 : 1,
+    healthInsurance: number(saved.health_insurance_monthly, 0, MOST),
+    settled: Array.isArray(saved.retirement_checks_settled) ? saved.retirement_checks_settled.filter((id): id is string => typeof id === "string") : [],
   };
 }
 
@@ -97,7 +133,14 @@ const saves: { [Key in keyof RetirementPlan]: (plan: RetirementPlan) => Saved } 
   tax: (plan) => ({ retirement_tax_rate: plan.tax }),
   events: (plan) => ({ timeline_events: plan.events }),
   excluded: (plan) => ({ excluded_asset_ids: plan.excluded }),
+  included: (plan) => ({ included_asset_ids: plan.included }),
   savePaidOffLoans: (plan) => ({ save_paid_off_loans: plan.savePaidOffLoans }),
+  growthLimit: (plan) => ({ investment_growth_limit: plan.growthLimit }),
+  sellingCosts: (plan) => ({ property_selling_cost_rate: plan.sellingCosts }),
+  gainsTax: (plan) => ({ capital_gains_tax_rate: plan.gainsTax }),
+  people: (plan) => ({ retirement_people: plan.people }),
+  healthInsurance: (plan) => ({ health_insurance_monthly: plan.healthInsurance }),
+  settled: (plan) => ({ retirement_checks_settled: plan.settled }),
 };
 const keys = Object.keys(saves) as (keyof RetirementPlan)[];
 
@@ -121,6 +164,11 @@ const limits: Record<string, { low: number; high: number; whole?: boolean; optio
   inflation_rate: { low: 0, high: 15, says: "Enter inflation from 0 to 15%." },
   income_growth_rate: { low: 0, high: 15, says: "Enter yearly raises from 0 to 15%." },
   retirement_tax_rate: { low: 0, high: 50, says: "Enter a tax rate from 0 to 50%." },
+  investment_growth_limit: { low: 0, high: 15, says: "Enter the most growth to count on, from 0 to 15%." },
+  property_selling_cost_rate: { low: 0, high: 30, says: "Enter selling costs from 0 to 30%." },
+  capital_gains_tax_rate: { low: 0, high: 50, says: "Enter a tax rate on gains from 0 to 50%." },
+  retirement_people: { low: 1, high: 2, whole: true, says: "Choose one person or two." },
+  health_insurance_monthly: { low: 0, high: MOST, optional: true, says: "Enter health insurance of zero or more." },
 };
 
 /** Why these settings can't be saved, or null. Only what this page saves gets through. */
@@ -135,8 +183,10 @@ export function settingsProblem(settings: unknown): string | null {
       if (!["full", "half", "none"].includes(value)) return "Choose how much Social Security to count.";
     } else if (key === "social_security_reduced" || key === "save_paid_off_loans") {
       if (typeof value !== "boolean") return "Check your plan and try again.";
-    } else if (key === "excluded_asset_ids") {
+    } else if (key === "excluded_asset_ids" || key === "included_asset_ids") {
       if (!Array.isArray(value) || value.length > 500 || !value.every(Number.isSafeInteger)) return "Check which accounts count and try again.";
+    } else if (key === "retirement_checks_settled") {
+      if (!Array.isArray(value) || value.length > 200 || !value.every((id) => typeof id === "string" && id.length <= 200)) return "Check your plan and try again.";
     } else if (key === "timeline_events") {
       if (!Array.isArray(value) || value.length > 100 || !value.every((event) => isEvent(event) && !eventProblem(event))) return "Check what happens along the way and try again.";
     } else return "Check your plan and try again.";
@@ -148,6 +198,18 @@ export function settingsProblem(settings: unknown): string | null {
 export function eventProblem(event: LifeEvent): string | null {
   if (event.year < 1900 || event.year > 2200) return "Choose when it happens.";
   if (event.description !== undefined && (typeof event.description !== "string" || event.description.length > 200)) return "Use a shorter name.";
+  const sum = (value: unknown) => value === undefined || (typeof value === "number" && value >= 0 && value <= MOST);
+  if (![event.today, event.todayOf, event.paid, event.costs].every(sum) || (event.use !== undefined && !USES.includes(event.use))) return "Check the amounts and try again.";
+  if (event.bought !== undefined && !(Number.isInteger(event.bought) && event.bought >= 1900 && event.bought <= event.year)) return "Enter the year you bought it, before the year you’d sell.";
   if (event.type === "liquidation") return Number.isSafeInteger(event.assetId) ? null : "Choose what you’d sell.";
   return typeof event.amount === "number" && event.amount >= 0 && event.amount <= MOST && (event.amount > 0 || event.type === "expense_change") ? null : "Enter an amount.";
+}
+
+/** What they typed for this, unless classic has changed it since. */
+export const typed = ({ today, todayOf, amount }: LifeEvent) => (today !== undefined && todayOf === amount ? today : null);
+/** What's saved for it, in today's dollars. For a spending change, that's everything they'd spend in a year. */
+export const inToday = ({ amount = 0, year }: LifeEvent, { inflation }: Pick<RetirementPlan, "inflation">, now: number) => amount / (1 + inflation / 100) ** (year - now);
+/** What to save for something in today's dollars. Classic reads `amount` as dollars of the year it happens. */
+export function fromToday(today: number, when: number, { inflation }: Pick<RetirementPlan, "inflation">, now: number) {
+  return Math.round(today * (1 + inflation / 100) ** (when - now) * 100) / 100;
 }

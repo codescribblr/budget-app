@@ -1,4 +1,7 @@
-.nl-retirement { min-width: 0; display: grid; gap: 24px; }
+/* One kind of money is one color, in the table, the charts and the keys. */
+.nl-retirement { --retire-pay: #4f97c7; --retire-property: #82401f; --retire-benefit: #a38f30; --retire-spendable: #2f845d; --retire-accounts: #7e5db1; }
+.dark .nl-retirement { --retire-pay: #1a7ca1; --retire-property: #b36043; --retire-benefit: #bb9b2a; --retire-spendable: #37b78a; --retire-accounts: #9583e7; }
+.nl-retirement { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .nl-retirement > .nl-page-heading { margin-bottom: 4px; }
 .nl-retirement > :is(.nl-notice, .nl-footnote) { margin: 0; }
 .nl-retirement :is(h2, h3) { scroll-margin-top: 80px; }
@@ -17,6 +20,8 @@
 .nl-retire-answer p:not(.nl-eyebrow, .nl-retire-headline, .nl-retire-badge, .nl-retire-gap-title) { color: var(--muted-foreground); max-width: 62ch; }
 .nl-retire-headline { font-size: clamp(30px, 3.6vw, 44px); line-height: 1.15; letter-spacing: -1.4px; font-weight: 650; text-wrap: balance; }
 .nl-retire-answer .nl-retire-was { font-size: 13px; }
+.nl-retire-answer .nl-retire-depends { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: 9px; font-size: 13px; color: var(--foreground); background: var(--nl-warning-background); }
+.nl-retire-depends > svg { margin-top: 2px; color: var(--nl-warning); }
 .nl-retire-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 650; letter-spacing: -.4px; line-height: 1.5; }
 .nl-retire-standing[data-standing="on-track"] .nl-retire-badge > svg { color: var(--primary); }
 .nl-retire-standing[data-standing="tight"] .nl-retire-badge > svg { color: var(--nl-warning); }
@@ -24,18 +29,35 @@
 .nl-retire-gap-title { font-weight: 600; margin-top: 6px; }
 .nl-retire-ways { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Worth a look */
-.nl-retire-checks { padding-block: 18px; }
-.nl-retire-checks ul { list-style: none; margin: 0; padding: 0; }
-.nl-retire-checks li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 24px; padding: 10px 0; font-size: 13px; }
-.nl-retire-checks li + li { border-top: 1px solid var(--border); }
-.nl-retire-checks li > p { max-width: 76ch; }
-.nl-retire-checks li > :is(a, button) { flex: none; }
-.nl-retire-checks > .nl-retire-link { font-size: 13px; margin-top: 8px; }
+/* What they'd have, side by side */
+.nl-retire-swatch { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; background: var(--swatch); }
+.nl-retire-swatch[data-unmet] { background: repeating-linear-gradient(45deg, var(--swatch) 0 2px, var(--card) 2px 4px); }
+.nl-retire-side { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nl-retire-side :is(th, td) { padding: 9px 0 9px 20px; text-align: right; vertical-align: top; border-top: 1px solid var(--border); }
+.nl-retire-side thead :is(th, td) { border-top: 0; vertical-align: bottom; font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+.nl-retire-side small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.5; color: var(--muted-foreground); }
+.nl-retire-side th[scope="row"] { padding-left: 0; text-align: left; font-weight: 400; }
+.nl-retire-side th[scope="row"] > .nl-retire-swatch { margin-right: 9px; vertical-align: -1px; }
+.nl-retire-side th[scope="row"] > .nl-retire-swatch + span { display: inline-block; max-width: calc(100% - 24px); vertical-align: top; }
+.nl-retire-side .nl-retire-group th { padding: 22px 0 7px; border-top: 0; text-align: left; font-size: 14px; font-weight: 600; }
+.nl-retire-side .nl-retire-group + tr > * { border-top-color: transparent; }
+.nl-retire-side [data-kind="total"] > * { font-weight: 650; border-top-color: var(--input); }
+.nl-retire-side [data-kind="bad"] > * { color: var(--nl-negative); font-weight: 600; }
+.nl-retire-out { display: inline-flex; align-items: center; gap: 6px; color: var(--nl-negative); }
+.nl-retire-side + .nl-setup-help { margin-top: 12px; }
 
-/* Try a change, beside what it does */
-.nl-retire-try { display: grid; grid-template-columns: minmax(290px, 360px) minmax(0, 1fr); gap: 24px; }
-.nl-retire-controls { display: grid; align-content: start; gap: 18px; }
+/* Worth a look */
+.nl-retire-checks ul { list-style: none; margin: 0; padding: 0; }
+.nl-retire-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 28px; padding: 14px 0; font-size: 13px; border-top: 1px solid var(--border); }
+.nl-retire-checks li > div:first-child { display: grid; gap: 3px; max-width: 82ch; }
+.nl-retire-checks li strong { font-weight: 600; }
+.nl-retire-checks li p { color: var(--muted-foreground); line-height: 1.55; }
+.nl-retire-check-actions { display: grid; justify-items: end; gap: 8px; text-align: right; }
+.nl-retire-checks > .nl-retire-link { font-size: 13px; margin-top: 6px; }
+
+/* Try a change, above what it does */
+.nl-retire-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-content: start; gap: 14px 36px; }
+.nl-retire-controls > h2 { grid-column: 1 / -1; margin: 0; }
 .nl-retire-control { display: grid; gap: 6px; min-width: 0; }
 .nl-retire-control-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 13px; font-weight: 550; }
 .nl-retire-control-top > output { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -46,23 +68,39 @@
 .nl-retire-slide > button { flex: none; }
 .new-look .nl-retire-control input[type="range"] { flex: 1; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--primary); cursor: pointer; }
 
-/* The chart */
-.nl-retire-chart { min-width: 0; display: flex; flex-direction: column; }
-.nl-retire-key { display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted-foreground); }
+/* Year by year */
+.nl-retire-years > .nl-section-title { flex-wrap: wrap; gap: 10px 20px; margin-bottom: 6px; }
+.nl-retire-years > h3 { margin: 26px 0 8px; }
+.nl-retire-key { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted-foreground); }
 .nl-retire-key li { display: inline-flex; align-items: center; gap: 7px; }
-.nl-retire-key i { width: 20px; flex: none; }
-.nl-retire-key .is-line { border-top: 3px solid var(--chart-1); }
-.nl-retire-key .is-band { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--chart-1) 24%, transparent); }
-.nl-retire-key .is-saved { border-top: 2px dashed var(--muted-foreground); }
-.nl-retire-plot { flex: 1 0 340px; min-width: 0; margin: 10px 0 6px; }
-.nl-retire-chart .nl-worth-tooltip small { color: var(--muted-foreground); }
-.nl-retire-table { margin-top: 14px; }
+.nl-retire-key .is-line { width: 18px; flex: none; border-top: 2px solid var(--foreground); }
+.nl-retire-plot { height: 300px; min-width: 0; margin: 6px 0 0; cursor: pointer; }
+.nl-retire-tip { display: grid; gap: 6px; width: 250px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--popover); color: var(--popover-foreground); }
+.nl-retire-tip dl, .nl-retire-year dl { margin: 0; }
+.nl-retire-tip dl > div, .nl-retire-year dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.nl-retire-tip dl > div { padding: 2px 0; }
+.nl-retire-tip :is(dt, dd), .nl-retire-year :is(dt, dd) { margin: 0; }
+.nl-retire-tip dt, .nl-retire-year dt { display: inline-flex; align-items: center; gap: 8px; }
+.nl-retire-tip dd, .nl-retire-year dd { font-variant-numeric: tabular-nums; }
+.nl-retire-tip [data-kind="total"] { font-weight: 600; }
+.nl-retire-year { display: grid; gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.nl-retire-year-sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 40px; }
+.nl-retire-year h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.nl-retire-year dl > div { padding: 7px 0; font-size: 13px; }
+.nl-retire-year dl > div + div { border-top: 1px solid var(--border); }
+.nl-retire-year [data-kind="total"] { font-weight: 650; }
+.nl-retire-year [data-kind="bad"] { font-weight: 600; color: var(--nl-negative); }
+.nl-retire-year-sums p { margin-top: 6px; font-size: 12px; color: var(--muted-foreground); }
+.nl-retire-year-news { display: grid; gap: 6px; list-style: none; margin: 0; padding: 14px 16px; border-radius: 9px; font-size: 13px; background: var(--muted); }
+.nl-retire-year-news strong { font-weight: 600; }
+.nl-retire-table { margin-top: 18px; }
 .nl-retire-table > summary, .nl-retire-how > summary { cursor: pointer; font-size: 13px; padding-block: 6px; }
+.nl-retire-table .nl-worth-history-scroll :is(td, th) { padding-inline: 10px; }
+.nl-retire-table .nl-worth-history-scroll thead th { white-space: normal; vertical-align: bottom; min-width: 84px; }
 .nl-retire-table th > span { font-weight: 400; color: var(--muted-foreground); }
 
-/* What would change the answer, and where the money comes from */
-.nl-retire-levers > div, .nl-retire-stages > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; margin-top: 14px; }
-.nl-retire-levers > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+/* What would change the answer */
+.nl-retire-levers > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 24px; margin-top: 14px; }
 .nl-retire-levers ol { list-style: none; margin: 6px 0 0; padding: 0; }
 .nl-retire-levers li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 13px 0; }
 .nl-retire-levers li + li { border-top: 1px solid var(--border); }
@@ -71,27 +109,30 @@
 .nl-retire-levers li > span { font-size: 13px; font-weight: 600; text-align: right; }
 .nl-retire-levers .is-good { color: var(--primary); }
 .nl-retire-levers .is-bad { color: var(--nl-negative); }
-.nl-retire-stages > div > .nl-panel { display: grid; align-content: start; gap: 12px; }
-.nl-retire-month { font-size: 25px; font-weight: 650; letter-spacing: -.7px; font-variant-numeric: tabular-nums; color: var(--foreground) !important; }
-.nl-retire-month small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
-.nl-retire-stages dl { display: grid; gap: 12px; margin: 0; }
-.nl-retire-stages dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: 13px; }
-.nl-retire-stages dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.nl-retire-stages dl i { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--muted); overflow: hidden; }
-.nl-retire-stages dl b { display: block; height: 100%; border-radius: inherit; background: var(--chart-1); }
-.nl-retirement .nl-retire-short { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 600; color: var(--nl-negative); }
 
 /* Along the way */
-.nl-retire-events > .nl-section-title { margin-bottom: 6px; }
-.nl-retire-events > p { margin-block: 6px 0; }
-.nl-retire-events ul { list-style: none; margin: 0; padding: 0; }
-.nl-retire-events li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 10px 0; font-size: 13px; }
-.nl-retire-events li + li { border-top: 1px solid var(--border); }
-.nl-retire-events small { display: block; font-size: 12px; color: var(--muted-foreground); }
-.nl-retire-events li > :is(span, strong) { overflow-wrap: anywhere; }
-.nl-retire-events li > strong { font-weight: 600; font-variant-numeric: tabular-nums; }
-.nl-retire-events li[data-past="true"] > :not(.nl-retire-event-actions) { color: var(--muted-foreground); }
-.nl-retire-event-actions { display: flex; }
+.nl-retire-events > .nl-section-title { flex-wrap: wrap; gap: 10px 20px; margin-bottom: 6px; }
+.nl-retire-events > p { margin-block: 0 8px; }
+.nl-retire-events > h3 { margin: 18px 0 4px; }
+.nl-retire-events ol { list-style: none; margin: 0; padding: 0; }
+.nl-retire-events li { position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto 80px; align-items: center; gap: 2px 18px; min-height: 52px; padding: 8px 0 8px 30px; font-size: 13px; }
+.nl-retire-events li::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+.nl-retire-events li:first-child::before { top: 24px; }
+.nl-retire-events li:last-child::before { bottom: calc(100% - 24px); }
+.nl-retire-events li::after { content: ""; position: absolute; left: 1px; top: 20px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--muted-foreground); background: var(--card); }
+.nl-retire-events li[data-tone="good"]::after { border-color: var(--primary); }
+.nl-retire-events li[data-theirs]::after { border-color: var(--primary); background: var(--primary); }
+.nl-retire-events li[data-tone="bad"]::after { border-color: var(--nl-negative); background: var(--nl-negative); }
+.nl-retire-events li[data-tone="bad"] .nl-retire-what > strong { color: var(--nl-negative); }
+.nl-retire-events :is(.nl-retire-when, .nl-retire-what) { min-width: 0; overflow-wrap: anywhere; }
+.nl-retire-events strong { font-weight: 600; }
+.nl-retire-events small { display: block; max-width: 80ch; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.nl-retire-sum { text-align: right; font-variant-numeric: tabular-nums; }
+.nl-retire-event-actions { grid-column: 4; display: flex; justify-content: flex-end; }
+.nl-retire-events [data-idle] li { padding-left: 0; }
+.nl-retire-events [data-idle] li:is(::before, ::after) { display: none; }
+.nl-retire-events [data-idle] li > :not(.nl-retire-event-actions) { color: var(--muted-foreground); }
+.nl-retire-sale { padding: 4px 16px; border-radius: 9px; background: var(--muted); }
 
 /* What it's based on */
 .nl-retire-basis, .nl-retire-basics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
@@ -118,9 +159,7 @@
 .nl-retirement > .nl-savebar { margin-top: 0; }
 
 @media (max-width: 1100px) {
-  .nl-retire-try, .nl-retire-basis { grid-template-columns: minmax(0, 1fr); }
-  .nl-retire-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px 32px; }
-  .nl-retire-controls > h2 { grid-column: 1 / -1; margin: 0; }
+  .nl-retire-basis { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .nl-retirement { gap: 18px; }
@@ -128,20 +167,32 @@
   .nl-retire-answer > div { padding: 22px 20px; }
   .nl-retire-standing { border-top: 1px solid var(--border); }
   .nl-retirement .nl-panel { padding: 18px; }
-  .nl-retire-plot { flex-basis: 250px; margin-inline: -8px; }
-  .nl-retire-checks li { display: grid; }
-  .nl-retire-checks li > :is(a, button), .nl-retire-checks > .nl-retire-link, .nl-retire-facts dd > a { padding-block: 6px; }
+  /* A name on its own line, and the numbers below it. */
+  .nl-retire-side tr:not(.nl-retire-group) { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 0 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+  .nl-retire-side thead tr { position: sticky; top: var(--nl-sticky-top, 0); border-top: 0 !important; background: var(--card); }
+  .nl-retire-side thead td { display: none; }
+  .nl-retire-side tr:not(.nl-retire-group) > * { padding: 0; border-top: 0; }
+  .nl-retire-side th[scope="row"] { grid-column: 1 / -1; margin-bottom: 2px; }
+  .nl-retire-side th[scope="row"] small { display: none; }
+  .nl-retire-side .nl-retire-group + tr { border-top: 0; }
+  .nl-retire-side thead th { font-size: 15px; }
+  .nl-retire-plot { height: 240px; margin-inline: -8px; }
+  .nl-retire-tip { width: 210px; }
+  .nl-retire-years .nl-segmented { width: 100%; }
+  .nl-retire-years .nl-segmented button { flex: 1; justify-content: center; padding-inline: 6px; }
+  .nl-retire-year-sums { grid-template-columns: minmax(0, 1fr); }
+  .nl-retire-checks li { grid-template-columns: minmax(0, 1fr); }
+  .nl-retire-check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+  .nl-retire-checks .nl-retire-link, .nl-retire-checks a, .nl-retire-facts dd > a { padding-block: 9px; }
   /* Taller to tap, without moving the text. */
   .nl-retire-holdings a { padding-block: 10px; }
   .nl-retire-more { min-height: 40px; margin-top: 6px; }
   .nl-retire-levers li { grid-template-columns: minmax(0, 1fr) auto; }
   .nl-retire-levers li > span { grid-row: 2; text-align: left; }
   .nl-retire-levers li > button { grid-row: 1 / 3; grid-column: 2; }
-  .nl-retire-events li { grid-template-columns: minmax(0, 1fr) auto; }
-  .nl-retire-events li > .nl-retire-when { display: flex; align-items: baseline; gap: 8px; }
-  .nl-retire-events li > strong { grid-row: 2; grid-column: 2; text-align: right; }
-  .nl-retire-events li > span:nth-child(2) { grid-row: 2; }
-  .nl-retire-event-actions { grid-row: 1; grid-column: 2; justify-self: end; margin-right: -12px; }
+  .nl-retire-events li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; }
+  .nl-retire-events .nl-retire-when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
+  .nl-retire-event-actions { position: absolute; top: 0; right: -10px; grid-column: auto; }
   .new-look .nl-retire-control input:not([type="range"]) { font-size: 16px; }
   .nl-retire-dollars > span { font-size: 16px; }
 }

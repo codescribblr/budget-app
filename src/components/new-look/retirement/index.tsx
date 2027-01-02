@@ -22,7 +22,7 @@ export function Retirement() {
 
 function RetirementContent() {
   const { page, error, loading, enabled, features, retry, keep } = useRetirement();
-  const year = Number(useBudget().today.slice(0, 4));
+  const [year, month] = useBudget().today.split("-").map(Number);
   return (
     <div className="nl-retirement">
       <PageHeading eyebrow="Looking ahead" title="Retirement" description="When you could stop working, whether your money would last, and what would change that." />
@@ -52,7 +52,7 @@ function RetirementContent() {
           ) : missingBasics(page, year) ? (
             <MissingBasics page={page} year={year} onSaved={keep} />
           ) : (
-            <Workspace page={page} facts={retirementFacts(page.budgets, page.birthYear!, year)} saved={readPlan(page.plan)} onSaved={keep} reload={retry} />
+            <Workspace page={page} facts={retirementFacts(page.budgets, page.birthYear!, year, month)} saved={readPlan(page.plan)} onSaved={keep} reload={retry} />
           )}
         </>
       )}
