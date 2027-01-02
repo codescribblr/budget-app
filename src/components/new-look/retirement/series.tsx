@@ -6,11 +6,12 @@ import type { Owned, Sources } from "@/lib/retirement/project";
 /** One kind of money keeps one color everywhere on the page, whether it's something they own or something that pays a bill. */
 export interface Series<Key extends string> { key: Key; label: string; color: string }
 
+/** In the order the bars stack. What keeps coming is at the bottom, so it's easy to see what the rest has to cover. */
 export function sourceSeries({ lasting }: RetirementFacts, { otherIncome }: RetirementPlan): Series<keyof Sources>[] {
   const steady = lasting.filter(({ socialSecurity }) => !socialSecurity), rent = steady.some(({ assetId }) => assetId !== null), other = otherIncome > 0 || steady.some(({ assetId }) => assetId === null);
   return [
-    { key: "pay", label: "Your pay", color: "var(--retire-pay)" },
     { key: "steady", label: rent && !other ? "Rent" : rent ? "Rent and other income" : "Pension and other income", color: "var(--retire-property)" },
+    { key: "pay", label: "Your pay", color: "var(--retire-pay)" },
     { key: "socialSecurity", label: "Social Security", color: "var(--retire-benefit)" },
     { key: "spendable", label: "Cash and investments", color: "var(--retire-spendable)" },
     { key: "retirement", label: "Retirement accounts", color: "var(--retire-accounts)" },

@@ -2,7 +2,7 @@ import type { RetirementFacts } from "./facts";
 import { MARKET_SWING, type Lever, type Milestone, type Moves, type Outlook, type Standing } from "./insights";
 import { inToday, typed, type LifeEvent, type RetirementPlan, type SocialSecurityLevel } from "./plan";
 import { currentAge, type Owned, type Projection } from "./project";
-import { REDUCED_SOCIAL_SECURITY } from "./rules";
+import { REDUCED_SOCIAL_SECURITY, requiredWithdrawalAge } from "./rules";
 import type { Sale } from "./sale";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -52,14 +52,14 @@ export function movesWords(moves: Moves): string | null {
   return moves.from === null ? `from past 80 to ${say(moves.to)}` : `from ${say(moves.from)} to ${say(moves.to)}`;
 }
 
-export function leverTitle({ id, amount, name }: Lever, retired = false): { title: string; detail?: string } {
+export function leverTitle({ id, amount, name, use }: Lever, retired = false): { title: string; detail?: string } {
   switch (id) {
     case "save": return { title: `Save ${about(amount)} more a month` };
     case "leftover": return { title: `Save the ${about(amount)} your budget leaves over`, detail: "Each month, until you retire." };
     case "spend": return { title: `Spend ${about(amount)} less a month${retired ? "" : " in retirement"}` };
     case "later": return { title: `Work ${years(amount)} longer` };
     case "claim": return { title: `Wait until ${amount} to start Social Security` };
-    case "sell": return { title: `Sell ${name} ${retired ? "now" : "when you retire"}`, detail: `Worth ${roughly(amount)} today, before selling costs, tax and any loan on it. If it’s your home, you’d need another one.` };
+    case "sell": return { title: `Sell ${name} ${retired ? "now" : "when you retire"}`, detail: `You’d keep about ${roughly(amount)} after selling costs, tax and any loan. ${use === "rental" ? "Its rent would stop." : use === "home" ? "This doesn’t count what living somewhere else would cost." : "If it’s your home, this doesn’t count what living somewhere else would cost."}` };
     case "loan": return { title: `Save your ${name ? `${name} payment` : "loan payments"} once ${name ? "it’s" : "they’re"} paid off`, detail: `${about(amount)} a month, until you retire.` };
     case "benefit-cut": return { title: `Social Security pays ${amount}% from ${REDUCED_SOCIAL_SECURITY.from}`, detail: "What it could pay if Congress changes nothing." };
     case "prices": return { title: "Prices rise 1 point faster every year" };
@@ -98,7 +98,7 @@ export function saleWords({ price, fees, loan, tax, kept }: Sale): string {
 }
 
 /** What happens then, and what it means for them. `tone` picks the marker. */
-export function milestoneWords(milestone: Milestone, facts: RetirementFacts, plan: RetirementPlan, { points }: Projection): { title: string; detail?: string; amount?: string | null; tone?: "good" | "bad" } {
+export function milestoneWords(milestone: Milestone, facts: RetirementFacts, plan: RetirementPlan, { points }: Projection): { title: string; detail?: string; amount?: string | null; tone?: "good" | "bad" | "held" } {
   const point = points[milestone.year - facts.year], before = points[milestone.year - facts.year - 1];
   const month = (amount: number) => `${about(amount / 12)} a month`;
   switch (milestone.id) {
@@ -106,6 +106,7 @@ export function milestoneWords(milestone: Milestone, facts: RetirementFacts, pla
       const { event, sale } = milestone, { title, amount } = eventWords(event, facts, plan);
       if (event.type === "liquidation") return { title, amount: sale ? `+${roughly(Math.max(0, sale.kept))}` : amount, detail: sale ? saleWords(sale) : undefined };
       if (event.type !== "expense_change") return { title, amount };
+      if (point.held?.event === event) return { title, detail: `Not counted yet. It would leave only ${month(point.held.living)} to live on, instead of ${about(point.costs.living / 12)}.`, tone: "held" };
       const from = before?.costs.living, to = point.costs.living;
       return { title, amount: month(to), detail: from === undefined ? "For living costs, on top of loans, property costs and health insurance." : Math.abs(from - to) < 12 ? "It doesn’t change what you’d live on." : `Living costs go from ${about(from / 12)} to ${month(to)}.` };
     }
@@ -114,13 +115,17 @@ export function milestoneWords(milestone: Milestone, facts: RetirementFacts, pla
       return { title: "You stop working", detail: kept >= total - 12 ? `You’d need about ${month(total)}, and your other income covers it.` : `You’d need about ${month(total)}. ${kept >= 12 ? `Other income covers ${about(kept / 12)} of it, and savings` : "Savings"} cover ${kept >= 12 ? "the rest" : "it"}.` };
     }
     case "spent": return { title: "Your cash and investments are used up", detail: point.from.unmet > 1 || !(points[milestone.year - facts.year + 1]?.from.retirement ?? 0) ? undefined : `Retirement accounts take over${milestone.early ? ", with a 10% penalty until 59½" : ""}.` };
-    case "accounts": return { title: "You start using retirement accounts", detail: milestone.early ? "With a 10% penalty until 59½." : undefined };
+    case "accounts": return { title: "You start using retirement accounts", detail: milestone.early ? "With a 10% penalty until 59½." : milestone.age === requiredWithdrawalAge(facts.birthYear) ? "The law has you take some out every year from here on." : undefined };
     case "penalty-ends": return { title: "The early withdrawal penalty ends", detail: "Money from retirement accounts is only taxed from here on.", tone: "good" };
     case "medicare": return { title: "Medicare starts", detail: `Health insurance comes to about ${month(point.costs.health)}${before?.costs.health ? `, down from ${about(before.costs.health / 12)}` : ""}.`, tone: "good" };
     case "benefit": return { title: "Social Security starts", detail: "In today’s money, before tax.", amount: `+${about(milestone.amount)} a month`, tone: "good" };
-    case "loan": return { title: `${milestone.name} is paid off`, detail: milestone.amount >= 1 ? `That’s ${about(milestone.amount)} a month you no longer pay.` : undefined, tone: "good" };
+    case "loan": {
+      // The payment stays the same while prices rise, so by then it's a smaller part of a month than it is now.
+      const paid = milestone.amount, feels = paid / (1 + plan.inflation / 100) ** (milestone.year - facts.year);
+      return { title: `${milestone.name} is paid off`, detail: paid >= 1 ? `That’s ${about(paid)} a month you no longer pay${feels < paid * 0.9 ? `, about ${about(feels)} in today’s dollars` : ""}.` : undefined, tone: "good" };
+    }
     case "runs-out": return { title: "The money runs out", detail: point.own.property >= 500 ? `There’s still ${roughly(point.own.property)} in property, but nothing left to spend unless you sell it.` : "Income no longer covers what you’d spend.", tone: "bad" };
-    case "end": return { title: `You’re planning through ${milestone.age}`, detail: point.from.unmet > 1 ? undefined : `You’d have about ${roughly(point.own.spendable + point.own.retirement)} left to live on${point.own.property >= 500 ? `, and ${roughly(point.own.property)} in property` : ""}.` };
+    case "end": return { title: `You’re planning through ${milestone.age}`, detail: point.from.unmet > 1 ? `You’d be about ${month(point.from.unmet)} short by then.` : `You’d have about ${roughly(point.own.spendable + point.own.retirement)} left to live on${point.own.property >= 500 ? `, and ${roughly(point.own.property)} in property` : ""}.` };
   }
 }
 

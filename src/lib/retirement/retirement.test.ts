@@ -3,13 +3,13 @@ import type { IncomeStream, Loan, NonCashAsset } from "../types";
 import { budgetSaving, budgetSpending, loanPayments, payoff, retirementFacts, type Debt, type Holding, type RetirementBudget, type RetirementFacts } from "./facts";
 import { checks, earliestAge, levers, milestones, outlook, salesToLast, standpoints, typicalMonth, waysToClose } from "./insights";
 import { changedKeys, planSettings, readPlan, settingsProblem, STARTING_PLAN, type LifeEvent, type RetirementPlan } from "./plan";
-import { currentAge, fullSocialSecurity, livingAfter, project, rentalCosts, spendingChange, type YearPoint } from "./project";
+import { confirmed, currentAge, fullSocialSecurity, livingAfter, project, rentalCosts, spendingChange, type YearPoint } from "./project";
 import { claimingShare, estimateSocialSecurity, healthPremium, requiredWithdrawal, requiredWithdrawalAge } from "./rules";
 import { saleTerms, sell } from "./sale";
 
 /** Nobody in particular: 50 in 2027, and nothing grows, costs or gets taxed unless a test says so. */
 const nothing: RetirementFacts = {
-  year: 2027, birthYear: 1977, cash: 0, cards: 0, holdings: [], debts: [], lasting: [], workPay: 0, workGross: 0, takeHome: 0, budget: 0, goalFunding: 0, rentalCosts: 0, paycheckSaving: 0, goalSaving: 0,
+  year: 2027, birthYear: 1977, cash: 0, cards: 0, holdings: [], debts: [], lasting: [], workPay: 0, workGross: 0, takeHome: 0, budget: 0, goalFunding: 0, rentalCosts: 0, rentalPlan: 0, paycheckSaving: 0, goalSaving: 0,
 };
 const still: RetirementPlan = { ...STARTING_PLAN, growth: 0, cashGrowth: 0, inflation: 0, raises: 0, tax: 0, socialSecurity: "none", growthLimit: 15, sellingCosts: 0, gainsTax: 0 };
 const regular = (value: number, more: Partial<Holding> = {}): Holding => ({ id: 1, budgetId: 1, name: "Brokerage", value, growth: 0, kind: "regular", byName: false, taxFree: false, aside: null, use: null, costs: 0, borrowed: 0, ...more });
@@ -328,10 +328,27 @@ describe("living on it", () => {
     expect(livingAfter(facts, prices, edited)).toBeCloseTo((60_000 - 6_000) / 1.02 ** 5 / 12);
   });
   it("uses a change saved before retirement only until spending is set here", () => {
-    const plans = { ...still, retirementAge: 60, events: [event({ type: "expense_change", year: 2030, amount: 24_000 })] };
+    const plans = { ...still, retirementAge: 60, events: [event({ type: "expense_change", year: 2030, amount: 54_000 })] };
     const facts = { ...nothing, budget: 5_000, cash: 1_000_000 };
-    expect(at(facts, plans, 60).costs.living).toBe(24_000);
+    expect(at(facts, plans, 60).costs.living).toBe(54_000);
     expect(at(facts, { ...plans, spending: 3_000 }, 60).costs.living).toBe(36_000);
+  });
+  it("adds health insurance on top of a change from classic, which never had any", () => {
+    const facts = { ...nothing, budget: 2_000, cash: 1_000_000, workPay: 3_000 };
+    const { costs } = at(facts, { ...still, retirementAge: 52, healthInsurance: 400, events: [event({ type: "expense_change", year: 2032, amount: 30_000 })] }, 55);
+    expect([costs.living, costs.health]).toEqual([30_000, 4_800]);
+  });
+  it("holds back a change from classic that leaves far too little to live on, until they say it's right", () => {
+    // $60,000 was the whole of one budget. Next to another one's $48,000 of loans and property, it leaves $1,000 a month instead of $5,000.
+    const facts = { ...nothing, budget: 9_000, rentalCosts: 2_000, rentalPlan: 2_000, cash: 3_000_000, holdings: [house(300_000, { use: "rental", costs: 2_000 })], debts: [debt({ balance: 900_000, payment: 2_000 })] };
+    const change = event({ type: "expense_change", year: 2032, amount: 60_000 }), plans = { ...still, retirementAge: 50, events: [change] };
+    expect(at(facts, plans, 55)).toMatchObject({ costs: { living: 60_000 }, held: { event: change, living: 12_000 } });
+    expect(at(facts, { ...plans, settled: [confirmed(change)] }, 55)).toMatchObject({ costs: { living: 12_000 } });
+    expect(at(facts, { ...plans, settled: [confirmed(change)] }, 55).held).toBeUndefined();
+    // Typed here, it's living costs and nothing else, so there's nothing to ask.
+    expect(at(facts, { ...plans, events: [{ ...change, today: 1_000, todayOf: 60_000 }] }, 55).costs.living).toBe(12_000);
+    // A drop that people really do make counts right away.
+    expect(at(facts, { ...plans, events: [{ ...change, amount: 96_000 }] }, 55).costs.living).toBe(48_000);
   });
 });
 
@@ -468,6 +485,8 @@ describe("the answers", () => {
     expect(found.find(({ id }) => id === "leftover")).toMatchObject({ amount: 600, theirs: true, change: { saving: 1_400 } });
     expect(found.find(({ id }) => id === "loan")).toMatchObject({ amount: 400, name: "Car" });
     expect(found.find(({ id }) => id === "sell")).toMatchObject({ name: "Lake house" });
+    // Something they could do is only worth listing when it helps.
+    for (const { theirs, effect } of found) if (theirs) expect(effect.kind === "left" ? effect.amount : effect.years).toBeGreaterThan(0);
     for (const id of ["benefit-cut", "prices"]) {
       const { theirs, effect } = found.find((lever) => lever.id === id)!;
       expect([theirs, effect.kind === "left" ? effect.amount < 0 : effect.years < 0]).toEqual([false, true]);
@@ -527,20 +546,32 @@ describe("side by side", () => {
     lasting: [{ name: "Annuity", monthly: 1_000, assetId: null, socialSecurity: false }],
   };
   const plan: RetirementPlan = { ...STARTING_PLAN, events: [event({ type: "liquidation", year: 2044, assetId: 3 })] };
-  it("starts from today's budget, then the earliest age that lasts, then the one they picked", () => {
+  it("starts from today's budget, then the age they picked and the earliest that lasts, in order", () => {
     const now = outlook(facts, plan), [today, earliest, picked] = standpoints(facts, plan, now);
     // $5,000 without goals, of which $700 is the loan: $500 to it and $200 for taxes and insurance.
-    expect(today).toMatchObject({ id: "today", age: 50, own: { spendable: 20_000, retirement: 350_000, property: 180_000, netWorth: 550_000 }, month: { costs: { living: 4_300, property: 200, loans: 500, health: 0, total: 5_000 }, from: { pay: 6_000, steady: 1_000 } } });
+    expect(today).toMatchObject({ id: "today", age: 50, own: { spendable: 20_000, retirement: 350_000, property: 180_000, netWorth: 550_000 }, month: { costs: { living: 4_300, property: 200, loans: 500, health: 0, total: 5_000 }, from: { pay: 6_000, steady: 1_000, unmet: 0 }, extra: 2_000 } });
     expect(today.runsOut).toBeUndefined();
     expect([earliest.id, earliest.age, earliest.runsOut]).toEqual(["earliest", now.earliest!.expected, null]);
     expect(earliest.own).toEqual(at(facts, { ...plan, retirementAge: earliest.age }, earliest.age).own);
     expect([picked.id, picked.age, picked.sold]).toEqual(["picked", 67, ["Lake house"]]);
+    const sooner = { ...plan, retirementAge: now.earliest!.expected! - 2 };
+    expect(standpoints(facts, sooner, outlook(facts, sooner)).map(({ id }) => id)).toEqual(["today", "picked", "earliest"]);
+  });
+  it("says when today's budget plans more than comes in, and who covers it", () => {
+    const now = (more: Partial<RetirementFacts>) => { const whose = { ...facts, ...more }; return standpoints(whose, plan, outlook(whose, plan))[0].month; };
+    expect(now({ budget: 8_400 })).toMatchObject({ costs: { total: 8_000 }, from: { pay: 6_000, steady: 1_000, spendable: 0, unmet: 1_000 }, extra: 0 });
+    expect(now({ workPay: 0, takeHome: 1_000 })).toMatchObject({ costs: { total: 5_000 }, from: { pay: 0, steady: 1_000, spendable: 4_000, unmet: 0 }, extra: 0 });
   });
   it("leaves out the earliest when it's the one they picked, and when nothing lasts", () => {
     const ids = (plan: RetirementPlan, whose = facts) => standpoints(whose, plan, outlook(whose, plan)).map(({ id }) => id);
     expect(ids({ ...plan, retirementAge: outlook(facts, plan).earliest!.expected! })).toEqual(["today", "picked"]);
     expect(ids({ ...plan, spending: 30_000 })).toEqual(["today", "picked"]);
-    expect(ids({ ...plan, retirementAge: 50 }, { ...facts, workPay: 0, takeHome: 1_000 })).toEqual(["today", "picked"]);
+    expect(ids({ ...plan, retirementAge: 50 }).slice(0, 2)).toEqual(["today", "picked"]);
+  });
+  it("has one column for somebody who has already stopped", () => {
+    const whose = { ...facts, workPay: 0, takeHome: 1_000 }, stopped = { ...plan, retirementAge: 50 }, [only, ...more] = standpoints(whose, stopped, outlook(whose, stopped));
+    expect([only.id, only.age, more.length]).toEqual(["picked", 50, 0]);
+    expect(Object.values(only.month.from).reduce((sum, amount) => sum + amount, 0)).toBeCloseTo(only.month.costs.total);
   });
   it("shows a month without that year's one-time costs, and it still adds up", () => {
     const wedding = { ...plan, retirementAge: 60, events: [event({ type: "one_time_expense", year: 2040, amount: 30_000 })] };
@@ -589,19 +620,26 @@ describe("what to check", () => {
     expect(ids(facts, settled, { monthly: 4_700, months: 6 })).toEqual([]);
     expect(ids(facts, { ...settled, spending: 4_000 }, { monthly: 5_400, months: 6 })).toEqual([]);
   });
-  it("notices when a change from classic leaves far less to live on, and how much that decides", () => {
+  it("asks about a change from classic that leaves far less to live on, and says what it would decide", () => {
     const facts = { ...nothing, workGross: 1, workPay: 9_000, cash: 300_000, budget: 5_000, takeHome: 9_000, holdings: [pretax(400_000)], debts: [debt({ balance: 300_000, payment: 1_000 })] };
     const plan = { ...STARTING_PLAN, healthInsurance: 0, inflation: 2, saving: 2_000, events: [event({ type: "expense_change", year: 2037, amount: 30_000 })] };
     const [check] = found(facts, plan);
     expect(check).toMatchObject({ id: "spending-drop", event: { id: "e" }, settles: "spending-drop:e:30000" });
-    const { before, after, total, others, without } = check as Extract<typeof check, { id: "spending-drop" }>;
+    const { before, after, total, others, counting } = check as Extract<typeof check, { id: "spending-drop" }>;
     expect([before, total, others].map(Math.round)).toEqual([4_000, Math.round(30_000 / 1.02 ** 10), Math.round(12_000 / 1.02 ** 10)]);
     expect(after).toBeCloseTo((total - others) / 12);
-    expect(without!.expected! > outlook(facts, plan).earliest!.expected!).toBe(true);
-    // They've said it's right, or picked it here in today's money, or it isn't much of a drop.
-    expect(ids(facts, { ...plan, settled: ["spending-drop:e:30000"] })).not.toContain("spending-drop");
+    const settled = { ...plan, settled: ["spending-drop:e:30000"] };
+    expect(counting).toEqual(outlook(facts, settled).earliest);
+    expect(counting!.expected! < outlook(facts, plan).earliest!.expected!).toBe(true);
+    // They've said it's right, or picked it here in today's money, or it isn't much of a drop. A new amount asks again.
+    expect(ids(facts, settled)).not.toContain("spending-drop");
     expect(ids(facts, { ...plan, events: [{ ...plan.events[0], today: 1_000, todayOf: 30_000 }] })).not.toContain("spending-drop");
     expect(ids(facts, { ...plan, events: [{ ...plan.events[0], amount: 68_000 }] })).not.toContain("spending-drop");
+    expect(ids(facts, { ...settled, events: [{ ...plan.events[0], amount: 29_000 }] })).toContain("spending-drop");
+  });
+  it("compares living costs with what was really spent on them, without budgets that are only for rentals", () => {
+    const facts = { ...nothing, workGross: 1, workPay: 9_000, holdings: [pretax(900_000, { growth: 6 })], takeHome: 9_000, budget: 8_000, rentalCosts: 2_000, rentalPlan: 3_000, debts: [debt({ balance: 90_000, payment: 1_000 })] };
+    expect(found(facts, { ...STARTING_PLAN, healthInsurance: 0 }, { monthly: 6_200, months: 12 })[0]).toMatchObject({ id: "spending", planned: 5_000, actual: 6_200, spending: 6_200 });
   });
   it("asks about guesses in a sale, selling a home, and what was left out or held back", () => {
     const facts = { ...nothing, workGross: 1, holdings: [pretax(50_000, { growth: 10 }), house(300_000, { use: "home" }), regular(9_000, { aside: "others", name: "Kids" })] };

@@ -32,6 +32,8 @@ export interface YearPoint {
   from: Sources;
   saved: number;
   sales: Sale[];
+  /** A spending change that doesn't count yet, and the living costs a year it would leave. */
+  held?: { event: LifeEvent; living: number };
 }
 export interface Projection {
   /** Before anything happens. */
@@ -62,7 +64,8 @@ export const mostGrowth = ({ growth, growthLimit }: RetirementPlan) => Math.max(
 /** Health insurance a month once there's no job to cover it, in today's dollars. */
 export const healthInsurance = (age: number, { healthInsurance: theirs, people }: RetirementPlan) => (age < MEDICARE_AGE && theirs !== null ? theirs : healthPremium(age) * people);
 
-const shareIn = (level: RetirementPlan["socialSecurity"], year: number) =>
+/** How much of a Social Security benefit counts in a year. */
+export const shareIn = (level: RetirementPlan["socialSecurity"], year: number) =>
   level === "none" ? 0 : level === "half" ? 0.5 : level === "reduced" && year >= REDUCED_SOCIAL_SECURITY.from ? REDUCED_SOCIAL_SECURITY.share / 100 : 1;
 const add = <Item>(items: Iterable<Item>, of: (item: Item) => number) => { let sum = 0; for (const item of items) sum += of(item); return sum; };
 
@@ -74,16 +77,23 @@ export function rentalCosts({ holdings, rentalCosts: all }: RetirementFacts, { e
   return new Map(rentals.map(({ id, value }) => [id, said.get(id) ?? (worth > 0 ? (left * value) / worth : 0)]));
 }
 
-/** What a year takes apart from living costs and taxes, in today's dollars. */
+/** What a budget has in it besides living costs, in the year given and today's dollars. Health insurance isn't in there, since a paycheck covers it. */
 export function besidesLiving(facts: RetirementFacts, plan: RetirementPlan, year: number) {
   const costs = project(facts, plan).points[year - facts.year]?.costs;
-  return costs ? costs.property + costs.loans + costs.health : 0;
+  return costs ? costs.property + costs.loans : 0;
 }
 /** A change in living costs, as an event classic can read too: it wants everything they'd spend that year, in that year's dollars. */
 export function spendingChange(facts: RetirementFacts, plan: RetirementPlan, living: number, year: number): Pick<LifeEvent, "amount" | "today" | "todayOf"> {
   const amount = fromToday(living * 12 + besidesLiving(facts, plan, year), year, plan, facts.year);
   return { amount, today: living, todayOf: amount };
 }
+/**
+ * Classic asks for a whole year's spending, and it used to look at one budget at a time. Next to every budget, or in the dollars of a
+ * far-off year, that can leave next to nothing to live on. Below this share of what they'd live on without it, it waits until they say it's right.
+ */
+const PLAUSIBLE = 0.75;
+/** How a plan says a change like that is right. A new amount asks again. */
+export const confirmed = ({ id, amount }: LifeEvent) => `spending-drop:${id}:${amount}`;
 /** The living costs a month that a change leaves, whichever page saved it. */
 export const livingAfter = (facts: RetirementFacts, plan: RetirementPlan, change: LifeEvent) =>
   typed(change) ?? Math.max(0, inToday(change, plan, facts.year) - besidesLiving(facts, plan, change.year)) / 12;
@@ -172,8 +182,13 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
     const property = (rentals + add(owing, ({ debt }) => debt.escrow)) * 12 * prices;
     const health = retired && (leavesWork || (age < MEDICARE_AGE && plan.healthInsurance !== null)) ? healthInsurance(age, plan) * 12 * prices : 0;
     const change = events.filter(({ type }) => type === "expense_change" && (plan.spending === null || year > retires)).at(-1), monthly = change && typed(change);
-    // A change from classic is for everything they'd spend in a year, so what's already counted comes out of it.
-    if (change) living = monthly != null ? monthly * 12 : Math.max(0, inToday(change, plan, facts.year) - real(loanPayments + property + health));
+    let held: YearPoint["held"];
+    if (change) {
+      // A change from classic is for everything in the budget, so what's already counted comes out of it.
+      const then = monthly != null ? monthly * 12 : Math.max(0, inToday(change, plan, facts.year) - real(loanPayments + property));
+      if (monthly == null && then < living * PLAUSIBLE && !plan.settled.includes(confirmed(change))) held = { event: change, living: then };
+      else living = then;
+    }
 
     const income = (benefits: boolean) => add(facts.lasting, ({ monthly, assetId, socialSecurity }) => (socialSecurity === benefits && (assetId === null || !sold.has(assetId)) ? monthly * 12 : 0)) * prices;
     // A cut would reach people who already collect. The other levels are about a benefit that's still to come.
@@ -242,7 +257,7 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
     const costs = { living: real(living * prices), property: real(property), loans: real(loanPayments), health: real(health), oneTime: real(oneTime), tax: real(tax), penalty: real(penalty) };
     const fixed = real(steady + collected);
     points.push({
-      year, age, retired, own: owns, saved: real(saved), sales,
+      year, age, retired, own: owns, saved: real(saved), sales, ...(held ? { held } : {}),
       costs: { ...costs, total: add(Object.values(costs), (amount) => amount) },
       from: {
         pay: retired ? 0 : Math.max(0, real(bills) - fixed), steady: retired ? real(steady) : Math.min(real(bills), fixed), socialSecurity: retired ? real(collected + coming) : 0,

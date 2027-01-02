@@ -4,6 +4,7 @@ import { guardedPreferenceUpdate } from "@/lib/guarded-preference-route";
 import { loadForecastBudgets } from "@/lib/load-forecast-budgets";
 import { requireRetirementPlanningNetWorthAccess } from "@/lib/net-worth-api-guard";
 import { daysBetween } from "@/lib/recurring-charges/schedule";
+import { onlyForRentals } from "@/lib/retirement/facts";
 import { settingsProblem } from "@/lib/retirement/plan";
 import { actualSpending, monthsBefore, type ActualSpending, type SpendingEnvelope, type SpendingRow } from "@/lib/retirement/spending";
 import type { RetirementPage } from "@/lib/retirement/page";
@@ -14,7 +15,7 @@ type Supabase = Awaited<ReturnType<typeof getAuthenticatedUser>>["supabase"];
 // The reader's own day. Theirs can only be a day off from the server's.
 const scope = z.iso.date().refine((day) => Math.abs(daysBetween(day, new Date().toISOString().slice(0, 10))) <= 1);
 
-/** What the last months really cost, in every budget that counts. The page works without it, so a failure is only a gap. */
+/** What the last months really cost to live, so without budgets that only run rentals. The page works without it, so a failure is only a gap. */
 async function spending(supabase: Supabase, budgets: number[], today: string): Promise<ActualSpending | null> {
   const { start, end } = monthsBefore(today);
   const page = <Row>(table: string, columns: string, budget: string, id: number, dates: boolean) => fetchAllPages<Row>(async (from, to) => {
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
       budgets, budgetCount, userId: user.id,
       birthYear: profile.data?.birth_year ?? null, profileRevision: profile.data?.revision ?? null,
       plan: plan.data?.settings ?? null, planRevision: plan.data?.revision ?? null,
-      spending: await spending(supabase, budgets.map(({ id }) => id), today.data),
+      spending: await spending(supabase, budgets.filter((budget) => !onlyForRentals(budget)).map(({ id }) => id), today.data),
     };
     return NextResponse.json(page, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

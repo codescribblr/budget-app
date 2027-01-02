@@ -5,17 +5,18 @@ import { parseMoney } from "@/lib/new-look";
 import { budgetSaving, budgetSpending, type RetirementFacts } from "@/lib/retirement/facts";
 import { LATEST_RETIREMENT } from "@/lib/retirement/insights";
 import type { RetirementPlan } from "@/lib/retirement/plan";
-import { claimAge, currentAge, fullSocialSecurity, isCollecting } from "@/lib/retirement/project";
+import { claimAge, currentAge, fullSocialSecurity, isCollecting, shareIn, type Projection } from "@/lib/retirement/project";
 import { claimingShare, EARLIEST_CLAIM, LATEST_CLAIM } from "@/lib/retirement/rules";
 import { about } from "@/lib/retirement/words";
 import type { Change } from "./workspace";
 
 /** The four things people change most. Each one shows its effect right away. */
-export function Controls({ facts, plan, saved, change }: { facts: RetirementFacts; plan: RetirementPlan; saved: RetirementPlan; change: Change }) {
+export function Controls({ facts, plan, saved, projection, change }: { facts: RetirementFacts; plan: RetirementPlan; saved: RetirementPlan; projection: Projection; change: Change }) {
   const age = currentAge(facts), retired = age >= plan.retirementAge;
   const fromBudget = Math.round(budgetSpending(facts)), savedNow = Math.round(budgetSaving(facts, plan.leftoverSaved));
   const later = plan.events.filter(({ type, year }) => type === "expense_change" && year > facts.birthYear + plan.retirementAge).sort((a, b) => a.year - b.year)[0];
-  const claims = claimAge(plan), benefit = (fullSocialSecurity(facts, plan) * claimingShare(facts.birthYear, claims)) / 12;
+  const waits = later && projection.points.some(({ held }) => held?.event === later);
+  const claims = claimAge(plan), share = shareIn(plan.socialSecurity, facts.birthYear + claims), benefit = (fullSocialSecurity(facts, plan) * claimingShare(facts.birthYear, claims) * share) / 12;
   return (
     <section className="nl-panel nl-retire-controls" aria-labelledby="retire-try-title">
       <h2 id="retire-try-title">Try a change</h2>
@@ -25,7 +26,7 @@ export function Controls({ facts, plan, saved, change }: { facts: RetirementFact
       />}
       <Dollars
         label={retired ? "Living costs a month" : "Living costs a month then"} value={Math.round(plan.spending ?? fromBudget)} onChange={(spending) => change({ spending })}
-        hint={`${fromBudget < 1 ? "In today’s dollars." : plan.spending === null ? "From your envelopes." : `Your envelopes come to ${about(fromBudget)}.`} Loans, property costs and health insurance are added on top.${later ? ` Your plan changes it in ${later.year}.` : ""}`}
+        hint={`${fromBudget < 1 ? "In today’s dollars." : plan.spending === null ? "From your envelopes." : `Your envelopes come to ${about(fromBudget)}.`} Loans, property costs and health insurance are added on top.${later ? (waits ? ` The change you saved for ${later.year} isn’t counted yet.` : ` Your plan changes it in ${later.year}.`) : ""}`}
         reset={plan.spending !== null && fromBudget > 0 ? { label: "Use my envelopes", to: () => change({ spending: null }) } : undefined}
       />
       {!retired && (
@@ -38,7 +39,7 @@ export function Controls({ facts, plan, saved, change }: { facts: RetirementFact
       {!isCollecting(facts) && plan.socialSecurity !== "none" && (
         <Ages
           label="Start Social Security at" value={plan.socialSecurityAge} low={EARLIEST_CLAIM} high={LATEST_CLAIM} says={String}
-          hint={benefit <= 0 ? "Nothing estimated without pay in your budget." : `About ${about(benefit)} a month${claims > plan.socialSecurityAge ? `, from ${claims} because you’d still be working` : ""}.`}
+          hint={benefit <= 0 ? "Nothing estimated without pay in your budget." : `About ${about(benefit)} a month${share === 0.5 ? ", counting half of it" : share < 1 ? `, counting ${Math.round(share * 100)}% of it` : ""}${claims > plan.socialSecurityAge ? `, from ${claims} because you’d still be working` : ""}.`}
           onChange={(socialSecurityAge) => change({ socialSecurityAge })}
         />
       )}

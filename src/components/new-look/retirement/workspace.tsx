@@ -65,7 +65,7 @@ export function Workspace({ page, facts, saved, onSaved, reload }: { page: Retir
       <Answer facts={facts} plan={plan} now={now} before={before} found={found} change={change} open={openEvent} />
       <SideBySide found={stands} facts={facts} plan={plan} />
       <Checks found={found} facts={facts} plan={plan} change={change} open={openEvent} openAssumptions={openAssumptions} />
-      <Controls facts={facts} plan={plan} saved={saved} change={change} />
+      <Controls facts={facts} plan={plan} saved={saved} projection={now.expected} change={change} />
       <YearByYear facts={facts} plan={plan} projection={now[pace]} pace={pace} setPace={setPace} />
       <AlongTheWay plan={plan} facts={facts} projection={now[pace]} pace={pace} change={change} open={openEvent} />
       <Levers found={ranked} plan={plan} retired={isRetired(facts, plan)} change={change} />

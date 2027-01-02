@@ -8,9 +8,9 @@ const envelopes = [
 const spent = (date: string, amount: number, category = 1, type = "expense"): SpendingRow => ({ date, total_amount: amount, transaction_type: type, splits: [{ category_id: category, amount }] });
 
 describe("what a month really costs", () => {
-  it("looks at the six full months before this one", () => {
-    expect(monthsBefore("2027-01-15")).toEqual({ start: "2026-07-01", end: "2027-01-01" });
-    expect(monthsBefore("2027-08-01")).toEqual({ start: "2027-02-01", end: "2027-08-01" });
+  it("looks at the year of full months before this one", () => {
+    expect(monthsBefore("2027-01-15")).toEqual({ start: "2026-01-01", end: "2027-01-01" });
+    expect(monthsBefore("2027-08-01")).toEqual({ start: "2026-08-01", end: "2027-08-01" });
   });
   it("averages purchases less refunds", () => {
     const rows = [spent("2026-10-03", 300), spent("2026-11-03", 500), spent("2026-12-03", 250.5), spent("2026-12-20", 50.5, 1, "income")];

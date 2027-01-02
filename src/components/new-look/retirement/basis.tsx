@@ -108,7 +108,7 @@ export function Assumptions({ plan, facts, open }: { plan: RetirementPlan; facts
         <summary>How the estimate works</summary>
         <p>It goes year by year. Until you retire, your pay covers your bills and your savings grow. After that, rent, pensions and Social Security pay first. What they don’t cover comes out of cash, then regular investments, then pre-tax accounts like a 401(k), then health savings.</p>
         <p>Property isn’t money you can spend until you sell it. When you do, we take off selling costs, the loan and the tax on the gain, and only what’s left counts.</p>
-        <p>Taking money out of a 401(k) before 59½ costs an extra 10%, and out of health savings before 65 an extra 20%. Both are included. So is the money the law makes you take out of pre-tax accounts each year from 73 or 75, using the IRS table for 2025.</p>
+        <p>Taking money out of a 401(k) before 59½ costs an extra 10%, and out of health savings before 65 an extra 20%. Both are included, even though some people can avoid the 10%, like when they leave a job at 55 or later. So is the money the law makes you take out of pre-tax accounts each year from 73 or 75, using the IRS table for 2025.</p>
         <p>Social Security uses the 2027 formula and your pay today. Your own statement at ssa.gov is more exact.</p>
       </details>
       <Link className="nl-retire-more" href="/new/reports/net-worth">See your net worth over time <ArrowRight size={14} aria-hidden="true" /></Link>

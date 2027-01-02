@@ -1,6 +1,6 @@
-import { budgetSaving, budgetSpending, leftOver, payoff, type Holding, type RetirementFacts } from "./facts";
-import { inToday, typed, type LifeEvent, type RetirementPlan } from "./plan";
-import { counts, currentAge, fullSocialSecurity, healthInsurance, isCollecting, mostGrowth, project, type Owned, type Projection, type Sources, type YearPoint } from "./project";
+import { budgetSaving, budgetSpending, leftOver, payoff, type Holding, type PropertyUse, type RetirementFacts } from "./facts";
+import { inToday, type LifeEvent, type RetirementPlan } from "./plan";
+import { confirmed, counts, currentAge, fullSocialSecurity, healthInsurance, isCollecting, mostGrowth, project, type Owned, type Projection, type Sources, type YearPoint } from "./project";
 import { earlyWithdrawal, LATEST_CLAIM, MEDICARE_AGE } from "./rules";
 import { saleTerms, type Sale } from "./sale";
 
@@ -60,7 +60,7 @@ export function salesToLast(facts: RetirementFacts, plan: RetirementPlan, shift 
 
 /** The smallest amount, to the next $10 a month, that makes the money last. Null when nothing up to `most` does. */
 function smallest(most: number, lasts: (amount: number) => boolean) {
-  let low = 0, high = Math.ceil(most / 10);
+  let low = 0, high = Math.floor(most / 10);
   if (high < 1 || !lasts(high * 10)) return null;
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
@@ -75,8 +75,8 @@ export function waysToClose(facts: RetirementFacts, plan: RetirementPlan, shift 
   const retired = isRetired(facts, plan);
   return {
     later: retired ? null : earliestAge(facts, plan, shift),
-    save: retired ? null : smallest(Math.max(2_000, facts.workPay), (amount) => lasts({ saving: saving + amount })),
-    // Nobody can plan on living on less than half of what they spend.
+    // Nobody can put away another half of their pay, or plan on living on less than half of what they spend.
+    save: retired ? null : smallest(facts.workPay >= 1 ? facts.workPay / 2 : 2_000, (amount) => lasts({ saving: saving + amount })),
     spend: smallest(Math.floor(spending / 20) * 10, (amount) => lasts({ spending: Math.max(0, spending - amount) })),
     sell: salesToLast(facts, plan, shift),
   };
@@ -85,9 +85,10 @@ export function waysToClose(facts: RetirementFacts, plan: RetirementPlan, shift 
 export type LeverId = "save" | "leftover" | "spend" | "later" | "claim" | "sell" | "loan" | "benefit-cut" | "prices" | "longer";
 export interface Lever {
   id: LeverId;
-  /** A number the wording needs: dollars a month, years, or an age. */
+  /** A number the wording needs: dollars a month, years, an age, or what a sale would leave them with. */
   amount: number;
   name?: string;
+  use?: PropertyUse;
   change: Partial<RetirementPlan>;
   /** Something they could do, or something that could happen to them. */
   theirs: boolean;
@@ -105,7 +106,8 @@ const round = (amount: number, to: number) => Math.round(amount / to) * to;
 
 /** Years matter more than dollars, and when they could retire matters most. */
 const weight = ({ kind }: Effect) => ({ retire: 2, lasts: 1, left: 0 })[kind];
-const size = (effect: Effect) => Math.abs(effect.kind === "left" ? effect.amount : effect.years);
+const helps = (effect: Effect) => (effect.kind === "left" ? effect.amount : effect.years);
+const size = (effect: Effect) => Math.abs(helps(effect));
 
 /** What would change the answer most on these numbers, biggest first. Each is measured on its own, against this plan. */
 export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected, earliest }: Pick<Outlook, "expected" | "earliest">): Lever[] {
@@ -113,7 +115,7 @@ export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected,
   const saving = plan.saving ?? budgetSaving(facts, plan.leftoverSaved), spending = plan.spending ?? budgetSpending(facts);
   const spare = plan.saving === null ? round((Math.max(0, leftOver(facts)) * (100 - plan.leftoverSaved)) / 100, 10) : 0;
   const tries: Omit<Lever, "effect">[] = [];
-  const add = (id: LeverId, amount: number, change: Partial<RetirementPlan>, theirs = true, name?: string) => tries.push({ id, amount, change, theirs, name });
+  const add = (id: LeverId, amount: number, change: Partial<RetirementPlan>, theirs = true, name?: string, use?: PropertyUse) => tries.push({ id, amount, change, theirs, name, use });
 
   if (!retired) {
     if (spare >= 50) add("leftover", spare, { saving: saving + spare });
@@ -131,7 +133,10 @@ export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected,
   const benefit = plan.socialSecurity !== "none" && fullSocialSecurity(facts, plan) > 0;
   if (benefit && expected.claimAge < LATEST_CLAIM && currentAge(facts) < expected.claimAge) add("claim", LATEST_CLAIM, { socialSecurityAge: LATEST_CLAIM });
   const property = unsold(facts, plan)[0];
-  if (property) add("sell", property.value, { events: [...plan.events, saleOf(property.id, Math.max(retires, facts.year))] }, true, property.name);
+  if (property?.use) {
+    const events = [...plan.events, saleOf(property.id, Math.max(retires, facts.year))], sale = project(facts, { ...plan, events }).points.flatMap(({ sales }) => sales).find(({ assetId }) => assetId === property.id);
+    if (sale && sale.kept >= 1) add("sell", sale.kept, { events }, true, property.name, property.use);
+  }
   if (plan.socialSecurity === "full" ? benefit || isCollecting(facts) : isCollecting(facts) && plan.socialSecurity !== "reduced") add("benefit-cut", 78, { socialSecurity: "reduced" }, false);
   add("prices", 1, { inflation: plan.inflation + 1 }, false);
   add("longer", 5, { throughAge: plan.throughAge + 5 }, false);
@@ -153,7 +158,8 @@ export function levers(facts: RetirementFacts, plan: RetirementPlan, { expected,
     if (!effect && lever.id === "longer") return [];
     const left = after.margin - expected.margin;
     effect ??= { kind: "left", amount: round(left, 1_000) };
-    return size(effect) ? [{ lever: { ...lever, effect }, left: Math.abs(left) }] : [];
+    // Something they could do that makes it worse isn't a suggestion.
+    return size(effect) && !(lever.theirs && helps(effect) < 0) ? [{ lever: { ...lever, effect }, left: Math.abs(left) }] : [];
   }).sort((a, b) => weight(b.lever.effect) - weight(a.lever.effect) || size(b.lever.effect) - size(a.lever.effect) || b.left - a.left).map(({ lever }) => lever);
 }
 
@@ -178,21 +184,25 @@ export function typicalMonth({ costs, from, retired, saved }: YearPoint): Month 
 
 /** Where they stand at one point: what they'd own, and what a month would cost. */
 export interface Standpoint { id: "today" | "earliest" | "picked"; age: number; own: Owned; month: Month; /** The age it runs out, or null when it lasts. Undefined for today. */ runsOut?: number | null; /** What they plan to sell that year, which is already in what they'd own. */ sold: string[] }
-/** Today, the earliest age that lasts, and the age they picked, side by side. */
+/** Today, then the age they picked and the earliest that lasts, whichever comes first. Just the one for somebody who has already stopped. */
 export function standpoints(facts: RetirementFacts, plan: RetirementPlan, { expected, earliest }: Pick<Outlook, "expected" | "earliest">): Standpoint[] {
   const loans = facts.debts.reduce((sum, { payment, escrow }) => sum + (payment ?? 0) - escrow, 0), escrow = facts.debts.reduce((sum, debt) => sum + debt.escrow, 0);
-  const living = budgetSpending(facts), property = facts.rentalCosts + escrow, steady = facts.lasting.reduce((sum, { monthly, socialSecurity }) => sum + (socialSecurity ? 0 : monthly), 0);
+  const living = budgetSpending(facts), property = facts.rentalCosts + escrow, total = living + property + loans, gap = total - facts.takeHome, steady = facts.lasting.reduce((sum, { monthly, socialSecurity }) => sum + (socialSecurity ? 0 : monthly), 0);
   // What's planned and what comes in now, so the first column is the budget they know.
   const today: Standpoint = {
     id: "today", age: currentAge(facts), own: expected.today, sold: [],
-    month: { costs: { living, property, loans, health: 0, tax: 0, total: living + property + loans }, from: { pay: facts.workPay, steady, socialSecurity: facts.takeHome - facts.workPay - steady, spendable: 0, retirement: 0, unmet: 0 }, extra: 0 },
+    month: {
+      costs: { living, property, loans, health: 0, tax: 0, total }, extra: Math.max(0, -gap),
+      from: { pay: facts.workPay, steady, socialSecurity: facts.takeHome - facts.workPay - steady, retirement: 0, ...(facts.workPay >= 1 ? { spendable: 0, unmet: Math.max(0, gap) } : { spendable: Math.max(0, gap), unmet: 0 }) },
+    },
   };
   const at = (id: "earliest" | "picked", age: number, projection: Projection): Standpoint[] => {
     const point = projection.points.find((one) => one.age === age);
     return point ? [{ id, age, own: point.own, month: typicalMonth(point), runsOut: projection.runsOut, sold: point.sales.map(({ name }) => name) }] : [];
   };
   const first = earliest?.expected ?? null, picked = Math.max(plan.retirementAge, currentAge(facts));
-  return [today, ...(first !== null && first !== picked ? at("earliest", first, project(facts, { ...plan, retirementAge: first })) : []), ...at("picked", picked, expected)];
+  if (isRetired(facts, plan) && facts.workPay < 1) return at("picked", currentAge(facts), expected);
+  return [today, ...[...at("picked", picked, expected), ...(first !== null && first !== picked ? at("earliest", first, project(facts, { ...plan, retirementAge: first })) : [])].sort((a, b) => a.age - b.age)];
 }
 
 export type Milestone = { age: number; year: number } & (
@@ -241,15 +251,13 @@ export type Check =
   | { id: "over-budget" | "still-working"; amount: number }
   | { id: "no-growth" | "by-name" | "no-payment"; items: Named[] }
   | { id: "spending"; planned: number; actual: number; months: number; spending: number; moves: Moves }
-  /** A change saved in classic that leaves far less to live on, maybe because it's in the dollars of a far-off year. Months are living costs, and `total` and `others` are a year, all in today's dollars. */
-  | { id: "spending-drop"; event: LifeEvent; before: number; after: number; total: number; others: number; without: Outlook["earliest"]; settles: string }
+  /** A change saved in classic that isn't counted, because it would leave far less to live on. `before` and `after` are living costs a month, `total` and `others` a year, all in today's dollars. */
+  | { id: "spending-drop"; event: LifeEvent; before: number; after: number; total: number; others: number; /** The earliest age if it did count. */ counting: Outlook["earliest"]; settles: string }
   | { id: "paid"; items: { event: LifeEvent; name: string; paid: number }[]; settles: string }
   | { id: "home-sale"; event: LifeEvent; name: string; settles: string }
   | { id: "left-out"; items: (Named & { value: number; why: NonNullable<Holding["aside"]> })[]; moves: Moves; settles: string }
   | { id: "growth"; items: (Named & { growth: number })[]; limit: number; moves: Moves; settles: string }
   | { id: "insurance"; monthly: number; people: number; settles: string };
-
-const BIG_DROP = 0.75;
 
 /** What's missing or looks off, most important first. Leaves out anything they've said is right. */
 export function checks(facts: RetirementFacts, plan: RetirementPlan, spending: { monthly: number; months: number } | null, { expected, earliest }: Pick<Outlook, "expected" | "earliest">): Check[] {
@@ -268,19 +276,15 @@ export function checks(facts: RetirementFacts, plan: RetirementPlan, spending: {
   const unknown = facts.debts.filter(({ payment, months }) => payment === null && months === null);
   if (unknown.length) found.push({ id: "no-payment", items: unknown.map(named) });
 
-  for (const event of plan.events) {
-    const point = expected.points[event.year - facts.year];
-    if (event.type !== "expense_change" || !point || typed(event) !== null || (plan.spending !== null && event.year <= facts.birthYear + plan.retirementAge)) continue;
-    const calmer = { ...plan, events: plan.events.filter(({ id }) => id !== event.id) };
-    // The same year, if it didn't happen.
-    const before = project(facts, calmer).points[event.year - facts.year].costs.living / 12, after = point.costs.living / 12;
-    if (after < before * BIG_DROP) found.push({
-      id: "spending-drop", event, before, after, total: inToday(event, plan, facts.year), others: point.costs.property + point.costs.loans + point.costs.health,
-      without: earliest && { expected: earliestAge(facts, calmer), cautious: earliestAge(facts, calmer, -MARKET_SWING) }, settles: `spending-drop:${event.id}:${event.amount}`,
+  for (const { held, costs } of expected.points) if (held) {
+    const { event, living } = held, settles = confirmed(event), then = { ...plan, settled: [...plan.settled, settles] };
+    found.push({
+      id: "spending-drop", event, before: costs.living / 12, after: living / 12, total: inToday(event, plan, facts.year), others: costs.property + costs.loans,
+      counting: earliest && { expected: earliestAge(facts, then), cautious: earliestAge(facts, then, -MARKET_SWING) }, settles,
     });
   }
   if (spending && plan.spending === null && facts.budget > 0) {
-    const planned = facts.budget - facts.goalFunding, living = Math.max(0, budgetSpending(facts) + spending.monthly - planned);
+    const planned = facts.budget - facts.goalFunding - facts.rentalPlan, living = Math.max(0, budgetSpending(facts) + spending.monthly - planned);
     if (Math.abs(spending.monthly - planned) > Math.max(100, planned * 0.1)) found.push({ id: "spending", planned, actual: spending.monthly, months: spending.months, spending: living, moves: moves({ spending: living }) });
   }
   const sales = plan.events.flatMap((event) => {

@@ -32,7 +32,8 @@
 /* What they'd have, side by side */
 .nl-retire-swatch { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; background: var(--swatch); }
 .nl-retire-swatch[data-unmet] { background: repeating-linear-gradient(45deg, var(--swatch) 0 2px, var(--card) 2px 4px); }
-.nl-retire-side { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* Never so wide that it's hard to follow a row across. */
+.nl-retire-side { width: 100%; max-width: calc(320px + var(--columns) * 280px); border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .nl-retire-side :is(th, td) { padding: 9px 0 9px 20px; text-align: right; vertical-align: top; border-top: 1px solid var(--border); }
 .nl-retire-side thead :is(th, td) { border-top: 0; vertical-align: bottom; font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
 .nl-retire-side small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.5; color: var(--muted-foreground); }
@@ -41,8 +42,8 @@
 .nl-retire-side th[scope="row"] > .nl-retire-swatch + span { display: inline-block; max-width: calc(100% - 24px); vertical-align: top; }
 .nl-retire-side .nl-retire-group th { padding: 22px 0 7px; border-top: 0; text-align: left; font-size: 14px; font-weight: 600; }
 .nl-retire-side .nl-retire-group + tr > * { border-top-color: transparent; }
-.nl-retire-side [data-kind="total"] > * { font-weight: 650; border-top-color: var(--input); }
-.nl-retire-side [data-kind="bad"] > * { color: var(--nl-negative); font-weight: 600; }
+.nl-retire-side tr[data-kind="total"] > * { font-weight: 650; border-top-color: var(--input); }
+.nl-retire-side tr[data-kind="bad"] > * { color: var(--nl-negative); font-weight: 600; }
 .nl-retire-out { display: inline-flex; align-items: center; gap: 6px; color: var(--nl-negative); }
 .nl-retire-side + .nl-setup-help { margin-top: 12px; }
 
@@ -74,8 +75,9 @@
 .nl-retire-key { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted-foreground); }
 .nl-retire-key li { display: inline-flex; align-items: center; gap: 7px; }
 .nl-retire-key .is-line { width: 18px; flex: none; border-top: 2px solid var(--foreground); }
-.nl-retire-plot { height: 300px; min-width: 0; margin: 6px 0 0; cursor: pointer; }
-.nl-retire-tip { display: grid; gap: 6px; width: 250px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--popover); color: var(--popover-foreground); }
+.nl-retire-plot { height: 300px; min-width: 0; margin: 6px 0 0; }
+.nl-retire-plot[role] { cursor: pointer; }
+.nl-retire-tip { display: grid; gap: 6px; width: 264px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--popover); color: var(--popover-foreground); }
 .nl-retire-tip dl, .nl-retire-year dl { margin: 0; }
 .nl-retire-tip dl > div, .nl-retire-year dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .nl-retire-tip dl > div { padding: 2px 0; }
@@ -83,6 +85,7 @@
 .nl-retire-tip dt, .nl-retire-year dt { display: inline-flex; align-items: center; gap: 8px; }
 .nl-retire-tip dd, .nl-retire-year dd { font-variant-numeric: tabular-nums; }
 .nl-retire-tip [data-kind="total"] { font-weight: 600; }
+.nl-retire-tip p { margin: -2px 0 0; color: var(--muted-foreground); }
 .nl-retire-year { display: grid; gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .nl-retire-year-sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 40px; }
 .nl-retire-year h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
@@ -122,13 +125,14 @@
 .nl-retire-events li::after { content: ""; position: absolute; left: 1px; top: 20px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--muted-foreground); background: var(--card); }
 .nl-retire-events li[data-tone="good"]::after { border-color: var(--primary); }
 .nl-retire-events li[data-theirs]::after { border-color: var(--primary); background: var(--primary); }
+.nl-retire-events li[data-tone="held"]::after { border-style: dashed; }
 .nl-retire-events li[data-tone="bad"]::after { border-color: var(--nl-negative); background: var(--nl-negative); }
 .nl-retire-events li[data-tone="bad"] .nl-retire-what > strong { color: var(--nl-negative); }
 .nl-retire-events :is(.nl-retire-when, .nl-retire-what) { min-width: 0; overflow-wrap: anywhere; }
 .nl-retire-events strong { font-weight: 600; }
 .nl-retire-events small { display: block; max-width: 80ch; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
 .nl-retire-sum { text-align: right; font-variant-numeric: tabular-nums; }
-.nl-retire-event-actions { grid-column: 4; display: flex; justify-content: flex-end; }
+.nl-retire-event-actions { grid-column: 4; display: flex; justify-content: flex-end; gap: 6px; }
 .nl-retire-events [data-idle] li { padding-left: 0; }
 .nl-retire-events [data-idle] li:is(::before, ::after) { display: none; }
 .nl-retire-events [data-idle] li > :not(.nl-retire-event-actions) { color: var(--muted-foreground); }
@@ -142,7 +146,7 @@
 .nl-retire-facts > div:first-child { border-top: 0; }
 .nl-retire-facts :is(dt, dd) { min-width: 0; margin: 0; }
 .nl-retire-facts small, .nl-retire-holdings small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
-.nl-retire-facts dd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 12px; text-align: right; flex: 0 1 auto; }
+.nl-retire-facts dd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 12px; max-width: 55%; text-align: right; flex: none; }
 .nl-retire-facts dd > strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .nl-retire-facts dd > span { color: var(--muted-foreground); }
 .nl-retire-holdings { list-style: none; margin: 0; padding: 0; }
@@ -167,17 +171,21 @@
   .nl-retire-answer > div { padding: 22px 20px; }
   .nl-retire-standing { border-top: 1px solid var(--border); }
   .nl-retirement .nl-panel { padding: 18px; }
-  /* A name on its own line, and the numbers below it. */
+  /* A name on its own line, and the numbers below it. The ages stay in view while it scrolls. */
+  .nl-retire-side, .nl-retire-side :is(thead, tbody, .nl-retire-group, .nl-retire-group th) { display: block; }
   .nl-retire-side tr:not(.nl-retire-group) { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 0 10px; padding: 9px 0; border-top: 1px solid var(--border); }
-  .nl-retire-side thead tr { position: sticky; top: var(--nl-sticky-top, 0); border-top: 0 !important; background: var(--card); }
+  .nl-retire-side thead { position: sticky; top: 0; z-index: 1; margin-top: 10px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .nl-retire-side thead tr:not(.nl-retire-group) { align-items: end; border-top: 0; }
   .nl-retire-side thead td { display: none; }
   .nl-retire-side tr:not(.nl-retire-group) > * { padding: 0; border-top: 0; }
   .nl-retire-side th[scope="row"] { grid-column: 1 / -1; margin-bottom: 2px; }
   .nl-retire-side th[scope="row"] small { display: none; }
-  .nl-retire-side .nl-retire-group + tr { border-top: 0; }
+  .nl-retire-side .nl-retire-group + tr:not(.nl-retire-group) { border-top: 0; }
   .nl-retire-side thead th { font-size: 15px; }
   .nl-retire-plot { height: 240px; margin-inline: -8px; }
-  .nl-retire-tip { width: 210px; }
+  /* Over the names instead of over the bars, since it says them too. The chart places it by itself, hence the force. */
+  .nl-retire-plot .recharts-tooltip-wrapper { inset: auto 8px calc(100% - 2px) !important; transform: none !important; }
+  .nl-retire-tip { width: auto; }
   .nl-retire-years .nl-segmented { width: 100%; }
   .nl-retire-years .nl-segmented button { flex: 1; justify-content: center; padding-inline: 6px; }
   .nl-retire-year-sums { grid-template-columns: minmax(0, 1fr); }
@@ -190,9 +198,14 @@
   .nl-retire-levers li { grid-template-columns: minmax(0, 1fr) auto; }
   .nl-retire-levers li > span { grid-row: 2; text-align: left; }
   .nl-retire-levers li > button { grid-row: 1 / 3; grid-column: 2; }
-  .nl-retire-events li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; }
-  .nl-retire-events .nl-retire-when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
-  .nl-retire-event-actions { position: absolute; top: 0; right: -10px; grid-column: auto; }
+  /* The age and the buttons, then what happens and its amount. */
+  .nl-retire-events li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; min-height: 0; }
+  .nl-retire-events li::after { top: 12px; }
+  .nl-retire-events li:first-child::before { top: 18px; }
+  .nl-retire-events li:last-child::before { bottom: calc(100% - 18px); }
+  .nl-retire-events .nl-retire-when { display: flex; align-items: baseline; gap: 8px; }
+  .nl-retire-events :is(.nl-retire-what, .nl-retire-sum) { grid-row: 2; }
+  .nl-retire-event-actions { grid-area: 1 / 2; margin: -8px -10px 0 0; }
   .new-look .nl-retire-control input:not([type="range"]) { font-size: 16px; }
   .nl-retire-dollars > span { font-size: 16px; }
 }

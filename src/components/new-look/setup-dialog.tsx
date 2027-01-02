@@ -46,6 +46,7 @@ export function SetupDialog({
   const [discard, setDiscard] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
+  const opener = useRef<HTMLElement | null>(null);
   useUnsavedChanges(dirty && !saving);
   function close() {
     if (inFlight.current) return;
@@ -84,6 +85,15 @@ export function SetupDialog({
       <DialogContent
         className="new-look nl-setup-dialog sm:max-w-2xl"
         onInteractOutside={(e) => e.preventDefault()}
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (opener.current?.isConnected) {
+            event.preventDefault();
+            opener.current.focus({ preventScroll: true });
+          }
+        }}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

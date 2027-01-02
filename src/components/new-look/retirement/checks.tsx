@@ -32,16 +32,16 @@ export function Checks({ found, facts, plan, change, open, openAssumptions }: { 
       case "still-working": return { title: "Are you still working?", text: `This counts you as retired, but your budget still has ${about(check.amount)} a month in pay. If you’re still working, set when you plan to stop.`, fix: button("I’m still working", () => change({ retirementAge: facts.year - facts.birthYear + 1 })) };
       case "no-payment": return { title: `${names(check.items)} ${is(check.items, "has", "have")} no payment recorded`, text: `So ${is(check.items, "it isn’t", "they aren’t")} in your costs yet.`, fix: <FixLink kind="loans" items={check.items}>Add the payment</FixLink> };
       case "spending-drop": {
-        const { event, before, after, total, others, without } = check, range = without && ageRange({ earliest: without }, facts.year - facts.birthYear);
+        const { event, before, after, total, others, counting } = check, range = counting && ageRange({ earliest: counting }, facts.year - facts.birthYear);
         return {
-          title: `Your living costs drop a lot in ${event.year}`,
-          text: `${event.description?.trim() ? `“${event.description.trim()}”` : "A change in your plan"} has you spending ${about(event.amount ?? 0)} a year in ${event.year}, which is about ${about(total)} in today’s dollars. Loans, property costs and health insurance take ${about(others)} of that. It leaves ${about(after)} a month to live on, instead of ${about(before)}.${range ? ` Without it, your answer would be ${range.title.charAt(0).toLowerCase()}${range.title.slice(1)}.` : ""}`,
-          fix: button("Change it", () => open(event)), fine: "That’s right",
+          title: `What would you live on from ${event.year}?`,
+          text: `${event.description?.trim() ? `“${event.description.trim()}”` : "A change you saved"} has you spending ${about(event.amount ?? 0)} a year from then. That’s about ${about(total)} in today’s dollars, and ${others >= 1 ? `${facts.rentalPlan ? "loans and property in all your budgets" : "loans and property"} take ${about(others)} of it. It` : "it"} leaves ${about(after)} a month to live on, instead of ${about(before)}, so we haven’t counted it.${range ? ` If it’s right, you could retire ${range.title.charAt(0).toLowerCase()}${range.title.slice(1)}.` : ""}`,
+          fix: button("Set the amount", () => open(event)), fine: "It’s right, count it",
         };
       }
       case "spending": return {
         title: `You spend ${check.actual > check.planned ? "more" : "less"} than your envelopes plan`,
-        text: `They plan ${about(check.planned)} a month, and you’ve spent about ${about(check.actual)} a month over the last ${check.months} months.${effect(check.moves, "Counting what you really spend")}`, fix: button("Use what I spend", () => change({ spending: Math.round(check.spending) })),
+        text: `They plan ${about(check.planned)} a month${facts.rentalPlan ? ", without your rentals" : ""}. Over the last ${check.months} months you’ve spent about ${about(check.actual)} a month, one-time costs included.${effect(check.moves, "Counting what you really spend")}`, fix: button("Use what I spend", () => change({ spending: Math.round(check.spending) })),
       };
       case "paid": return {
         title: `What did you pay for ${names(check.items)}?`, text: `It decides how much tax you’d owe when you sell. We guessed ${new Intl.ListFormat("en-US").format(check.items.map(({ name, paid }) => (check.items.length === 1 ? roughly(paid) : `${roughly(paid)} for ${name}`)))}.`,

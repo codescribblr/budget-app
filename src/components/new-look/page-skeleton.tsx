@@ -750,7 +750,19 @@ function ViewContent({
               </div>
             ))}
           </section>
-          <SkeletonChart title="Year by year" />
+          <section className="nl-panel nl-retire-years">
+            <h2>Year by year</h2>
+            {["Where the money for each month comes from", "What you’d own"].map((label) => (
+              <Fragment key={label}>
+                <h3>{label}</h3>
+                <div className="nl-retire-plot"><SkeletonLine width="100%" height="100%" /></div>
+              </Fragment>
+            ))}
+          </section>
+          <section className="nl-panel nl-skeleton-copy">
+            <h2>What happens along the way</h2>
+            {[0, 1, 2, 3].map((row) => <SkeletonLine key={row} height={34} />)}
+          </section>
           <section className="nl-retire-levers">
             <h2>What would change your answer most</h2>
             <div>

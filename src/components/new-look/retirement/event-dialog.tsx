@@ -38,6 +38,7 @@ export function EventDialog({ event, plan, facts, change, onClose }: { event: Li
   const use = (draft.use || thing?.use || "other") as PropertyUse;
   /** Nothing about the money changed, so what's saved stays as it was. */
   const same = event !== null && draft.type === event.type && draft.amount === initial.amount && draft.year === initial.year;
+  const classic = event && !selling && same && typed(event) === null && event.year >= facts.year;
 
   const built = (when: number): LifeEvent => {
     const base = { id: event?.id ?? `event-${Date.now()}`, type: draft.type, year: when, ...(draft.name.trim() ? { description: draft.name.trim() } : {}) };
@@ -45,15 +46,16 @@ export function EventDialog({ event, plan, facts, change, onClose }: { event: Li
       const paid = money(draft.paid), bought = yearOf(draft.bought), costs = money(draft.costs);
       return { ...base, assetId: draft.assetId ? Number(draft.assetId) : undefined, ...(thing?.use ? { ...(use !== thing.use ? { use } : {}), ...(paid !== null ? { paid } : {}), ...(bought !== null ? { bought } : {}), ...(costs !== null ? { costs } : {}) } : {}) };
     }
-    if (same) return { ...base, amount: event.amount, ...(event.today !== undefined ? { today: event.today, todayOf: event.todayOf } : {}) };
     if (amount === null) return base;
+    // They've seen what a change from classic leaves to live on, so from here on it means that.
+    if (same) return { ...base, amount: event.amount, ...(draft.type === "expense_change" && typed(event) === null ? { today: amount, todayOf: event.amount } : event.today !== undefined ? { today: event.today, todayOf: event.todayOf } : {}) };
     if (draft.type === "expense_change") return { ...base, ...spendingChange(facts, others, amount, when) };
     const then = fromToday(amount, when, plan, facts.year);
     return { ...base, amount: then, today: amount, todayOf: then };
   };
   const sale = inRange && thing ? project(facts, { ...others, events: [...others.events, built(year)] }).points[year - facts.year].sales.find(({ assetId }) => assetId === thing.id) : undefined;
   const terms = thing && saleTerms(thing, undefined, facts.year), share = thing && rentalCosts(facts, others).get(thing.id);
-  const besides = draft.type === "expense_change" && inRange ? besidesLiving(facts, others, year) / 12 : 0;
+  const besides = draft.type === "expense_change" && inRange ? besidesLiving(facts, others, year) / 12 : 0, now = draft.type === "expense_change" && inRange ? project(facts, others).points[year - facts.year].costs.living / 12 : 0;
 
   async function save() {
     if (!inRange) throw new Error(`Choose a year from ${facts.year} to ${last}.`);
@@ -119,8 +121,8 @@ export function EventDialog({ event, plan, facts, change, onClose }: { event: Li
           </label>
         )}
       </div>
-      {event && !selling && same && typed(event) === null && event.year >= facts.year && <p className="nl-setup-help">It’s saved as {about(event.amount ?? 0)}{draft.type === "expense_change" ? " a year" : ""} in {event.year} prices, which is about {about(inToday(event, plan, facts.year))} in today’s dollars.</p>}
-      {draft.type === "expense_change" && <p className="nl-setup-help">This is only for living costs after you retire.{besides >= 1 ? ` Loans, property costs and health insurance come to about ${about(besides)} a month that year, and they’re added on top.` : " Loans, property costs and health insurance are added on top."}</p>}
+      {classic && <p className="nl-setup-help">It’s saved as {about(event.amount ?? 0)}{draft.type === "expense_change" ? " a year for everything" : ""} in {event.year} prices, which is about {about(inToday(event, plan, facts.year))} in today’s dollars.{draft.type === "expense_change" ? ` After loans and property costs, that leaves ${about(livingAfter(facts, others, event))} a month to live on.` : ""}</p>}
+      {draft.type === "expense_change" && <p className="nl-setup-help">{now >= 1 ? `You’d live on ${about(now)} a month without this. ` : ""}{besides >= 1 && !classic ? `Loans and property costs come to about ${about(besides)} a month that year, and they’re added on top, with any health insurance.` : "Loans, property costs and any health insurance are added on top."}</p>}
       {sale && (
         <dl className="nl-retire-facts nl-retire-sale">
           <div><dt>It sells for about</dt><dd>{roughly(sale.price)}</dd></div>

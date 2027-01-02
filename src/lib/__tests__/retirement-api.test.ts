@@ -9,6 +9,8 @@ import { GET, PATCH } from "@/app/api/new/retirement/route";
 type Row = Record<string, unknown>;
 const today = new Date().toISOString().slice(0, 10);
 const revision = "11111111-1111-4111-8111-111111111111";
+const home = { id: 7, incomeStreams: [{ include_in_budget: true, linked_non_cash_asset_id: null }], assets: [] };
+const rentals = { id: 8, incomeStreams: [{ include_in_budget: true, linked_non_cash_asset_id: 3 }], assets: [{ id: 3, asset_type: "real_estate", current_value: 200_000 }] };
 /** A stand-in database. `fails` names a table that can't be read. */
 function database(tables: Record<string, Row[]>, fails?: string) {
   const asked: { table: string; column: string; value: unknown }[] = [];
@@ -33,7 +35,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.guard.mockResolvedValue(null);
-  mocks.budgets.mockResolvedValue({ budgets: [{ id: 7 }], budgetCount: 2 });
+  mocks.budgets.mockResolvedValue({ budgets: [home], budgetCount: 2 });
 });
 
 describe("opening the page", () => {
@@ -42,9 +44,15 @@ describe("opening the page", () => {
       user_profiles: [{ user_id: "me", birth_year: 1982, revision }, { user_id: "partner", birth_year: 1950 }],
       forecast_settings: [{ user_id: "partner", settings: { retirement_age: 50 } }, { user_id: "me", settings: { retirement_age: 63 }, revision }],
     });
-    expect(await (await open()).json()).toEqual({ budgets: [{ id: 7 }], budgetCount: 2, userId: "me", birthYear: 1982, profileRevision: revision, plan: { retirement_age: 63 }, planRevision: revision, spending: null });
+    expect(await (await open()).json()).toEqual({ budgets: [home], budgetCount: 2, userId: "me", birthYear: 1982, profileRevision: revision, plan: { retirement_age: 63 }, planRevision: revision, spending: null });
     // Spending is only ever read from a budget that counts.
     expect(asked.filter(({ table }) => table === "transactions" || table === "categories").map(({ value }) => value)).toEqual([7, 7]);
+  });
+  it("leaves a budget that only runs rentals out of what it costs to live", async () => {
+    mocks.budgets.mockResolvedValue({ budgets: [home, rentals], budgetCount: 2 });
+    const asked = database({});
+    expect((await (await open()).json()).budgets).toHaveLength(2);
+    expect(asked.filter(({ table }) => table === "transactions").map(({ value }) => value)).toEqual([7]);
   });
   it("opens for somebody who hasn't saved anything", async () => {
     database({});

@@ -29,7 +29,7 @@ export function AlongTheWay({ plan, facts, projection, pace, change, open }: { p
         {found.map((one) => {
           const { title, detail, amount, tone } = milestoneWords(one, facts, plan, projection);
           return (
-            <li key={one.id === "event" ? one.event.id : `${one.id}-${one.year}-${title}`} data-tone={tone} data-theirs={one.id === "event" || undefined}>
+            <li key={one.id === "event" ? one.event.id : `${one.id}-${one.year}-${title}`} data-tone={tone} data-theirs={(one.id === "event" && tone !== "held") || undefined}>
               <span className="nl-retire-when"><strong>Age {one.age}</strong><small>{one.year}</small></span>
               <span className="nl-retire-what"><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
               {amount && <strong className="nl-retire-sum">{amount}</strong>}

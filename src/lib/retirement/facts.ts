@@ -68,6 +68,8 @@ export interface RetirementFacts {
   goalFunding: number;
   /** Of that, what running rentals costs, without their loan payments. */
   rentalCosts: number;
+  /** Of that, everything in budgets that are only for rentals, with their loan payments. */
+  rentalPlan: number;
   /** Saved for retirement a month, from each place. */
   paycheckSaving: number;
   goalSaving: number;
@@ -110,11 +112,10 @@ function readDebts({ id, loans, assets }: RetirementBudget, year: number, month:
   });
 }
 
-/** A budget whose only income comes from property is for running that property. What it costs, without the loans. */
-function rentalBudgetCosts(budget: RetirementBudget, debts: Debt[]) {
-  const income = counted(budget.incomeStreams);
-  if (!income.length || !property(budget.assets).length || income.some(({ linked_non_cash_asset_id }) => linked_non_cash_asset_id == null)) return 0;
-  return Math.max(0, planned(budget) - add(debts, ({ payment }) => payment ?? 0));
+/** A budget whose only income comes from property is for running that property, not for living. */
+export function onlyForRentals({ incomeStreams, assets }: RetirementBudget) {
+  const income = counted(incomeStreams);
+  return income.length > 0 && property(assets).length > 0 && income.every(({ linked_non_cash_asset_id }) => linked_non_cash_asset_id != null);
 }
 
 function readHoldings({ id: budgetId, assets, loans }: RetirementBudget, rented: Set<number>, home: number | undefined, rentals: number): Holding[] {
@@ -146,7 +147,7 @@ export function retirementFacts(budgets: RetirementBudget[], birthYear: number, 
   const rented = new Set(streams.flatMap(({ linked_non_cash_asset_id: id }) => (id == null ? [] : [id])));
   const read = budgets.map((budget) => {
     const debts = readDebts(budget, year, month);
-    return { budget, debts, rentals: rentalBudgetCosts(budget, debts) };
+    return { budget, debts, rentals: onlyForRentals(budget) ? Math.max(0, planned(budget) - add(debts, ({ payment }) => payment ?? 0)) : 0 };
   });
   // The most valuable place nobody rents is most likely where they live.
   const home = read.filter(({ rentals }) => !rentals).flatMap(({ budget }) => property(budget.assets)).filter(({ id }) => !rented.has(id)).sort((a, b) => amount(b.current_value) - amount(a.current_value))[0]?.id;
@@ -163,6 +164,7 @@ export function retirementFacts(budgets: RetirementBudget[], birthYear: number, 
     budget: all.monthlyBudget,
     goalFunding: all.monthlyBudget - add(budgets, planned),
     rentalCosts: add(read, ({ rentals }) => rentals),
+    rentalPlan: add(budgets.filter(onlyForRentals), planned),
     // Every paycheck saves, even the two a year that a budget can leave out.
     paycheckSaving: add(streams.filter((stream) => !goesOn(stream)), (stream) => calculateStreamPreTaxDeductions(
       (stream.pre_tax_deduction_items ?? []).filter(({ name }) => SAVES_FOR_RETIREMENT.test(name)), stream.annual_income, stream.pay_frequency, true,

@@ -25,7 +25,8 @@ export function YearByYear({ facts, plan, projection, pace, setPace }: { facts: 
   const sources = sourceSeries(facts, plan).filter(({ key }) => years.some(({ month }) => month.from[key] >= 0.5)), owned = ownedSeries.filter(({ key }) => years.some(({ point }) => point.own[key] >= 0.5));
   const { point, month } = years[picked - first];
   const retires = plan.retirementAge > first && plan.retirementAge <= last ? plan.retirementAge : null;
-  const shared = { retires, picked, pick: setChosen };
+  const shared = { retires, runsOut: projection.runsOut, picked, pick: setChosen };
+  const news = (when: number) => happens.filter(({ id, year }) => year === when && id !== "end").map((one) => milestoneWords(one, facts, plan, projection)).filter(({ tone }) => tone !== "held").map(({ title, amount }) => (amount ? `${title}: ${amount}` : title));
   const bare = years.find(({ point, month }) => point.retired && month.from.unmet > 0.5);
   return (
     <section className="nl-panel nl-retire-years" aria-labelledby="retire-years-title">
@@ -40,7 +41,7 @@ export function YearByYear({ facts, plan, projection, pace, setPace }: { facts: 
       <div className="nl-retire-plot" role="img" aria-label={`What a month costs at each age, and what pays for it. ${bare ? `From ${bare.point.age}, part of it isn’t covered.` : "It’s covered every year."} Every year is in the table below.`}>
         <YearChart
           {...shared} stepped series={sources} rows={years.map(({ point: { age, year }, month }) => ({ age, year, line: month.costs.total, parts: { ...month.from } }))}
-          tip={(row) => <Tip row={row} label="A month costs" value={about(row.line)} series={sources} say={about} />}
+          tip={(row) => <Tip row={row} news={news(row.year)} label="A month costs" value={about(row.line)} series={sources} say={about} />}
         />
       </div>
 
@@ -122,10 +123,11 @@ function Key({ series, line }: { series: Series<string>[]; line: string }) {
     </ul>
   );
 }
-function Tip({ row, label, value, series, say }: { row: ChartRow; label: string; value: string; series: Series<string>[]; say: (amount: number) => string }) {
+function Tip({ row, news = [], label, value, series, say }: { row: ChartRow; /** What happens that year. */ news?: string[]; label: string; value: string; series: Series<string>[]; say: (amount: number) => string }) {
   return (
     <div className="nl-retire-tip">
       <strong>{row.age} years old, in {row.year}</strong>
+      {news.map((one) => <p key={one}>{one}</p>)}
       <dl>
         <div data-kind="total"><dt>{label}</dt><dd>{value}</dd></div>
         {series.filter(({ key }) => row.parts[key] >= 0.5).map((one) => <div key={one.key}><dt><Swatch of={one} />{one.label}</dt><dd>{say(row.parts[one.key])}</dd></div>)}

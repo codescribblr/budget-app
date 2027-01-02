@@ -7,7 +7,7 @@ import { ageRange, changeWords, effectWords, eventWords, leverTitle, milestoneWo
 
 const facts: RetirementFacts = {
   year: 2027, birthYear: 1957, cash: 240_000, cards: 0, holdings: [{ id: 3, budgetId: 1, name: "Lake house", value: 250_400, growth: 0, kind: "thing", byName: false, taxFree: false, aside: null, use: "other", costs: 0, borrowed: 0 }], debts: [], lasting: [{ name: "Pension", monthly: 500, assetId: null, socialSecurity: false }],
-  workPay: 0, workGross: 0, takeHome: 500, budget: 1_500, goalFunding: 0, rentalCosts: 0, paycheckSaving: 0, goalSaving: 0,
+  workPay: 0, workGross: 0, takeHome: 500, budget: 1_500, goalFunding: 0, rentalCosts: 0, rentalPlan: 0, paycheckSaving: 0, goalSaving: 0,
 };
 const still: RetirementPlan = { ...STARTING_PLAN, retirementAge: 65, throughAge: 80, growth: 0, cashGrowth: 0, inflation: 0, tax: 0, socialSecurity: "none" };
 const range = (expected: number | null, cautious: number | null, now = 45) => ageRange({ earliest: { expected, cautious } }, now);
@@ -49,6 +49,9 @@ describe("changes in words", () => {
     expect(leverTitle(lever({})).title).toBe("Save $250 more a month");
     expect(leverTitle(lever({ id: "loan", amount: 385, name: "Car loan" })).title).toBe("Save your Car loan payment once it’s paid off");
     expect(leverTitle(lever({ id: "loan", amount: 800 })).title).toBe("Save your loan payments once they’re paid off");
+    const selling = (use: Lever["use"]) => leverTitle(lever({ id: "sell", amount: 176_400, name: "Duplex", use })).detail;
+    expect(selling("rental")).toBe("You’d keep about $176,000 after selling costs, tax and any loan. Its rent would stop.");
+    expect([selling("home"), selling("other")].map((text) => text?.split("loan. ")[1])).toEqual(["This doesn’t count what living somewhere else would cost.", "If it’s your home, this doesn’t count what living somewhere else would cost."]);
     const says = (effect: Lever["effect"]) => effectWords(lever({ effect }), STARTING_PLAN);
     expect(says({ kind: "retire", years: 1 })).toEqual({ text: "Retire 1 year sooner", good: true });
     expect(says({ kind: "retire", years: -2 })).toEqual({ text: "Retire 2 years later", good: false });
@@ -86,16 +89,36 @@ describe("a sale in words", () => {
 describe("what happens when, in words", () => {
   const says = (plan: RetirementPlan, of = facts) => { const projection = project(of, plan); return milestones(of, plan, projection).map((one) => { const { title, detail, amount } = milestoneWords(one, of, plan, projection); return [one.age, title, detail, amount]; }); };
   it("covers a sale, a change in living costs and the end", () => {
-    const plan = { ...still, sellingCosts: 10, gainsTax: 0, events: [{ id: "a", type: "liquidation" as const, year: 2030, assetId: 3 }, { id: "b", type: "expense_change" as const, year: 2032, amount: 9_600 }] };
-    expect(says(plan)).toEqual([
+    const plan = (amount: number) => ({ ...still, sellingCosts: 10, gainsTax: 0, events: [{ id: "a", type: "liquidation" as const, year: 2030, assetId: 3 }, { id: "b", type: "expense_change" as const, year: 2032, amount }] });
+    // $240,000 and $225,360 from the sale, less five years at $12,000 and five at $8,400.
+    expect(says(plan(14_400))).toEqual([
       [73, "Sell Lake house", "Sells for about $250,000. You’d keep $225,000 after $25,000 in selling costs.", "+$225,000"],
-      [75, "A change in living costs", "Living costs go from $1,500 to $800 a month.", "$800 a month"],
-      [80, "You’re planning through 80", "You’d have about $387,000 left to live on.", undefined],
+      [75, "A change in living costs", "Living costs go from $1,500 to $1,200 a month.", "$1,200 a month"],
+      [80, "You’re planning through 80", "You’d have about $363,000 left to live on.", undefined],
+    ]);
+    // Too little to live on, so it waits, and the last five years cost $12,000 too.
+    expect(says(plan(9_600)).slice(1)).toEqual([
+      [75, "A change in living costs", "Not counted yet. It would leave only $800 a month to live on, instead of $1,500.", undefined],
+      [80, "You’re planning through 80", "You’d have about $345,000 left to live on.", undefined],
     ]);
   });
   it("says when the money runs out, and what's still tied up", () => {
     const found = says({ ...still, throughAge: 95 });
     expect(found.find(([, title]) => title === "The money runs out")).toEqual([90, "The money runs out", "There’s still $250,000 in property, but nothing left to spend unless you sell it.", undefined]);
+  });
+  it("puts a loan's last payment in today's dollars once prices have moved on", () => {
+    const owing = (months: number) => ({ ...facts, debts: [{ id: 1, budgetId: 1, name: "Cabin loan", balance: 1_000 * months, rate: 0, payment: 1_200, months, escrow: 200, assetId: null }] });
+    const paid = (months: number) => says({ ...still, inflation: 3, throughAge: 90 }, owing(months)).find(([, title]) => title === "Cabin loan is paid off")?.[2];
+    expect(paid(24)).toBe("That’s $1,000 a month you no longer pay.");
+    expect(paid(120)).toBe("That’s $1,000 a month you no longer pay, about $744 in today’s dollars.");
+  });
+  it("says why retirement accounts start to be used", () => {
+    const start = (age: number, cash: number) => {
+      const whose = { ...facts, birthYear: facts.year - age, cash, holdings: [{ ...facts.holdings[0], id: 8, kind: "pretax" as const, use: null }] };
+      return says({ ...still, retirementAge: age, throughAge: 80, healthInsurance: 0 }, whose).find(([, title]) => title === "You start using retirement accounts")?.slice(0, 3);
+    };
+    // Plenty of cash, so nothing comes out until the law says so.
+    expect(start(70, 900_000)).toEqual([73, "You start using retirement accounts", "The law has you take some out every year from here on."]);
   });
   it("says what stopping work would take", () => {
     const working = { ...facts, birthYear: 1965, workPay: 2_000, takeHome: 2_500, holdings: [] };
