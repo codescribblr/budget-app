@@ -179,106 +179,81 @@ export async function queueTransactions(options: QueueTransactionOptions): Promi
   });
 
   // Manual imports keep every row for the person to review, so none of the lookups below apply.
-  // Skipping them matters: they run once per row, which made a year of transactions crawl.
   const isManualImport = sourceBatchId.startsWith('manual-');
-  const hashChunks = isManualImport ? [] : chunkValues(Array.from(seenInBatch), 100);
+  const hashes = isManualImport ? [] : Array.from(seenInBatch);
+  // PostgREST sends filters in the URL. Leave room for longer provider hashes.
+  const hashChunks = chunkValues(hashes, hashes.some(hash => hash.length > 64) ? 50 : 100);
 
-  // Check against imported_transactions
   const existingImported: { hash: string }[] = [];
-  for (const chunk of hashChunks) {
-    const { data, error } = await supabase
-      .from('imported_transactions')
-      .select('hash')
-      .eq('account_id', accountId)
-      .in('hash', chunk);
-    if (error) throw error;
-    existingImported.push(...(data ?? []));
-  }
-
-  // Check against queued_imports (get all statuses to check transaction_type)
-  // IMPORTANT: Also exclude queued_imports that have already been imported (status='imported')
-  // because those transactions already exist in the transactions table
-  // NOTE: We now check INCLUDING the current batch to catch duplicates within the same batch
-  // This prevents unique constraint violations when appending to existing batches or refetching
   const existingQueued: { hash: string; source_batch_id: string; automatic_import_origin_batch: string | null; status: string; transaction_type: string }[] = [];
   for (const chunk of hashChunks) {
-    const { data, error } = await supabase
-      .from('queued_imports')
-      .select('hash, source_batch_id, automatic_import_origin_batch, status, transaction_type')
-      .eq('account_id', accountId)
-      .in('hash', chunk)
-      .neq('status', 'imported'); // Exclude already-imported transactions
-    if (error) throw error;
-    existingQueued.push(...(data ?? []));
+    // The same hash can appear in many batches. Page both reads, even though
+    // the list of requested hashes is short, and keep the original batch ID.
+    const [imported, queued] = await Promise.all([
+      fetchAllPages(async (from, to) => {
+        const { data, error } = await supabase
+          .from('imported_transactions')
+          .select('hash')
+          .eq('account_id', accountId)
+          .in('hash', chunk)
+          .order('id')
+          .range(from, to);
+        if (error) throw error;
+        return data ?? [];
+      }),
+      fetchAllPages(async (from, to) => {
+        const { data, error } = await supabase
+          .from('queued_imports')
+          .select('hash, source_batch_id, automatic_import_origin_batch, status, transaction_type')
+          .eq('account_id', accountId)
+          .in('hash', chunk)
+          .neq('status', 'imported')
+          .order('id')
+          .range(from, to);
+        if (error) throw error;
+        return data ?? [];
+      }),
+    ]);
+    existingImported.push(...imported);
+    existingQueued.push(...queued);
   }
 
-  // CRITICAL FIX: Also check if transactions already exist in transactions table
-  // This catches cases where transactions were imported but queued_imports status wasn't updated
-  // We need to check by date + amount + description since transactions table doesn't have hash
-  const transactionsToCheck = (isManualImport ? [] : deduplicatedTransactions).map(t => ({
-    hash: t.hash,
-    date: t.date,
-    amount: Math.abs(t.amount),
-    description: t.description,
-    merchant: t.merchant,
-    originalData: t.originalData,
-  }));
-
-  // Check transactions table for existing transactions
-  // Group by date+amount to minimize queries
-  const dateAmountGroups = new Map<string, typeof transactionsToCheck>();
-  transactionsToCheck.forEach(t => {
-    const key = `${t.date}|${t.amount}`;
-    if (!dateAmountGroups.has(key)) {
-      dateAmountGroups.set(key, []);
-    }
-    dateAmountGroups.get(key)!.push(t);
-  });
-
+  // Some saved transactions have no matching import hash. Fetch candidates in
+  // bounded batches, then check the exact date/amount pair before comparing names.
+  // A date and an amount from two different rows must never count as a match.
   const existingInTransactions = new Set<string>();
-  for (const [key, txns] of dateAmountGroups.entries()) {
-    const [date, amountStr] = key.split('|');
-    const amount = parseFloat(amountStr);
-    
-    const { data: existingTxns } = await supabase
-      .from('transactions')
-      .select(`
-        date,
-        description,
-        total_amount,
-        merchant_groups (
-          display_name,
-          global_merchants (
-            display_name
-          )
-        ),
-        merchant_override:global_merchants!merchant_override_id (
-          display_name
-        )
-      `)
-      .eq('budget_account_id', accountId)
-      .eq('date', date)
-      .eq('total_amount', amount);
-
-    if (existingTxns && existingTxns.length > 0) {
-      txns.forEach(txn => {
-        const matches = existingTxns.some(existing =>
-          descriptionsMatchForDuplicate(
-            {
-              description: existing.description,
-              merchantName: getMerchantNameFromTransactionRow(existing),
-            },
-            {
-              description: txn.description,
-              merchant: txn.merchant,
-              originalData: txn.originalData,
-            }
-          )
-        );
-        if (matches) {
-          existingInTransactions.add(txn.hash);
-        }
-      });
+  for (const batch of chunkValues(isManualImport ? [] : deduplicatedTransactions, 100)) {
+    const dates = [...new Set(batch.map(t => t.date))];
+    const amounts = [...new Set(batch.map(t => Math.abs(t.amount)))];
+    const candidates = await fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select(`
+          date, description, total_amount,
+          merchant_groups(display_name, global_merchants(display_name)),
+          merchant_override:global_merchants!merchant_override_id(display_name)
+        `)
+        .eq('budget_account_id', accountId)
+        .in('date', dates)
+        .in('total_amount', amounts)
+        .order('id')
+        .range(from, to);
+      if (error) throw error;
+      return data ?? [];
+    });
+    const byPair = new Map<string, typeof candidates>();
+    for (const row of candidates) {
+      const key = `${row.date}|${Number(row.total_amount)}`;
+      const group = byPair.get(key);
+      if (group) group.push(row);
+      else byPair.set(key, [row]);
+    }
+    for (const txn of batch) {
+      const matches = byPair.get(`${txn.date}|${Math.abs(txn.amount)}`);
+      if (matches?.some(row => descriptionsMatchForDuplicate(
+        { description: row.description, merchantName: getMerchantNameFromTransactionRow(row) },
+        txn
+      ))) existingInTransactions.add(txn.hash);
     }
   }
 
@@ -542,18 +517,16 @@ export async function getQueuedImportBatches(mergeWaiting = false) {
     if (error) throw error;
   }
 
-  // Get all queued imports grouped by batch. Page past the 1,000-row cap
+  // Leave the raw CSV and analysis for batch review. Page past the 1,000-row cap
   // so a large open batch is not reported as exactly 1,000 transactions.
   const queuedImports = await fetchAllPages(async (from, to) => {
     const { data, error } = await supabase
       .from('queued_imports')
       .select(`
-        *,
-        automatic_import_setups!inner(
-          id,
-          integration_name,
-          source_type
-        ),
+        id, revision, account_id, source_batch_id, import_setup_id,
+        transaction_date, source_fetched_at, created_at, status, is_historical,
+        processing_tasks, csv_file_name, original_data, target_account_id, target_credit_card_id,
+        automatic_import_setups!inner(integration_name, source_type),
         target_account:accounts!queued_imports_target_account_id_fkey(name),
         target_credit_card:credit_cards!queued_imports_target_credit_card_id_fkey(name)
       `)

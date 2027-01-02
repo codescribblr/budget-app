@@ -16,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { MerchantLogo } from '@/components/admin/MerchantLogo';
+import { merchantsForCategory } from '@/lib/report-filters';
 import { resolveMerchantDisplayName } from '@/lib/merchant-grouping';
 
 interface TransactionsByMerchantProps {
@@ -41,45 +42,11 @@ interface MerchantGroupStat {
   icon_name?: string | null;
 }
 
-export default function TransactionsByMerchant({
-  transactions,
-  categories,
-  includeSystemCategories,
-  loading = false,
-  merchantStats = [],
-  loadingMerchantStats = false,
-  selectedCategoryId = null,
-  startDate = '',
-  endDate = ''
-}: TransactionsByMerchantProps) {
-  const [selectedGroup, setSelectedGroup] = useState<MerchantGroupStat | null>(null);
-  const [showGroupDetails, setShowGroupDetails] = useState(false);
-
-  // Filter merchant stats for the selected category if applicable
-  const categoryMerchantStats = selectedCategoryId
-    ? merchantStats.filter(stat => {
-        // Check if any of the stat's patterns match transactions in this category
-        const categoryTransactionDescriptions = new Set(
-          transactions
-            .filter(t => t.splits.some(s => s.category_id === selectedCategoryId))
-            .map(t => t.description)
-        );
-        return stat.patterns.some(pattern => categoryTransactionDescriptions.has(pattern));
-      })
-    : merchantStats;
-
-  // Filter transactions based on system category toggle
+function ungroupedMerchants(transactions: TransactionWithSplits[], categories: Category[], includeSystemCategories: boolean) {
+  const system = new Set(categories.filter((c) => c.is_system).map((c) => c.id));
   const filteredTransactions = includeSystemCategories
     ? transactions
-    : transactions.filter(transaction => {
-        // Exclude transactions that have any splits in system categories
-        return !transaction.splits.some(split => {
-          const category = categories.find(c => c.id === split.category_id);
-          return category?.is_system;
-        });
-      });
-
-
+    : transactions.filter((transaction) => !transaction.splits.some((split) => system.has(split.category_id)));
 
   // Group transactions by merchant name - fallback for ungrouped
   const merchantSpending = new Map<string, { count: number; total: number }>();
@@ -100,7 +67,7 @@ export default function TransactionsByMerchant({
   });
 
   // Convert to array and sort by total spending
-  const ungroupedMerchants = Array.from(merchantSpending.entries())
+  return Array.from(merchantSpending.entries())
     .map(([merchantName, data]) => ({
       description: merchantName,
       count: data.count,
@@ -108,22 +75,23 @@ export default function TransactionsByMerchant({
       average: data.total / data.count,
     }))
     .sort((a, b) => b.total - a.total);
+}
 
-  // Get top 20 merchant groups or fall back to ungrouped
-  const displayMerchants = categoryMerchantStats.length > 0
-    ? categoryMerchantStats.slice(0, 20)
-    : ungroupedMerchants.slice(0, 20);
+export default function TransactionsByMerchant({
+  transactions,
+  categories,
+  includeSystemCategories,
+  loading = false,
+  merchantStats = [],
+  loadingMerchantStats = false,
+  selectedCategoryId = null,
+  startDate = '',
+  endDate = ''
+}: TransactionsByMerchantProps) {
+  const [selectedGroup, setSelectedGroup] = useState<MerchantGroupStat | null>(null);
+  const [showGroupDetails, setShowGroupDetails] = useState(false);
 
-  const totalSpent = filteredTransactions.reduce((sum, t) => sum + t.total_amount, 0);
-
-  const handleGroupClick = (group: MerchantGroupStat) => {
-    setSelectedGroup(group);
-    setShowGroupDetails(true);
-  };
-
-  const isLoading = loading || loadingMerchantStats;
-
-  if (isLoading) {
+  if (loading || loadingMerchantStats) {
     return (
       <Card>
         <CardHeader>
@@ -136,6 +104,18 @@ export default function TransactionsByMerchant({
       </Card>
     );
   }
+
+  const categoryMerchantStats = merchantsForCategory(merchantStats, transactions, selectedCategoryId);
+
+  // Get top 20 merchant groups or fall back to ungrouped
+  const displayMerchants = categoryMerchantStats.length > 0
+    ? categoryMerchantStats.slice(0, 20)
+    : ungroupedMerchants(transactions, categories, includeSystemCategories).slice(0, 20);
+
+  const handleGroupClick = (group: MerchantGroupStat) => {
+    setSelectedGroup(group);
+    setShowGroupDetails(true);
+  };
 
   if (displayMerchants.length === 0) {
     return (

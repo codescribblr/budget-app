@@ -107,10 +107,7 @@ export function hasMoneyToAllocate(
   );
 }
 
-export const money = (amount: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
-    amount,
-  );
+export { formatCurrency as money } from "./format-currency";
 export const ordinaryEnvelopes = (categories: Category[]) =>
   categories.filter((c) => !c.is_system && !c.is_buffer && !c.is_archived);
 export function potentialSurplus(category: Category) {

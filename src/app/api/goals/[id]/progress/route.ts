@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getGoalById, getAuthenticatedUser } from '@/lib/supabase-queries';
-import { calculateGoalProgress, goalEnvelopeProgress } from '@/lib/goals/calculations';
-import { getEnvelopeGoalBreakdown } from '@/lib/goals/envelope-progress';
+import { readGoalProgress, getAuthenticatedUser } from '@/lib/supabase-queries';
+import { goalEnvelopeProgress } from '@/lib/goals/calculations';
 import { requirePremiumSubscription, PremiumRequiredError } from '@/lib/subscription-utils';
 import { getActiveAccountId } from '@/lib/account-context';
 
@@ -34,25 +33,17 @@ export async function GET(
       );
     }
     
-    const goal = await getGoalById(goalId);
+    const result = await readGoalProgress(supabase, accountId, goalId);
     
-    if (!goal) {
+    if (!result) {
       return NextResponse.json(
         { error: 'Goal not found' },
         { status: 404 }
       );
     }
     
-    const progress = calculateGoalProgress(goal, goal.current_balance || 0);
-
-    let breakdown = null;
-    if (goal.goal_type === 'envelope') {
-      breakdown = await getEnvelopeGoalBreakdown(
-        supabase,
-        goal.linked_category_id,
-        goal.linked_category?.current_balance || 0,
-        accountId
-      );
+    const { goal, progress, breakdown } = result;
+    if (breakdown) {
       breakdown.total = goalEnvelopeProgress(breakdown.leftover, breakdown.categorized_spending, goal.purpose);
       if (goal.purpose === 'reserve') breakdown.items = breakdown.items.filter(item => item.kind === 'leftover');
       if (goal.purpose === 'retirement') breakdown.items = breakdown.items.filter(item => item.kind === 'transaction');

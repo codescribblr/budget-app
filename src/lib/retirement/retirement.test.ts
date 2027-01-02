@@ -3,7 +3,7 @@ import type { IncomeStream, Loan, NonCashAsset } from "../types";
 import { budgetSaving, budgetSpending, loanPayments, payoff, retirementFacts, type Debt, type Holding, type RetirementBudget, type RetirementFacts } from "./facts";
 import { checks, earliestAge, levers, milestones, outlook, salesToLast, standpoints, typicalMonth, waysToClose } from "./insights";
 import { changedKeys, planSettings, readPlan, settingsProblem, STARTING_PLAN, type LifeEvent, type RetirementPlan } from "./plan";
-import { confirmed, currentAge, fullSocialSecurity, livingAfter, project, rentalCosts, spendingChange, type YearPoint } from "./project";
+import { confirmed, currentAge, fullSocialSecurity, livingAfter, project, rentalCosts, runsOutAt, spendingChange, type YearPoint } from "./project";
 import { claimingShare, estimateSocialSecurity, healthPremium, requiredWithdrawal, requiredWithdrawalAge } from "./rules";
 import { saleTerms, sell } from "./sale";
 
@@ -436,6 +436,24 @@ describe("what the budget knows", () => {
 });
 
 describe("the answers", () => {
+  it("finds the same first shortfall as the full timeline when trying different ages", () => {
+    const facts = {
+      ...nothing, cash: 10_000, workPay: 4_500, workGross: 70_000, budget: 3_000,
+      holdings: [regular(20_000), pretax(100_000), house(200_000)],
+      debts: [debt({ assetId: 3, payment: 600, balance: 80_000 })],
+    };
+    const events = [
+      event({ type: "liquidation", assetId: 3, year: 2041 }),
+      event({ id: "change", type: "expense_change", amount: 48_000, year: 2047 }),
+    ];
+    for (const retirementAge of [45, 50, 55, 67, 80]) {
+      const plan = { ...STARTING_PLAN, retirementAge, events, spending: 2_800, saving: 500 };
+      for (const shift of [-2, 0, 2]) {
+        expect(runsOutAt(facts, plan, shift)).toBe(project(facts, plan, shift).runsOut);
+      }
+    }
+  });
+
   const facts: RetirementFacts = { ...nothing, cash: 20_000, holdings: [pretax(350_000, { growth: null }), house(300_000)], debts: [debt({ balance: 12_000, payment: 400 })], workPay: 6_000, workGross: 96_000, takeHome: 6_000, budget: 5_400, paycheckSaving: 800 };
   const plan: RetirementPlan = { ...STARTING_PLAN, spending: 4_200 };
   it("gives a later age when markets do worse", () => {

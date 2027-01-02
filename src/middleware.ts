@@ -1,3 +1,5 @@
+import { SEARCH_PATHS } from '@/lib/public-metadata'
+import { VISIT_COOKIE } from '@/lib/growth/campaigns'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { INTERFACE_COOKIE, interfaceRoute, isNotificationPath } from '@/lib/new-look'
@@ -41,6 +43,15 @@ async function handleRequest(request: NextRequest) {
     response.headers.set('Cache-Control', 'no-store');
     return response;
   }
+  // A first visit (or a return with only the campaign cookie) has no
+  // session to refresh. Keep all staging and signed-in redirect checks.
+  if (process.env.NEXT_PUBLIC_DEPLOYMENT_MODE !== 'staging' &&
+      ['GET', 'HEAD'].includes(request.method) &&
+      SEARCH_PATHS.some(path => path === request.nextUrl.pathname) &&
+      request.cookies.getAll().every(cookie => cookie.name === VISIT_COOKIE)) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   })

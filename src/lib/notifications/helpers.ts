@@ -191,14 +191,11 @@ export async function getAllNotificationTypes() {
  */
 export async function getUserNotificationPreferences(userId: string): Promise<Record<string, NotificationPreferences>> {
   const supabase = await createClient();
-  const types = await getAllNotificationTypes();
   const preferences: Record<string, NotificationPreferences> = {};
-
-  // Get user's custom preferences
-  const { data: userPrefs, error } = await supabase
-    .from('user_notification_preferences')
-    .select('*')
-    .eq('user_id', userId);
+  const [types, { data: userPrefs, error }] = await Promise.all([
+    getAllNotificationTypes(),
+    supabase.from('user_notification_preferences').select('*').eq('user_id', userId),
+  ]);
 
   if (error) throw error;
   const userPrefsMap = new Map(

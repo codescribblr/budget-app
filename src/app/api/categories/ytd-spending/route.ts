@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { spendingForRange } from '@/lib/budget/monthly-spending';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
 
@@ -26,70 +27,9 @@ export async function GET() {
     // Use end of today to ensure we include today's transactions
     const endDate = `${year}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    // First, get all transaction IDs for YTD transactions
-    const { data: transactions, error: transactionsError } = await supabase
-      .from('transactions')
-      .select('id, transaction_type')
-      .eq('budget_account_id', accountId)
-      .gte('date', startDate)
-      .lte('date', endDate);
-
-    if (transactionsError) {
-      console.error('Error fetching transactions:', transactionsError);
-      return NextResponse.json(
-        { error: 'Failed to fetch transactions' },
-        { status: 500 }
-      );
-    }
-
-    if (!transactions || transactions.length === 0) {
-      return NextResponse.json({});
-    }
-
-    // Create a map of transaction_id -> transaction_type for quick lookup
-    const transactionTypeMap = new Map<number, 'income' | 'expense'>();
-    transactions.forEach((tx: any) => {
-      transactionTypeMap.set(tx.id, tx.transaction_type);
-    });
-
-    // Get all splits for these transactions
-    const transactionIds = transactions.map((tx: any) => tx.id);
-    const { data: splits, error: splitsError } = await supabase
-      .from('transaction_splits')
-      .select('transaction_id, category_id, amount')
-      .in('transaction_id', transactionIds);
-
-    if (splitsError) {
-      console.error('Error fetching transaction splits:', splitsError);
-      return NextResponse.json(
-        { error: 'Failed to fetch transaction splits' },
-        { status: 500 }
-      );
-    }
-
-    // Calculate YTD spending by category
-    // For expenses: add to spending (amounts are stored as positive)
-    // For income: subtract from spending (refunds, etc.)
-    const spendingByCategory: Record<number, number> = {};
-
-    splits?.forEach((split: any) => {
-      const categoryId = split.category_id;
-      const amount = Number(split.amount);
-      const transactionType = transactionTypeMap.get(split.transaction_id);
-      
-      if (!spendingByCategory[categoryId]) {
-        spendingByCategory[categoryId] = 0;
-      }
-      
-      // Expenses add to spending, income subtracts from spending
-      if (transactionType === 'expense') {
-        spendingByCategory[categoryId] += amount;
-      } else if (transactionType === 'income') {
-        spendingByCategory[categoryId] -= amount;
-      }
-    });
-
-    return NextResponse.json(spendingByCategory);
+    return NextResponse.json(
+      await spendingForRange(supabase, accountId, startDate, endDate, null),
+    );
   } catch (error) {
     console.error('Error in ytd-spending:', error);
     return NextResponse.json(

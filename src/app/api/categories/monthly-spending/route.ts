@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
-import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
+import { computeMonthlySpendingByCategory } from '@/lib/budget/monthly-spending';
 
 const MONTH_PARAM = /^(\d{4})-(\d{2})$/;
 
@@ -48,57 +48,9 @@ export async function GET(request: Request) {
       monthIndex0 = now.getMonth();
     }
 
-    const month = String(monthIndex0 + 1).padStart(2, '0');
-    const startDate = `${year}-${month}-01`;
-
-    const lastDay = new Date(year, monthIndex0 + 1, 0).getDate();
-    const endDate = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
-
-    // A month can contain more rows than PostgREST's default limit.
-    // Fetch every page in a stable order rather than silently undercounting it.
-    const transactions = await fetchAllPages(async (from, to) => {
-      const { data, error } = await supabase
-        .from('transactions')
-        .select(`
-          id,
-          date,
-          transaction_type,
-          splits:transaction_splits(category_id, amount)
-        `)
-        .eq('budget_account_id', accountId)
-        .gte('date', startDate)
-        .lte('date', endDate)
-        .order('id', { ascending: true })
-        .range(from, to);
-      if (error) throw error;
-      return data ?? [];
-    });
-
-    // Calculate spending by category
-    // For expenses: add amount to spending
-    // For income: subtract amount from spending (refunds, etc.)
-    const spendingByCategory: Record<number, number> = {};
-
-    transactions?.forEach((transaction: any) => {
-      const transactionType = transaction.transaction_type || 'expense'; // Default to expense for backward compatibility
-      transaction.splits?.forEach((split: any) => {
-        const categoryId = split.category_id;
-        const amount = Number(split.amount);
-        
-        if (!spendingByCategory[categoryId]) {
-          spendingByCategory[categoryId] = 0;
-        }
-        
-        // Expenses add to spending, income subtracts from spending
-        if (transactionType === 'expense') {
-          spendingByCategory[categoryId] += amount;
-        } else if (transactionType === 'income') {
-          spendingByCategory[categoryId] -= amount;
-        }
-      });
-    });
-
-    return NextResponse.json(spendingByCategory);
+    return NextResponse.json(
+      await computeMonthlySpendingByCategory(supabase, accountId, year, monthIndex0),
+    );
   } catch (error) {
     console.error('Error in monthly-spending:', error);
     return NextResponse.json(

@@ -24,24 +24,24 @@ export async function GET(
       );
     }
 
-    // Fetch credit card to get limit
-    const { data: creditCard } = await supabase
-      .from('credit_cards')
-      .select('credit_limit')
-      .eq('id', creditCardId)
-      .eq('account_id', budgetAccountId)
-      .single();
+    const [
+      { data: creditCard, error: cardError },
+      { data: auditRecords, error: auditError },
+    ] = await Promise.all([
+      supabase.from('credit_cards')
+        .select('credit_limit')
+        .eq('id', creditCardId)
+        .eq('account_id', budgetAccountId)
+        .single(),
+      supabase.from('credit_card_balance_audit')
+        .select('created_at, new_available_credit')
+        .eq('credit_card_id', creditCardId)
+        .eq('budget_account_id', budgetAccountId)
+        .order('created_at', { ascending: true }),
+    ]);
 
-    // Fetch all audit records for this credit card, ordered by date
-    const { data: auditRecords, error: auditError } = await supabase
-      .from('credit_card_balance_audit')
-      .select('created_at, new_available_credit')
-      .eq('credit_card_id', creditCardId)
-      .eq('budget_account_id', budgetAccountId)
-      .order('created_at', { ascending: true });
-
-    if (auditError) {
-      console.error('Error fetching balance history:', auditError);
+    if (cardError || auditError) {
+      console.error('Error fetching balance history:', cardError || auditError);
       return NextResponse.json(
         { error: 'Failed to fetch balance history' },
         { status: 500 }

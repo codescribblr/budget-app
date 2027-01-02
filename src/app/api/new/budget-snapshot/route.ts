@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser, getAllAccounts, getAllCreditCards, getAllCategories, getDashboardSummary } from "@/lib/supabase-queries";
+import { getAuthenticatedUser, readDashboardData } from "@/lib/supabase-queries";
 import { getActiveAccountId, getUserAccounts } from "@/lib/account-context";
-import { GET as fundingRead } from "@/app/api/monthly-funding/[month]/route";
-import { GET as spendingRead } from "@/app/api/categories/monthly-spending/route";
+import { monthlyFunding, readMonthlyFunding } from "@/lib/budget/monthly-funding";
+import { computeMonthlySpendingByCategory } from "@/lib/budget/monthly-spending";
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,15 +17,19 @@ export async function GET(request: NextRequest) {
     // trailing read instead of acknowledging a version newer than the data.
     const versions = await supabase.from("budget_resource_versions").select("resource,revision").eq("account_id",accountId);
     if (versions.error) throw versions.error;
-    const [accounts,cards,categories,summary,memberships,funding,spending] = await Promise.all([
-      getAllAccounts(), getAllCreditCards(), getAllCategories(), getDashboardSummary(), getUserAccounts(),
-      fundingRead(request, { params: Promise.resolve({ month: `${month}-01` }) }),
-      spendingRead(new Request(new URL(`/api/categories/monthly-spending?month=${month}`, request.url))),
+    const [year, monthNumber] = month.split("-").map(Number);
+    const firstDay = month + "-01";
+    const [{ accounts, cards, categories, summary }, memberships, funding, spending] = await Promise.all([
+      readDashboardData(supabase, accountId),
+      getUserAccounts(),
+      readMonthlyFunding(supabase, accountId, firstDay),
+      computeMonthlySpendingByCategory(supabase, accountId, year, monthNumber - 1),
     ]);
-    if (!funding.ok || !spending.ok) throw new Error("Your monthly figures could not be refreshed.");
-    return NextResponse.json({ accounts,cards,categories,summary, resourceTokens: Object.fromEntries((versions.data ?? []).map(v => [v.resource,v.revision])),
+    return NextResponse.json({
+      accounts, cards, categories: categories.filter(category => !category.is_archived), summary,
+      resourceTokens: Object.fromEntries((versions.data ?? []).map(v => [v.resource,v.revision])),
       identity: { activeAccountId: accountId, accounts: memberships }, userId: user.id,
-      funding: await funding.json(), spending: await spending.json(),
+      funding: monthlyFunding(firstDay, categories, funding), spending,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const message=error instanceof Error ? error.message : "Your budget could not be refreshed.";

@@ -1,6 +1,6 @@
 import { calculateEnvelopeHistory, groupEnvelopeHistory, type EnvelopeAnalysis, type HistoryRange } from "../envelope-planning-history";
 import type { Coverage } from "./coverage";
-import { monthlySpending, sum, type LedgerEnvelope, type SpendingLedger } from "./ledger";
+import { monthlySpending, sum, type LedgerEntry, type LedgerEnvelope, type SpendingLedger } from "./ledger";
 
 export interface PlanRow {
   envelope: LedgerEnvelope;
@@ -29,19 +29,25 @@ export interface PlanCheck {
 export const everyday = (envelope: LedgerEnvelope) => envelope.type === "monthly" && !envelope.goal && !envelope.archived;
 
 /** The Envelopes page's analysis, leaving out months that are missing or unfinished. */
-export function analyzeEnvelopes(ledger: SpendingLedger, { states }: Coverage, range: HistoryRange) {
+export function analyzeEnvelopes(
+  ledger: SpendingLedger, { states }: Coverage, range: HistoryRange,
+  envelopes: LedgerEnvelope[] = ledger.envelopes, entries: LedgerEntry[] = ledger.entries,
+) {
   const offset = ledger.months.length - 13;
-  const started = new Set(ledger.entries.filter((e) => e[1] < offset).map((e) => e[3]));
+  // Entries always point into the original ledger, even for a report on just one envelope.
+  const started = new Set<number>();
+  for (const [, month, , at] of entries)
+    if (month < offset && at >= 0) started.add(ledger.envelopes[at].id);
   const histories = groupEnvelopeHistory(
     ledger.budgetId,
     ledger.months.slice(offset),
-    ledger.envelopes.map((e, i) => ({ id: e.id, created_at: e.created, is_system: false, is_buffer: false, is_archived: e.archived, prior: started.has(i) ? [{ id: 0 }] : [] })),
-    ledger.entries.flatMap(([id, month, day, envelope, , cents]) => (envelope < 0 || month < offset ? [] : [{
+    envelopes.map((e) => ({ id: e.id, created_at: e.created, is_system: false, is_buffer: false, is_archived: e.archived, prior: started.has(e.id) ? [{ id: 0 }] : [] })),
+    entries.flatMap(([id, month, day, envelope, , cents]) => (envelope < 0 || month < offset ? [] : [{
       category_id: ledger.envelopes[envelope].id, transaction_id: id, amount: Math.abs(cents) / 100,
       transactions: { date: `${ledger.months[month]}-${String(day).padStart(2, "0")}`, description: "", transaction_type: cents < 0 ? "income" : "expense", budget_account_id: ledger.budgetId },
     }])),
   );
-  return new Map(ledger.envelopes.flatMap((envelope): [number, EnvelopeAnalysis][] => {
+  return new Map(envelopes.flatMap((envelope): [number, EnvelopeAnalysis][] => {
     const found = histories[envelope.id];
     if (!found) return [];
     const history = found.history.map((entries, i) => (i < 12 && states[offset + i] !== "counted" ? null : entries));
@@ -57,18 +63,26 @@ export function planCheck(ledger: SpendingLedger, coverage: Coverage, range: His
   const window = Array.from({ length: range }, (_, i) => complete - range + i);
   const counts = (month: number) => coverage.states[month] === "counted";
   const used = window.filter(counts);
-  const average = (match: Parameters<typeof monthlySpending>[1]) => {
-    const months = monthlySpending(ledger, match);
-    return used.length ? Math.round(sum(used.map((m) => months[m])) / used.length) : 0;
-  };
-
-  const inPlan = (at: number) => at >= 0 && everyday(ledger.envelopes[at]);
-  const spending = monthlySpending(ledger, (e) => inPlan(e[3]));
-  const plan = sum(ledger.envelopes.filter(everyday).map((e) => e.monthly));
+  const average = (months: number[]) => used.length ? Math.round(sum(used.map((m) => months[m])) / used.length) : 0;
+  const spending = ledger.months.map(() => 0), unassigned = ledger.months.map(() => 0);
+  const archived = ledger.months.map(() => 0), planned = ledger.months.map(() => 0);
+  const envelopes = ledger.envelopes.filter(everyday);
+  const entries: LedgerEntry[] = [];
+  for (const entry of ledger.entries) {
+    const [, month, , at, , amount] = entry;
+    if (at < 0) unassigned[month] += amount;
+    else if (ledger.envelopes[at].archived) archived[month] += amount;
+    else if (!everyday(ledger.envelopes[at])) planned[month] += amount;
+    else {
+      spending[month] += amount;
+      entries.push(entry);
+    }
+  }
+  const plan = sum(envelopes.map((e) => e.monthly));
   const over = used.map((m) => spending[m] - plan).filter((gap) => gap > 0);
 
-  const analyses = analyzeEnvelopes(ledger, coverage, range);
-  const rows = ledger.envelopes.filter(everyday).map((envelope): PlanRow => {
+  const analyses = analyzeEnvelopes(ledger, coverage, range, envelopes, entries);
+  const rows = envelopes.map((envelope): PlanRow => {
     const analysis = analyses.get(envelope.id)!;
     return { envelope, analysis, months: analysis.series.map((value) => (value === null ? null : Math.round(value * 100))) };
   });
@@ -79,12 +93,12 @@ export function planCheck(ledger: SpendingLedger, coverage: Coverage, range: His
     range, plan, rows,
     months: window.map((month) => ({ month, spent: counts(month) ? spending[month] : null })),
     counted: used.length, over: over.length,
-    average: average((e) => inPlan(e[3])),
+    average: average(spending),
     averageOver: over.length ? Math.round(sum(over) / over.length) : 0,
     outside: {
-      unassigned: average((e) => e[3] < 0),
-      archived: average((e) => !!ledger.envelopes[e[3]]?.archived),
-      planned: average((e) => e[3] >= 0 && !ledger.envelopes[e[3]].archived && !inPlan(e[3])),
+      unassigned: average(unassigned),
+      archived: average(archived),
+      planned: average(planned),
     },
   };
 }

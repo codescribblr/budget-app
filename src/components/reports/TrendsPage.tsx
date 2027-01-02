@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TransactionWithSplits, Category } from '@/lib/types';
+import { monthlySpending } from './trends/monthly';
 import MonthlySpendingTrend from './trends/MonthlySpendingTrend';
 import CategorySpendingTrends from './trends/CategorySpendingTrends';
 import BudgetVsActualTrend from './trends/BudgetVsActualTrend';
@@ -114,17 +115,8 @@ export default function TrendsPage() {
     fetchCategories();
   }, []);
 
-  // Transactions are already filtered by date range in the API call
-  // No need for additional client-side filtering
-  const filteredTransactions = useMemo(() => {
-    // Ensure transactions is always an array
-    if (!Array.isArray(transactions)) {
-      return [];
-    }
-    return transactions;
-  }, [transactions]);
-
   const loading = loadingTransactions || loadingCategories;
+  const months = useMemo(() => loading ? [] : monthlySpending(transactions, categories), [loading, transactions, categories]);
 
   if (loading) {
     return (
@@ -160,32 +152,23 @@ export default function TrendsPage() {
       </div>
 
       {/* Monthly Spending Trend */}
-      <MonthlySpendingTrend
-        transactions={filteredTransactions}
-        categories={categories}
-      />
+      <MonthlySpendingTrend months={months} />
 
       {/* Budget vs Actual */}
-      <BudgetVsActualTrend
-        transactions={filteredTransactions}
-        categories={categories}
-      />
+      <BudgetVsActualTrend months={months} categories={categories} />
 
       {/* Category Spending Trends */}
       <CategorySpendingTrends
-        transactions={filteredTransactions}
+        transactions={transactions}
         categories={categories}
       />
 
       {/* Spending Velocity */}
-      <SpendingVelocityTrend
-        transactions={filteredTransactions}
-        categories={categories}
-      />
+      <SpendingVelocityTrend months={months} />
 
       {/* Merchant Spending Trends */}
       <MerchantSpendingTrends
-        transactions={filteredTransactions}
+        transactions={transactions}
         categories={categories}
       />
     </div>

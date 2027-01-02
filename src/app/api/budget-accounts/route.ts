@@ -8,15 +8,18 @@ import { budgetName, budgetProblem, createBudget } from '@/lib/budgets';
 /** Every budget this person can open, which one this request is for, and which opens first. */
 export async function GET() {
   try {
-    const { user } = await getAuthenticatedUser(), accounts = await getUserAccounts();
+    const { user } = await getAuthenticatedUser();
+    const [accounts, activeAccountId, defaultAccountId, admin] = await Promise.all([
+      getUserAccounts(), getActiveAccountId(), defaultBudgetId(), isAdmin(),
+    ]);
     return NextResponse.json({
       userId: user.id,
       accounts,
-      activeAccountId: await getActiveAccountId(),
-      defaultAccountId: await defaultBudgetId(),
+      activeAccountId,
+      defaultAccountId,
       hasOwnAccount: accounts.some((account) => account.isOwner),
-      isAdmin: await isAdmin(),
-      tabBudgetUnavailable: await tabBudgetUnavailable(),
+      isAdmin: admin,
+      tabBudgetUnavailable: await tabBudgetUnavailable(activeAccountId),
     });
   } catch (error: any) {
     if (error.message === 'Unauthorized') {

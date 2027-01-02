@@ -33,12 +33,16 @@ export async function GET(request: NextRequest) {
       } satisfies AllWorthSummary);
     }
 
-    const loaded = await load(budgets);
-    // Only two that both count can be counted twice.
-    const records = combineWorth(loaded.filter(({ counts }) => counts)).items.map(({ group, id, name, budget }) => ({ kind: group, id, name, budget: budget! }));
-    const { data: profile, error } = await supabase.from("user_profiles").select("different_accounts").eq("user_id", user.id).maybeSingle();
+    const [loaded, { data: profile, error }, moves] = await Promise.all([
+      load(budgets),
+      supabase.from("user_profiles").select("different_accounts").eq("user_id", user.id).maybeSingle(),
+      pastMoves(user),
+    ]);
     if (error) throw error;
-    const moves = await pastMoves(user);
+    // Matching only needs items from budgets that count. Skip combining their entire histories.
+    const records = loaded.filter(({ counts }) => counts).flatMap((budget) =>
+      budget.items.map(({ group, id, name }) => ({ kind: group, id, name, budget: { id: budget.id, name: budget.name } })),
+    );
     return NextResponse.json({
       budgets: loaded.map((budget) => ({ ...budget, moves: worthMoves(moves, budget.id) })),
       lookalikes: counted.length > 1 ? lookalikes(await withBanks(records), profile?.different_accounts ?? []) : [],

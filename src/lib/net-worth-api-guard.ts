@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getActiveAccountId } from '@/lib/account-context';
-import { getAuthenticatedUser, isFeatureEnabled } from '@/lib/supabase-queries';
+import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 
 /**
  * Net worth APIs are tied to Retirement Planning (premium). Returns an error response or null if OK.
  */
 export async function requireRetirementPlanningNetWorthAccess(): Promise<NextResponse | null> {
+  let session;
   try {
-    await getAuthenticatedUser();
+    session = await getAuthenticatedUser();
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -21,7 +22,12 @@ export async function requireRetirementPlanningNetWorthAccess(): Promise<NextRes
     );
   }
 
-  const subscription = await getUserSubscription(accountId);
+  // Both checks refer to this same verified budget. No financial data is read until both pass.
+  const [subscription, flag] = await Promise.all([
+    getUserSubscription(accountId),
+    session.supabase.from('user_feature_flags').select('enabled')
+      .eq('account_id', accountId).eq('feature_name', 'retirement_planning').maybeSingle(),
+  ]);
   if (!isPremiumUser(subscription)) {
     return NextResponse.json(
       { error: 'Premium subscription required.', code: 'PREMIUM_REQUIRED' },
@@ -29,8 +35,8 @@ export async function requireRetirementPlanningNetWorthAccess(): Promise<NextRes
     );
   }
 
-  const enabled = await isFeatureEnabled('retirement_planning');
-  if (!enabled) {
+  if (flag.error) throw flag.error;
+  if (!flag.data?.enabled) {
     return NextResponse.json(
       { error: 'Retirement Planning isn’t turned on for this budget.', code: 'FEATURE_DISABLED' },
       { status: 403 }

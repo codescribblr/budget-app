@@ -8,6 +8,13 @@ import {
 } from '@/lib/goals/calculations';
 import { nextStableSplitRange, SPLIT_PAGE_SIZE } from '@/lib/goals/stable-range';
 
+function splitSpending(amount: number, transactionType?: string | null) {
+  const type = transactionType || 'expense';
+  if (type === 'expense') return amount;
+  if (type === 'income') return -amount;
+  return 0;
+}
+
 /**
  * Net spending still assigned to the given categories.
  * Expenses add; income (refunds) subtracts. Transfers are not transactions
@@ -52,17 +59,7 @@ export async function sumCategorizedSpendingByCategory(
       const transactionType = Array.isArray(related)
         ? related[0]?.transaction_type
         : related?.transaction_type;
-      const type = transactionType || 'expense';
-
-      if (!totals[categoryId]) {
-        totals[categoryId] = 0;
-      }
-
-      if (type === 'expense') {
-        totals[categoryId] += amount;
-      } else if (type === 'income') {
-        totals[categoryId] -= amount;
-      }
+      totals[categoryId] = (totals[categoryId] || 0) + splitSpending(amount, transactionType);
     }
 
     if (rows.length < SPLIT_PAGE_SIZE) {
@@ -86,17 +83,20 @@ export function applyEnvelopeGoalProgress(
   return goalEnvelopeProgress(envelopeBalance, spendingByCategory[categoryId] || 0, purpose);
 }
 
-export async function getEnvelopeGoalBreakdown(
+/** Compute the unrounded ledger sum and the dated breakdown from the same
+ * ordered splits. The breakdown rounds to cents after sorting by date. */
+export async function getEnvelopeGoalDetails(
   supabase: SupabaseClient,
   categoryId: number | null | undefined,
   envelopeBalance: number,
   budgetAccountId?: number
-): Promise<EnvelopeGoalBreakdown> {
+): Promise<{ breakdown: EnvelopeGoalBreakdown; spending: number }> {
   if (!categoryId) {
-    return buildEnvelopeGoalBreakdown(envelopeBalance, []);
+    return { breakdown: buildEnvelopeGoalBreakdown(envelopeBalance, []), spending: 0 };
   }
 
   const transactions: EnvelopeGoalTransactionRow[] = [];
+  let spending = 0;
   let from = 0;
   while (true) {
     let query = supabase
@@ -121,10 +121,12 @@ export async function getEnvelopeGoalBreakdown(
         | { id?: number; date?: string; description?: string; transaction_type?: string }[]
         | null;
       const tx = Array.isArray(related) ? related[0] : related;
+      const amount = Number(row.amount) || 0;
+      spending += splitSpending(amount, tx?.transaction_type);
       transactions.push({
         date: tx?.date || null,
         description: tx?.description || 'Transaction',
-        amount: Number(row.amount) || 0,
+        amount,
         transaction_id: Number(tx?.id || row.transaction_id),
         transaction_type: tx?.transaction_type || 'expense',
       });
@@ -136,5 +138,5 @@ export async function getEnvelopeGoalBreakdown(
     from += SPLIT_PAGE_SIZE;
   }
 
-  return buildEnvelopeGoalBreakdown(envelopeBalance, transactions);
+  return { breakdown: buildEnvelopeGoalBreakdown(envelopeBalance, transactions), spending };
 }

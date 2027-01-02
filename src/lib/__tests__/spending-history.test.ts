@@ -152,6 +152,17 @@ describe("pace", () => {
     const ledger = ledgerOf([...steady("2026-11", "2027-02", 400, 1), ...["2026-11", "2026-12", "2027-01"].map((m) => bought(`${m}-30`, 100, 1))], [food], "2027-02-28", 6);
     expect(ready(spendingPace(ledger, readCoverage(ledger)))).toMatchObject({ now: 40000, usual: 50000 });
   });
+  it("keeps cumulative daily amounts through leap day, including refunds and longer prior months", () => {
+    const ledger = ledgerOf([
+      ...steady("2027-11", "2028-01", 40, 1), bought("2027-12-31", 25, 1),
+      bought("2028-02-02", 50, 1), refunded("2028-02-03", 12, 1), bought("2028-02-29", 2, 1),
+    ], [food], "2028-02-29", 6);
+    const found = ready(spendingPace(ledger, readCoverage(ledger)));
+    expect(found.points[1].now).toBe(5000);
+    expect(found.points[2].now).toBe(3800);
+    expect(found.points[27].high).toBe(4000);
+    expect(found.points[28]).toMatchObject({ now: 4000, high: 6500 });
+  });
   it("can follow one envelope", () => {
     expect(ready(pace([bought("2026-11-09", 200, 1), bought("2026-11-03", 1500, 3)], "2026-11-10", 3))).toMatchObject({ now: 150000, usual: 150000, verdict: "usual" });
   });
@@ -320,6 +331,16 @@ describe("one envelope", () => {
     const [short, long] = [6, 24].map((range) => report(spending, food, range as 6 | 24)!.analysis);
     expect(short).toMatchObject({ rec: "up", count: 6 });
     expect(long).toEqual(short);
+  });
+  it("keeps earlier imports for the selected envelope even when it isn't first in the ledger", () => {
+    const requested = category(52, "Lunch", 60, { created_at: "2026-09-25T00:00:00Z" });
+    const ledger = ledgerOf([
+      ...steady("2024-11", "2026-10", 50, 2), bought("2025-01-02", 40, 52), bought("2026-10-03", 10, 52),
+    ], [pets, requested], asOf);
+    const coverage = readCoverage(ledger);
+    const analysis = envelopeReport(ledger, coverage, requested.id, 6)!.analysis;
+    expect(analysis).toMatchObject({ count: 6, fullFrom: 0 });
+    expect(analysis).toEqual(planCheck(ledger, coverage, 6).rows.find((row) => row.envelope.id === requested.id)?.analysis);
   });
   it("counts the months a yearly cost was spent in", () => {
     const found = report([bought("2026-06-02", 700, 1), bought("2026-09-02", 650, 1), bought("2025-12-02", 90, 1)], category(1, "Insurance", 120, { category_type: "accumulation" }));

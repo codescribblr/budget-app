@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase-queries";
 import { getActiveAccountId } from "@/lib/account-context";
-import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
+import { fetchAllPages, SUPABASE_PAGE_SIZE } from "@/lib/supabase/fetch-all-pages";
 import {
   parseReviewFilters,
   summarizeReviewRows,
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
       .filter(Boolean)
       .join(",");
     const offset = (filters.page - 1) * filters.pageSize;
-    const everything = fetchAllPages<any>(async (from, to) => {
+    const readAmounts = async (from: number): Promise<any[]> => {
       const { data, error } = await reviewQuery(
         supabase,
         accountId,
@@ -125,14 +125,36 @@ export async function GET(request: NextRequest) {
         searchMerchants,
       )
         .order("id", { ascending: true })
-        .range(from, to);
+        .range(from, from + SUPABASE_PAGE_SIZE - 1);
       if (error) throw error;
       return data || [];
-    });
+    };
+    const [page, totals] = await Promise.all([
+      sort === "merchant" ? null : list.range(offset, offset + filters.pageSize - 1),
+      readAmounts(0),
+    ]);
+    if (page?.error) throw page.error;
+    // Use the page count only to schedule reads. Keep the stable ID order and
+    // continue to the first short page even if new rows arrived after the count.
+    let more = totals.length === SUPABASE_PAGE_SIZE;
+    while (more) {
+      const remaining = Math.ceil(((page?.count ?? 0) - totals.length) / SUPABASE_PAGE_SIZE);
+      const width = Math.max(1, Math.min(3, remaining));
+      const pages = await Promise.all(
+        Array.from({ length: width }, (_, i) => readAmounts(totals.length + i * SUPABASE_PAGE_SIZE)),
+      );
+      for (const rows of pages) {
+        totals.push(...rows);
+        if (rows.length < SUPABASE_PAGE_SIZE) {
+          more = false;
+          break;
+        }
+      }
+    }
     // A merchant's shown name comes from several places, so put every match in order
     // here and then load the page. Newest first within a merchant.
     const merchantPage = async () => {
-      const ids = (await everything)
+      const ids = totals
         .map((row) => ({ id: row.id, date: row.date, name: merchantOf(row).name }))
         .sort(
           (a, b) =>
@@ -155,12 +177,7 @@ export async function GET(request: NextRequest) {
         ),
       };
     };
-    const [result, totals] = await Promise.all([
-      sort === "merchant"
-        ? merchantPage()
-        : list.range(offset, offset + filters.pageSize - 1),
-      everything,
-    ]);
+    const result = page ?? await merchantPage();
     if (result.error) throw result.error;
     const transactions = (result.data || []).map((row: any) => {
       const { merchant, name } = merchantOf(row);
@@ -194,10 +211,12 @@ export async function GET(request: NextRequest) {
       };
     });
     const summary = summarizeReviewRows(
-      totals.map((row: any) => ({ ...row, ...placeTags(row.transaction_tags, row.splits) })),
+      filters.tags.length || filters.categories.length
+        ? totals.map((row) => ({ ...row, ...placeTags(row.transaction_tags, row.splits) }))
+        : totals,
       filters,
     );
-    const total = result.count ?? totals.length;
+    const total = totals.length;
     return NextResponse.json({
       transactions,
       total,

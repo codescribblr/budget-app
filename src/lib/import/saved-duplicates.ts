@@ -51,19 +51,22 @@ export async function findSavedDuplicates(
   const duplicates = new Set<string>();
   if (!transactions.length) return duplicates;
 
-  const index = byDateAndAmount(await savedInRange(db, budgetId, transactions));
-  if (hashes.length) {
-    const imported = await importedBefore(db, budgetId, hashes, userId);
-    if (imported.length) {
-      const linked = await linkedImports(db, imported.map((record) => record.id));
-      for (const hash of hashesLinkedToSavedCharges(imported, linked)) duplicates.add(hash);
-    }
+  const [saved, imported] = await Promise.all([
+    savedInRange(db, budgetId, transactions),
+    importedBefore(db, budgetId, hashes, userId),
+  ]);
+  const index = byDateAndAmount(saved);
+  if (imported.length) {
+    const linked = await linkedImports(db, imported.map((record) => record.id));
+    for (const hash of hashesLinkedToSavedCharges(imported, linked)) duplicates.add(hash);
   }
 
   const groups = new Map<string, CheckedTransaction[]>();
   for (const txn of transactions) {
     const key = `${normalizeDate(txn.date)}|${normalizeComparableDescription(txn.description)}|${normalizeAmountKey(txn.amount)}`;
-    groups.set(key, [...(groups.get(key) ?? []), txn]);
+    const group = groups.get(key);
+    if (group) group.push(txn);
+    else groups.set(key, [txn]);
   }
   for (const [key, group] of groups) {
     const { date, description, amount } = parseDateAmountDescriptionKey(key);
@@ -77,6 +80,8 @@ export async function findSavedDuplicates(
 
 async function savedInRange(db: SupabaseClient, budgetId: number, transactions: CheckedTransaction[]): Promise<SavedTransaction[]> {
   const dates = transactions.map((txn) => normalizeDate(txn.date));
+  const start = dates.reduce((a, b) => (a < b ? a : b));
+  const end = dates.reduce((a, b) => (a > b ? a : b));
   const rows = await fetchAllPages(async (from, to) => {
     const { data, error } = await db
       .from('transactions')
@@ -86,8 +91,8 @@ async function savedInRange(db: SupabaseClient, budgetId: number, transactions: 
       .eq('budget_account_id', budgetId)
       // The server's client can see every budget, so hold linked records to this one.
       .eq('merchant_groups.account_id', budgetId)
-      .gte('date', dates.reduce((a, b) => (a < b ? a : b)))
-      .lte('date', dates.reduce((a, b) => (a > b ? a : b)))
+      .gte('date', start)
+      .lte('date', end)
       .order('id', { ascending: true })
       .range(from, to);
     if (error) throw error;
@@ -106,9 +111,11 @@ async function savedInRange(db: SupabaseClient, budgetId: number, transactions: 
 async function importedBefore(db: SupabaseClient, budgetId: number, hashes: string[], userId?: string) {
   const rows: Array<{ id: number; hash: string; account_id: number | null }> = [];
   // PostgREST puts the hashes in the URL. Fifty encoded Plaid hashes take about 3.8 KB.
-  for (const some of chunkValues([...new Set(hashes)], 50)) {
-    rows.push(
-      ...(await fetchAllPages(async (from, to) => {
+  const requests = chunkValues([...new Set(hashes)], 50);
+  // At most three hash lookups alongside the date lookup, even on a large upload.
+  for (const batch of chunkValues(requests, 3)) {
+    const pages = await Promise.all(batch.map(some =>
+      fetchAllPages(async (from, to) => {
         const query = db.from('imported_transactions').select('id, hash, account_id').in('hash', some);
         const { data, error } = await (userId
           ? query.eq('user_id', userId).or(`account_id.eq.${budgetId},account_id.is.null`)
@@ -118,8 +125,9 @@ async function importedBefore(db: SupabaseClient, budgetId: number, hashes: stri
           .range(from, to);
         if (error) throw error;
         return data || [];
-      }))
-    );
+      })
+    ));
+    for (const page of pages) rows.push(...page);
   }
   return rows;
 }
@@ -146,7 +154,9 @@ function byDateAndAmount(saved: SavedTransaction[]) {
   const index = new Map<string, SavedTransaction[]>();
   for (const row of saved) {
     const key = `${row.date}|${normalizeAmountKey(row.total_amount)}`;
-    index.set(key, [...(index.get(key) ?? []), row]);
+    const group = index.get(key);
+    if (group) group.push(row);
+    else index.set(key, [row]);
   }
   return index;
 }

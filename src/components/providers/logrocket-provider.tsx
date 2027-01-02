@@ -2,7 +2,6 @@
 
 import { useEffect } from "react"
 import LogRocket from "logrocket"
-import { createClient } from "@/lib/supabase/client"
 import type { User } from "@supabase/supabase-js"
 import { recordingOptions } from "@/lib/logrocket-options"
 
@@ -29,30 +28,24 @@ export function LogRocketProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // Set up user identification when auth state changes
+  // Identification is optional. Keep the auth SDK off the critical path
+  // for visitors and don't start an auth client just for disabled analytics.
   useEffect(() => {
-    const supabase = createClient()
-
-    // Get initial user
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user && logRocketInitialized) {
-        identifyUser(user)
-      }
-    })
-
-    // Listen for auth state changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user && logRocketInitialized) {
-        identifyUser(session.user)
-      }
-      // Note: LogRocket doesn't have a clear/identify(null) method
-      // User identification will persist until a new user is identified
-    })
+    if (!logRocketInitialized) return
+    let disposed = false
+    let unsubscribe: (() => void) | undefined
+    void import("@/lib/supabase/client").then(({ createClient }) => {
+      if (disposed) return
+      const { data: { subscription } } = createClient().auth.onAuthStateChange((_event, session) => {
+        // This includes Supabase's INITIAL_SESSION event on a full page load.
+        if (session?.user) identifyUser(session.user)
+      })
+      unsubscribe = () => subscription.unsubscribe()
+    }).catch(error => console.error("Failed to start user identification:", error))
 
     return () => {
-      subscription.unsubscribe()
+      disposed = true
+      unsubscribe?.()
     }
   }, [])
 

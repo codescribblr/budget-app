@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fraunces } from "next/font/google";
 import { BrandLogo } from "@/components/brand-logo";
 import { APP_NAME } from "@/lib/branding";
-import "@/components/new-look/new-look.css";
+import "@/components/new-look/shared-theme.css";
 import { comparisons } from "./comparisons";
 import { CampaignVisit } from "./campaign-visit";
 import styles from "./home.module.css";

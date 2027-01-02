@@ -55,6 +55,10 @@ describe("batch list duplicate counts", () => {
         ],
       }).mockResolvedValueOnce({ data: [] });
     const batches = await getQueuedImportBatches();
+    const fields = mock.select.mock.calls[0][0];
+    expect(fields).not.toMatch(/\*|csv_data|csv_analysis/);
+    expect(fields).toContain("revision");
+    expect(fields).toContain("original_data");
     expect(mock.eq).toHaveBeenCalledWith("account_id", 27);
     expect(mock.in).toHaveBeenCalledWith("status", ["pending", "reviewing"]);
     expect(mock.range.mock.calls).toEqual([

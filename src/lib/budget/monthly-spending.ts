@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
 
 /**
  * Compute spending per category for a calendar month.
@@ -15,44 +16,42 @@ export async function computeMonthlySpendingByCategory(
   const lastDay = new Date(year, monthIndex0 + 1, 0).getDate();
   const endDate = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
 
-  const { data: transactions, error } = await supabase
-    .from('transactions')
-    .select(`
-      transaction_type,
-      splits:transaction_splits(
-        category_id,
-        amount
-      )
-    `)
-    .eq('budget_account_id', budgetAccountId)
-    .gte('date', startDate)
-    .lte('date', endDate);
+  return spendingForRange(supabase, budgetAccountId, startDate, endDate, 'expense');
+}
 
-  if (error) {
-    throw error;
-  }
-
-  const spendingByCategory: Record<number, number> = {};
-
-  transactions?.forEach((transaction: any) => {
-    const transactionType = transaction.transaction_type || 'expense';
-    transaction.splits?.forEach((split: any) => {
-      const categoryId = split.category_id;
-      const amount = Number(split.amount);
-
-      if (!spendingByCategory[categoryId]) {
-        spendingByCategory[categoryId] = 0;
-      }
-
-      if (transactionType === 'expense') {
-        spendingByCategory[categoryId] += amount;
-      } else if (transactionType === 'income') {
-        spendingByCategory[categoryId] -= amount;
-      }
-    });
+/** Join each transaction to its splits in one read per page. Legacy transactions
+ * without a type count as expenses in monthly views and are ignored in YTD. */
+export async function spendingForRange(
+  supabase: SupabaseClient,
+  budgetAccountId: number,
+  startDate: string,
+  endDate: string,
+  missingType: 'expense' | null,
+): Promise<Record<number, number>> {
+  const transactions = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('transaction_type, splits:transaction_splits(category_id, amount)')
+      .eq('budget_account_id', budgetAccountId)
+      .gte('date', startDate)
+      .lte('date', endDate)
+      .order('id', { ascending: true })
+      .range(from, to);
+    if (error) throw error;
+    return data ?? [];
   });
 
-  return spendingByCategory;
+  const spending: Record<number, number> = {};
+  for (const transaction of transactions) {
+    const type = transaction.transaction_type || missingType;
+    for (const split of transaction.splits ?? []) {
+      const id = split.category_id;
+      spending[id] ??= 0;
+      if (type === 'expense') spending[id] += Number(split.amount);
+      else if (type === 'income') spending[id] -= Number(split.amount);
+    }
+  }
+  return spending;
 }
 
 export function getCurrentMonthKey(): string {

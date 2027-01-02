@@ -100,6 +100,17 @@ export const livingAfter = (facts: RetirementFacts, plan: RetirementPlan, change
 
 /** Walks through every year from this one. `shift` moves every growth rate but cash, in points a year. */
 export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0): Projection {
+  return runProjection(facts, plan, shift, true);
+}
+
+/** Trying many possible ages or changes only needs the first shortfall, never the chart or later years. */
+export function runsOutAt(facts: RetirementFacts, plan: RetirementPlan, shift = 0): number | null {
+  return runProjection(facts, plan, shift, false);
+}
+
+function runProjection(facts: RetirementFacts, plan: RetirementPlan, shift: number, details: true): Projection;
+function runProjection(facts: RetirementFacts, plan: RetirementPlan, shift: number, details: false): number | null;
+function runProjection(facts: RetirementFacts, plan: RetirementPlan, shift: number, details: boolean): Projection | number | null {
   const start = currentAge(facts), years = Math.max(1, plan.throughAge - start + 1), retires = facts.birthYear + plan.retirementAge;
   const most = mostGrowth(plan), rate = (growth: number | null) => Math.max(-100, Math.min(growth ?? plan.growth, most) + shift) / 100;
   // What investments earn is taxed each year, unless they're in an account where it isn't.
@@ -152,10 +163,10 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
       const spendable = cash + total("regular"), retirement = total("pretax") + total("health");
       return { spendable: real(spendable), retirement: real(retirement), property: real(property), leftOut: real(leftOut), debts: real(debts), netWorth: real(spendable + retirement + property + leftOut - debts) };
     };
-    today ??= own();
+    if (details) today ??= own();
 
     // Spending they set starts when work stops.
-    if (retired && plan.spending !== null && !points.at(-1)?.retired) living = plan.spending * 12;
+    if (retired && plan.spending !== null && (at === 0 || year - 1 < retires)) living = plan.spending * 12;
     const sales: Sale[] = [];
     let oneTime = amounts("one_time_expense");
     for (const event of events) {
@@ -169,13 +180,13 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
         const sale = sell(holding, saleTerms(holding, event, facts.year), from.value, loan, year, plan);
         fresh.regular.value += Math.max(0, sale.kept);
         oneTime += Math.max(0, -sale.kept);
-        sales.push({ ...sale, price: real(sale.price), fees: real(sale.fees), loan: real(sale.loan), tax: real(sale.tax), kept: real(sale.kept) });
+        if (details) sales.push({ ...sale, price: real(sale.price), fees: real(sale.fees), loan: real(sale.loan), tax: real(sale.tax), kept: real(sale.kept) });
       }
       from.value = 0;
       if (!running.has(holding.id)) living = Math.max(0, living - (event.costs ?? 0) * 12);
     }
     fresh.regular.value += amounts("windfall");
-    const owns = own();
+    const owns = details ? own() : null;
 
     const owing = active(), loanPayments = add(owing, ({ path }) => path.paid[at]);
     const rentals = [...running].some(([id]) => !sold.has(id)) ? Math.max(0, facts.rentalCosts - add(running, ([id, costs]) => (sold.has(id) ? costs : 0))) : 0;
@@ -232,7 +243,10 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
     // Somebody with a job who comes up short borrows, and pays it back from what they'd save. Without one, the money has run out.
     if (!retired) owed = need;
     const unmet = retired ? (need > 0.5 ? need : 0) : Math.max(0, need - before);
-    if (retired && unmet && runsOut === null) runsOut = age;
+    if (retired && unmet && runsOut === null) {
+      if (!details) return age;
+      runsOut = age;
+    }
     unpaid += retired ? real(unmet) : 0;
 
     cash *= 1 + plan.cashGrowth / 100;
@@ -254,6 +268,7 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
       fresh.regular.value += rest - back;
     }
 
+    if (!owns) continue;
     const costs = { living: real(living * prices), property: real(property), loans: real(loanPayments), health: real(health), oneTime: real(oneTime), tax: real(tax), penalty: real(penalty) };
     const fixed = real(steady + collected);
     points.push({
@@ -266,6 +281,7 @@ export function project(facts: RetirementFacts, plan: RetirementPlan, shift = 0)
       },
     });
   }
+  if (!details) return null;
   const left = (cash + total("regular") + total("pretax") + total("health") - owed) / (1 + plan.inflation / 100) ** years;
   return { today: today!, points, runsOut, margin: left - unpaid, claimAge: claims };
 }
