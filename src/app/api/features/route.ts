@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getUserSubscription, isPremiumUser } from '@/lib/subscription-utils';
 import { checkWriteAccess } from '@/lib/api-helpers';
 import { getActiveAccountId } from '@/lib/account-context';
@@ -130,12 +131,7 @@ const FEATURES = {
  */
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const { supabase } = await getAuthenticatedUser();
 
     // Check subscription status
     const accountId = await getActiveAccountId();
@@ -146,15 +142,13 @@ export async function GET() {
       );
     }
 
-    const subscription = await getUserSubscription(accountId);
+    const [subscription, { data: userFlags, error: flagsError }] = await Promise.all([
+      getUserSubscription(accountId),
+      supabase.from('user_feature_flags')
+        .select('feature_name, enabled, enabled_at, disabled_at, revision')
+        .eq('account_id', accountId),
+    ]);
     const hasPremium = isPremiumUser(subscription);
-
-    // Get account's feature flags
-
-    const { data: userFlags, error: flagsError } = await supabase
-      .from('user_feature_flags')
-      .select('feature_name, enabled, enabled_at, disabled_at, revision')
-      .eq('account_id', accountId);
 
     if (flagsError) {
       console.error('Error fetching feature flags:', flagsError);
@@ -179,6 +173,9 @@ export async function GET() {
 
     return NextResponse.json({ features, hasPremium, accountId });
   } catch (error: any) {
+    if (error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     console.error('Error in GET /api/features:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

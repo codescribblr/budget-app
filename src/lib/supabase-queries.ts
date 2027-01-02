@@ -21,23 +21,52 @@ import type {
 } from './types';
 import { calculateAggregateMonthlyNetIncome } from './income-calculations';
 import { calculateGoalProgress, calculateGoalStatus } from './goals/calculations';
-import { applyEnvelopeGoalProgress, sumCategorizedSpendingByCategory } from './goals/envelope-progress';
+import { applyEnvelopeGoalProgress, getEnvelopeGoalDetails, sumCategorizedSpendingByCategory } from './goals/envelope-progress';
 import { getActiveAccountId } from './account-context';
 import { getExternalApiAuthOverride } from './external-api-overrides';
 import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { logBalanceChange } from './audit/category-balance-audit';
 import { getCreditCardBalanceOwed } from './credit-card-balance';
 import { calculateBudgetTotals } from './budget-totals';
 import { resolveMerchantDisplayName } from './merchant-grouping';
 import { cents } from './new-look';
 import { placeTags } from './split-tags';
+import { reviewQuery } from './transaction-review-query';
 import { fetchAllPages } from './supabase/fetch-all-pages';
 
 // =====================================================
 // HELPER: Get authenticated user
 // =====================================================
-// Cache the authenticated user per request to avoid repeated auth calls
-export const getAuthenticatedUser = cache(async () => {
+// React's cache covers component renders. In API handlers, key the pending
+// verification by Next's request-local cookie store, never by its contents.
+// A new request (even with identical cookies) always verifies the user again.
+const verification = new WeakMap<object, ReturnType<typeof verifySession>>();
+
+async function verifySession() {
+  const supabase = await createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) throw new Error('Unauthorized');
+  return { supabase, user };
+}
+
+const sessionUser = cache(async () => {
+  let store;
+  try {
+    store = await cookies();
+  } catch {
+    // Outside an HTTP request there is no safe key. Always verify directly.
+    return verifySession();
+  }
+  let pending = verification.get(store);
+  if (!pending) {
+    pending = verifySession();
+    verification.set(store, pending);
+  }
+  return pending;
+});
+
+export async function getAuthenticatedUser() {
   const authOverride = getExternalApiAuthOverride();
   if (authOverride) {
     const { data, error } = await authOverride.supabase.auth.admin.getUserById(
@@ -52,15 +81,8 @@ export const getAuthenticatedUser = cache(async () => {
     };
   }
 
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new Error('Unauthorized');
-  }
-
-  return { supabase, user };
-});
+  return sessionUser();
+}
 
 // =====================================================
 // CATEGORIES
@@ -1302,45 +1324,40 @@ export async function deleteIncomeStream(id: number): Promise<void> {
 // =====================================================
 
 export async function getDashboardSummary(): Promise<DashboardSummary> {
-  const { supabase, user } = await getAuthenticatedUser();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
-  if (!accountId) {
-    throw new Error('No budget is open');
+  if (!accountId) throw new Error('No budget is open');
+  return (await readDashboardData(supabase, accountId)).summary;
+}
+
+/** Use the same rows for displayed balances and totals, including archived
+ * envelopes in the totals. The caller verifies the budget before reading. */
+export async function readDashboardData(supabase: SupabaseClient, accountId: number) {
+  function rows<T>(table: string, orderBy: string, fields = '*') {
+    return fetchAllPages<T>(async (from, to) => {
+      let query = supabase.from(table).select(fields).eq('account_id', accountId);
+      if (orderBy !== 'id') query = query.order(orderBy);
+      const { data, error } = await query.order('id').range(from, to);
+      if (error) throw error;
+      return (data ?? []) as T[];
+    });
   }
 
-  // Get all categories
-  const { data: categories, error: catError } = await supabase
-    .from('categories')
-    .select('*')
-    .eq('account_id', accountId)
-    .order('sort_order');
+  const [categories, accounts, cards, pendingChecks, monthlyNetIncome] = await Promise.all([
+    rows<Category>('categories', 'sort_order'),
+    rows<Account>('accounts', 'name'),
+    rows<CreditCard>('credit_cards', 'name'),
+    rows<Pick<PendingCheck, 'amount' | 'type'>>('pending_checks', 'id', 'amount,type'),
+    readDashboardMonthlyIncome(supabase, accountId),
+  ]);
+  const summary: DashboardSummary = {
+    ...calculateBudgetTotals({ accounts, categories, creditCards: cards, pendingChecks }),
+    monthly_net_income: monthlyNetIncome,
+  };
+  return { accounts, cards, categories, summary };
+}
 
-  if (catError) throw catError;
-
-  // Get all accounts
-  const { data: accounts, error: accError } = await supabase
-    .from('accounts')
-    .select('*')
-    .eq('account_id', accountId);
-
-  if (accError) throw accError;
-
-  // Get all credit cards
-  const { data: creditCards, error: ccError } = await supabase
-    .from('credit_cards')
-    .select('*')
-    .eq('account_id', accountId);
-
-  if (ccError) throw ccError;
-
-  // Get all pending checks
-  const { data: pendingChecks, error: pcError } = await supabase
-    .from('pending_checks')
-    .select('*')
-    .eq('account_id', accountId);
-
-  if (pcError) throw pcError;
-
+async function readDashboardMonthlyIncome(supabase: SupabaseClient, accountId: number) {
   // Get income streams for income calculation
   let monthlyNetIncome: number;
   const { data: streamRows, error: streamsError } = await supabase
@@ -1363,15 +1380,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     monthlyNetIncome = calculateMonthlyNetIncome(settingsObj);
   }
 
-  return {
-    ...calculateBudgetTotals({
-      accounts: accounts as Account[],
-      categories: categories as Category[],
-      creditCards: creditCards as CreditCard[],
-      pendingChecks: pendingChecks as PendingCheck[],
-    }),
-    monthly_net_income: monthlyNetIncome,
-  };
+  return monthlyNetIncome;
 }
 
 // Helper function to calculate monthly net income from settings
@@ -1660,193 +1669,47 @@ export async function getTransactionsPaginated(
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No budget is open');
 
-  // Build base query
-  let query = supabase
-    .from('transactions')
-    .select(TRANSACTION_FIELDS, { count: 'exact' })
-    .eq('budget_account_id', accountId);
+  // Filter inside the same count/page query as the new interface. The inner
+  // joins are separate from the display fields, so all splits and tags survive.
+  let query = reviewQuery(supabase, accountId, {
+    startDate: startDate || null,
+    endDate: endDate || null,
+    categories: categoryIds,
+    tags: [...new Set(tagIds)],
+    merchants: merchantGroupIds,
+    types: transactionTypes,
+    accounts: accountIds,
+    cards: creditCardIds,
+    attention: 'all',
+    q: '',
+  }, TRANSACTION_FIELDS, true);
+  // Classic search supports wildcards and matches just the description.
+  if (searchQuery?.trim()) query = query.ilike('description', `%${searchQuery.trim()}%`);
 
-  // Apply date filters
-  if (startDate) {
-    query = query.gte('date', startDate);
-  }
-  if (endDate) {
-    query = query.lte('date', endDate);
-  }
-
-  // Apply merchant group filters
-  if (merchantGroupIds.length > 0) {
-    query = query.in('merchant_group_id', merchantGroupIds);
-  }
-
-  // Apply transaction type filters
-  if (transactionTypes.length > 0) {
-    query = query.in('transaction_type', transactionTypes);
-  }
-
-  // Apply account filters
-  if (accountIds.length > 0 && creditCardIds.length > 0) {
-    // If both accounts and credit cards, use OR logic
-    query = query.or(`account_id.in.(${accountIds.join(',')}),credit_card_id.in.(${creditCardIds.join(',')})`);
-  } else if (accountIds.length > 0) {
-    query = query.in('account_id', accountIds);
-  } else if (creditCardIds.length > 0) {
-    query = query.in('credit_card_id', creditCardIds);
-  }
-
-  // Apply search query (description search)
-  if (searchQuery && searchQuery.trim().length > 0) {
-    query = query.ilike('description', `%${searchQuery.trim()}%`);
+  const ascending = sortDirection === 'asc';
+  switch (sortBy) {
+    case 'date':
+      query = query.order('date', { ascending }).order('created_at', { ascending });
+      break;
+    case 'description':
+      query = query.order('description', { ascending }).order('date', { ascending: false });
+      break;
+    case 'amount':
+      query = query.order('total_amount', { ascending }).order('date', { ascending: false });
+      break;
+    case 'merchant':
+      query = query.order('merchant_group_id', { ascending }).order('date', { ascending: false });
+      break;
   }
 
-  // If category or tag filters are active, we need to filter before pagination
-  // First, get all matching transaction IDs
-  let transactionIdsToFetch: number[] | null = null;
-  let finalTotal = 0;
-  
-  if (categoryIds.length > 0 || tagIds.length > 0) {
-    // Fetch all matching transaction IDs first (without pagination)
-    // Build a separate query for counting (we don't need the count here, just the IDs)
-    // Apply ordering to ensure we get the most recent transactions first
-    const ascending = sortDirection === 'asc';
-    let idQuery = query.select('id');
-    
-    // Apply the same ordering as the final query to ensure consistency
-    switch (sortBy) {
-      case 'date':
-        idQuery = idQuery.order('date', { ascending }).order('created_at', { ascending });
-        break;
-      case 'description':
-        idQuery = idQuery.order('description', { ascending }).order('date', { ascending: false });
-        break;
-      case 'amount':
-        idQuery = idQuery.order('total_amount', { ascending }).order('date', { ascending: false });
-        break;
-      case 'merchant':
-        idQuery = idQuery.order('merchant_group_id', { ascending }).order('date', { ascending: false });
-        break;
-    }
-    
-    const { data: allMatchingTransactions, error: countError } = await idQuery
-      .limit(50000); // Reasonable limit
-    
-    if (countError) throw countError;
-    
-    if (!allMatchingTransactions || allMatchingTransactions.length === 0) {
-      return {
-        transactions: [],
-        total: 0,
-        page,
-        pageSize,
-        totalPages: 0,
-      };
-    }
-    
-    const allIds = allMatchingTransactions.map((t: any) => t.id);
-    
-    // Get splits and tags for all matching transactions
-    const [splitsResult, tagsResult] = await Promise.all([
-      categoryIds.length > 0 
-        ? supabase.from('transaction_splits').select('transaction_id').in('transaction_id', allIds).in('category_id', categoryIds)
-        : Promise.resolve({ data: null, error: null }),
-      tagIds.length > 0
-        ? supabase.from('transaction_tags').select('transaction_id, tag_id').in('transaction_id', allIds).in('tag_id', tagIds)
-        : Promise.resolve({ data: null, error: null }),
-    ]);
-    
-    // Filter IDs based on category/tag filters
-    let filteredIds = new Set(allIds);
-    
-    if (categoryIds.length > 0 && splitsResult.data) {
-      const transactionIdsWithCategories = new Set(splitsResult.data.map((s: any) => s.transaction_id));
-      filteredIds = new Set([...filteredIds].filter(id => transactionIdsWithCategories.has(id)));
-    }
-    
-    if (tagIds.length > 0 && tagsResult.data) {
-      // For tags, transaction must have ALL selected tags (AND logic)
-      // A tag can be on several parts of one transaction, so count each tag once.
-      const tagsByTransaction = new Map<number, Set<number>>();
-      tagsResult.data.forEach((tt: any) => {
-        tagsByTransaction.set(tt.transaction_id, (tagsByTransaction.get(tt.transaction_id) ?? new Set()).add(tt.tag_id));
-      });
-      filteredIds = new Set([...filteredIds].filter(id => tagsByTransaction.get(id)?.size === tagIds.length));
-    }
-    
-    transactionIdsToFetch = Array.from(filteredIds);
-    finalTotal = transactionIdsToFetch.length;
-    
-    // Now rebuild query to fetch only the filtered IDs, with sorting and pagination
-    query = supabase
-      .from('transactions')
-      .select(TRANSACTION_FIELDS)
-      .eq('budget_account_id', accountId)
-      .in('id', transactionIdsToFetch);
-    
-    // Reapply sorting (ascending already defined above)
-    switch (sortBy) {
-      case 'date':
-        query = query.order('date', { ascending }).order('created_at', { ascending });
-        break;
-      case 'description':
-        query = query.order('description', { ascending }).order('date', { ascending: false });
-        break;
-      case 'amount':
-        query = query.order('total_amount', { ascending }).order('date', { ascending: false });
-        break;
-      case 'merchant':
-        query = query.order('merchant_group_id', { ascending }).order('date', { ascending: false });
-        break;
-    }
-    
-    // Apply pagination
-    const offset = (page - 1) * pageSize;
-    query = query.range(offset, offset + pageSize - 1);
-  } else {
-    // No category/tag filters - can use normal pagination
-    const ascending = sortDirection === 'asc';
-    switch (sortBy) {
-      case 'date':
-        query = query.order('date', { ascending }).order('created_at', { ascending });
-        break;
-      case 'description':
-        query = query.order('description', { ascending }).order('date', { ascending: false });
-        break;
-      case 'amount':
-        query = query.order('total_amount', { ascending }).order('date', { ascending: false });
-        break;
-      case 'merchant':
-        query = query.order('merchant_group_id', { ascending }).order('date', { ascending: false });
-        break;
-    }
-    
-    // Apply pagination
-    const offset = (page - 1) * pageSize;
-    query = query.range(offset, offset + pageSize - 1);
-  }
+  const offset = (page - 1) * pageSize;
+  const { data: transactions, error, count } = await query
+    .order('id', { ascending })
+    .range(offset, offset + pageSize - 1);
+  if (error) throw error;
 
-  // Execute query
-  const { data: transactions, error: txError, count } = await query;
-  
-  if (!transactionIdsToFetch) {
-    finalTotal = count || 0;
-  }
-
-  if (txError) throw txError;
-
-  if (!transactions || transactions.length === 0) {
-    return {
-      transactions: [],
-      total: count || 0,
-      page,
-      pageSize,
-      totalPages: Math.ceil((count || 0) / pageSize),
-    };
-  }
-
-  const transactionsWithSplits = transactions.map(toTransactionWithSplits);
-
-  // Category and tag filters are already applied before pagination (if they were active)
-  // No need to filter again here
+  const finalTotal = count ?? 0;
+  const transactionsWithSplits = (transactions ?? []).map(toTransactionWithSplits);
 
   // Apply merchant sorting if needed (since merchant is a relation)
   if (sortBy === 'merchant') {
@@ -2169,10 +2032,16 @@ export async function getAllGoals({ readOnly = false } = {}): Promise<GoalWithDe
 }
 
 export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
-  const { supabase, user } = await getAuthenticatedUser();
+  const { supabase } = await getAuthenticatedUser();
   const accountId = await getActiveAccountId();
   if (!accountId) throw new Error('No budget is open');
-  
+  return (await readGoalProgress(supabase, accountId, id, false))?.goal ?? null;
+}
+
+/** The progress page needs every entry. Other goal reads need only a sum. */
+export async function readGoalProgress(
+  supabase: SupabaseClient, accountId: number, id: number, includeBreakdown = true,
+) {
   const { data: goal, error } = await selectGoals(supabase, accountId)
     .eq('id', id)
     .single();
@@ -2184,15 +2053,20 @@ export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
   
   if (!goal) return null;
   
+  const details = includeBreakdown && goal.goal_type === 'envelope'
+    ? await getEnvelopeGoalDetails(supabase, goal.linked_category_id, goal.linked_category?.current_balance || 0, accountId)
+    : null;
   let currentBalance = 0;
   let envelopeLeftover: number | null = null;
   let categorizedSpending: number | null = null;
   if (goal.goal_type === 'envelope' && goal.linked_category) {
-    const envelopeSpending = await sumCategorizedSpendingByCategory(
-      supabase,
-      goal.linked_category_id ? [goal.linked_category_id] : [],
-      accountId
-    );
+    const envelopeSpending = details
+      ? { [goal.linked_category_id]: details.spending }
+      : await sumCategorizedSpendingByCategory(
+          supabase,
+          goal.linked_category_id ? [goal.linked_category_id] : [],
+          accountId
+        );
     envelopeLeftover = Math.max(0, Number(goal.linked_category.current_balance) || 0);
     categorizedSpending = envelopeSpending[goal.linked_category_id] || 0;
     currentBalance = applyEnvelopeGoalProgress(
@@ -2216,7 +2090,7 @@ export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
   const progress = calculateGoalProgress(goal, currentBalance);
   const status = calculateGoalStatus(goal, currentBalance);
   
-  return {
+  const result: GoalWithDetails = {
     ...goal,
     linked_credit_card: goal.linked_credit_card || null,
     linked_loan: goal.linked_loan || null,
@@ -2233,6 +2107,7 @@ export async function getGoalById(id: number): Promise<GoalWithDetails | null> {
     linked_account: goal.linked_account || null,
     linked_category: goal.linked_category || null,
   };
+  return { goal: result, progress, breakdown: details?.breakdown ?? null };
 }
 
 export async function createGoal(data: CreateGoalRequest): Promise<GoalWithDetails> {

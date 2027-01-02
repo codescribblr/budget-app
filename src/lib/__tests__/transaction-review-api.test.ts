@@ -121,6 +121,37 @@ describe("transaction review endpoint", () => {
       income: 0,
     });
   });
+  it("bounds concurrent reads and includes rows added after the count", async () => {
+    let rowCount = 5001;
+    let active = 0, peak = 0;
+    const from = () => {
+      let list = false;
+      const q = {
+        select: (fields: string) => { list = fields.startsWith("*"); return q; },
+        eq: () => q,
+        order: () => q,
+        range: async (start: number) => {
+          if (list) return { data: [], count: 5000, error: null };
+          peak = Math.max(peak, ++active);
+          await Promise.resolve();
+          active--;
+          return {
+            data: Array.from({ length: Math.min(1000, rowCount - start) }, (_, i) => ({
+              id: start + i, total_amount: 1, transaction_type: "expense",
+            })),
+            error: null,
+          };
+        },
+      };
+      return q;
+    };
+    mock.auth.mockResolvedValue({ supabase: { from } });
+    const read = async () => (await GET(new NextRequest("http://localhost/api/transactions/review"))).json();
+    expect(await read()).toMatchObject({ total: 5001, summary: { count: 5001, expenses: 5001 } });
+    expect(peak).toBe(3);
+    rowCount = 1002;
+    expect(await read()).toMatchObject({ total: 1002, summary: { count: 1002, expenses: 1002 } });
+  });
   it("fails the whole response when a later summary page fails", async () => {
     const db = database(true);
     mock.auth.mockResolvedValue({ supabase: db });

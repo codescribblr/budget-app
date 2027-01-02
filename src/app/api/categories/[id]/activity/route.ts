@@ -31,16 +31,28 @@ export async function GET(
     const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
     const endDate = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
 
-    // Last activity: Get the most recent audit log entry for this category
-    // This captures all activity types (transactions, manual edits, allocations, transfers, etc.)
-    const { data: lastAuditRecord, error: lastAuditError } = await supabase
-      .from('category_balance_audit')
-      .select('created_at, transaction_id, metadata')
-      .eq('category_id', categoryId)
-      .eq('account_id', accountId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Count parent transactions, so two splits on the same envelope count once.
+    // A head-only exact count also covers months beyond the row limit.
+    const [
+      { data: lastAuditRecord, error: lastAuditError },
+      { count, error: countError },
+    ] = await Promise.all([
+      supabase.from('category_balance_audit')
+        .select('created_at, transaction_id, metadata')
+        .eq('category_id', categoryId)
+        .eq('account_id', accountId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase.from('transactions')
+        .select('id, transaction_splits!inner(category_id)', { count: 'exact', head: true })
+        .eq('transaction_splits.category_id', categoryId)
+        .eq('budget_account_id', accountId)
+        .gte('date', startDate)
+        .lte('date', endDate),
+    ]);
+    if (countError) throw countError;
+    if (count == null) throw new Error('Transaction count unavailable');
 
     if (lastAuditError) {
       console.error('Error fetching last audit record:', lastAuditError);
@@ -89,27 +101,9 @@ export async function GET(
       }
     }
 
-    // Count distinct transactions this month for this category
-    // We need to count transactions, not splits, to match the report view
-    const { data: transactionData, error: countError } = await supabase
-      .from('transaction_splits')
-      .select('transaction_id, transactions!inner(id, date, budget_account_id)')
-      .eq('category_id', categoryId)
-      .eq('transactions.budget_account_id', accountId)
-      .gte('transactions.date', startDate)
-      .lte('transactions.date', endDate);
-
-    if (countError) throw countError;
-
-    // Count distinct transactions (a transaction may have multiple splits for the same category)
-    const distinctTransactionIds = new Set(
-      transactionData?.map((split: any) => split.transaction_id) || []
-    );
-    const count = distinctTransactionIds.size;
-
     return NextResponse.json({
       lastTransactionDate,
-      monthTransactionCount: count ?? 0,
+      monthTransactionCount: count,
     });
   } catch (error: any) {
     console.error('Error fetching category activity:', error);

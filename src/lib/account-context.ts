@@ -54,8 +54,8 @@ async function requestedBudget(): Promise<string | null> {
 }
 
 /** The tab named a budget this person can't open. It gets no budget, never a different one. */
-export async function tabBudgetUnavailable(): Promise<boolean> {
-  return (await requestedBudget()) !== null && (await getActiveAccountId()) === null;
+export async function tabBudgetUnavailable(active?: number | null): Promise<boolean> {
+  return (await requestedBudget()) !== null && (active === undefined ? await getActiveAccountId() : active) === null;
 }
 
 /**
@@ -147,24 +147,23 @@ export async function forgetBudget(): Promise<void> {
 export async function getUserAccounts(): Promise<AccountMembership[]> {
   const { supabase, user } = await getAuthenticatedUser();
   
-  // Get owned accounts first (owners might not be in account_users). Oldest first, so the menu never changes order.
-  const { data: ownedAccounts, error: ownedError } = await supabase
-    .from('budget_accounts')
-    .select('id, public_id, name, color, owner_id, revision')
-    .eq('owner_id', user.id)
-    .is('deleted_at', null)
-    .order('id', { ascending: true });
-  if (ownedError) throw ownedError;
-  
-  // Get account_users entries for this user
-  const { data: accountUsers, error: usersError } = await supabase
-    .from('account_users')
-    .select('account_id, role')
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .order('account_id', { ascending: true });
-  if (usersError) throw usersError;
-  
+  // Neither list depends on the other. Still present owned budgets first, oldest first.
+  const [owned, shared] = await Promise.all([
+    supabase.from('budget_accounts')
+      .select('id, public_id, name, color, owner_id, revision')
+      .eq('owner_id', user.id)
+      .is('deleted_at', null)
+      .order('id', { ascending: true }),
+    supabase.from('account_users')
+      .select('account_id, role')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .order('account_id', { ascending: true }),
+  ]);
+  if (owned.error) throw owned.error;
+  if (shared.error) throw shared.error;
+  const ownedAccounts = owned.data, accountUsers = shared.data;
+
   const memberships: AccountMembership[] = [];
   const ownedAccountIds = new Set<number>();
   

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/supabase-queries';
 import { getActiveAccountId } from '@/lib/account-context';
+import { chunkValues } from '@/lib/supabase/fetch-all-pages';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { envelopeActivityGroups, envelopeActivityTypes, type EnvelopeActivityGroup } from '@/lib/envelope-activity';
 
@@ -21,7 +22,7 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid category ID' }, { status: 400 });
     }
 
-    const { supabase } = await getAuthenticatedUser();
+    const { supabase, user } = await getAuthenticatedUser();
     const accountId = await getActiveAccountId();
     
     if (!accountId) {
@@ -72,48 +73,43 @@ export async function GET(
       );
     }
 
-    // Fetch related transactions if any exist
-    const transactionIds = (auditRecords || [])
-      .map((r: any) => r.transaction_id)
-      .filter((id: any): id is number => id !== null && id !== undefined);
-    
-    let transactionsMap = new Map<number, any>();
-    if (transactionIds.length > 0) {
-      const { data: transactions } = await supabase
-        .from('transactions')
-        .select('id, description, date, total_amount, transaction_type')
-        .in('id', transactionIds)
-        .eq('budget_account_id', accountId);
-      
-      if (transactions) {
-        transactions.forEach((tx: any) => {
-          transactionsMap.set(tx.id, tx);
-        });
-      }
-    }
-
-    // Fetch user emails using service role client
+    const transactionIds = new Set<number>();
     const userIds = new Set<string>();
-    (auditRecords || []).forEach((record: any) => {
-      if (record.user_id) {
-        userIds.add(record.user_id);
-      }
-    });
-
     const userEmailMap = new Map<string, string>();
-    if (userIds.size > 0) {
-      const adminSupabase = createServiceRoleClient();
-      for (const userId of userIds) {
-        try {
-          const { data: userData, error: userError } = await adminSupabase.auth.admin.getUserById(userId);
-          if (!userError && userData?.user?.email) {
-            userEmailMap.set(userId, userData.user.email);
-          }
-        } catch (err) {
-          console.error(`Error fetching user ${userId}:`, err);
-        }
-      }
+    for (const record of auditRecords ?? []) {
+      if (record.transaction_id != null) transactionIds.add(record.transaction_id);
+      if (!record.user_id) continue;
+      // The authenticated user was verified for this request.
+      if (record.user_id === user.id && user.email) userEmailMap.set(user.id, user.email);
+      else userIds.add(record.user_id);
     }
+
+    // Only look up users on the authorized page. Bound concurrent auth reads
+    // for a shared budget and overlap them with the transaction query.
+    const readEmails = async () => {
+      if (!userIds.size) return;
+      const admin = createServiceRoleClient();
+      for (const batch of chunkValues([...userIds], 4)) {
+        await Promise.all(batch.map(async userId => {
+          try {
+            const { data, error } = await admin.auth.admin.getUserById(userId);
+            if (!error && data?.user?.email) userEmailMap.set(userId, data.user.email);
+          } catch (err) {
+            console.error(`Error fetching user ${userId}:`, err);
+          }
+        }));
+      }
+    };
+    const [{ data: transactions }] = await Promise.all([
+      transactionIds.size
+        ? supabase.from('transactions')
+            .select('id, description, date, total_amount, transaction_type')
+            .in('id', [...transactionIds])
+            .eq('budget_account_id', accountId)
+        : { data: [] },
+      readEmails(),
+    ]);
+    const transactionsMap = new Map((transactions ?? []).map(tx => [tx.id, tx]));
 
     // Format the response
     const formattedRecords = (auditRecords || []).map((record: any) => {

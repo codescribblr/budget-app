@@ -84,7 +84,7 @@ export function envelopeReport(ledger: SpendingLedger, coverage: Coverage, id: n
     })).sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name)),
     // With only a few purchases, none of them can be unusual yet.
     standouts: amounts.length < 8 ? [] : bought.filter((e) => e[5] >= unusual).slice(0, 5).map(note),
-    analysis: everyday(envelope) ? (analyzeEnvelopes(ledger, coverage, 6).get(id) ?? null) : null,
+    analysis: everyday(envelope) ? (analyzeEnvelopes(ledger, coverage, 6, [envelope], all).get(id) ?? null) : null,
     year: envelope.type === "annual" && !envelope.goal && !envelope.archived ? yearProgress(ledger, coverage, envelope) : null,
   };
 }

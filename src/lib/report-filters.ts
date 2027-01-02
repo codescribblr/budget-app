@@ -11,3 +11,19 @@ export function merchantReportTransactionIds(
     .filter(t => includeSystemCategories || !t.splits.some(s => systemIds.has(s.category_id)))
     .map(t => t.id);
 }
+
+/** Build the selected envelope's descriptions once, then check each merchant against them. */
+export function merchantsForCategory<T extends { patterns: string[] }>(
+  merchants: T[],
+  transactions: Pick<TransactionWithSplits, "description" | "splits">[],
+  selectedCategoryId?: number | null,
+) {
+  if (!selectedCategoryId || !merchants.length) return merchants;
+  const descriptions = new Set<string>();
+  for (const transaction of transactions) {
+    if (transaction.splits.some((split) => split.category_id === selectedCategoryId)) {
+      descriptions.add(transaction.description);
+    }
+  }
+  return merchants.filter(({ patterns }) => patterns.some((pattern) => descriptions.has(pattern)));
+}

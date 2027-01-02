@@ -1,3 +1,4 @@
+import { fetchAllPages } from '@/lib/supabase/fetch-all-pages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MerchantGroup, MerchantMapping, MerchantGroupWithStats } from '@/lib/types';
 import { getActiveAccountId } from '@/lib/account-context';
@@ -33,54 +34,53 @@ export async function getMerchantGroupsWithStats(): Promise<MerchantGroupWithSta
   const accountId = await getActiveAccountId();
   if (!accountId) return [];
 
-  // Get all merchant groups with global merchant info
-  const { data: groups, error: groupsError } = await supabase
-    .from('merchant_groups')
-    .select(`
-      *,
-      global_merchants (
-        display_name,
-        logo_url,
-        icon_name,
-        status
-      )
-    `)
-    .eq('user_id', user.id)
-    .eq('account_id', accountId)
-    .order('display_name');
+  const [groups, mappings, transactions] = await Promise.all([
+    fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase.from('merchant_groups')
+        .select('*, global_merchants (display_name, logo_url, icon_name, status)')
+        .eq('user_id', user.id).eq('account_id', accountId)
+        .order('display_name').order('id').range(from, to);
+      if (error) throw error;
+      return data;
+    }),
+    fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase.from('merchant_mappings')
+        .select('merchant_group_id, pattern, is_automatic')
+        .eq('user_id', user.id).eq('account_id', accountId).order('id').range(from, to);
+      if (error) throw error;
+      return data;
+    }),
+    fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase.from('transactions')
+        .select('description, total_amount, transaction_type')
+        .eq('budget_account_id', accountId).order('id').range(from, to);
+      if (error) throw error;
+      return data;
+    }),
+  ]);
 
-  if (groupsError) throw groupsError;
-  if (!groups) return [];
+  // A description can match several groups, but only once within each.
+  const patterns = new Map<string, Set<number>>();
+  const stats = new Map<number, { count: number; amount: number; patterns: number; manual: boolean }>();
+  for (const { merchant_group_id: id, pattern, is_automatic } of mappings) {
+    const ids = patterns.get(pattern) ?? new Set<number>();
+    const group = stats.get(id) ?? { count: 0, amount: 0, patterns: 0, manual: false };
+    if (!ids.has(id)) group.patterns++;
+    if (!is_automatic) group.manual = true;
+    ids.add(id);
+    patterns.set(pattern, ids);
+    stats.set(id, group);
+  }
+  for (const transaction of transactions) {
+    for (const id of patterns.get(transaction.description) ?? []) {
+      const group = stats.get(id)!;
+      group.count++;
+      group.amount += Number(transaction.total_amount) * (transaction.transaction_type === 'income' ? -1 : 1);
+    }
+  }
 
-  // Get mappings for each group
-  const { data: mappings, error: mappingsError } = await supabase
-    .from('merchant_mappings')
-    .select('merchant_group_id, pattern, is_automatic')
-    .eq('user_id', user.id)
-    .eq('account_id', accountId);
-
-  if (mappingsError) throw mappingsError;
-
-  // Get transactions to calculate stats
-  const { data: transactions, error: transactionsError } = await supabase
-    .from('transactions')
-    .select('description, total_amount, transaction_type')
-    .eq('budget_account_id', accountId);
-
-  if (transactionsError) throw transactionsError;
-
-  // Build stats for each group
-  const groupsWithStats: MerchantGroupWithStats[] = groups.map(group => {
-    const groupMappings = mappings?.filter(m => m.merchant_group_id === group.id) || [];
-    const patterns = new Set(groupMappings.map(m => m.pattern));
-    
-    // Find transactions matching this group's patterns
-    const groupTransactions = transactions?.filter(t => patterns.has(t.description)) || [];
-    const netTotal = groupTransactions.reduce((sum, t) => {
-      const multiplier = (t.transaction_type || 'expense') === 'income' ? -1 : 1;
-      return sum + (Number(t.total_amount) * multiplier);
-    }, 0);
-    
+  return groups.map(group => {
+    const totals = stats.get(group.id);
     // Extract global merchant info
     const globalMerchant = Array.isArray(group.global_merchants)
       ? group.global_merchants[0]
@@ -94,17 +94,15 @@ export async function getMerchantGroupsWithStats(): Promise<MerchantGroupWithSta
     return {
       ...group,
       display_name: displayName,
-      transaction_count: groupTransactions.length,
-      total_amount: netTotal,
-      unique_patterns: patterns.size,
-      has_manual_mappings: groupMappings.some(m => !m.is_automatic),
+      transaction_count: totals?.count ?? 0,
+      total_amount: totals?.amount ?? 0,
+      unique_patterns: totals?.patterns ?? 0,
+      has_manual_mappings: totals?.manual ?? false,
       // Add global merchant logo/icon info
       logo_url: hasActiveGlobalMerchant ? globalMerchant.logo_url : null,
       icon_name: hasActiveGlobalMerchant ? globalMerchant.icon_name : null,
     };
   });
-
-  return groupsWithStats;
 }
 
 /**

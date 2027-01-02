@@ -1,10 +1,7 @@
-/**
- * Comprehensive merchant/brand icons from react-icons Simple Icons (Si prefix)
- * Dynamically loads all available Simple Icons for maximum coverage
- */
+import { createElement, type SVGProps } from 'react';
+import catalog from '../../public/merchant-icons/index.json';
 
-// Import all Simple Icons - we'll dynamically access them
-import * as SiIcons from 'react-icons/si';
+const positions = new Map(catalog.names.map((name, index) => [name, index]));
 
 export interface MerchantIcon {
   name: string; // Component name (e.g., 'SiAmazon')
@@ -103,30 +100,11 @@ function generateKeywords(componentName: string, displayName: string): string[] 
   return Array.from(new Set(keywords.filter(k => k.length > 0)));
 }
 
-/**
- * Get all available Simple Icons dynamically
- * This extracts all exported icons from react-icons/si
- */
 function getAllSimpleIcons(): MerchantIcon[] {
-  const icons: MerchantIcon[] = [];
-  
-  // Iterate through all exports from react-icons/si
-  for (const [key, value] of Object.entries(SiIcons)) {
-    // Only include components that start with 'Si' and are React components
-    if (key.startsWith('Si') && typeof value === 'function') {
-      const displayName = componentNameToDisplayName(key);
-      const keywords = generateKeywords(key, displayName);
-      
-      icons.push({
-        name: key,
-        displayName,
-        keywords,
-      });
-    }
-  }
-  
-  // Sort alphabetically by display name
-  return icons.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return catalog.names.map(name => {
+    const displayName = componentNameToDisplayName(name);
+    return { name, displayName, keywords: generateKeywords(name, displayName) };
+  }).sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /**
@@ -148,12 +126,14 @@ export function getAllMerchantIcons(): MerchantIcon[] {
  * Get the icon component by name
  */
 export function getIconComponent(iconName: string) {
-  if (!iconName || !iconName.startsWith('Si')) {
-    return null;
-  }
-  
-  // @ts-ignore - dynamic access to icon components
-  return SiIcons[iconName] || null;
+  const position = positions.get(iconName);
+  if (position === undefined) return null;
+  const sheet = catalog.sheets[Math.floor(position / catalog.size)];
+  const href = `/merchant-icons/${sheet}#${iconName}`;
+  return function MerchantGlyph(props: SVGProps<SVGSVGElement>) {
+    return createElement('svg', { role: 'img', fill: 'currentColor', width: '1em', height: '1em', ...props },
+      createElement('use', { href }));
+  };
 }
 
 /**

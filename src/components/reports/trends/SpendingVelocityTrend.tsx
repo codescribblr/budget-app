@@ -4,65 +4,15 @@ import { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
-import type { TransactionWithSplits, Category } from '@/lib/types';
+import type { SpendingMonth } from './monthly';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, Area, ComposedChart } from 'recharts';
 
-interface SpendingVelocityTrendProps {
-  transactions: TransactionWithSplits[];
-  categories: Category[];
-}
-
-export default function SpendingVelocityTrend({ transactions, categories }: SpendingVelocityTrendProps) {
-  const chartData = useMemo(() => {
-    // Group transactions by month
-    const monthlyData = new Map<string, { total: number; days: number }>();
-
-    transactions.forEach(transaction => {
-      const date = new Date(transaction.date + 'T00:00:00');
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-      // Sum only splits that are NOT in system or buffer categories
-      // Expenses add, income subtracts
-      const nonSystemTotal = transaction.splits.reduce((sum, split) => {
-        const category = categories.find(c => c.id === split.category_id);
-        if (category && !category.is_system && !category.is_buffer) {
-          const amount = transaction.transaction_type === 'expense'
-            ? split.amount
-            : -split.amount;
-          return sum + amount;
-        }
-        return sum;
-      }, 0);
-
-      // Add to monthly data (can be positive or negative)
-      const current = monthlyData.get(monthKey) || { total: 0, days: 0 };
-      monthlyData.set(monthKey, {
-        total: current.total + nonSystemTotal,
-        days: new Date(parseInt(monthKey.split('-')[0]), parseInt(monthKey.split('-')[1]), 0).getDate(),
-      });
-    });
-
-    // Convert to array and calculate daily average
-    const data = Array.from(monthlyData.entries())
-      .map(([month, stats]) => {
-        const [year, monthNum] = month.split('-');
-        const date = new Date(parseInt(year), parseInt(monthNum) - 1);
-        const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-        
-        const dailyAverage = stats.total / stats.days;
-
-        return {
-          month: monthName,
-          monthKey: month,
-          total: stats.total,
-          dailyAverage,
-          days: stats.days,
-        };
-      })
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-
-    return data;
-  }, [transactions, categories]);
+export default function SpendingVelocityTrend({ months }: { months: SpendingMonth[] }) {
+  const chartData = useMemo(() => months.map(({ month, monthKey, total }) => {
+    const [year, number] = monthKey.split('-').map(Number);
+    const days = new Date(year, number, 0).getDate();
+    return { month, monthKey, total, dailyAverage: total / days, days };
+  }), [months]);
 
   const overallDailyAverage = chartData.length > 0
     ? chartData.reduce((sum, d) => sum + d.dailyAverage, 0) / chartData.length

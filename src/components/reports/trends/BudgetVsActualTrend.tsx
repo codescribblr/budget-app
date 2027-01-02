@@ -4,69 +4,22 @@ import { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
-import type { TransactionWithSplits, Category } from '@/lib/types';
+import type { Category } from '@/lib/types';
+import type { SpendingMonth } from './monthly';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, ReferenceLine } from 'recharts';
 
 interface BudgetVsActualTrendProps {
-  transactions: TransactionWithSplits[];
+  months: SpendingMonth[];
   categories: Category[];
 }
 
-export default function BudgetVsActualTrend({ transactions, categories }: BudgetVsActualTrendProps) {
+export default function BudgetVsActualTrend({ months, categories }: BudgetVsActualTrendProps) {
   const chartData = useMemo(() => {
-    // Calculate total monthly budget (excluding system and buffer categories)
-    const totalMonthlyBudget = categories
-      .filter(c => !c.is_system && !c.is_buffer)
-      .reduce((sum, c) => sum + c.monthly_amount, 0);
-
-    // Group transactions by month
-    const monthlyData = new Map<string, number>();
-
-    transactions.forEach(transaction => {
-      const date = new Date(transaction.date + 'T00:00:00');
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-      // Sum only splits that are NOT in system or buffer categories
-      // Expenses add, income subtracts
-      const nonSystemTotal = transaction.splits.reduce((sum, split) => {
-        const category = categories.find(c => c.id === split.category_id);
-        if (category && !category.is_system && !category.is_buffer) {
-          const amount = transaction.transaction_type === 'expense'
-            ? split.amount
-            : -split.amount;
-          return sum + amount;
-        }
-        return sum;
-      }, 0);
-
-      // Add to monthly data (can be positive or negative)
-      const current = monthlyData.get(monthKey) || 0;
-      monthlyData.set(monthKey, current + nonSystemTotal);
-    });
-
-    // Convert to array and sort by date
-    const data = Array.from(monthlyData.entries())
-      .map(([month, actual]) => {
-        const [year, monthNum] = month.split('-');
-        const date = new Date(parseInt(year), parseInt(monthNum) - 1);
-        const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-        
-        const variance = totalMonthlyBudget - actual;
-        const percentOfBudget = totalMonthlyBudget > 0 ? (actual / totalMonthlyBudget) * 100 : 0;
-
-        return {
-          month: monthName,
-          monthKey: month,
-          budget: totalMonthlyBudget,
-          actual,
-          variance,
-          percentOfBudget,
-        };
-      })
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-
-    return data;
-  }, [transactions, categories]);
+    const budget = categories.filter(c => !c.is_system && !c.is_buffer).reduce((sum, c) => sum + c.monthly_amount, 0);
+    return months.map(({ month, monthKey, total: actual }) => ({
+      month, monthKey, budget, actual, variance: budget - actual, percentOfBudget: budget > 0 ? (actual / budget) * 100 : 0,
+    }));
+  }, [months, categories]);
 
   const averageVariance = chartData.length > 0
     ? chartData.reduce((sum, d) => sum + d.variance, 0) / chartData.length

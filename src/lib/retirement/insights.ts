@@ -1,6 +1,6 @@
 import { budgetSaving, budgetSpending, leftOver, payoff, type Holding, type PropertyUse, type RetirementFacts } from "./facts";
 import { inToday, type LifeEvent, type RetirementPlan } from "./plan";
-import { confirmed, counts, currentAge, fullSocialSecurity, healthInsurance, isCollecting, mostGrowth, project, type Owned, type Projection, type Sources, type YearPoint } from "./project";
+import { confirmed, counts, currentAge, fullSocialSecurity, healthInsurance, isCollecting, mostGrowth, project, runsOutAt, type Owned, type Projection, type Sources, type YearPoint } from "./project";
 import { earlyWithdrawal, LATEST_CLAIM, MEDICARE_AGE } from "./rules";
 import { saleTerms, type Sale } from "./sale";
 
@@ -22,7 +22,7 @@ export interface Outlook {
 /** The youngest retirement age whose money lasts. */
 export function earliestAge(facts: RetirementFacts, plan: RetirementPlan, shift = 0): number | null {
   for (let age = currentAge(facts); age <= Math.min(LATEST_RETIREMENT, plan.throughAge); age++)
-    if (project(facts, { ...plan, retirementAge: age }, shift).runsOut === null) return age;
+    if (runsOutAt(facts, { ...plan, retirementAge: age }, shift) === null) return age;
   return null;
 }
 export const isRetired = (facts: RetirementFacts, plan: RetirementPlan) => currentAge(facts) >= plan.retirementAge;
@@ -47,10 +47,10 @@ const saleOf = (id: number, year: number): LifeEvent => ({ id: `event-sale-${id}
 export interface SalesToLast { sales: { id: number; name: string; age: number; home: boolean }[]; events: LifeEvent[]; runsOut: number | null }
 /** What they could sell, each at the age the money would otherwise run out. Null when nothing they own would help. */
 export function salesToLast(facts: RetirementFacts, plan: RetirementPlan, shift = 0): SalesToLast | null {
-  const found: SalesToLast = { sales: [], events: plan.events, runsOut: project(facts, plan, shift).runsOut };
+  const found: SalesToLast = { sales: [], events: plan.events, runsOut: runsOutAt(facts, plan, shift) };
   for (const { id, name, use } of unsold(facts, plan)) {
     if (found.runsOut === null) break;
-    const age = found.runsOut, events = [...found.events, saleOf(id, facts.birthYear + age)], { runsOut } = project(facts, { ...plan, events }, shift);
+    const age = found.runsOut, events = [...found.events, saleOf(id, facts.birthYear + age)], runsOut = runsOutAt(facts, { ...plan, events }, shift);
     if (runsOut !== null && runsOut <= age) continue;
     found.sales.push({ id, name, age, home: use === "home" });
     Object.assign(found, { events, runsOut });
@@ -70,7 +70,7 @@ function smallest(most: number, lasts: (amount: number) => boolean) {
 }
 /** Ways to make the picked age last, each on its own. `shift` picks the case to solve for. */
 export function waysToClose(facts: RetirementFacts, plan: RetirementPlan, shift = 0) {
-  const lasts = (change: Partial<RetirementPlan>) => project(facts, { ...plan, ...change }, shift).runsOut === null;
+  const lasts = (change: Partial<RetirementPlan>) => runsOutAt(facts, { ...plan, ...change }, shift) === null;
   const spending = plan.spending ?? budgetSpending(facts), saving = plan.saving ?? budgetSaving(facts, plan.leftoverSaved);
   const retired = isRetired(facts, plan);
   return {

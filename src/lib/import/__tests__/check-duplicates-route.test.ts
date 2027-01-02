@@ -10,6 +10,7 @@ it('checks all 326 Plaid hashes with short request URLs and returns only linked 
   const hashes = Array.from({ length: 326 }, (_, i) => 'plaid:' + i.toString(16).padStart(64, '0'));
   const records = [0, 10, 325].map(id => ({ id, hash: hashes[id], account_id: 27 }));
   const checked: string[] = [];
+  let active = 0, peak = 0;
   const supabase = createClient('https://example.supabase.co', 'test-key', {
     global: {
       fetch: async (input) => {
@@ -18,6 +19,9 @@ it('checks all 326 Plaid hashes with short request URLs and returns only linked 
         if (url.pathname.endsWith('/imported_transactions')) {
           const chunk = url.searchParams.get('hash')!.slice(4, -1).split(',');
           checked.push(...chunk);
+          peak = Math.max(peak, ++active);
+          await new Promise(resolve => setTimeout(resolve, chunk.includes(hashes[0]) ? 5 : 1));
+          active--;
           return Response.json(records.filter(record => chunk.includes(record.hash)));
         }
         if (url.pathname.endsWith('/imported_transaction_links')) {
@@ -38,6 +42,8 @@ it('checks all 326 Plaid hashes with short request URLs and returns only linked 
   }));
 
   expect(response.status).toBe(200);
-  expect(checked).toEqual(hashes);
+  // Requests may start out of order. Each hash must be checked exactly once.
+  expect([...checked].sort()).toEqual([...hashes].sort());
+  expect(peak).toBe(3);
   expect(await response.json()).toEqual({ duplicates: [hashes[0], hashes[325]] });
 });

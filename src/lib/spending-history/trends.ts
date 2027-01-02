@@ -102,9 +102,10 @@ function visitChange(recent: LedgerEntry[], earlier: LedgerEntry[], { recent: no
  */
 function worthListing(change: number, before: number, recent: number[], earlier: number[]) {
   if (Math.abs(change) < 1000) return false;
-  const swing = (months: number[]) => median(months.map((n) => Math.abs(n - median(months))));
-  const shift = Math.abs(median(recent) - median(earlier));
-  return Math.abs(change) >= before * 0.1 || (shift >= 1000 && shift > 3 * Math.max(swing(recent), swing(earlier)));
+  if (Math.abs(change) >= before * 0.1) return true;
+  const now = median(recent), then = median(earlier), shift = Math.abs(now - then);
+  const swing = (months: number[], middle: number) => median(months.map((n) => Math.abs(n - middle)));
+  return shift >= 1000 && shift > 3 * Math.max(swing(recent, now), swing(earlier, then));
 }
 
 export function spendingTrends(ledger: SpendingLedger, window: TrendWindow, by: "envelope" | "merchant"): Trends {
@@ -131,8 +132,14 @@ export function spendingTrends(ledger: SpendingLedger, window: TrendWindow, by: 
     }
 
     // How far the largest purchase stands above the next one. Regular bills don't stand out at all.
-    const [largest, next] = (change > 0 ? recent : earlier).filter((e) => e[5] > 0).sort((x, y) => y[5] - x[5]);
-    const extra = largest ? (largest[5] - (next?.[5] ?? 0)) / (change > 0 ? window.recent : window.earlier).length : 0;
+    let largest: LedgerEntry | undefined, next = 0;
+    for (const entry of change > 0 ? recent : earlier) {
+      if (entry[5] > (largest?.[5] ?? 0)) {
+        next = largest?.[5] ?? 0;
+        largest = entry;
+      } else next = Math.max(next, entry[5]);
+    }
+    const extra = largest ? (largest[5] - next) / (change > 0 ? window.recent : window.earlier).length : 0;
     const once = largest && Math.abs(change) - extra < Math.abs(change) / 2 ? largest : null;
 
     const envelope = by === "envelope" ? ledger.envelopes[at] : undefined, merchant = by === "merchant" ? ledger.merchants[at] : undefined;

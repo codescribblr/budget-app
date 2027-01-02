@@ -1,118 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
-import type { TransactionWithSplits, Category } from '@/lib/types';
+import type { SpendingMonth } from './monthly';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
-interface MonthlySpendingTrendProps {
-  transactions: TransactionWithSplits[];
-  categories: Category[];
-}
-
-export default function MonthlySpendingTrend({ transactions, categories }: MonthlySpendingTrendProps) {
-  const chartData = useMemo(() => {
-    // Group transactions by month with breakdown
-    const monthlyData = new Map<string, {
-      total: number;
-      totalTransactions: number;
-      categorizedTransactions: number;
-      uncategorizedTransactions: number;
-      systemTransactions: number;
-    }>();
-
-    // First pass: count all transactions by month
-    const transactionsByMonth = new Map<string, TransactionWithSplits[]>();
-    transactions.forEach(transaction => {
-      // Extract month key directly from date string (YYYY-MM-DD format)
-      // This avoids timezone issues with Date constructor
-      const monthKey = transaction.date.substring(0, 7); // Gets "YYYY-MM"
-
-      if (!transactionsByMonth.has(monthKey)) {
-        transactionsByMonth.set(monthKey, []);
-      }
-      transactionsByMonth.get(monthKey)!.push(transaction);
-    });
-
-    // Second pass: calculate totals and breakdowns (excluding system-only transactions by default)
-    transactionsByMonth.forEach((monthTransactions, monthKey) => {
-      let total = 0;
-      let categorizedCount = 0;
-      let systemCount = 0;
-      let uncategorizedCount = 0;
-
-      monthTransactions.forEach(transaction => {
-        // Sum only splits that are NOT in system or buffer categories
-        // Expenses add, income subtracts
-        const nonSystemTotal = transaction.splits.reduce((sum, split) => {
-          const category = categories.find(c => c.id === split.category_id);
-          if (category && !category.is_system && !category.is_buffer) {
-            const amount = transaction.transaction_type === 'expense'
-              ? split.amount
-              : -split.amount;
-            return sum + amount;
-          }
-          return sum;
-        }, 0);
-
-        total += nonSystemTotal;
-
-        // Categorize transaction
-        const hasCategorizedSplit = transaction.splits.some(split => {
-          const category = categories.find(c => c.id === split.category_id);
-          return category && !category.is_system && !category.is_buffer;
-        });
-
-        const isSystemOnly = transaction.splits.every(split => {
-          const category = categories.find(c => c.id === split.category_id);
-          return category?.is_system || category?.is_buffer;
-        });
-
-        if (hasCategorizedSplit) {
-          categorizedCount++;
-        } else if (isSystemOnly) {
-          systemCount++;
-        } else {
-          uncategorizedCount++;
-        }
-      });
-
-      // Total transactions excludes system-only transactions (matching reports page behavior)
-      const totalTransactions = categorizedCount + uncategorizedCount;
-
-      monthlyData.set(monthKey, {
-        total,
-        totalTransactions,
-        categorizedTransactions: categorizedCount,
-        uncategorizedTransactions: uncategorizedCount,
-        systemTransactions: systemCount,
-      });
-    });
-
-    // Convert to array and sort by date
-    const data = Array.from(monthlyData.entries())
-      .map(([month, stats]) => {
-        const [year, monthNum] = month.split('-');
-        const date = new Date(parseInt(year), parseInt(monthNum) - 1);
-        const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-
-        return {
-          month: monthName,
-          monthKey: month,
-          total: stats.total,
-          totalTransactions: stats.totalTransactions,
-          categorizedTransactions: stats.categorizedTransactions,
-          uncategorizedTransactions: stats.uncategorizedTransactions,
-          systemTransactions: stats.systemTransactions,
-        };
-      })
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-
-    return data;
-  }, [transactions, categories]);
-
+export default function MonthlySpendingTrend({ months: chartData }: { months: SpendingMonth[] }) {
   const totalSpent = chartData.reduce((sum, d) => sum + d.total, 0);
   const averageMonthly = chartData.length > 0 ? totalSpent / chartData.length : 0;
   const highestMonth = chartData.reduce((max, d) => d.total > max.total ? d : max, chartData[0] || { total: 0, month: '' });

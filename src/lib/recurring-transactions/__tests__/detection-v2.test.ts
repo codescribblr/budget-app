@@ -24,7 +24,8 @@ function monthlyDates(startYear: number, startMonth: number, count: number, day 
   return Array.from({ length: count }, (_, i) => {
     const month = startMonth + i;
     const year = startYear + Math.floor((month - 1) / 12);
-    const m = ((month - 1) % 12) + 1;
+    // The first few months of the year reach back into the previous year.
+    const m = (((month - 1) % 12 + 12) % 12) + 1;
     return `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   });
 }
@@ -131,10 +132,15 @@ function monthlyDates(startYear: number, startMonth: number, count: number, day 
 
 // Yearly subscription with two charges one year apart
 {
+  // Keep the latest charge recent even when this suite runs in a later year.
+  const latest = new Date();
+  latest.setUTCDate(latest.getUTCDate() - 7);
+  const previous = new Date(latest);
+  previous.setUTCFullYear(latest.getUTCFullYear() - 1);
   const patterns = detectRecurringTransactionsFromData([
     txn({
       id: 350,
-      date: '2024-12-30',
+      date: previous.toISOString().slice(0, 10),
       total_amount: 30,
       merchant_group_id: 99,
       merchant_name: 'Nebula',
@@ -142,7 +148,7 @@ function monthlyDates(startYear: number, startMonth: number, count: number, day 
     }),
     txn({
       id: 351,
-      date: '2025-12-30',
+      date: latest.toISOString().slice(0, 10),
       total_amount: 30,
       merchant_group_id: 99,
       merchant_name: 'Nebula',

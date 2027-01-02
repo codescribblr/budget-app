@@ -1,110 +1,3 @@
-.new-look,
-.new-look-theme,
-.nl-toaster[data-sonner-toaster] {
-  font-family: var(--font-geist-sans, system-ui), sans-serif;
-}
-.new-look,
-.new-look-theme {
-  --background: #f5f6f2;
-  --foreground: #23312c;
-  --card: #fff;
-  --card-foreground: #23312c;
-  --popover: #fff;
-  --popover-foreground: #23312c;
-  --primary: #245b47;
-  --primary-foreground: #fff;
-  --secondary: #e8f0e9;
-  --secondary-foreground: #245b47;
-  --muted: #eef1eb;
-  --muted-foreground: #62716a;
-  --accent: #e8f0e9;
-  --accent-foreground: #245b47;
-  --border: #d9e0d9;
-  --input: #ccd6cd;
-  --ring: #45856a;
-  --destructive: #a2534d;
-  --destructive-foreground: #fff;
-  --destructive-hover: color-mix(in srgb, var(--destructive) 88%, var(--foreground));
-  --premium-start: #f1dfad;
-  --premium-end: #e7c2a1;
-  --premium-foreground: #69491e;
-  --premium-border: #d2b37d;
-  --premium-icon: #865b1e;
-  --premium-highlight: #fff6dc;
-  --nl-negative: var(--destructive);
-  --nl-warning: #82591d;
-  --nl-warning-background: #faf2e3;
-  /* Forest, clay, ochre, slate, and softer earth tones for report series. */
-  --chart-1: #4f7863;
-  --chart-2: #b47a61;
-  --chart-3: #b59b5a;
-  --chart-4: #6e8896;
-  --chart-5: #92788e;
-  --chart-6: #929b65;
-  --chart-7: #946551;
-  --chart-8: #618b87;
-  --chart-9: #c1aa88;
-  --chart-10: #ad8891;
-  --chart-11: #45685f;
-  --chart-12: #526f80;
-  --chart-13: #8c7c48;
-  --chart-14: #a298ad;
-  --chart-15: #a6b5a0;
-  --chart-other: #9a9b90;
-}
-.new-look {
-  color: var(--foreground);
-  background: var(--background);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.dark .new-look,
-.dark .new-look-theme {
-  --background: #151e1a;
-  --foreground: #e3ebe4;
-  --card: #1e2a23;
-  --card-foreground: #e3ebe4;
-  --popover: #1e2a23;
-  --popover-foreground: #e3ebe4;
-  --primary: #a0d4b6;
-  --primary-foreground: #15281e;
-  --secondary: #2c4435;
-  --secondary-foreground: #b6dec6;
-  --muted: #27332b;
-  --muted-foreground: #a1b5a7;
-  --accent: #2c4435;
-  --accent-foreground: #b6dec6;
-  --border: #35453a;
-  --input: #4a5b4e;
-  --ring: #a0d4b6;
-  --destructive: #d49b94;
-  --destructive-foreground: #311d1a;
-  --premium-start: #4d402b;
-  --premium-end: #573c30;
-  --premium-foreground: #f6dfaa;
-  --premium-border: #8b7046;
-  --premium-icon: #efc774;
-  --premium-highlight: #796346;
-  --nl-negative: var(--destructive);
-  --nl-warning: #eac586;
-  --nl-warning-background: #342c1e;
-  --chart-1: #8eb69d;
-  --chart-2: #d29b7f;
-  --chart-3: #cdb575;
-  --chart-4: #94afbd;
-  --chart-5: #b69bb1;
-  --chart-6: #b1ba83;
-  --chart-7: #b98a72;
-  --chart-8: #85b0aa;
-  --chart-9: #d1bea0;
-  --chart-10: #cca6af;
-  --chart-11: #6e9a89;
-  --chart-12: #7898ab;
-  --chart-13: #ad9d68;
-  --chart-14: #b7abc6;
-  --chart-15: #c1cbb8;
-  --chart-other: #829087;
-}
 .new-look .nl-report-chart .recharts-pie-label-text { fill: var(--foreground); font-size: 12px; }
 /* Recharts sets the series color inline; legend text needs the normal text contrast. */
 .new-look .nl-report-chart .recharts-legend-item-text { color: var(--foreground) !important; }
@@ -469,23 +362,6 @@
 .new-look h3 {
   font-size: 14px;
   font-weight: 650;
-}
-.nl-panel,
-.nl-list,
-.nl-task-list {
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: 10px;
-}
-.nl-panel {
-  padding: 23px;
-}
-.nl-panel > p:not(.nl-eyebrow) {
-  color: var(--muted-foreground);
-  margin: 10px 0 18px;
-}
-.nl-panel > h2 {
-  margin-bottom: 10px;
 }
 .nl-icon-heading {
   display: flex;
@@ -893,9 +769,6 @@
 @media (max-height: 290px) {
   .nl-income-editor, .nl-income-scroll { flex: none; overflow: visible; }
 }
-.nl-panel > a:last-child {
-  margin-top: 16px;
-}
 .nl-tabs {
   display: flex;
   gap: 4px;
@@ -914,37 +787,6 @@
   border-color: var(--primary);
   color: var(--primary);
   font-weight: 650;
-}
-.nl-primary,
-.nl-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 15px;
-  min-height: 40px;
-  line-height: 20px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 550;
-  cursor: pointer;
-  text-align: center;
-}
-.nl-primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border: 1px solid transparent;
-}
-.nl-primary:hover {
-  background-color: color-mix(in srgb, var(--primary) 90%, var(--foreground));
-}
-.nl-secondary {
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-}
-.nl-secondary:hover {
-  background: var(--muted);
 }
 .new-look button:disabled {
   opacity: 0.45;
@@ -1961,8 +1803,6 @@ button.nl-activity-link {
 .nl-envelope-bar-key { width: 22px; height: 6px; border-radius: 4px; background: var(--primary); flex: none; }
 .nl-envelope-comparison { margin-top: 9px; }
 .nl-envelope-comparison > span { display: block; font-size: 11px; line-height: 1.5; color: var(--muted-foreground); margin-top: 6px; }
-.nl-envelope-meter { height: 7px; border-radius: 10px; background: var(--muted); overflow: hidden; }
-.nl-envelope-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 .nl-envelope-row .nl-envelope-mobile-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nl-envelope-row .nl-envelope-actions { justify-content: flex-start; gap: 6px 14px; font-size: 11px; margin-top: 9px; }
 @media (min-width: 801px) and (max-width: 1150px) {

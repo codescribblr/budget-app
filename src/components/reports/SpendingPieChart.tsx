@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/utils';
 import type { TransactionWithSplits, Category } from '@/lib/types';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
 import { usePortalTheme } from '@/hooks/use-portal-theme';
+import { merchantsForCategory } from '@/lib/report-filters';
 import { resolveMerchantDisplayName } from '@/lib/merchant-grouping';
 
 interface SpendingPieChartProps {
@@ -58,18 +59,7 @@ export default function SpendingPieChart({
   let chartDescription = '';
   let isGrouped = false;
 
-  // Filter merchant stats for the selected category if applicable
-  const categoryMerchantStats = selectedCategoryId
-    ? merchantStats.filter(stat => {
-        // Check if any of the stat's patterns match transactions in this category
-        const categoryTransactionDescriptions = new Set(
-          transactions
-            .filter(t => t.splits.some(s => s.category_id === selectedCategoryId))
-            .map(t => t.description)
-        );
-        return stat.patterns.some(pattern => categoryTransactionDescriptions.has(pattern));
-      })
-    : merchantStats;
+  const categoryMerchantStats = merchantsForCategory(merchantStats, transactions, selectedCategoryId);
 
   if (selectedCategoryId) {
     // Show spending by merchant for the selected category

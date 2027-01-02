@@ -115,37 +115,51 @@ export async function getTagsWithStats(): Promise<{
   const accountId = await getActiveAccountId();
   if (!accountId) return { tags: [], total_unique_transactions: 0, total_unique_amount: 0 };
 
-  const tags = await getTags();
-  const rows = await fetchAllPages(async (from, to) => {
-    const { data, error } = await supabase
-      .from('transactions')
-      .select('id, date, total_amount, transaction_type, transaction_splits(id, category_id, amount), transaction_tags!inner(split_id, tag_id)')
-      .eq('budget_account_id', accountId)
-      .order('id')
-      .range(from, to);
-    if (error) throw error;
-    return data;
-  });
-  const transactions = rows.map((row: any) => ({
-    date: row.date as string,
-    total_amount: Number(row.total_amount),
-    sign: row.transaction_type === 'income' ? -1 : 1,
-    ...placeTags(linkIds(row.transaction_tags), row.transaction_splits as { id: number; category_id: number; amount: number }[]),
-  }));
-  const total = (amounts: number[]) => amounts.reduce((sum, amount) => sum + cents(amount), 0) / 100;
+  const [tags, rows] = await Promise.all([
+    getTags(),
+    fetchAllPages(async (from, to) => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('id, date, total_amount, transaction_type, transaction_splits(id, category_id, amount), transaction_tags!inner(split_id, tag_id)')
+        .eq('budget_account_id', accountId)
+        .order('id')
+        .range(from, to);
+      if (error) throw error;
+      return data;
+    }),
+  ]);
 
+  // Visit each tagged transaction once. A tag spanning several parts still
+  // counts once, and the overall total counts overlapping tags only once.
+  const totals = new Map<number, { count: number; cents: number; last: string }>();
+  let uniqueCents = 0;
+  for (const row of rows) {
+    const sign = row.transaction_type === 'income' ? -1 : 1;
+    const transaction = {
+      total_amount: Number(row.total_amount),
+      ...placeTags(linkIds(row.transaction_tags), row.transaction_splits as { id: number; category_id: number; amount: number }[]),
+    };
+    uniqueCents += cents(sign * taggedAmount(transaction));
+    for (const { id } of allTags(transaction)) {
+      const stats = totals.get(id) ?? { count: 0, cents: 0, last: row.date };
+      stats.count++;
+      stats.cents += cents(sign * matchedAmount(transaction, { tags: [id] }));
+      if (row.date > stats.last) stats.last = row.date;
+      totals.set(id, stats);
+    }
+  }
   return {
-    tags: tags.map((tag) => {
-      const used = transactions.filter((transaction) => allTags(transaction).some(({ id }) => id === tag.id));
+    tags: tags.map(tag => {
+      const stats = totals.get(tag.id);
       return {
         ...tag,
-        transaction_count: used.length,
-        total_amount: total(used.map((transaction) => transaction.sign * matchedAmount(transaction, { tags: [tag.id] }))),
-        last_used: used.reduce<string | null>((latest, { date }) => (!latest || date > latest ? date : latest), null),
+        transaction_count: stats?.count ?? 0,
+        total_amount: (stats?.cents ?? 0) / 100,
+        last_used: stats?.last ?? null,
       };
     }),
-    total_unique_transactions: transactions.length,
-    total_unique_amount: total(transactions.map((transaction) => transaction.sign * taggedAmount(transaction))),
+    total_unique_transactions: rows.length,
+    total_unique_amount: uniqueCents / 100,
   };
 }
 

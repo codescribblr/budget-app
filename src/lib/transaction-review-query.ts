@@ -5,7 +5,7 @@ import type { ReviewFilters } from "./transaction-review";
 export function reviewQuery(
   supabase: SupabaseClient,
   accountId: number,
-  filters: ReviewFilters,
+  filters: Omit<ReviewFilters, "sort" | "page" | "pageSize">,
   fields: string,
   count = false,
   searchMerchants?: { groups: number[]; overrides: number[] },

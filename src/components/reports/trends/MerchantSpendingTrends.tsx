@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { monthLabel } from './monthly';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
@@ -21,98 +22,39 @@ const COLORS = [
 ];
 
 export default function MerchantSpendingTrends({ transactions, categories }: MerchantSpendingTrendsProps) {
-  // Find top 5 merchants by total spending (excluding system categories)
-  const topMerchants = useMemo(() => {
-    const merchantTotals = new Map<string, number>();
-
-    transactions.forEach(transaction => {
-      const merchantName = resolveMerchantDisplayName(
-        transaction.description,
-        transaction.merchant_name
-      );
-
-      // Sum only splits that are NOT in system or buffer categories
-      const nonSystemTotal = transaction.splits.reduce((sum, split) => {
-        const category = categories.find(c => c.id === split.category_id);
-        if (category && !category.is_system && !category.is_buffer) {
-          const signedAmount = transaction.transaction_type === 'income' ? -split.amount : split.amount;
-          return sum + signedAmount;
-        }
-        return sum;
+  const { topMerchants, monthlyData } = useMemo(() => {
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    const totals = new Map<string, number>();
+    const monthlyData = new Map<string, Map<string, number>>();
+    for (const transaction of transactions) {
+      const amount = transaction.splits.reduce((sum, split) => {
+        const category = byId.get(split.category_id);
+        if (!category || category.is_system || category.is_buffer) return sum;
+        return sum + (transaction.transaction_type === 'income' ? -split.amount : split.amount);
       }, 0);
-
-      if (nonSystemTotal > 0) {
-        const current = merchantTotals.get(merchantName) || 0;
-        merchantTotals.set(merchantName, current + nonSystemTotal);
-      }
-    });
-
-    return Array.from(merchantTotals.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([name]) => name);
+      if (!(amount > 0)) continue;
+      const name = resolveMerchantDisplayName(transaction.description, transaction.merchant_name);
+      totals.set(name, (totals.get(name) || 0) + amount);
+      const month = transaction.date.slice(0, 7);
+      if (!monthlyData.has(month)) monthlyData.set(month, new Map());
+      const amounts = monthlyData.get(month)!;
+      amounts.set(name, (amounts.get(name) || 0) + amount);
+    }
+    const topMerchants = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name]) => name);
+    return { topMerchants, monthlyData };
   }, [transactions, categories]);
 
   const [selectedMerchants, setSelectedMerchants] = useState<string[]>(topMerchants);
 
-  const chartData = useMemo(() => {
-    // Group by month and merchant
-    const monthlyData = new Map<string, Map<string, number>>();
-
-    transactions.forEach(transaction => {
-      const merchantName = resolveMerchantDisplayName(
-        transaction.description,
-        transaction.merchant_name
-      );
-
-      if (!selectedMerchants.includes(merchantName)) return;
-
-      // Sum only splits that are NOT in system or buffer categories
-      const nonSystemTotal = transaction.splits.reduce((sum, split) => {
-        const category = categories.find(c => c.id === split.category_id);
-        if (category && !category.is_system && !category.is_buffer) {
-          const signedAmount = transaction.transaction_type === 'income' ? -split.amount : split.amount;
-          return sum + signedAmount;
-        }
-        return sum;
-      }, 0);
-
-      if (nonSystemTotal > 0) {
-        const date = new Date(transaction.date + 'T00:00:00');
-        const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-        if (!monthlyData.has(monthKey)) {
-          monthlyData.set(monthKey, new Map());
-        }
-
-        const monthMerchants = monthlyData.get(monthKey)!;
-        const current = monthMerchants.get(merchantName) || 0;
-        monthMerchants.set(merchantName, current + nonSystemTotal);
-      }
-    });
-
-    // Convert to array format for recharts
-    const data = Array.from(monthlyData.entries())
-      .map(([month, merchantMap]) => {
-        const [year, monthNum] = month.split('-');
-        const date = new Date(parseInt(year), parseInt(monthNum) - 1);
-        const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-
-        const dataPoint: any = {
-          month: monthName,
-          monthKey: month,
-        };
-
-        selectedMerchants.forEach(merchantName => {
-          dataPoint[merchantName] = merchantMap.get(merchantName) || 0;
-        });
-
-        return dataPoint;
-      })
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-
-    return data;
-  }, [transactions, selectedMerchants]);
+  const chartData = useMemo(() => [...monthlyData]
+    .filter(([, amounts]) => selectedMerchants.some((name) => amounts.has(name)))
+    .map(([monthKey, amounts]) => {
+      const point: Record<string, number | string> = { month: monthLabel(monthKey), monthKey };
+      for (const name of selectedMerchants) point[name] = amounts.get(name) || 0;
+      return point;
+    })
+    .sort((a, b) => String(a.monthKey).localeCompare(String(b.monthKey))),
+  [monthlyData, selectedMerchants]);
 
   const toggleMerchant = (merchantName: string) => {
     setSelectedMerchants(prev =>

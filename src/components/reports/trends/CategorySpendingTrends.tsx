@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { monthLabel } from './monthly';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { chartCurrencyYAxisDefaults } from '@/lib/chart-formatters';
@@ -20,80 +21,40 @@ const COLORS = [
 ];
 
 export default function CategorySpendingTrends({ transactions, categories }: CategorySpendingTrendsProps) {
-  // Find top 5 categories by total spending
-  const topCategories = useMemo(() => {
-    const categoryTotals = new Map<number, number>();
-
-    transactions.forEach(transaction => {
-      transaction.splits.forEach(split => {
-        const category = categories.find(c => c.id === split.category_id);
-        if (category && !category.is_system && !category.is_buffer) {
-          const signedAmount = transaction.transaction_type === 'income' ? -split.amount : split.amount;
-          const current = categoryTotals.get(split.category_id) || 0;
-          categoryTotals.set(split.category_id, current + signedAmount);
-        }
-      });
-    });
-
-    return Array.from(categoryTotals.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([id]) => categories.find(c => c.id === id)!)
-      .filter(Boolean);
+  const { topCategories, monthlyData, byId } = useMemo(() => {
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    const totals = new Map<number, number>();
+    const monthlyData = new Map<string, Map<number, number>>();
+    for (const transaction of transactions) {
+      const month = transaction.date.slice(0, 7);
+      if (!monthlyData.has(month)) monthlyData.set(month, new Map());
+      const amounts = monthlyData.get(month)!;
+      for (const split of transaction.splits) {
+        const id = split.category_id;
+        const category = byId.get(id);
+        if (!category || category.is_system || category.is_buffer) continue;
+        const amount = transaction.transaction_type === 'income' ? -split.amount : split.amount;
+        totals.set(id, (totals.get(id) || 0) + amount);
+        amounts.set(id, (amounts.get(id) || 0) + amount);
+      }
+    }
+    const topCategories = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => byId.get(id)!);
+    return { topCategories, monthlyData, byId };
   }, [transactions, categories]);
 
-  const [selectedCategories, setSelectedCategories] = useState<number[]>(
-    topCategories.map(c => c.id)
-  );
+  const [selectedCategories, setSelectedCategories] = useState<number[]>(topCategories.map(c => c.id));
 
-  const chartData = useMemo(() => {
-    // Group by month and category
-    const monthlyData = new Map<string, Map<number, number>>();
-
-    transactions.forEach(transaction => {
-      const date = new Date(transaction.date + 'T00:00:00');
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-      if (!monthlyData.has(monthKey)) {
-        monthlyData.set(monthKey, new Map());
+  const chartData = useMemo(() => [...monthlyData]
+    .map(([monthKey, amounts]) => {
+      const point: Record<string, number | string> = { month: monthLabel(monthKey), monthKey };
+      for (const id of selectedCategories) {
+        const category = byId.get(id);
+        if (category) point[category.name] = amounts.get(id) || 0;
       }
-
-      const monthCategories = monthlyData.get(monthKey)!;
-
-      transaction.splits.forEach(split => {
-        if (selectedCategories.includes(split.category_id)) {
-          const signedAmount = transaction.transaction_type === 'income' ? -split.amount : split.amount;
-          const current = monthCategories.get(split.category_id) || 0;
-          monthCategories.set(split.category_id, current + signedAmount);
-        }
-      });
-    });
-
-    // Convert to array format for recharts
-    const data = Array.from(monthlyData.entries())
-      .map(([month, categoryMap]) => {
-        const [year, monthNum] = month.split('-');
-        const date = new Date(parseInt(year), parseInt(monthNum) - 1);
-        const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-
-        const dataPoint: any = {
-          month: monthName,
-          monthKey: month,
-        };
-
-        selectedCategories.forEach(catId => {
-          const category = categories.find(c => c.id === catId);
-          if (category) {
-            dataPoint[category.name] = categoryMap.get(catId) || 0;
-          }
-        });
-
-        return dataPoint;
-      })
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-
-    return data;
-  }, [transactions, categories, selectedCategories]);
+      return point;
+    })
+    .sort((a, b) => String(a.monthKey).localeCompare(String(b.monthKey))),
+  [monthlyData, byId, selectedCategories]);
 
   const toggleCategory = (categoryId: number) => {
     setSelectedCategories(prev =>
